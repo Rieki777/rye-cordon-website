@@ -13,7 +13,8 @@ import { useWedding } from "@/components/wedding/store";
 import type { LandNote } from "@shared/wedding/land";
 import { who } from "@shared/wedding/terms";
 import type { Item, Note, Plan, Point, Seat, Suggestion } from "@shared/wedding/types";
-import { ago, cap, countsLine } from "./helpers";
+import { GROW_ANNUALS } from "./garden";
+import { ago, cap, countsLine, type DesignKind } from "./helpers";
 import { useNow } from "./hooks";
 
 const MARK = {
@@ -24,7 +25,7 @@ const MARK = {
 
 /* ---------------- quiet notes from the land ---------------- */
 
-export function LandNotes({ notes, counts, onSelect }: { notes: LandNote[]; counts: { day: number; later: number }; onSelect: (id: string) => void }) {
+export function LandNotes({ notes, counts, kind, onSelect, onGrowAnnuals }: { notes: LandNote[]; counts: { day: number; later: number }; kind?: DesignKind; onSelect: (id: string) => void; onGrowAnnuals?: () => void }) {
   return (
     <Card as="section" aria-labelledby="quiet-notes" className="flex flex-col gap-2">
       <h2 id="quiet-notes" className="wr-eyebrow m-0">
@@ -47,6 +48,13 @@ export function LandNotes({ notes, counts, onSelect }: { notes: LandNote[]; coun
                   ) : (
                     n.text
                   )}
+                  {n.id === "sun-window" && onGrowAnnuals ? (
+                    <span className="mt-1 block">
+                      <Button variant="outline" onClick={onGrowAnnuals}>
+                        {GROW_ANNUALS}
+                      </Button>
+                    </span>
+                  ) : null}
                 </span>
               </li>
             );
@@ -55,7 +63,7 @@ export function LandNotes({ notes, counts, onSelect }: { notes: LandNote[]; coun
       ) : (
         <p className="m-0 text-[15px] text-[var(--wr-soft)]">Nothing to mention just now.</p>
       )}
-      <p className="m-0 border-t border-[var(--wr-line)] pt-2 text-[15px] text-[var(--wr-soft)]">{countsLine(counts)}</p>
+      <p className="m-0 border-t border-[var(--wr-line)] pt-2 text-[15px] text-[var(--wr-soft)]">{countsLine(counts, kind)}</p>
     </Card>
   );
 }
@@ -66,7 +74,8 @@ function Thread({ note, plan, seat, items, now, onShow }: { note: Note; plan: Pl
   const { act } = useWedding();
   const [text, setText] = useState("");
   const item = note.itemId ? items.find((i) => i.id === note.itemId) : undefined;
-  const name = (s: Seat) => (s === seat ? "You" : cap(who(plan, s).call));
+  // a land design never names a partner by a seat word
+  const name = (s: Seat) => (s === seat ? "You" : plan.kind === "land" ? (who(plan, s).name ?? "Your co-designer") : cap(who(plan, s).call));
   const reply = async () => {
     const t = text.trim();
     if (!t) return;
@@ -122,7 +131,7 @@ export function Talking({
   const { href } = useStage();
   const waiting = plan.elders.suggestions.filter((s) => !s.decided);
   return (
-    <section aria-labelledby="talking" className="flex flex-col gap-3">
+    <Card as="section" aria-labelledby="talking" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <h2 id="talking" className="wr-eyebrow m-0">
           Talking it over
@@ -136,7 +145,7 @@ export function Talking({
         <Thread key={n.id} note={n} plan={plan} seat={seat} items={plan.items} now={now} onShow={onShow} />
       ))}
       {waiting.length ? (
-        <Card as="aside" tone="river" aria-label="Thoughts from the elders" className="flex flex-col gap-2">
+        <Card as="section" tone="river" aria-label="Thoughts from the elders" className="flex flex-col gap-2">
           <h3 className="wr-eyebrow m-0">From the elders, waiting for you</h3>
           {waiting.map((s: Suggestion) => (
             <p key={s.id} className="m-0 text-[15px]">
@@ -148,7 +157,7 @@ export function Talking({
           </Button>
         </Card>
       ) : null}
-    </section>
+    </Card>
   );
 }
 

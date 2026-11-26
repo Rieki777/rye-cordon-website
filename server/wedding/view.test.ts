@@ -6,7 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../../shared/wedding/land", () => ({ spotNumbers: () => ({}) }));
+vi.mock("../../shared/wedding/land", () => ({ spotNumbers: () => ({}), defaultLand: () => ({ widthM: 100, depthM: 100, gate: { x: 50, y: 100 } }) }));
 
 import { viewFor } from "../../shared/wedding/view";
 import { ELDER, GUEST, GUEST2, hh, PA, PB, seededWedding } from "./testkit";

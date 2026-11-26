@@ -6,14 +6,25 @@
  * in, every link with Copy and Replace, a download of everything, the
  * privacy note, and the way to delete the wedding. Deleting waits three days
  * once your beloved has joined, so they can save a copy first.
+ * A land design shows only what applies to it: the call for a planting day,
+ * who the land is for, its links (mine, the one to invite a co-designer, the
+ * one for other eyes), the email, the download and the delete. A design begun
+ * alone also has a page for who it hopes to meet. Every design says in its
+ * share card that a shared design can be reported, and how that is handled.
  */
 
-import { useEffect, useState } from "react";
-import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select } from "@/components/wedding/kit";
+import { useEffect, useMemo, useState } from "react";
+import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
+import { useStage } from "@/components/wedding/nav";
+import { ForWhom } from "@/components/wedding/ring/KinSection";
+import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
-import { crownLine, who } from "@shared/wedding/terms";
+import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
+import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
+import { stagesFor } from "@shared/wedding/stages";
+import { crownLine, who, unwed } from "@shared/wedding/terms";
 import type { Links, Seat } from "@shared/wedding/types";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -24,15 +35,184 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 type Kind = "me" | "invite" | "elder" | "guest";
 
+const SHARE_LISTS = {
+  land: {
+    public: ["The shape and size of your land, and its property line", "Every plant and place on your map, with its label", "The climate, hardiness zone and ecoregion name", "The title, the few words and the signature you choose"],
+    private: ["Your names, unless you sign with one", "Your notes, and what other eyes suggested", "Your email and every link", "Where exactly your land is: the pin is never shared"],
+  },
+  wedding: {
+    public: ["Only the land design: its shape, size and property line", "Every plant and place on the map, with its label", "The climate, hardiness zone and ecoregion name", "The title, the few words and the signature you choose"],
+    private: ["Your names, unless you sign with one", "The circle, the households, who is bringing what, and the day", "The journal, our words, the family you remember, and your notes", "Emails, links, and where exactly the land is"],
+  },
+} as const;
+
+/**
+ * Share this design with everyone. What sharing makes public, in two short
+ * lists; a title, a few words, an optional signature and the ground picture
+ * (off unless ticked); and once shared, the public link, a renew and a way
+ * back to private. It checks what would be public before the button can be
+ * pressed, so a name that slipped into a plant's label is found here, not
+ * after the fact.
+ */
+function ShareCard() {
+  const { view, share, sample, busy } = useWedding();
+  const plan = view.plan;
+  const isLand = plan.kind === "land";
+  const lists = isLand ? SHARE_LISTS.land : SHARE_LISTS.wedding;
+  const shared = plan.shared;
+  const hasPicture = !!plan.land.image;
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(shared?.title ?? (isLand ? (plan.name ?? "") : ""));
+  const [about, setAbout] = useState(shared?.about ?? "");
+  const [by, setBy] = useState(shared?.by ?? "");
+  const [picture, setPicture] = useState(shared?.picture ?? false);
+  const [done, setDone] = useState<"" | "shared" | "renewed" | "private">("");
+  const open = !shared || editing;
+
+  // what would be public right now, checked against everything private in this design
+  const found = useMemo(() => {
+    const draft = { id: "draftdraft00", title: title.trim() || "Untitled", picture: picture && hasPicture, at: "", renewedAt: "", ...(about.trim() ? { about: about.trim() } : {}), ...(by.trim() ? { by: by.trim() } : {}) };
+    const src = { plan, circle: view.circle, after: view.after, priv: { emails: view.couple?.email ? { [view.seat ?? "a"]: view.couple.email } : {} } };
+    return leaks(publicCopy(src, draft), src);
+  }, [plan, view.circle, view.after, view.couple?.email, view.seat, title, about, by, picture, hasPicture]);
+
+  const ready = title.trim().length >= COMMONS_LIMITS.titleMin && !found.length && !sample && !busy;
+  const takenDown = !shared && view.after.journal.some((j) => j.private && (j.text === TAKEN_DOWN || j.text === TAKEN_DOWN_BEFORE));
+  const url = shared ? `${typeof window === "undefined" ? "https://multiplayer.earth" : window.location.origin}/space/d/${shared.id}` : "";
+
+  async function send() {
+    const ok = await share({ title: title.trim(), ...(about.trim() ? { about: about.trim() } : {}), ...(by.trim() ? { by: by.trim() } : {}), picture: picture && hasPicture });
+    if (ok) {
+      setDone(shared ? "renewed" : "shared");
+      setEditing(false);
+    }
+  }
+  async function back() {
+    if (await share(null)) {
+      setDone("private");
+      setEditing(false);
+    }
+  }
+
+  return (
+    <Card className="mt-4" as="section" aria-labelledby="share-title">
+      <h2 id="share-title" className="m-0 text-[1.3rem] font-medium">
+        {shared ? "Shared with everyone" : "Share this design with everyone"}
+      </h2>
+      <p className="wr-hint">
+        {isLand
+          ? "Everything stays private until you choose. If you share, a separate public copy of your map is made, so others can learn from it. Your design itself does not change."
+          : unwed(plan, "Everything stays private until you choose. A wedding shares only its land design, never anything of the rite or its people. A separate public copy of the map is made, and your wedding itself does not change.")}
+      </p>
+      <p className="wr-hint mt-3" data-report-line>
+        {SETTINGS_MORE.report}
+      </p>
+      {takenDown ? (
+        <Notice tone="care" title={false} className="mt-3">
+          <p className="m-0">{TAKEN_DOWN}</p>
+        </Notice>
+      ) : null}
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <h3 className="wr-label m-0">What becomes public</h3>
+          <ul className="mb-0 mt-2 list-disc space-y-1 pl-5 text-[0.98rem]">
+            {lists.public.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className="wr-label m-0">What never does</h3>
+          <ul className="mb-0 mt-2 list-disc space-y-1 pl-5 text-[0.98rem]">
+            {lists.private.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {shared ? (
+        <div className="mt-4">
+          <Notice tone="good" title={done === "renewed" ? "The public copy is renewed" : "Your design is shared"}>
+            <p className="m-0">Anyone with this address can see it, and it is listed in the shared library. It does not follow your later changes by itself. Renew it when you want people to see them.</p>
+          </Notice>
+          <LinkBox title="The public link" note="This one is for everyone, so it is safe to post." url={url} shareText={shared.title} />
+          <ButtonRow className="mt-3">
+            <Button variant="outline" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+              Renew the public copy
+            </Button>
+            <Button variant="outline" onClick={() => void back()} disabled={busy}>
+              Make it private again
+            </Button>
+            <Button href={`/space/d/${shared.id}`} variant="quiet">
+              See the public page
+            </Button>
+          </ButtonRow>
+        </div>
+      ) : null}
+      {done === "private" && !shared ? (
+        <Notice tone="good" title="Private again" className="mt-4">
+          <p className="m-0">The public copy, its picture and its place in the library are gone. Your design was never changed.</p>
+        </Notice>
+      ) : null}
+
+      {open ? (
+        <form
+          className="mt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready) void send();
+          }}
+        >
+          <Field label="A title for it" hint="Three to eighty letters, such as Hill Farm food forest." value={title} maxLength={COMMONS_LIMITS.title} onChange={(e) => setTitle(e.target.value)} />
+          <TextArea label="A few words about it (optional)" hint="What you were hoping for, what you learned. Plain words, no web addresses." value={about} maxLength={COMMONS_LIMITS.about} rows={3} onChange={(e) => setAbout(e.target.value)} />
+          <Field label="Sign it with (optional)" hint="Leave it empty to share without a name. Whatever you type here is public." value={by} maxLength={COMMONS_LIMITS.by} onChange={(e) => setBy(e.target.value)} />
+          {hasPicture ? (
+            <Check
+              label="Share the picture under the map too"
+              hint="An aerial picture can show where your land is. Leave this off unless you are happy for people to find it."
+              checked={picture}
+              onChange={(e) => setPicture(e.target.checked)}
+            />
+          ) : null}
+          {found.length ? (
+            <Notice tone="ask" title="Something private is in what you would share">
+              <p className="m-0">
+                I found {found.slice(0, 4).join(", ")} in your plant labels or your words. Change that word in your design, or sign it with that name on purpose, and then share.
+              </p>
+            </Notice>
+          ) : null}
+          {sample ? <p className="wr-hint mt-2">This is the sample, so nothing is shared.</p> : null}
+          <ButtonRow className="mt-3">
+            <Button type="submit" disabled={!ready}>
+              {shared ? "Renew the public copy" : "Share this design with everyone"}
+            </Button>
+            {shared ? (
+              <Button variant="quiet" onClick={() => setEditing(false)}>
+                Keep it as it is
+              </Button>
+            ) : null}
+          </ButtonRow>
+        </form>
+      ) : null}
+    </Card>
+  );
+}
+
 export default function SettingsStage() {
   const { view, act, links, sample, base } = useWedding();
-  const copy = STAGE_COPY.settings;
   const plan = view.plan;
+  const isLand = plan.kind === "land";
+  const copy = isLand ? { title: STAGE_COPY.settings.title, lead: LAND_COPY.settingsLead } : STAGE_COPY.settings;
   const settings = plan.settings;
   const me: Seat = view.seat ?? "a";
   const bJoined = plan.couple.seats.b.joined;
   const ask = view.couple?.deleteAsk;
   const hasGuest = !!view.couple?.hasGuestLink;
+  const { href } = useStage();
+  const hasLiving = stagesFor(view.role, plan.kind, !!plan.plantingDay).some((s) => s.id === "living");
+  // a design begun alone has a page for who it hopes to meet
+  const alone = isLand && !bJoined;
 
   const [all, setAll] = useState<Links | null>(null);
   const [round, setRound] = useState(0);
@@ -58,6 +238,7 @@ export default function SettingsStage() {
 
   const speakersValue = settings.speakers.join("");
   const nameOf = (s: Seat) => cap(who(plan, s).call);
+  const otherOne = (s: Seat) => (isLand ? who(plan, s).name ?? "Your co-designer" : cap(who(plan, s).call));
 
   async function rotate(kind: Kind) {
     const r = await act({ step: "link.rotate", kind });
@@ -93,7 +274,7 @@ export default function SettingsStage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `our-wedding-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `${isLand ? "my-design" : "our-wedding"}-${new Date().toISOString().slice(0, 10)}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -112,9 +293,9 @@ export default function SettingsStage() {
 
   if (goodbye) {
     return (
-      <Page title="Goodbye" lead="Everything has been deleted. Thank you for walking this with us.">
+      <Page title="Goodbye" lead="Everything has been deleted. Thank you for walking this with me.">
         <ButtonRow className="mt-4">
-          <Button href="/games/wedding">Go to the door</Button>
+          <Button href="/space">Go to Space of Love</Button>
         </ButtonRow>
       </Page>
     );
@@ -133,8 +314,41 @@ export default function SettingsStage() {
 
   return (
     <Page title={copy.title} lead={copy.lead}>
-      <Card className="mt-2">
-        <h2 className="m-0 text-[1.3rem] font-medium">The wedding day</h2>
+      {isLand ? <PlantingDayCall className="mt-2" /> : null}
+
+      {hasLiving ? (
+        <Card className={isLand ? "mt-4" : "mt-2"} as="section" aria-labelledby="forwhom-link">
+          <h2 id="forwhom-link" className="m-0 text-[1.3rem] font-medium">
+            {SETTINGS_MORE.forWhom.title}
+          </h2>
+          <p className="wr-hint">{SETTINGS_MORE.forWhom.text}</p>
+          <ButtonRow className="mt-2">
+            <Button variant="outline" href={`${href("living")}#forwhom`}>
+              {SETTINGS_MORE.forWhom.link}
+            </Button>
+          </ButtonRow>
+        </Card>
+      ) : (
+        <div className={isLand ? "mt-4" : "mt-2"}>
+          <ForWhom />
+        </div>
+      )}
+
+      {alone ? (
+        <details className="mt-4 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
+          <summary className="min-h-[44px] cursor-pointer py-2 text-[1rem] font-medium">
+            <span>Who I hope to meet, if I want to say it</span>
+          </summary>
+          <div className="mt-2">
+            <WhoIHopeToMeet />
+          </div>
+        </details>
+      ) : null}
+
+      {isLand ? null : (
+      <>
+      <Card className="mt-4">
+        <h2 className="m-0 text-[1.3rem] font-medium">{unwed(plan, "The wedding day")}</h2>
         <Segmented
           label="Who speaks from the mound, and in what order"
           options={[
@@ -167,7 +381,7 @@ export default function SettingsStage() {
 
       <Card className="mt-4">
         <h2 className="m-0 text-[1.3rem] font-medium">My Family Day</h2>
-        <p className="wr-hint">One day a year, everyone who belongs to this land comes back. The books set it on the twenty-ninth of August. Choose your own.</p>
+        <p className="wr-hint">One day a year, everyone who belongs to this land comes back. The books name the twenty-ninth of August. Choose your own.</p>
         <div className="grid grid-cols-2 gap-3">
           <Select label="Month" value={String(month)} onChange={(e) => setFamilyDay(Number(e.target.value), day)} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
           <Select
@@ -185,6 +399,8 @@ export default function SettingsStage() {
           />
         </div>
       </Card>
+      </>
+      )}
 
       <Card className="mt-4">
         <h2 className="m-0 text-[1.3rem] font-medium">My email</h2>
@@ -220,9 +436,21 @@ export default function SettingsStage() {
           <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
         ) : all ? (
           <>
-            {linkCard("me", "My private link", "Keep it like a house key. It opens your wedding as you.", all.me)}
-            {linkCard("invite", "Invitation for your beloved", "Not used yet. The first person to open it becomes your beloved.", all.invite, "Come and plan our wedding with me.")}
-            {linkCard("elder", "Link for your elders", "They see the design and can leave thoughts.", all.elder)}
+            {linkCard("me", isLand ? LAND_COPY.mine : "My private link", isLand ? LAND_COPY.meNote : "Keep it like a house key. It opens your wedding as you.", all.me)}
+            {linkCard(
+              "invite",
+              isLand ? LAND_COPY.inviteTitle : "Invitation for your beloved",
+              isLand ? LAND_COPY.inviteNote : "Not used yet. The first person to open it becomes your beloved.",
+              all.invite,
+              isLand ? LAND_COPY.inviteShare : "Come and plan our wedding with me.",
+            )}
+            {linkCard(
+              "elder",
+              isLand ? LAND_COPY.elderLinkTitle : "Link for your elders",
+              isLand ? LAND_COPY.elderSettingsNote : "They see the design and can leave thoughts.",
+              all.elder,
+            )}
+            {isLand ? null : (
             <div className="mt-6">
               <Check
                 label="An open link for guests"
@@ -232,16 +460,19 @@ export default function SettingsStage() {
               />
               {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, "Come and choose a tree for our wedding.") : null}
             </div>
+            )}
           </>
         ) : (
           <p className="mt-2">One moment, while the links are found.</p>
         )}
       </Card>
 
+      <ShareCard />
+
       {!sample ? (
         <Card className="mt-4">
           <h2 className="m-0 text-[1.3rem] font-medium">Download everything</h2>
-          <p className="wr-hint">One file with the whole wedding in it: the plan, the circle and your notes. Keep it somewhere safe.</p>
+          <p className="wr-hint">{isLand ? LAND_COPY.downloadHint : unwed(plan, "One file with the whole wedding in it: the design, the circle and your notes. Keep it somewhere safe.")}</p>
           <ButtonRow className="mt-2">
             <Button variant="outline" onClick={() => void download()} disabled={exporting === "working"}>
               {exporting === "working" ? "Preparing" : "Download everything"}
@@ -255,7 +486,7 @@ export default function SettingsStage() {
         <h2 id="priv" className="m-0 text-[1.3rem] font-medium">
           How this is kept private
         </h2>
-        {PRIVACY_NOTE.map((p) => (
+        {(isLand ? LAND_COPY.privacy : PRIVACY_NOTE.map((p) => unwed(plan, p))).map((p) => (
           <p key={p.slice(0, 20)} className="mt-3 text-[1rem] text-[var(--wr-soft)]">
             {p}
           </p>
@@ -268,7 +499,7 @@ export default function SettingsStage() {
           <>
             <Notice tone="care" title="A delete is waiting">
               <p className="m-0">
-                {ask.by === me ? "You" : cap(who(plan, ask.by).call)} asked to delete this wedding on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
+                {ask.by === me ? "You" : otherOne(ask.by)} asked to delete this {isLand ? "design" : "wedding"} on {fmt(new Date(ask.at))}. It will be deleted on {fmt(deadline)}. Until then, you can both download a copy.
               </p>
             </Notice>
             {ask.by === me ? (
@@ -282,8 +513,14 @@ export default function SettingsStage() {
         ) : (
           <>
             <p className="wr-hint">
-              This removes the plan, the circle and every link, for good.{" "}
-              {bJoined ? "Because your beloved has joined, it waits three days first, so they can save a copy." : "Your beloved has not joined, so it happens at once."}
+              {isLand ? LAND_COPY.deleteHint : "This removes the design, the circle and every link, for good."}{" "}
+              {isLand
+                ? bJoined
+                  ? LAND_COPY.deleteWaits
+                  : LAND_COPY.deleteNow
+                : bJoined
+                  ? "Because your beloved has joined, it waits three days first, so they can save a copy."
+                  : "Your beloved has not joined, so it happens at once."}
             </p>
             <form
               onSubmit={(e) => {

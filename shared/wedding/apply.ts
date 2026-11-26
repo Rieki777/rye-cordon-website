@@ -7,12 +7,14 @@
  * copied first.
  */
 
-import { spotNumbers } from "./land";
+import { defaultLand, spotNumbers } from "./land";
+import { circleOpen } from "./stages";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
 import {
   LIMITS,
   ROLE_KIND,
+  VOW_PARTS,
   type Actor,
   type Claim,
   type DocName,
@@ -22,6 +24,11 @@ import {
   type Point,
   type Seat,
   type Word,
+  isLine,
+  type Layer,
+  type PlaceFacts,
+  type PlanKind,
+  type Shared,
 } from "./types";
 
 export interface ApplyCtx {
@@ -42,6 +49,12 @@ export interface Applied {
 }
 
 export interface NewWedding {
+  /** absent means a wedding */
+  kind?: PlanKind;
+  /** already a couple, now marrying a land */
+  together?: boolean;
+  /** a land design's name */
+  name?: string;
   a: { word: Word; name?: string };
   b: { word: Word; name?: string };
   /** opening words seat a wrote, if any */
@@ -75,6 +88,19 @@ function cleanGift(g: Omit<ItemIn["gift"], "date"> & { date?: string | null }): 
   return out;
 }
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const sameEmail =(a: string | undefined, b: string | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+/** an id that really is a key of this plain object, never one it inherits ("constructor", "__proto__") */
+const owns = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+
+/** A song's address: only http and https are kept. Anything else (javascript:, data:, file:) is refused. */
+export function isWebAddress(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 const onLand = (land: Pick<Land, "widthM" | "depthM">, p: Point) =>
   p.x >= 0 && p.x <= land.widthM && p.y >= 0 && p.y <= land.depthM;
 const clampTo = (land: Pick<Land, "widthM" | "depthM">, p: Point): Point => ({
@@ -98,15 +124,14 @@ function freshDocs(wid: string, now: string): Docs {
       couple: {
         seats: { a: { word: "God", joined: false }, b: { word: "Goddess", joined: false } },
       },
+      // a new design begins on a soft, irregular, oblong piece of land of about a hectare: never a square
       land: {
         mode: "have",
-        widthM: 100,
-        depthM: 100,
         hemisphere: "N",
         climate: "temperate",
         upIs: "N",
-        gate: { x: 50, y: 100 },
         places: [],
+        ...defaultLand(wid),
       },
       items: [],
       notes: [],
@@ -136,7 +161,68 @@ export function newDocs(wid: string, input: NewWedding, ctx: ApplyCtx): Docs {
   d.plan.couple.seats.b = { word: input.b.word, joined: false };
   if (input.b.name?.trim()) d.plan.couple.seats.b.name = input.b.name.trim();
   if (input.email?.trim()) d.priv.emails.a = input.email.trim();
+  if (input.kind === "land") d.plan.kind = "land";
+  if (input.together) d.plan.couple.together = true;
+  if (input.name?.trim()) d.plan.name = input.name.trim().slice(0, LIMITS.name);
   return d;
+}
+
+/** Mark a design as shared with everyone, or as private again (null). The commons route calls this after it has written or removed the public copy. */
+export function withShared(docs: Docs, shared: Shared | null, ctx: ApplyCtx): Docs {
+  const plan = structuredClone(docs.plan);
+  if (shared) plan.shared = shared;
+  else delete plan.shared;
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
+}
+
+/**
+ * Keep what the open data says about this place (or forget it, with null).
+ * The place lookup route calls this. Where the couple had not yet chosen, the
+ * facts also fill in the hemisphere, climate, zone, ecoregion name and wind;
+ * anything they chose themselves is left as they chose it, unless `fill` says
+ * to replace it.
+ */
+export function withPlaceFacts(
+  docs: Docs,
+  facts: PlaceFacts | null,
+  fill: { climate?: Land["climate"]; replace?: boolean },
+  ctx: ApplyCtx,
+): Docs {
+  const plan = structuredClone(docs.plan);
+  const land = plan.land;
+  if (!facts) {
+    delete land.facts;
+  } else {
+    land.facts = facts;
+    land.hemisphere = facts.lat < 0 ? "S" : "N";
+    if (fill.climate && (fill.replace || !docs.plan.land.facts)) land.climate = fill.climate;
+    if (facts.zone !== undefined && (fill.replace || land.zone === undefined)) land.zone = Math.min(13, Math.max(1, Math.round(facts.zone)));
+    if (facts.ecoregion && (fill.replace || !land.ecoregion)) land.ecoregion = facts.ecoregion.slice(0, LIMITS.name);
+    if (facts.windFrom && (fill.replace || !land.windFrom)) land.windFrom = facts.windFrom;
+    if (facts.slopeFaces && (fill.replace || !land.slopeFaces)) land.slopeFaces = facts.slopeFaces;
+  }
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
+}
+
+/**
+ * Lay a new ground picture under the map, or take it away (null). The upload
+ * route calls this after it has stored the picture. It starts stretched across
+ * the land's width; the couple then set its true scale by measuring two points.
+ */
+export function withLandImage(docs: Docs, img: { id: string; pxW: number; pxH: number } | null, ctx: ApplyCtx): Docs {
+  const plan = structuredClone(docs.plan);
+  if (img) {
+    plan.land.image = { id: img.id, pxW: img.pxW, pxH: img.pxH, at: { x: 0, y: 0 }, mPerPx: plan.land.widthM / img.pxW, fade: 0.9, scaled: false };
+  } else {
+    delete plan.land.image;
+  }
+  plan.v += 1;
+  plan.updatedAt = ctx.now;
+  return { ...docs, plan };
 }
 
 /** The second partner opens their invite: seat b joins. */
@@ -188,7 +274,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
   };
 
   /** does this actor hold this claim? */
-  const owns = (c: Claim) =>
+  const holds = (c: Claim) =>
     (!!actor.guestId && c.guestId === actor.guestId) || (!!actor.householdId && c.householdId === actor.householdId);
 
   const liveClaim = (id: string) => {
@@ -203,7 +289,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     const c = circle.claims.find((x) => x.id === id)!;
     c.releasedAt = ctx.now;
     if (docs.day.arrived.includes(id)) mut("day").arrived = docs.day.arrived.filter((x) => x !== id);
-    if (id in docs.priv.guestEmails) delete mut("priv").guestEmails[id];
+    if (owns(docs.priv.guestEmails, id)) delete mut("priv").guestEmails[id];
   }
 
   /** build a stored item from what a partner sent */
@@ -223,10 +309,27 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.at) it.at = point(src.at, land);
     if (src.row) it.row = point(src.row, land);
     if (src.area) it.area = { ...src.area };
+    if (isLine(src.role)) {
+      if (!src.path) throw new StepError("bad", "a line needs its points");
+      it.path = src.path.map((p) => point(p, land));
+      it.at = it.path[0];
+      delete it.row;
+      delete it.area;
+    }
+    if (src.role === "layer-plant") {
+      if (!src.layer) throw new StepError("bad", "which layer");
+      it.layer = src.layer as Layer;
+    }
+    if (src.growing) it.growing = src.growing;
+    if (src.look && (src.role === "house" || src.role === "building")) it.look = src.look;
+    if (src.windows?.length) it.windows = Array.from(new Set(src.windows)) as Item["windows"];
+    if (src.style && src.role === "garden") it.style = src.style;
+    if (src.mix?.length) it.mix = Array.from(new Set(src.mix));
     if (src.round) it.round = src.round;
     if (src.variety) it.variety = src.variety;
     if (src.size) it.size = src.size;
     if (src.childName) it.childName = src.childName;
+    if (src.remembrance && ROLE_KIND[src.role] === "plant") it.remembrance = true;
     if (src.partnerOf && ids.has(src.partnerOf)) it.partnerOf = src.partnerOf;
     if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
     return it;
@@ -261,6 +364,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
   switch (step.step) {
     /* ---- the couple ---- */
     case "couple.set": {
+      // the other seat's word, name and opening words may be set for them only until they join;
+      // after that each writes their own
+      if (step.seat !== seat() && docs.plan.couple.seats[step.seat].joined) {
+        if (step.word !== undefined || step.name !== undefined || step.ownWords !== undefined) {
+          throw new StepError("not-allowed", "their own name, word and opening words");
+        }
+      }
       const s = mut("plan").couple.seats[step.seat];
       if (step.word) s.word = step.word;
       if (step.name !== undefined) {
@@ -273,6 +383,19 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (w) s.ownWords = w;
         else delete s.ownWords;
       }
+      if (step.vows) {
+        // each partner writes their own words, never the other's
+        if (step.seat !== seat()) throw new StepError("not-allowed", "their own words");
+        const vows = { ...(s.vows ?? {}) };
+        for (const part of VOW_PARTS) {
+          const v = step.vows[part];
+          if (v === undefined) continue;
+          if (v?.trim()) vows[part] = v.trim();
+          else delete vows[part];
+        }
+        if (Object.keys(vows).length) s.vows = vows;
+        else delete s.vows;
+      }
       break;
     }
     case "couple.story": {
@@ -283,6 +406,21 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         else delete c.howWeMet;
       }
       if (step.children !== undefined) c.children = step.children;
+      break;
+    }
+
+    case "plan.plantingDay": {
+      if (docs.plan.kind !== "land") throw new StepError("bad", "a wedding already has its day");
+      if (!step.on && docs.circle.claims.some(isLive)) throw new StepError("has-claims", "planting day");
+      const plan = mut("plan");
+      if (step.on) plan.plantingDay = true;
+      else delete plan.plantingDay;
+      break;
+    }
+    case "plan.name": {
+      const plan = mut("plan");
+      if (step.name?.trim()) plan.name = step.name.trim();
+      else delete plan.name;
       break;
     }
 
@@ -311,9 +449,41 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.at) it.at = clampTo(land, it.at);
         if (it.row) it.row = clampTo(land, it.row);
       }
+      for (const it of plan.items) if (it.path) it.path = it.path.map((p) => clampTo(land, p));
       for (const n of plan.notes) n.at = clampTo(land, n.at);
       for (const s of plan.elders.suggestions) s.at = clampTo(land, s.at);
       land.gate = clampTo(land, land.gate);
+      if (step.boundary !== undefined) {
+        if (step.boundary === null) {
+          delete land.boundary;
+          delete land.boundarySoft;
+        } else {
+          land.boundary = step.boundary.map((p) => clampTo(land, p));
+          // a line someone draws or moves is theirs: it keeps its true corners unless they ask for the curve
+          if (step.boundarySoft) land.boundarySoft = true;
+          else delete land.boundarySoft;
+        }
+      } else if (land.boundary) {
+        land.boundary = land.boundary.map((p) => clampTo(land, p));
+      }
+      if (step.boundary === undefined && step.boundarySoft !== undefined && land.boundary) {
+        if (step.boundarySoft) land.boundarySoft = true;
+        else delete land.boundarySoft;
+      }
+      if (step.ecoregion !== undefined) {
+        if (step.ecoregion?.trim()) land.ecoregion = step.ecoregion.trim();
+        else delete land.ecoregion;
+      }
+      if (step.image !== undefined) {
+        if (step.image === null) delete land.image;
+        else if (land.image) {
+          const im = step.image;
+          if (im.at) land.image.at = { x: im.at.x, y: im.at.y };
+          if (im.mPerPx !== undefined) land.image.mPerPx = im.mPerPx;
+          if (im.fade !== undefined) land.image.fade = im.fade;
+          if (im.scaled !== undefined) land.image.scaled = im.scaled;
+        }
+      }
       if (step.gate) land.gate = point(step.gate, land);
       break;
     }
@@ -333,6 +503,28 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (step.name) p.name = step.name;
       if (step.note !== undefined) p.note = step.note;
       if (step.felt !== undefined) p.felt = step.felt;
+      if (step.knewOn !== undefined) {
+        if (step.knewOn) p.knewOn = step.knewOn;
+        else delete p.knewOn;
+      }
+      break;
+    }
+    case "place.visit": {
+      const was = docs.plan.land.places.find((p) => p.id === step.id);
+      if (!was) throw new StepError("not-found", "place");
+      if ((was.visits?.length ?? 0) >= LIMITS.visits) throw new StepError("full", "visits");
+      const p = mut("plan").land.places.find((x) => x.id === step.id)!;
+      const visits = [...(p.visits ?? []), { date: step.date, ...(step.note?.trim() ? { note: step.note.trim() } : {}) }];
+      visits.sort((a, b) => a.date.localeCompare(b.date));
+      p.visits = visits;
+      break;
+    }
+    case "place.unvisit": {
+      const was = docs.plan.land.places.find((p) => p.id === step.id);
+      if (!was?.visits?.[step.index]) throw new StepError("not-found", "visit");
+      const p = mut("plan").land.places.find((x) => x.id === step.id)!;
+      p.visits = (p.visits ?? []).filter((_, i) => i !== step.index);
+      if (!p.visits.length) delete p.visits;
       break;
     }
     case "place.remove": {
@@ -376,10 +568,33 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const row = p.row ? point(p.row) : undefined;
       const known = new Set(docs.plan.items.filter((i) => i.id !== old.id).map((i) => i.id));
       const it = mut("plan").items.find((i) => i.id === step.id)!;
-      const { gift, partnerOf, companionOf, at: _at, row: _row, ...rest } = p;
+      const { gift, partnerOf, companionOf, at: _at, row: _row, path, layer, role, ...rest } = p;
+      // what an item is stays what it is, except among the plants and among the places that share a shape
+      if (role && role !== it.role) {
+        if (isLine(role) !== isLine(it.role) || (role === "layer-plant") !== (it.role === "layer-plant")) throw new StepError("bad", "role");
+        it.role = role;
+      }
       Object.assign(it, rest);
       if (at) it.at = at;
       if (row) it.row = row;
+      if (isLine(it.role)) {
+        if (path) it.path = path.map((q) => point(q));
+        else if (at && it.path) {
+          // moving a line moves every point of it
+          const dx = at.x - it.path[0].x;
+          const dy = at.y - it.path[0].y;
+          it.path = it.path.map((q) => clampTo(docs.plan.land, { x: q.x + dx, y: q.y + dy }));
+        }
+        if (it.path) it.at = it.path[0];
+      }
+      if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
+      // a remembrance is kept only as true, and only on a plant
+      if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
+      if (it.style && it.role !== "garden") delete it.style;
+      if (it.mix) {
+        it.mix = Array.from(new Set(it.mix));
+        if (!it.mix.length) delete it.mix;
+      }
       if (gift) it.gift = cleanGift({ ...it.gift, ...gift });
       if (partnerOf !== undefined) {
         if (known.has(partnerOf)) it.partnerOf = partnerOf;
@@ -405,7 +620,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       for (const n of plan.notes) if (n.itemId === step.id) delete n.itemId;
       for (const s of plan.elders.suggestions) if (s.itemId === step.id) delete s.itemId;
       const day = docs.day;
-      if (day.order.includes(step.id) || day.spots?.[step.id] !== undefined || day.planted.includes(step.id)) {
+      if (day.order.includes(step.id) || (!!day.spots && owns(day.spots, step.id)) || day.planted.includes(step.id)) {
         const d = mut("day");
         d.order = d.order.filter((x) => x !== step.id);
         if (d.spots) delete d.spots[step.id];
@@ -508,11 +723,17 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (step.crowning) s.crowning = step.crowning;
       if (step.familyDay) s.familyDay = step.familyDay;
       if (step.holidays !== undefined) s.holidays = step.holidays;
+      if (step.forWhom !== undefined) {
+        if (step.forWhom?.trim()) s.forWhom = step.forWhom.trim();
+        else delete s.forWhom;
+      }
       break;
     }
 
     /* ---- households ---- */
     case "household.add": {
+      // a land design asks its households only once it has called a planting day
+      if (!circleOpen(docs.plan)) throw new StepError("not-allowed", "a land design asks its households for a planting day");
       if (docs.circle.households.length >= LIMITS.households) throw new StepError("full", "households");
       id = ctx.id();
       const h: Docs["circle"]["households"][number] = { id, name: step.name, praise: step.praise };
@@ -539,7 +760,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       mut("circle");
       for (const c of live) releaseClaim(c.id);
       out.circle.households = out.circle.households.filter((h) => h.id !== step.id);
-      delete mut("priv").gens.households[step.id];
+      if (owns(docs.priv.gens.households, step.id)) delete mut("priv").gens.households[step.id];
       break;
     }
 
@@ -582,7 +803,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "claim.release": {
       const c = liveClaim(step.id);
-      if (!isPartner && !owns(c)) throw new StepError("not-yours", "claim");
+      if (!isPartner && !holds(c)) throw new StepError("not-yours", "claim");
       releaseClaim(c.id);
       break;
     }
@@ -596,9 +817,27 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       break;
     }
     case "claim.mine": {
+      // On a new phone: "this one is mine". It may never seize a claim that belongs to a live other person:
+      // a household's claim only to a session of that same household; a claim made through the open guest
+      // link only with the email that was kept for it (the couple can set one with claim.email); nothing else.
       const c = liveClaim(step.id);
       if (!sameName(c.name, step.name)) throw new StepError("not-yours", "claim");
+      if (c.householdId) {
+        if (actor.role !== "household" || actor.householdId !== c.householdId) throw new StepError("not-yours", "claim");
+      } else {
+        const kept = owns(docs.priv.guestEmails, c.id) ? docs.priv.guestEmails[c.id] : undefined;
+        if (c.byCouple || actor.role !== "guest" || !sameEmail(kept, step.email)) throw new StepError("not-yours", "claim");
+      }
+      if (c.guestId === actor.guestId) break;
       mut("circle").claims.find((x) => x.id === c.id)!.guestId = actor.guestId;
+      break;
+    }
+    case "claim.email": {
+      // the couple keeps (or clears) the email a guest can use to say "this one is mine" on another phone
+      const c = liveClaim(step.id);
+      const p = mut("priv");
+      if (step.email?.trim()) p.guestEmails[c.id] = step.email.trim();
+      else if (owns(p.guestEmails, c.id)) delete p.guestEmails[c.id];
       break;
     }
 
@@ -663,6 +902,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "song.add": {
       if (docs.circle.songs.length >= MAX_SONGS) throw new StepError("full", "songs");
+      if (step.url && !isWebAddress(step.url)) throw new StepError("bad", "a song's address is http or https");
       id = ctx.id();
       mut("circle").songs.push({ id, title: step.title, ...(step.url ? { url: step.url } : {}) });
       break;
@@ -750,7 +990,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "day.arrive": {
       const c = liveClaim(step.claimId);
-      if (!isPartner && !owns(c)) throw new StepError("not-yours", "claim");
+      if (!isPartner && !holds(c)) throw new StepError("not-yours", "claim");
       const d = mut("day");
       d.arrived = d.arrived.filter((x) => x !== c.id);
       if (step.here) d.arrived.push(c.id);
@@ -759,7 +999,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "item.planted": {
       itemOrThrow(step.itemId);
       if (!isPartner) {
-        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && owns(c));
+        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && holds(c));
         if (!held) throw new StepError("not-yours", "item");
       }
       const d = mut("day");
@@ -779,9 +1019,26 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
 
     /* ---- after ---- */
+    case "kin.add": {
+      if ((docs.after.kin?.length ?? 0) >= LIMITS.kin) throw new StepError("full", "kin");
+      id = ctx.id();
+      const after = mut("after");
+      after.kin = [...(after.kin ?? []), { id, name: step.name, ...(step.note?.trim() ? { note: step.note.trim() } : {}) }];
+      break;
+    }
+    case "kin.remove": {
+      if (!docs.after.kin?.some((k) => k.id === step.id)) throw new StepError("not-found", "kin");
+      const after = mut("after");
+      after.kin = (after.kin ?? []).filter((k) => k.id !== step.id);
+      if (!after.kin.length) delete after.kin;
+      break;
+    }
     case "journal.add": {
       const after = docs.after;
       if (after.journal.length >= LIMITS.journal) throw new StepError("full", "journal");
+      if (step.photo && after.journal.filter((j) => j.photo).length >= LIMITS.photos) throw new StepError("full", "photos");
+      // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
+      if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);
       id = ctx.id();
       if (isPartner) {
@@ -794,10 +1051,14 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           seat: s,
           text: step.text,
           createdAt: ctx.now,
+          ...(step.private ? { private: true } : {}),
+          ...(step.photo ? { photo: { ...step.photo } } : {}),
         });
       } else {
+        // only a partner keeps a note to themselves; say so rather than dropping it without a word
+        if (step.private) throw new StepError("not-allowed", "only a partner keeps a private note");
         if (!step.itemId || !step.name) throw new StepError("bad", "a guest names the tree and themselves");
-        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && owns(c));
+        const held = docs.circle.claims.some((c) => c.itemId === step.itemId && isLive(c) && holds(c));
         if (!held) throw new StepError("not-yours", "item");
         const name = needText(step.name);
         const text = needText(step.text);
@@ -809,6 +1070,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           guestId: actor.guestId,
           text,
           createdAt: ctx.now,
+          ...(step.photo ? { photo: { ...step.photo } } : {}),
         });
       }
       break;
@@ -858,7 +1120,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           break;
         case "household": {
           if (!step.id) throw new StepError("bad", "household id");
-          if (!(step.id in gens.households)) throw new StepError("not-found", "household");
+          if (!owns(gens.households, step.id) || !docs.circle.households.some((h) => h.id === step.id)) throw new StepError("not-found", "household");
           gens.households[step.id] += 1;
           break;
         }
@@ -866,6 +1128,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       break;
     }
     case "guestLink.set": {
+      // turning it off is always fine; turning it on needs a circle to open
+      if (step.on && !circleOpen(docs.plan)) throw new StepError("not-allowed", "a land design opens its guest link for a planting day");
       const gens = mut("priv").gens;
       const old = gens.guest;
       if (step.on) {

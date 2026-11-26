@@ -6,6 +6,10 @@
  * pages mount; it is not part of index.css.
  */
 
+/* the layers are named in the same order as Tailwind's, so a utility such as mt-4 still beats a wr- rule */
+@layer theme, base, components, utilities;
+
+@layer components {
 .wr,
 [class*="wr-"] {
   --wr-paper: #fbf6ea;
@@ -24,8 +28,11 @@
   --wr-line: #e2d6bc;
   --wr-line-strong: #b9a77f;
   --wr-sage: #e4edd6;
-  --wr-warm-red: #c4572f;
-  --wr-care: #f8e9e1;
+  --wr-bark: #7a5230;
+  --wr-bark-wash: #f4eadb;
+  --wr-tan: #c9b88f;
+  --wr-warm-red: #7a5230;
+  --wr-care: #f4eadb;
   --wr-serif: "Newsreader", Georgia, "Times New Roman", serif;
   --wr-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --wr-hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
@@ -64,7 +71,7 @@
 .wr-eyebrow {
   margin: 0 0 8px;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -102,68 +109,127 @@
   justify-content: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 18px;
-  border: 2px solid transparent;
-  border-radius: 6px;
+  padding: 0 20px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
   font-family: var(--wr-mono);
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   line-height: 1.2;
   text-transform: uppercase;
   text-decoration: none;
+  /* a mono-caps label never breaks onto a second line; a label too long for a pill uses the quiet link instead */
+  white-space: nowrap;
+  max-width: 100%;
   cursor: pointer;
-  transition: background-color 0.15s, border-color 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 .wr-btn-large {
   min-height: 54px;
-  padding: 0 26px;
-  font-size: 0.92rem;
+  padding: 0 28px;
+  font-size: 0.875rem;
 }
+/* the wedding day's thumb-sized pills: the same primary and outline pills, full width, 56 px and up */
+.wr-btn-day {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+.wr-btn-day-huge {
+  min-height: 64px;
+  font-size: 0.9375rem;
+}
+/*
+ * A label too long for a mono-caps pill keeps the pill but speaks in sentence
+ * case, in the serif: the guild offer, and two pills side by side in a narrow
+ * column (Duplicate, Place more like this). It may take two lines; caps never do.
+ */
+.wr-btn-sentence,
+.wr-btn-gold,
+.grid-cols-2 > .wr-btn:not(.wr-btn-day):not(.wr-btn-quiet) {
+  font-family: var(--wr-serif);
+  font-size: 1rem;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+@media (max-width: 520px) {
+  /* a phone: a little less air in and around the letters, so a pill holds its label on one line */
+  .wr-btn:not(.wr-btn-quiet) {
+    padding-left: 14px;
+    padding-right: 14px;
+    letter-spacing: 0.07em;
+  }
+}
+/* the one primary pill: forest, mono caps, a tan offset shadow, as on the main site */
 .wr-btn-solid {
   background: var(--wr-forest);
   border-color: var(--wr-forest);
   color: #fff;
+  box-shadow: 4px 5px 0 var(--wr-tan);
 }
-.wr-btn-solid:hover {
+.wr-btn-solid:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-forest-dark);
+  box-shadow: 5px 7px 0 var(--wr-tan);
 }
-.wr-btn-outline {
-  background: transparent;
+/* the one outline pill */
+.wr-btn-outline,
+.wr-btn-gold {
+  background: var(--wr-card);
   border-color: var(--wr-forest);
-  color: var(--wr-forest);
+  color: var(--wr-forest-dark);
 }
-.wr-btn-outline:hover {
+.wr-btn-outline:hover:not(:disabled):not([aria-disabled="true"]),
+.wr-btn-gold:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-sage);
 }
+/* the one quiet link: serif, underlined, no box */
 .wr-btn-quiet {
+  min-height: 44px;
+  padding: 0 10px;
   background: transparent;
-  color: var(--wr-soft);
+  color: var(--wr-forest-dark);
+  font-family: var(--wr-serif);
+  font-size: 1.02rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: var(--wr-line-strong);
+  white-space: normal;
 }
-.wr-btn-quiet:hover {
+.wr-btn-quiet:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--wr-sage);
-}
-.wr-btn-gold {
-  background: var(--wr-gold-wash);
-  border-color: var(--wr-gold);
-  color: var(--wr-ink);
-}
-.wr-btn-gold:hover {
-  background: #ffedaa;
+  text-decoration-color: var(--wr-forest);
 }
 .wr-btn:disabled,
 .wr-btn[aria-disabled="true"] {
-  opacity: 0.55;
+  opacity: 0.6;
   cursor: not-allowed;
+  box-shadow: none;
+}
+/* a resting primary pill often carries a message ("Getting your land ready"): it stays readable, 7:1, and looks
+   at rest by its pale fill, dashed edge and missing shadow rather than by fading */
+.wr-btn-solid:disabled,
+.wr-btn-solid[aria-disabled="true"] {
+  opacity: 1;
+  background: var(--wr-sage);
+  border-color: var(--wr-forest);
+  border-style: dashed;
+  color: var(--wr-forest);
 }
 .wr-btnrow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 14px 16px;
   margin-top: 16px;
 }
 
@@ -185,9 +251,10 @@
   border-color: var(--wr-gold);
   background: var(--wr-gold-pale);
 }
+/* a card that holds a note or a question: warm sage with a river edge, never a cool grey */
 .wr-card-river {
   border-color: var(--wr-river);
-  background: #e6f0ee;
+  background: #e4ecd9;
 }
 .wr-chip {
   display: inline-flex;
@@ -199,7 +266,7 @@
   border-radius: 999px;
   background: var(--wr-card);
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--wr-soft);
@@ -228,7 +295,7 @@ button.wr-chip {
 }
 .wr-stat dt {
   font-family: var(--wr-mono);
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--wr-label);
@@ -263,7 +330,7 @@ button.wr-chip {
   padding: 0;
   margin-bottom: 6px;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--wr-label);
@@ -290,15 +357,31 @@ button.wr-chip {
 .wr-seg-btn:hover {
   background: var(--wr-sage);
 }
+/* a chosen segment is a quiet fill with a strong edge, so it never reads as the primary button */
 .wr-seg-btn[aria-pressed="true"] {
-  background: var(--wr-forest);
+  background: var(--wr-sage);
   border-color: var(--wr-forest);
-  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--wr-forest);
+  color: var(--wr-forest-dark);
+  font-weight: 600;
+}
+/* a tool (Select, Place, a row, a line...) is a pill like every other button, mono caps; it shows it is on as a segment does */
+.wr-seg-btn.wr-seg-pill {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-family: var(--wr-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.wr-seg-btn.wr-seg-pill[aria-pressed="true"] {
+  font-weight: 600;
 }
 .wr-seg-sub {
   display: block;
   font-family: var(--wr-mono);
-  font-size: 0.64rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   opacity: 0.85;
@@ -312,7 +395,7 @@ button.wr-chip {
 }
 .wr-label {
   font-family: var(--wr-mono);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -327,7 +410,7 @@ button.wr-chip {
   margin: 0;
   font-size: 0.95rem;
   font-weight: 500;
-  color: #8a2e12;
+  color: var(--wr-bark);
 }
 .wr-input {
   box-sizing: border-box;
@@ -347,7 +430,8 @@ textarea.wr-input {
   resize: vertical;
 }
 .wr-input[aria-invalid="true"] {
-  border-color: #a63d1a;
+  border-color: var(--wr-bark);
+  border-width: 2px;
 }
 .wr-input::placeholder {
   color: #7a6a4d;
@@ -360,12 +444,36 @@ textarea.wr-input {
   padding: 8px 0;
   cursor: pointer;
 }
-.wr-check input {
+.wr-check input,
+.wr-radio {
   flex: none;
   width: 22px;
   height: 22px;
   margin-top: 2px;
   accent-color: var(--wr-forest);
+}
+/* a round choice in the forest, not the browser's blue */
+.wr-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  border: 2px solid var(--wr-forest);
+  border-radius: 50%;
+  background: var(--wr-card);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+}
+.wr-radio::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--wr-forest);
+  transform: scale(0);
+}
+.wr-radio:checked::before {
+  transform: scale(1);
 }
 .wr-check-text {
   display: flex;
@@ -382,7 +490,7 @@ textarea.wr-input {
 }
 .wr-progress-value {
   font-family: var(--wr-mono);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   color: var(--wr-soft);
 }
@@ -480,6 +588,14 @@ textarea.wr-input {
   .wr-btn {
     transition: none;
   }
+  .wr-stagenav-wrap::before,
+  .wr-stagenav-wrap::after {
+    transition: none;
+  }
+  .skip-to-content {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /* ---------------- the direct canon ---------------- */
@@ -495,7 +611,7 @@ textarea.wr-input {
   min-height: 44px;
   padding: 8px 14px;
   font-family: var(--wr-mono);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 500;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -521,7 +637,7 @@ textarea.wr-input {
   padding: 0;
   list-style: none;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.5;
   letter-spacing: 0.04em;
   color: var(--wr-label);
@@ -535,8 +651,34 @@ textarea.wr-input {
 /* ---------------- the stages ---------------- */
 
 .wr-stagenav-wrap {
+  position: relative;
   min-width: 0;
   max-width: 100%;
+}
+/* a soft fade at an edge that has more pills past it */
+.wr-stagenav-wrap::before,
+.wr-stagenav-wrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 28px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.wr-stagenav-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--wr-paper), rgba(251, 246, 234, 0));
+}
+.wr-stagenav-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--wr-paper), rgba(251, 246, 234, 0));
+}
+.wr-stagenav-wrap[data-more-left="true"]::before,
+.wr-stagenav-wrap[data-more-right="true"]::after {
+  opacity: 1;
 }
 .wr-stagenav {
   display: flex;
@@ -552,6 +694,22 @@ textarea.wr-input {
   flex: none;
   scroll-snap-align: center;
 }
+/* on a phone the row scrolls: a pill brought into view never stops under the fade */
+.wr-stagenav {
+  scroll-padding-inline: 28px;
+}
+/* on a wide screen there is room for every stage: the row wraps onto two lines, and nothing is ever cut */
+@media (min-width: 1024px) {
+  .wr-stagenav {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+  .wr-stagenav-wrap::before,
+  .wr-stagenav-wrap::after {
+    display: none;
+  }
+}
 .wr-stage-link {
   display: inline-flex;
   align-items: center;
@@ -563,7 +721,7 @@ textarea.wr-input {
   background: var(--wr-card);
   color: var(--wr-ink);
   font-family: var(--wr-mono);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   text-decoration: none;
@@ -600,7 +758,7 @@ textarea.wr-input {
 .wr-notice-title {
   margin: 0 0 2px;
   font-family: var(--wr-mono);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -620,7 +778,7 @@ textarea.wr-input {
 }
 .wr-notice-care {
   background: var(--wr-care);
-  border-color: var(--wr-warm-red);
+  border-color: var(--wr-bark);
 }
 
 /* ---------------- the map ---------------- */
@@ -633,6 +791,83 @@ textarea.wr-input {
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* the paintings are part of the picture, never something to grab */
+.wr-map image {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+/* dusk: fireflies drift and blink in a few groups, each at its own pace; they hold still for anyone who asks for less motion */
+.wr-map .wr-fireflies {
+  animation: wr-firefly 5.2s ease-in-out infinite;
+}
+.wr-map .wr-ff-1 {
+  animation-duration: 6.8s;
+  animation-delay: -1.4s;
+}
+.wr-map .wr-ff-2 {
+  animation-duration: 4.4s;
+  animation-delay: -2.6s;
+}
+.wr-map .wr-ff-3 {
+  animation-duration: 7.6s;
+  animation-delay: -0.7s;
+}
+.wr-map .wr-ff-4 {
+  animation-duration: 5.9s;
+  animation-delay: -3.3s;
+}
+.wr-map .wr-ff-5 {
+  animation-duration: 8.3s;
+  animation-delay: -4.8s;
+}
+.wr-map .wr-glowcaps {
+  animation: wr-glowcap 6s ease-in-out infinite;
+}
+@keyframes wr-firefly {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: translate(0, 0);
+  }
+  35% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(0.7px, -0.9px);
+  }
+  70% {
+    opacity: 0.35;
+  }
+  85% {
+    opacity: 0.95;
+    transform: translate(-0.5px, 0.4px);
+  }
+}
+@keyframes wr-glowcap {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-map .wr-fireflies,
+  .wr-map .wr-glowcaps {
+    animation: none;
+  }
+}
+/* the way past the map for a keyboard: unseen until the Tab key lands on it */
+.wr-map .wr-skip {
+  opacity: 0;
+  pointer-events: none;
+}
+.wr-map .wr-skip:focus,
+.wr-map .wr-skip:focus-visible {
+  opacity: 1;
+  outline: none;
+}
 .wr-map .wr-hit {
   cursor: pointer;
   outline: none;
@@ -644,30 +879,46 @@ textarea.wr-input {
 .wr-map .wr-hit:focus-visible .wr-ring {
   opacity: 1;
 }
+/* the button inside a name card: it goes where a tap used to go */
+.wr-map .wr-callout-btn {
+  cursor: pointer;
+  outline: none;
+}
+.wr-map .wr-callout-btn:focus-visible rect {
+  stroke: #b8741a;
+  stroke-width: 0.6%;
+}
 .wr-frame {
   position: relative;
   overflow: hidden;
   border: 1.5px solid var(--wr-line-strong);
   border-radius: 10px;
   background: var(--wr-card);
+  /* the map is a painting on a sheet of paper: a quiet shadow under the sheet */
+  box-shadow: 0 12px 22px -18px rgba(58, 47, 34, 0.6);
 }
 .wr-frame-view {
   overflow: hidden;
   touch-action: pan-y;
+  /* meadow green until the paint arrives */
+  background: #dfe8c0;
 }
 .wr-frame-content {
   transform-origin: 0 0;
 }
+/* the bar under the map wraps on a narrow map, so its zoom buttons are never cut off by the frame's edge */
 .wr-frame-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   padding: 6px 8px;
   border-top: 1.5px solid var(--wr-line);
   background: var(--wr-card);
 }
 .wr-frame-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-left: auto;
 }
@@ -746,6 +997,10 @@ textarea.wr-input {
   .wr-frame {
     border-color: #000;
     break-inside: avoid;
+    box-shadow: none;
+  }
+  .wr-frame-view {
+    background: #fff;
   }
   .wr-frame-bar {
     display: none;
@@ -758,7 +1013,7 @@ textarea.wr-input {
 .wr-shell {
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 64px 0 56px;
+  padding: 64px 0 104px;
   background: #fbf6ea;
   color: var(--wr-ink);
 }
@@ -775,6 +1030,52 @@ textarea.wr-input {
   margin: 0 auto;
   padding: 12px 16px 8px;
 }
+/*
+ * At 1024 px and up every stage starts on the same left edge as the stage
+ * pills. A text stage reads in one 760 px column; a map stage (wide) takes
+ * the whole 72rem.
+ */
+@media (min-width: 1024px) {
+  .wr-shell .wr-page,
+  .wr-shell .wr-shell-col {
+    max-width: 72rem;
+  }
+  .wr-shell .wr-page:not(.wr-page-wide) > *,
+  .wr-shell .wr-shell-col > *,
+  .wr-shell .wr-page-wide > .wr-page-head > * {
+    max-width: 760px;
+  }
+}
+
+/*
+ * The design is the one stage that takes the whole screen for its map: on a
+ * wide screen its stage pills and title share its own left edge (16 px, 24
+ * from 1280 up), so the page starts in one line from top to bottom. Every
+ * other stage keeps the 72rem column, text stages reading in 760 px of it.
+ */
+@media (min-width: 1024px) {
+  .wr-shell[data-stage="design"] .wr-shell-head {
+    max-width: 1680px;
+    /* the design's name and who you are here share one line above the pills, so the map starts higher */
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 16px;
+  }
+  .wr-shell[data-stage="design"] .wr-shell-head > .wr-eyebrow,
+  .wr-shell[data-stage="design"] .wr-shell-head > p {
+    margin-bottom: 0;
+  }
+  .wr-shell[data-stage="design"] .wr-shell-head > nav {
+    flex-basis: 100%;
+  }
+}
+@media (min-width: 1280px) {
+  .wr-shell[data-stage="design"] .wr-shell-head {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
 
 /* a slim strip above the shell in the sample wedding */
 .wr-sample-bar {
@@ -787,6 +1088,12 @@ textarea.wr-input {
   .wr-sample-bar {
     padding-top: 80px;
   }
+}
+/* its choice starts on the same left edge as the stage pills under it */
+.wr-sample-bar > * {
+  max-width: calc(72rem - 32px);
+  margin-left: auto;
+  margin-right: auto;
 }
 /* the bar already cleared the header, so the shell must not do it twice */
 .wr-sample-bar + .wr-shell {
@@ -808,4 +1115,6 @@ textarea.wr-input {
   .wr-sample-bar {
     display: none;
   }
+}
+
 }

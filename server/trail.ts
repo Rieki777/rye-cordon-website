@@ -127,7 +127,8 @@ export function registerTrailRoutes(app: Express) {
       res.status(400).json({ error: "bad planting" });
       return;
     }
-    const ip = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() || req.ip || "?";
+    // the address the one trusted proxy saw: a header a visitor sends is never believed
+    const ip = req.ip || "?";
     if (limited(ip, parsed.data.plants.length)) {
       res.status(429).json({ error: "slow down" });
       return;

@@ -12,7 +12,7 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { INVITE } from "@shared/wedding/copy";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { coupleTitle } from "@shared/wedding/terms";
+import { dayWords } from "@shared/wedding/dayWords";
 import { claimedForMap, dateWords, OFFER_FLAG, timeWords } from "./helpers";
 import { Plain } from "./ui";
 
@@ -20,7 +20,8 @@ import { Plain } from "./ui";
 export default function InvitationStage() {
   const { view } = useWedding();
   const { href, go } = useStage();
-  const couple = coupleTitle(view.plan);
+  const w = dayWords(view.plan);
+  const couple = w.host;
   const hh = view.circle.households.find((h) => h.id === view.householdId) ?? (view.role === "household" ? view.circle.households[0] : undefined);
   const items = view.plan.items;
   const claims = view.circle.claims;
@@ -62,7 +63,7 @@ export default function InvitationStage() {
         {hh ? (
           <>
             <p className="m-0" style={{ fontFamily: "var(--wr-hand)", fontSize: "1.9rem", lineHeight: 1.18, color: "var(--wr-ink)" }}>
-              <span>{INVITE.cameToTell} </span>
+              <span>{w.invite.cameToTell} </span>
               <Plain>{hh.praise}</Plain>
             </p>
             <p className="m-0 text-right" style={{ fontFamily: "var(--wr-hand)", fontSize: "1.5rem", lineHeight: 1.1, color: "var(--wr-river-deep)" }}>
@@ -71,25 +72,25 @@ export default function InvitationStage() {
           </>
         ) : (
           <p className="m-0" style={{ fontFamily: "var(--wr-hand)", fontSize: "1.8rem", lineHeight: 1.2 }}>
-            {INVITE.welcome}
+            {w.invite.welcome}
           </p>
         )}
 
         <h1 className="wr-title m-0 mt-1" style={{ fontSize: "clamp(1.7rem, 7vw, 2.2rem)" }}>
-          {INVITE.married}
+          {w.invitation.heading}
         </h1>
         {date ? (
           <p className="m-0">
             <b>{date}</b>
             {time ? `, at ${time}` : ""}
             {view.day.placeName ? <span className="block">{view.day.placeName}</span> : null}
-            <span className="block">We welcome you to come.</span>
+            <span className="block">{w.invite.comeOn}</span>
           </p>
         ) : (
           <p className="m-0">
             <b>The day is not set yet.</b>
             {view.day.placeName ? <span className="block">{view.day.placeName}</span> : null}
-            <span className="block">We will tell you as soon as it is.</span>
+            <span className="block">{w.invite.tellYou}</span>
           </p>
         )}
 
@@ -117,9 +118,9 @@ export default function InvitationStage() {
             </div>
           </Card>
         ) : mineOfWish && wish ? (
-          <Notice tone="good" title="Your gift is chosen">
+          <Notice tone="good" title={w.bring.chosen}>
             You are bringing {wish.label}
-            {spots[wish.id] !== undefined ? `, and at dawn you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
+            {spots[wish.id] !== undefined ? `, and ${w.dawn} you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
             <a href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
               See it
             </a>
@@ -134,7 +135,7 @@ export default function InvitationStage() {
               years={5}
               spots={spots}
               claimed={claimed}
-              label="The couple's land from above. Glowing spots carry the names of guests who have already chosen a gift."
+              label={w.invitation.mapLabel}
             />
           </MapFrame>
           <div className="wr-btnrow">
@@ -145,7 +146,7 @@ export default function InvitationStage() {
         </section>
 
         <p className="m-0 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-          {INVITE.noMoney}
+          {w.bring.noMoney}
         </p>
       </div>
     </div>

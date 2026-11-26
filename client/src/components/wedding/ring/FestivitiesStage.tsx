@@ -1,29 +1,58 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The festivities: the rhyme wall where friends leave their chastushki, the
- * song list, and the schedule of gatherings and work parties. Everyone in
- * the circle can read all of it and add a rhyme. Only the couple hides a
- * rhyme, keeps the songs and keeps the schedule.
+ * song list, the games of the ten days, and the schedule of gatherings and
+ * work parties. Everyone in the circle can read all of it and add a rhyme.
+ * Only the couple hides a rhyme, keeps the songs, plans a game as a
+ * gathering and keeps the schedule. A land design that has called a planting
+ * day has this stage too, as "Gatherings": the same rhymes, songs, games and
+ * calendar, worded as gatherings the land can hold through the year.
  */
 
-import { useState, type FormEvent } from "react";
-import { Button, ButtonRow, Card, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
+import { useEffect, useState, type FormEvent } from "react";
+import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { STAGE_COPY } from "@shared/wedding/copy";
-import { who } from "@shared/wedding/terms";
+import { WELCOME_PANEL } from "@shared/wedding/canon";
+import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
+import { who, unwed } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
-import { dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
+import { GatheringForm, type GatheringValues } from "./GatheringForm";
+import { addedLine, dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
+
+/** The forty-day welcome of a child belongs with the teaching of a tree for each child. */
+const WELCOME_GATE = "child-tree";
+
+/** A form that starts filled in: `key` makes a fresh form each time a game or the welcome is picked. */
+interface Prefill {
+  key: number;
+  values: Partial<GatheringValues>;
+  /** what the person just picked, said back to them */
+  said: string;
+}
 
 export default function FestivitiesStage() {
   const { view } = useWedding();
-  const c = STAGE_COPY.festivities;
+  const land = view.plan.kind === "land";
+  const c = land ? LAND_COPY.festivities : STAGE_COPY.festivities;
   const partner = view.role === "partner";
+  const [prefill, setPrefill] = useState<Prefill | null>(null);
+  const plan = (values: Partial<GatheringValues>, said: string) => {
+    setPrefill((p) => ({ key: (p?.key ?? 0) + 1, values, said }));
+    // let the form fill in, then bring it to the middle of the screen and put the cursor on the day, the one thing it still needs
+    setTimeout(() => {
+      const card = document.getElementById("fest-add");
+      const calm = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      card?.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+      card?.querySelector<HTMLElement>('input[type="date"]')?.focus({ preventScroll: true });
+    }, 60);
+  };
   return (
-    <Page title={c.title} lead={c.lead} hand={c.hand}>
+    <Page title={c.title} lead={unwed(view.plan, c.lead)} hand={c.hand}>
       <div className="flex flex-col gap-12">
-        <Rhymes partner={partner} />
+        <Rhymes partner={partner} land={land} />
         <Songs partner={partner} />
-        <Gatherings partner={partner} />
+        <Games partner={partner} land={land} onPlan={plan} />
+        <Gatherings partner={partner} land={land} prefill={prefill} onPlan={plan} onAdded={() => setPrefill((p) => (p ? { ...p, said: "" } : p))} welcome={partner && !!view.couple?.addons[WELCOME_GATE]} />
       </div>
     </Page>
   );
@@ -33,7 +62,7 @@ const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
 /* ---------------- the rhyme wall ---------------- */
 
-function Rhymes({ partner }: { partner: boolean }) {
+function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
   const { view, act, busy, error } = useWedding();
   const planId = view.plan.id;
   const first = partner && view.seat ? (who(view.plan, view.seat).name ?? "") : "";
@@ -67,7 +96,7 @@ function Rhymes({ partner }: { partner: boolean }) {
                 <p className="wr-hint m-0 mt-2">Written by {r.name}</p>
                 {partner ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {r.hidden ? <Chip>Hidden from guests</Chip> : null}
+                    {r.hidden ? <Chip>{land ? LAND_COPY.hiddenChip : "Hidden from guests"}</Chip> : null}
                     <Button
                       variant="quiet"
                       disabled={busy}
@@ -174,19 +203,70 @@ function Songs({ partner }: { partner: boolean }) {
   );
 }
 
+/* ---------------- the games of the ten days ---------------- */
+
+function Games({ partner, land, onPlan }: { partner: boolean; land: boolean; onPlan: (values: Partial<GatheringValues>, said: string) => void }) {
+  const { view } = useWedding();
+  const g0 = land ? LAND_COPY.games : GAMES;
+  return (
+    <section aria-labelledby="fest-games">
+      <h2 id="fest-games" className={sectionHead}>
+        {g0.title}
+      </h2>
+      <p className="m-0 mb-4">{unwed(view.plan, g0.lead)}</p>
+      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        {GAMES.items.map((g) => (
+          <li key={g.id}>
+            <Card>
+              <h3 className="m-0 text-lg font-medium">{g.name}</h3>
+              <p className="m-0 mt-1">{g.how}</p>
+              {partner ? (
+                <ButtonRow className="!mt-2">
+                  <Button variant="outline" aria-label={`${GAMES.plan}: ${g.name}`} onClick={() => onPlan({ title: g.title, note: g0.planNote }, g.title)}>
+                    {GAMES.plan}
+                  </Button>
+                </ButtonRow>
+              ) : null}
+            </Card>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /* ---------------- gatherings ---------------- */
 
 const byDate = (a: Gathering, b: Gathering) => a.date.localeCompare(b.date) || (a.time ?? "").localeCompare(b.time ?? "") || a.title.localeCompare(b.title);
 
-function Gatherings({ partner }: { partner: boolean }) {
+function Gatherings({
+  partner,
+  land,
+  prefill,
+  onPlan,
+  onAdded,
+  welcome,
+}: {
+  partner: boolean;
+  land: boolean;
+  prefill: Prefill | null;
+  onPlan: (values: Partial<GatheringValues>, said: string) => void;
+  onAdded: () => void;
+  welcome: boolean;
+}) {
   const { view, act, busy } = useWedding();
   const [editing, setEditing] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ title: string; date: string } | null>(null);
+  // a new "Plan this" fills the form again, so the old "added" line goes
+  useEffect(() => {
+    if (prefill?.said) setAdded(null);
+  }, [prefill]);
   const list = [...view.circle.gatherings].sort(byDate);
 
   return (
     <section aria-labelledby="fest-gatherings">
       <h2 id="fest-gatherings" className={sectionHead}>
-        Gatherings
+        {land ? LAND_COPY.calendar : "Gatherings"}
       </h2>
       {list.length === 0 ? (
         <Empty>Nothing is on the schedule yet.</Empty>
@@ -232,12 +312,40 @@ function Gatherings({ partner }: { partner: boolean }) {
           ))}
         </ul>
       )}
+      {welcome ? (
+        <Card className="mt-5" tone="river" as="section" aria-label={WELCOME.title}>
+          <h3 className="m-0 text-lg font-medium">{WELCOME.title}</h3>
+          <p className="m-0 mt-1">{WELCOME.lead}</p>
+          <ButtonRow className="!mt-2">
+            <Button variant="outline" onClick={() => onPlan({ title: WELCOME.title, note: WELCOME.note }, WELCOME.title)}>
+              {WELCOME.button}
+            </Button>
+          </ButtonRow>
+          <div className="mt-3">
+            <CanonPanel panel={WELCOME_PANEL} />
+          </div>
+        </Card>
+      ) : null}
       {partner ? (
-        <Card className="mt-5">
+        <Card className="mt-5" id="fest-add">
           <h3 className="m-0 text-lg font-medium">Add a gathering</h3>
+          <div role="status" aria-live="polite">
+            {added ? (
+              <p className="m-0 mt-1 text-[0.95rem]" data-gathering-added>
+                {addedLine(added)}
+              </p>
+            ) : prefill?.said ? (
+              <p className="m-0 mt-1 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+                {prefill.said} is filled in below. Choose the day, and change anything you like.
+              </p>
+            ) : null}
+          </div>
           <GatheringForm
+            key={prefill?.key ?? 0}
+            initial={prefill?.values}
             busy={busy}
             submitLabel="Add to the schedule"
+            onChange={() => setAdded(null)}
             onSave={async (v) => {
               const done = await act({
                 step: "gathering.add",
@@ -247,6 +355,11 @@ function Gatherings({ partner }: { partner: boolean }) {
                 ...(v.where ? { where: v.where } : {}),
                 ...(v.note ? { note: v.note } : {}),
               });
+              if (done) {
+                // the form starts clean, and says what was added in place of the old "filled in below"
+                setAdded({ title: v.title, date: v.date });
+                onAdded();
+              }
               return !!done;
             }}
             clearOnSave
@@ -256,61 +369,3 @@ function Gatherings({ partner }: { partner: boolean }) {
     </section>
   );
 }
-
-interface GatheringValues {
-  date: string;
-  time: string;
-  title: string;
-  where: string;
-  note: string;
-}
-
-function GatheringForm({
-  initial,
-  busy,
-  submitLabel,
-  onSave,
-  onCancel,
-  clearOnSave,
-}: {
-  initial?: Gathering;
-  busy: boolean;
-  submitLabel: string;
-  onSave: (v: GatheringValues) => Promise<boolean | void>;
-  onCancel?: () => void;
-  clearOnSave?: boolean;
-}) {
-  const blank: GatheringValues = { date: initial?.date ?? "", time: initial?.time ?? "", title: initial?.title ?? "", where: initial?.where ?? "", note: initial?.note ?? "" };
-  const [v, setV] = useState<GatheringValues>(blank);
-  const set = (k: keyof GatheringValues) => (e: { target: { value: string } }) => setV((x) => ({ ...x, [k]: e.target.value }));
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (!v.date || !v.title.trim()) return;
-    const ok = await onSave({ ...v, title: v.title.trim(), where: v.where.trim(), note: v.note.trim() });
-    if (ok && clearOnSave) setV({ date: "", time: "", title: "", where: "", note: "" });
-  }
-
-  return (
-    <form onSubmit={submit}>
-      <div className="grid gap-x-4 sm:grid-cols-2">
-        <Field label="Day" type="date" value={v.date} onChange={set("date")} required />
-        <Field label="Time, if there is one" type="time" value={v.time} onChange={set("time")} />
-      </div>
-      <Field label="What is happening" value={v.title} maxLength={LIMITS.name} onChange={set("title")} required />
-      <Field label="Where" value={v.where} maxLength={LIMITS.name} onChange={set("where")} />
-      <TextArea label="A note" rows={2} value={v.note} maxLength={LIMITS.note} onChange={set("note")} />
-      <ButtonRow>
-        <Button type="submit" disabled={busy || !v.date || !v.title.trim()}>
-          {submitLabel}
-        </Button>
-        {onCancel ? (
-          <Button variant="quiet" onClick={onCancel}>
-            Cancel
-          </Button>
-        ) : null}
-      </ButtonRow>
-    </form>
-  );
-}
-

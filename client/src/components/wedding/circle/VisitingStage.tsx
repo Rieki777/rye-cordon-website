@@ -11,32 +11,33 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, ButtonRow, Card, Chip, Check, Empty, Field, Hand, Notice, Page, Select, Stat, TextArea } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { STAGE_COPY } from "@shared/wedding/copy";
+import { dayWords, visitingNotice } from "@shared/wedding/dayWords";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { coupleTitle } from "@shared/wedding/terms";
+
 import { LIMITS, type Household } from "@shared/wedding/types";
-import { giftGroups, householdStatus, visitingCounts } from "./helpers";
+import { giftLists, householdStatus, visitingCounts, wishable } from "./helpers";
 import { AskFirst, LinkActions, Plain, useTry } from "./ui";
 
 export default function VisitingStage() {
   const { view } = useWedding();
   const { id, href, go } = useStage();
-  const c = STAGE_COPY.visiting;
+  const w = dayWords(view.plan);
+  const c = w.visiting;
   const { households, claims } = view.circle;
   const counts = visitingCounts(households, claims);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; name: string; isNew: boolean } | null>(null);
   const editing = id === "new" ? "new" : households.find((h) => h.id === id);
 
   if (view.role !== "partner") {
     return (
-      <Page title={c.title} lead="This page is for the couple. Your own page is your invitation.">
+      <Page title={c.title} lead={c.notForYou}>
         <Button href={href("invitation")}>Your invitation</Button>
       </Page>
     );
   }
 
   return (
-    <Page title={c.title} lead={c.lead} hand={c.hand} eyebrow={coupleTitle(view.plan)}>
+    <Page title={c.title} lead={c.lead} hand={c.hand} eyebrow={w.host}>
       <section aria-label="How the visiting is going" className="grid grid-cols-3 gap-2">
         <Card className="!p-3">
           <Stat label="Households" value={counts.households} />
@@ -45,7 +46,7 @@ export default function VisitingStage() {
           <Stat label="Opened" value={counts.opened} hint="their invitation" />
         </Card>
         <Card className="!p-3">
-          <Stat label="Bringing" value={counts.bringing} hint="a gift" />
+          <Stat label="Bringing" value={counts.bringing} hint={w.land ? "something" : "a gift"} />
         </Card>
       </section>
 
@@ -53,10 +54,10 @@ export default function VisitingStage() {
         <HouseholdEditor
           key={editing === "new" ? "new" : editing.id}
           household={editing === "new" ? undefined : editing}
-          saved={saved}
-          onCreated={(hid, name) => {
-            setSaved(name);
-            go("visiting", hid);
+          onSaved={(hid, name, isNew) => {
+            // back to the list, with the household that was just saved lit and its link beside it
+            setSaved({ id: hid, name, isNew });
+            go("visiting");
           }}
           onClose={() => go("visiting")}
           onNext={() => {
@@ -73,7 +74,7 @@ export default function VisitingStage() {
               </Notice>
             </div>
           ) : null}
-          <HouseholdList onAdd={() => go("visiting", "new")} onOpen={(hid) => go("visiting", hid)} />
+          <HouseholdList saved={saved} onAdd={() => { setSaved(null); go("visiting", "new"); }} onOpen={(hid) => { setSaved(null); go("visiting", hid); }} />
         </>
       )}
 
@@ -84,10 +85,13 @@ export default function VisitingStage() {
 
 /* ---------------- the list ---------------- */
 
-function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: string) => void }) {
+function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: string; isNew: boolean } | null; onAdd: () => void; onOpen: (id: string) => void }) {
   const { view } = useWedding();
   const { households, claims } = view.circle;
   const items = view.plan.items;
+  // how long is left until the day, and the books' note about telling every house six weeks before
+  const now = new Date();
+  const notice = (h: Household) => visitingNotice(view.plan, view.day.date, !!h.openedAt, now);
   return (
     <section className="mt-8" aria-labelledby="hh-list">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -99,6 +103,13 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
       <p className="wr-hint" style={{ margin: "6px 0 14px" }}>
         Best of all, knock on each door and show them in person. The link is for after.
       </p>
+      {saved ? (
+        <div className="mb-3">
+          <Notice tone="good" title={false}>
+            {saved.isNew ? `${saved.name} is in your circle. Their link is on their card below.` : `${saved.name} is saved.`}
+          </Notice>
+        </div>
+      ) : null}
       {households.length === 0 ? (
         <Empty action={<Button onClick={onAdd}>Add the first household</Button>}>No households yet. Start with the first door you will knock on.</Empty>
       ) : (
@@ -115,19 +126,28 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
                     </h3>
                     <Chip tone={st.tone === "bringing" ? "forest" : st.tone === "open" ? "river" : "plain"}>{st.tone === "bringing" ? "Bringing" : st.tone === "open" ? "Opened" : "Not yet opened"}</Chip>
                   </div>
-                  <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-                    {st.words}
-                  </p>
+                  {st.tone === "bringing" ? (
+                    <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
+                      {st.words}
+                    </p>
+                  ) : null}
+                  {notice(h) ? (
+                    <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }} data-weeks>
+                      <b style={{ color: "var(--wr-ink)", fontWeight: 600 }}>{notice(h)?.weeks}</b>
+                      {notice(h)?.note ? <span className="block text-[0.95rem]">{notice(h)?.note}</span> : null}
+                    </p>
+                  ) : null}
                   {wish ? (
                     <p className="m-0 mt-1 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
                       Quietly hoping for {wish.label}.
                     </p>
                   ) : null}
                   <ButtonRow>
-                    <Button variant="outline" onClick={() => onOpen(h.id)} aria-label={`Open ${h.name}: praise, wish and link`}>
+                    <Button variant="outline" onClick={() => onOpen(h.id)} aria-label={`Praise, wish and link for ${h.name}`}>
                       Praise, wish and link
                     </Button>
                   </ButtonRow>
+                  {saved?.id === h.id && saved.isNew ? <HouseholdLink household={h} /> : null}
                 </Card>
               </li>
             );
@@ -142,28 +162,27 @@ function HouseholdList({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: stri
 
 function HouseholdEditor({
   household,
-  saved,
-  onCreated,
+  onSaved,
   onClose,
   onNext,
 }: {
   household?: Household;
-  saved: string | null;
-  onCreated: (id: string, name: string) => void;
+  onSaved: (id: string, name: string, isNew: boolean) => void;
   onClose: () => void;
   onNext: () => void;
 }) {
   const { view } = useWedding();
+  const w = dayWords(view.plan);
   const { run, busy, why } = useTry();
   const [name, setName] = useState(household?.name ?? "");
   const [praise, setPraise] = useState(household?.praise ?? "");
   const [wish, setWish] = useState(household?.wishItemId ?? "");
-  const [justSaved, setJustSaved] = useState(false);
   const [empty, setEmpty] = useState(false);
   const spots = spotNumbers(view.plan, view.day);
   const claims = view.circle.claims;
-  const groups = giftGroups(view.plan.items)
-    .map((g) => ({ ...g, items: g.items.filter((i) => leftToClaim(i, claims) > 0 || i.id === household?.wishItemId) }))
+  // a wish is a single tree or a gift made by hand, never a row of a fence and never a building: a few to choose from, in groups
+  const groups = giftLists(view.plan.items.filter((i) => (wishable(i) && leftToClaim(i, claims) > 0) || i.id === household?.wishItemId), dayWords(view.plan))
+    .map((g) => ({ ...g, items: g.items.slice(0, 14) }))
     .filter((g) => g.items.length > 0);
 
   const save = async () => {
@@ -174,10 +193,10 @@ function HouseholdEditor({
     setEmpty(false);
     if (household) {
       const r = await run({ step: "household.update", id: household.id, name: name.trim(), praise: praise.trim(), wishItemId: wish || null });
-      if (r) setJustSaved(true);
+      if (r) onSaved(household.id, name.trim(), false);
     } else {
       const r = await run({ step: "household.add", name: name.trim(), praise: praise.trim(), ...(wish ? { wishItemId: wish } : {}) });
-      if (r?.id) onCreated(r.id, name.trim());
+      if (r?.id) onSaved(r.id, name.trim(), true);
     }
   };
 
@@ -192,14 +211,6 @@ function HouseholdEditor({
         </Button>
       </div>
 
-      {saved && household ? (
-        <div className="mt-3">
-          <Notice tone="good" title={false}>
-            {saved} is in your circle. Their link is below. Then on to the next door.
-          </Notice>
-        </div>
-      ) : null}
-
       <form
         className="mt-4 flex flex-col gap-4"
         onSubmit={(e) => {
@@ -213,38 +224,29 @@ function HouseholdEditor({
           hint="The name on their invitation, such as The Lindqvist family or Grandma Rosa."
           value={name}
           maxLength={LIMITS.name}
-          onChange={(e) => {
-            setName(e.target.value);
-            setJustSaved(false);
-          }}
+          onChange={(e) => setName(e.target.value)}
           error={empty && !name.trim() ? "Write who this is for." : undefined}
           autoComplete="off"
         />
         <TextArea
-          label="What we admire in what you grow, make or tend"
+          label={`What ${w.voice.we} admire in what you grow, make or tend`}
           hint={`This opens their invitation, in your words. Name a real thing: a tree, a loaf, a way they greet people. ${praise.length} of ${LIMITS.praise}.`}
           value={praise}
           rows={5}
           maxLength={LIMITS.praise}
-          onChange={(e) => {
-            setPraise(e.target.value);
-            setJustSaved(false);
-          }}
+          onChange={(e) => setPraise(e.target.value)}
           error={empty && !praise.trim() ? "Write what you admire. It is the first thing they read." : undefined}
         />
-        <Hand>In the books, this praise is what moves each family to choose its gift.</Hand>
+        <Hand>{w.land ? "In the books, this praise is what moves each family to choose what to bring." : "In the books, this praise is what moves each family to choose its gift."}</Hand>
         <Select
-          label="A gift we quietly hope for (optional)"
+          label={w.land ? `Something ${w.voice.we} quietly hope for (optional)` : "A gift we quietly hope for (optional)"}
           hint="They will see it as a wish. They can still bring anything."
           value={wish}
-          onChange={(e) => {
-            setWish(e.target.value);
-            setJustSaved(false);
-          }}
+          onChange={(e) => setWish(e.target.value)}
         >
           <option value="">No wish</option>
           {groups.map((g) => (
-            <optgroup key={g.id} label={g.title}>
+            <optgroup key={g.key} label={g.label}>
               {g.items.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.label}
@@ -264,11 +266,6 @@ function HouseholdEditor({
           <Button type="submit" size="large" disabled={busy}>
             {household ? "Save changes" : "Save this household"}
           </Button>
-          {justSaved ? (
-            <span role="status" style={{ color: "var(--wr-forest)" }}>
-              Saved.
-            </span>
-          ) : null}
         </div>
       </form>
 
@@ -280,7 +277,7 @@ function HouseholdEditor({
             <AskFirst
               label="Remove this household"
               yes="Yes, remove them"
-              question={`Remove ${household.name}? Their link stops working, and any gift they are bringing goes back to open.`}
+              question={`Remove ${household.name}? Their link stops working, and ${w.land ? "anything" : "any gift"} they are bringing goes back to open.`}
               disabled={busy}
               onYes={async () => {
                 const r = await run({ step: "household.remove", id: household.id });
@@ -312,7 +309,8 @@ function HouseholdLink({ household }: { household: Household }) {
     void load();
   }, [load]);
 
-  const couple = coupleTitle(view.plan);
+  const w = dayWords(view.plan);
+  const couple = w.host;
   return (
     <Card as="section" className="mt-6" aria-labelledby={`link-${household.id}`}>
       <p id={`link-${household.id}`} className="wr-eyebrow" style={{ margin: 0 }}>
@@ -330,7 +328,7 @@ function HouseholdLink({ household }: { household: Household }) {
           This is the sample wedding, so this link goes nowhere. In a real wedding every household gets a link that works.
         </p>
       ) : null}
-      {url ? <LinkActions url={url} label="link" shareTitle={`An invitation from ${couple}`} shareText={`${household.name}, we wrote this invitation for you.`} /> : null}
+      {url ? <LinkActions url={url} label="link" shareTitle={w.visiting.shareTitle(couple)} shareText={`${household.name}, ${w.voice.we} wrote this invitation for you.`} /> : null}
       <p className="m-0 mt-2" style={{ color: "var(--wr-soft)" }}>
         Best of all, knock on their door and show them.
       </p>
@@ -359,11 +357,22 @@ function HouseholdLink({ household }: { household: Household }) {
 
 /* ---------------- the open guest link ---------------- */
 
+/** The open guest link's words: the box says what ticking it does, and closing the link asks first. */
+export const GUEST_LINK = {
+  turnOn: "Make an open guest link",
+  keepOn: "Keep the open guest link open",
+  offHint: "Untick this to close the link. I will ask first.",
+  closeAsk: "Closing it closes this link for good: anyone who has it can no longer open it. If you make one again later, it will be a new link, and you will need to send that one.",
+  closeYes: "Close the link for good",
+  closeNo: "Keep it open",
+};
+
 function GuestLinkBox() {
   const { view, links, sample } = useWedding();
   const { run, busy, why } = useTry();
   const on = !!view.couple?.hasGuestLink;
   const [url, setUrl] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -380,23 +389,52 @@ function GuestLinkBox() {
     };
   }, [on, links, sample]);
 
-  const couple = coupleTitle(view.plan);
+  const w = dayWords(view.plan);
+  const couple = w.host;
   return (
     <Card as="section" className="mt-10" aria-labelledby="guest-link">
       <h2 id="guest-link" className="m-0 text-xl font-semibold">
         One link for a group chat
       </h2>
       <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-        An open link lets anyone who has it see the land and choose a gift, with no praise and no wish of their own. Households are warmer. Use this one when a chat is easier.
+        {`An open link lets anyone who has it see the land and choose ${w.land ? "something to bring" : "a gift"}, with no praise and no wish of their own. Households are warmer. Use this one when a chat is easier.`}
       </p>
       <div className="mt-3">
         <Check
-          label="The open guest link is on"
-          checked={on}
+          label={w.land ? (on ? "Keep the open link open" : "Make an open link") : on ? GUEST_LINK.keepOn : GUEST_LINK.turnOn}
+          hint={on ? GUEST_LINK.offHint : undefined}
+          checked={on && !closing}
           disabled={busy}
-          onChange={(e) => void run({ step: "guestLink.set", on: e.target.checked })}
+          onChange={(e) => {
+            // closing the link closes it for good, so that asks first
+            if (e.target.checked) {
+              setClosing(false);
+              void run({ step: "guestLink.set", on: true });
+            } else setClosing(true);
+          }}
         />
       </div>
+      {on && closing ? (
+        <div className="mt-2" data-guest-link-closing>
+          <Notice tone="care" title={false}>
+            <p className="m-0">{GUEST_LINK.closeAsk}</p>
+            <ButtonRow className="mt-2">
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  await run({ step: "guestLink.set", on: false });
+                  setClosing(false);
+                }}
+              >
+                {GUEST_LINK.closeYes}
+              </Button>
+              <Button variant="quiet" onClick={() => setClosing(false)}>
+                {GUEST_LINK.closeNo}
+              </Button>
+            </ButtonRow>
+          </Notice>
+        </div>
+      ) : null}
       {on && url ? (
         <>
           <p className="m-0 mt-2 rounded-md border px-3 py-2 text-[0.95rem]" style={{ borderColor: "var(--wr-line)", background: "#fff", overflowWrap: "anywhere", fontFamily: "var(--wr-mono)" }}>
@@ -407,7 +445,7 @@ function GuestLinkBox() {
               This is the sample wedding, so this link goes nowhere.
             </p>
           ) : null}
-          <LinkActions url={url} label="guest link" shareTitle={`${couple} invite you`} shareText={`Come and choose a gift for ${couple}'s wedding land.`} />
+          <LinkActions url={url} label="guest link" shareTitle={w.visiting.guestShareTitle} shareText={w.visiting.guestShareText} />
         </>
       ) : null}
       {!on ? <Plain className="mt-2 block" style={{ color: "var(--wr-soft)" }}>{"With the link off, nobody can open it. Turning it off stops the old link at once."}</Plain> : null}

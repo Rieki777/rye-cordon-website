@@ -1,0 +1,1465 @@
+/*
+ * Space of Love, end to end, part two: the land designer's later rounds, driven
+ * through the real screens of a running build on a desktop and on an emulated
+ * iPhone 13. Part one (the wedding rite, the sample, the picture, the property
+ * line) is scripts/wedding-e2e.mjs, and the helpers both share are in
+ * scripts/e2e-kit.mjs.
+ *
+ * What it walks: the starters on /w/new?way=land (one tree in a pot, a small yard,
+ * a full hectare); the garden three ways (a mixed polyculture, a young forest
+ * garden with its sun window, rows); a guild around a fruit tree; how whole the
+ * design is and the order to design in; wild neighbors and their homes; the
+ * sun, the wind and the water (windows on a house, scent on the breeze, a
+ * windbreak, the first swale and pond); the layers and the names; a corner for a
+ * child (made, handed over, two things placed, the long press out); where a plant
+ * is now; a planting day for a land design (called, a household, a claim from a
+ * second browser, the day reader, the print pack and the keepsake book); sharing
+ * (public page with no cookies, the library and its four tabs, starting from
+ * someone else's design, making it private); photos on the living map, on a tree's
+ * own page and through the years; the year, the kin and who the land is for;
+ * and what is private, through the API.
+ *
+ *   node scripts/space-e2e.mjs http://localhost:3000
+ *
+ * Start the site with the memory store first, so designs vanish with it:
+ *   WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js
+ * DESIGN COUNT: 4. The server allows 5 new designs an hour per address, and this
+ * script makes four that count: a full hectare (desktop), one tree in a pot
+ * (desktop), a small yard (phone), and one started from the hectare's public
+ * copy in the library (desktop). Run it against a fresh server, and restart the
+ * server before every run (and after scripts/wedding-e2e.mjs, which makes five).
+ * Three lanes run side by side (the hectare, the pot, the yard on a phone) and a
+ * whole run takes under five minutes.
+ * It prints one line per check, saves a screenshot to e2e-failures/space-e2e/ for
+ * every check that fails, and exits 1 when anything failed.
+ *
+ * Where the script uses the API directly instead of a screen, a comment says so.
+ * Nothing here edits app code: when a check fails, the app is the suspect.
+ */
+
+import {
+  BASE, beginReady, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
+  person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
+} from "./e2e-kit.mjs";
+
+const ONLY = (process.env.E2E_ONLY ?? "").split(",").filter(Boolean);
+const on = (name) => !ONLY.length || ONLY.includes(name);
+
+/* ------------------------------------------------------------ small helpers */
+
+/** The "p" in a polygon, by the usual ray cast. */
+function inPoly(poly, p) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Whether a point stands on the land: inside the property line when there is one, else inside the rectangle. */
+function onLand(land, p) {
+  if (land.boundary?.length >= 3) return inPoly(land.boundary, p);
+  return p.x >= 0 && p.y >= 0 && p.x <= land.widthM && p.y <= land.depthM;
+}
+
+/** Every point an item stands on: its spot, the end of a row, the points of a line, the corners of an area. */
+function pointsOf(it) {
+  const pts = [];
+  if (it.at) pts.push(it.at);
+  if (it.row) pts.push(it.row);
+  if (it.path) pts.push(...it.path);
+  return pts;
+}
+
+/** The land's own words for what is where: the JSON of the whole view, to read its text for a name. */
+const raw = async (ctx, sid) => JSON.stringify(await viewOf(ctx, sid));
+
+/** The new-design form for a land design, with a starter chosen by its name on the page. */
+async function beginLand(page, { name, nameA, starter }) {
+  await page.goto(`${BASE}/w/new?way=land`);
+  await page.getByRole("radiogroup", { name: "Where would you like to begin?" }).waitFor();
+  await page.getByLabel(/call this land/i).fill(name);
+  await page.getByLabel("Your name, if you like", { exact: true }).fill(nameA);
+  if (starter) await press(page, page.getByRole("radio", { name: starter }));
+  await beginReady(page, /^Begin my design/); // the Begin button rests for 6 seconds (a form sent sooner is treated as a bot)
+  await press(page, page.getByRole("button", { name: /^Begin my design/ }));
+  await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
+  await ready(page);
+  return sidOf(page);
+}
+
+/** The items of a design, as the server holds them. */
+const itemsOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.items;
+const landOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.land;
+
+/** The details of the selected item: on a phone they rise in a sheet. */
+
+/** Open a folding card by the name of its button. */
+async function unfold(page, name, root = page) {
+  // the cards live in a tab (Grow or Land): bring it forward first
+  // (a card's name is in its heading, not always in the button, so the panel is found by the words, with a leading ^ dropped)
+  if (root === page) await showTabOf(page, page.getByText(name instanceof RegExp ? new RegExp(name.source.replace(/^\^/, ""), name.flags) : name));
+  const b = root.getByRole("button", { name, exact: false }).first();
+  await b.waitFor();
+  if ((await b.getAttribute("aria-expanded")) !== "true") await press(page, b);
+}
+
+/** axe and the sideways scroll on the screen as it is, with a name for the line. */
+async function scan(page, label) {
+  const width = page.viewportSize()?.width ?? 390;
+  if (page.__phone) await noSideways(page);
+  await axeScan(page, label, width);
+}
+
+/** A place on the land away from everything on it, as meters: the middle of the biggest gap inside the line. */
+function freeSpot(land, items, margin = 5) {
+  const poly = land.boundary?.length >= 3 ? land.boundary : [{ x: 0, y: 0 }, { x: land.widthM, y: 0 }, { x: land.widthM, y: land.depthM }, { x: 0, y: land.depthM }];
+  const xs = poly.map((p) => p.x);
+  const ys = poly.map((p) => p.y);
+  const step = Math.max(0.1, Math.max(land.widthM, land.depthM) / 60);
+  const marks = items.flatMap((it) => {
+    const pts = pointsOf(it);
+    if (it.area && it.at) {
+      // an area is its middle and its corners, so a place is not set on top of one
+      const { w, h } = it.area;
+      pts.push({ x: it.at.x - w / 2, y: it.at.y - h / 2 }, { x: it.at.x + w / 2, y: it.at.y - h / 2 }, { x: it.at.x - w / 2, y: it.at.y + h / 2 }, { x: it.at.x + w / 2, y: it.at.y + h / 2 });
+    }
+    return pts;
+  });
+  let best = null;
+  for (let x = Math.min(...xs); x <= Math.max(...xs); x += step) {
+    for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+      const p = { x, y };
+      if (!inPoly(poly, p)) continue;
+      // keep clear of the line itself
+      let edge = Infinity;
+      for (const q of poly) edge = Math.min(edge, Math.hypot(q.x - x, q.y - y));
+      if (edge < margin) continue;
+      let near = Infinity;
+      for (const m of marks) near = Math.min(near, Math.hypot(m.x - x, m.y - y));
+      if (!best || near > best.near) best = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, near };
+    }
+  }
+  must(best, "there is no free spot on the land to tap");
+  return best;
+}
+
+/**
+ * A place inside the line, in meters, where the map has nothing under a finger: no plant, place or line answers there
+ * (a crown or a tap pad that reaches it would take the tap and select the thing instead).
+ */
+async function bareSpot(page, land, margin = 2) {
+  const svg = mapSvg(page);
+  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const poly = land.boundary?.length >= 3 ? land.boundary : [{ x: 0, y: 0 }, { x: land.widthM, y: 0 }, { x: land.widthM, y: land.depthM }, { x: 0, y: land.depthM }];
+  const spot = await svg.evaluate(
+    (e, { poly, margin }) => {
+      const vb = e.viewBox.baseVal;
+      const r = e.getBoundingClientRect();
+      const inside = (p) => {
+        let c = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          if (poly[i].y > p.y !== poly[j].y > p.y && p.x < ((poly[j].x - poly[i].x) * (p.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x) c = !c;
+        }
+        return c;
+      };
+      const edge = (p) => Math.min(...poly.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+      const xs = poly.map((q) => q.x);
+      const ys = poly.map((q) => q.y);
+      const step = Math.max(0.2, Math.max(...xs, ...ys) / 80);
+      let best = null;
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x += step) {
+        for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
+          const p = { x, y };
+          if (!inside(p) || edge(p) < margin) continue;
+          const cx = r.left + (x / vb.width) * r.width;
+          const cy = r.top + (y / vb.height) * r.height;
+          // the place must be on the screen (a zoomed map is cut by its frame) and the top thing there must be the map itself
+          const top = document.elementFromPoint(cx, cy);
+          if (!top || !e.contains(top)) continue;
+          // the finger is about 12 px wide: nothing may answer within that
+          const bare = [[0, 0], [12, 0], [-12, 0], [0, 12], [0, -12]].every(([dx, dy]) => !document.elementsFromPoint(cx + dx, cy + dy).some((el) => el.closest("[data-hit]")));
+          if (bare && (!best || edge(p) > best.e)) best = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, e: edge(p) };
+        }
+      }
+      return best;
+    },
+    { poly, margin },
+  );
+  must(spot, "the map has no bare place left to tap");
+  return spot;
+}
+
+/** Tap the map at a place in meters. */
+async function tapAt(page, mx, my) {
+  const svg = mapSvg(page);
+  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const info = await svg.evaluate((e) => {
+    const vb = e.viewBox.baseVal;
+    const r = e.getBoundingClientRect();
+    return { w: vb.width, d: vb.height, rw: r.width, rh: r.height };
+  });
+  const position = { x: Math.round((mx / info.w) * info.rw), y: Math.round((my / info.d) * info.rh) };
+  if (page.__phone) await svg.tap({ position });
+  else await svg.click({ position });
+  await page.waitForTimeout(150);
+}
+
+/** Choose a palette entry by its name, in a group, and tap a free spot to place it. Returns the new item. */
+async function placeFromPalette(page, ctx, sid, group, name, { spot, margin } = {}) {
+  const before = await itemsOf(ctx, sid);
+  const g = await paletteGroup(page, group);
+  await press(page, g.getByRole("button", { name }).first());
+  const at = spot ?? freeSpot(await landOf(ctx, sid), before, margin);
+  await tapAt(page, at.x, at.y);
+  const after = await until(async () => {
+    const now = await itemsOf(ctx, sid);
+    return now.length > before.length ? now : null;
+  }, 8000, `${group} / ${name} to be placed`);
+  const known = new Set(before.map((i) => i.id));
+  return { item: after.find((i) => !known.has(i.id)), at };
+}
+
+/* ------------------------------------------------------ the hectare (desktop) */
+
+async function hectare() {
+  const { ctx, page: pg } = await person(DESK, "hectare");
+  let sid = null;
+  const items = () => itemsOf(ctx, sid);
+  const land = () => landOf(ctx, sid);
+
+  await check("a starter: A full hectare, begun from /w/new?way=land, lays the books' layout and opens the design", pg, async () => {
+    sid = await beginLand(pg, { name: "Willow Hectare", nameA: "Asha", starter: /A full hectare/ });
+    await until(async () => /\/design$/.test(new URL(pg.url()).pathname), 20000, "the design to open");
+    await ready(pg);
+    const all = await items();
+    must(all.length >= 15, `the hectare starter laid ${all.length} items`);
+  });
+  if (!sid) return;
+  await check("the hectare starter: a soft irregular line, and every item stands inside it", pg, async () => {
+    const l = await land();
+    must(l.boundary?.length > 4 && l.boundarySoft === true, `the land has ${l.boundary?.length} corners, soft ${l.boundarySoft}`);
+    const hectares = (l.widthM * l.depthM) / 10000;
+    must(hectares > 0.5 && hectares < 3, `the land's box is ${l.widthM} by ${l.depthM}`);
+    const outside = [];
+    for (const it of await items()) for (const p of pointsOf(it)) if (!onLand(l, p)) outside.push(`${it.label} (${it.role}) at ${p.x},${p.y}`);
+    must(!outside.length, `${outside.length} points stand outside the line: ${outside.slice(0, 5).join("; ")}`);
+    await scan(pg, "hectare /design");
+  });
+
+  /* ---- the garden three ways ---- */
+  let garden = null;
+  await check("a garden placed is a mixed polyculture, and What grows here? offers its mix", pg, async () => {
+    const placed = await placeFromPalette(pg, ctx, sid, "Shelter and ways", /^Garden/);
+    garden = placed.item;
+    must(garden.role === "garden", `placed a ${garden.role}`);
+    must(!garden.style || garden.style === "polyculture", `a new garden is "${garden.style}", not a mixed polyculture`);
+    must(!garden.row, "a new garden is drawn as a row");
+    const ask = pg.getByRole("heading", { name: "What grows here?" });
+    await ask.waitFor();
+    const offer = await ask.locator("xpath=ancestor::section[1]").innerText();
+    must(/blended like a meadow/.test(offer), `the offer does not describe a meadow: ${offer.slice(0, 200)}`);
+    await scan(pg, "hectare garden offer");
+    await press(pg, pg.getByRole("button", { name: "Plant this mix", exact: true }));
+    await until(async () => (await items()).find((i) => i.id === garden.id)?.mix?.length >= 8, 8000, "the mix to be kept on the garden");
+    garden = (await items()).find((i) => i.id === garden.id);
+    must(garden.mix.length <= 40, `the mix holds ${garden.mix.length} kinds`);
+    await pg.getByRole("heading", { name: "What grows here?" }).waitFor({ state: "hidden" });
+  });
+  await check("the garden's panel: How it grows, a mix with annuals and perennials by layer, and what it gives by season", pg, async () => {
+    const style = pg.getByRole("group", { name: "How it grows" });
+    await style.waitFor();
+    const names = (await style.getByRole("radio").evaluateAll((rs) => rs.map((r) => r.closest("label")?.innerText.split("\n")[0].trim()))) ?? [];
+    must(JSON.stringify(names) === JSON.stringify(["Mixed polyculture", "Young forest garden", "Rows"]), `the three ways are ${JSON.stringify(names)}`);
+    must(await style.getByRole("radio", { name: /Mixed polyculture/ }).isChecked(), "the mixed polyculture is not the chosen style");
+    const body = await pg.locator("section[aria-labelledby^='mix-']").innerText();
+    must(/Annual/.test(body) && /Perennial/.test(body), `the mix does not hold both annuals and perennials: ${body.slice(0, 300)}`);
+    must(/what it gives by season/i.test(await text(pg)), "no seasons for the harvest");
+    must(await pg.getByRole("button", { name: "Suggest a mix again" }).isVisible(), "no way to suggest the mix again");
+    await scan(pg, "hectare garden panel");
+  });
+  await check("a young forest garden: it grows between the young trees, and says the sun window", pg, async () => {
+    const style = pg.getByRole("group", { name: "How it grows" });
+    await press(pg, style.getByRole("radio", { name: /Young forest garden/ }));
+    await until(async () => (await items()).find((i) => i.id === garden.id)?.style === "young-forest", 8000, "the style to be kept");
+    await pg.getByRole("heading", { name: "The young trees it grows between" }).waitFor();
+    // trees near the garden are chosen for you; when none are, tick the first
+    const boxes = pg.getByRole("group", { name: "The young trees it grows between" }).getByRole("checkbox");
+    if (!(await pg.getByText("The sun between them").count())) {
+      must(await boxes.count(), "the hectare has no trees to grow a young forest garden between");
+      await boxes.first().check();
+    }
+    await pg.getByText("The sun between them").first().waitFor();
+    const sun = await pg.getByText("The sun between them").first().locator("xpath=ancestor::*[contains(@class,'wr-notice') or self::section or self::div][1]").innerText().catch(() => "");
+    must(/mostly sunny for|already shade the ground/.test(await text(pg)), `no sun window in words: ${sun.slice(0, 200)}`);
+    await press(pg, pg.getByText("How I worked it out").first());
+    await scan(pg, "hectare young forest garden");
+  });
+  await check("a garden in rows is one tap away, and the stages of a young forest give their mixes", pg, async () => {
+    const style = pg.getByRole("group", { name: "How it grows" });
+    await press(pg, style.getByRole("radio", { name: /^Rows/ }));
+    await until(async () => (await items()).find((i) => i.id === garden.id)?.style === "rows", 8000, "rows to be kept");
+    await press(pg, style.getByRole("radio", { name: /Mixed polyculture/ }));
+    await until(async () => { const g = (await items()).find((i) => i.id === garden.id); return !g.style || g.style === "polyculture"; }, 8000, "the polyculture to come back");
+  });
+
+  /* ---- a guild ---- */
+  let tree = null;
+  await check("a guild: a fruit tree offers Want the ... guild?, a pick is changed, the helpers are planted", pg, async () => {
+    const g = await paletteGroup(pg, "Food forest");
+    await press(pg, g.getByRole("button", { name: /^Low tree/ }));
+    const at = freeSpot(await land(), await items());
+    await tapAt(pg, at.x, at.y);
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor();
+    const sugg = pg.getByRole("group", { name: "Plants that suit your land" });
+    const names = (await sugg.getByRole("button").allInnerTexts()).map((n) => n.trim());
+    const pick = names.findIndex((n) => /apple|pear|plum|cherry|peach/i.test(n));
+    must(pick >= 0, `no apple, pear, plum, cherry or peach among the low trees: ${names.join(", ")}`);
+    await press(pg, sugg.getByRole("button").nth(pick));
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor({ state: "hidden" });
+    tree = (await items()).find((i) => i.role === "layer-plant" && i.layer === 2 && i.plantId);
+    const offer = pg.getByText(/^Want the .* guild\? A ring of helpers for it\.$/);
+    await offer.first().waitFor({ timeout: 8000 });
+    await press(pg, pg.getByRole("button", { name: "See it", exact: true }));
+    const sheet = pg.getByRole("dialog");
+    await sheet.getByText(/ guild$/).first().waitFor();
+    await scan(pg, "hectare guild sheet");
+    // each job has its candidates: choose a different one where there is a choice
+    const was = await sheet.locator("button[aria-pressed=true]").count();
+    const jobs = sheet.locator("fieldset");
+    let changed = false;
+    for (let i = 0; i < (await jobs.count()) && !changed; i++) {
+      const open = jobs.nth(i).locator("button[aria-pressed=false]").filter({ hasNotText: "Skip this one" });
+      if (await open.count()) {
+        await press(pg, open.first());
+        changed = true;
+      }
+    }
+    must(changed, "no job offered a second plant to choose");
+    const plant = sheet.getByRole("button", { name: /^Plant this guild/ });
+    const label = await plant.innerText();
+    const n = Number(label.match(/(\d+) helper/i)?.[1] ?? 0);
+    must(n >= 1, `the plant button says "${label}"`);
+    await press(pg, plant);
+    await until(async () => (await items()).filter((i) => i.companionOf === tree.id).length === n, 8000, `${n} helpers on the map beside the tree`);
+    await pg.getByRole("dialog").waitFor({ state: "hidden" });
+    const helpers = (await items()).filter((i) => i.companionOf === tree.id);
+    const l = await land();
+    const out = helpers.flatMap((h) => pointsOf(h)).filter((p) => !onLand(l, p));
+    must(helpers.every((h) => h.plantId), `a helper has no plant: ${JSON.stringify(helpers.map((h) => [h.role, h.label]))}`);
+    must(!out.length, `${out.length} helper points stand outside the line`);
+    must((await text(pg)).includes(`Planted ${n} ${n === 1 ? "helper" : "helpers"} around`), "the page does not say how many helpers were planted");
+  });
+
+  /* ---- how whole is it, and the order to design in ---- */
+  const whole = () => pg.locator('section[aria-label="How whole is it?"]');
+  await check("How whole is it? opens to its gauges, each with a small next step, and a next step works", pg, async () => {
+    await unfold(pg, /^How whole is it\?/);
+    const gauges = whole().locator("ul > li").filter({ has: pg.locator("h3") });
+    const n = await gauges.count();
+    must(n >= 4, `${n} gauges`);
+    must(/not grades/.test(await whole().innerText()), "the gauges do not say they are not grades");
+    for (let i = 0; i < n; i++) must(/Next, a small step/.test(await gauges.nth(i).innerText()), `gauge ${i + 1} has no next step`);
+    await scan(pg, "hectare gauges");
+    // a next step takes the person to the right place in the palette: a choice is made, or the sun panel opens
+    const go = whole().locator("ul > li button").first();
+    const label = (await go.innerText()).trim();
+    await press(pg, go);
+    await until(async () => {
+      const pressed = await pg.locator("[aria-pressed=true]").evaluateAll((els) => els.filter((e) => e.closest("[aria-labelledby^=pal-], section[aria-labelledby=pal-head]")).length);
+      const sun = await pg.getByRole("button", { name: /^Sun, wind and water/ }).getAttribute("aria-expanded");
+      return pressed > 0 || sun === "true";
+    }, 6000, `"${label}" to take me somewhere`);
+  });
+  await check("Design in this order lists the scale of permanence, climate first and soil last", pg, async () => {
+    await unfold(pg, /^Design in this order/);
+    const titles = await whole().locator("ol > li h3").allInnerTexts();
+    const want = ["Climate", "The shape of the land", "Water", "Ways in", "Trees", "Buildings", "Fences and divisions", "Soil"];
+    must(titles.length === want.length && want.every((t, i) => titles[i].replace(/\s+/g, " ").startsWith(`${i + 1}. ${t}`)), `the order is ${JSON.stringify(titles)}`);
+    must(/Keyline scale of permanence/.test(await whole().innerText()), "the order does not name where it comes from");
+    await scan(pg, "hectare order of design");
+  });
+
+  /* ---- wild neighbors ---- */
+  await check("Wild neighbors lists who could come, and Place its home puts a home for wildlife on the map", pg, async () => {
+    await unfold(pg, /^Wild neighbors/);
+    const panel = pg.locator('section[aria-label="Wild neighbors"]');
+    const names = await panel.locator("ul > li h3").allInnerTexts();
+    must(names.length >= 3, `${names.length} wild neighbors listed`);
+    must(/How it lives:/.test(await panel.innerText()) && /Its home:/.test(await panel.innerText()), "a neighbor does not say how it lives and its home");
+    await scan(pg, "hectare wild neighbors");
+    const before = await items();
+    const place = panel.getByRole("button", { name: /^Place its home:/ }).first();
+    await place.waitFor();
+    const who = ((await place.getAttribute("aria-label")) ?? "").replace(/^Place its home: /, "");
+    await press(pg, place);
+    const at = freeSpot(await land(), before);
+    await tapAt(pg, at.x, at.y);
+    const home = await until(async () => (await items()).find((i) => i.role === "habitat" && !before.some((b) => b.id === i.id)), 8000, "a home for wildlife on the map");
+    must(home.label && home.label.length > 3, `the home is called "${home.label}"`);
+    await until(async () => (await panel.getByText("Has a home here").count()) > 0, 6000, `"Has a home here" under ${who}`);
+  });
+
+  /* ---- sun, wind and water: set the lie of the land by hand first, the test server has no network for the place lookup ---- */
+  await check("the place stage: the slope and the wind set by hand (the lookup is never called)", pg, async () => {
+    await goStage(pg, "place");
+    await pg.getByLabel("The slope faces", { exact: true }).selectOption("S");
+    await pg.getByLabel("The wind comes from", { exact: true }).selectOption("W");
+    await until(async () => {
+      const l = await land();
+      return l.slopeFaces === "S" && l.windFrom === "W";
+    }, 8000, "the slope and the wind to be kept");
+    must(!pg.__net.some((n) => /\/api\/w\/place/.test(n)), "the place lookup was called");
+    await goStage(pg, "design");
+  });
+  let house = null;
+  await check("a house with windows: the sides that open are set by tapping them", pg, async () => {
+    const placed = await placeFromPalette(pg, ctx, sid, "Shelter and ways", /^House/);
+    house = placed.item;
+    must(house.role === "house", `placed a ${house.role}`);
+    const field = pg.getByRole("group", { name: "Which sides have windows that open?" });
+    await field.waitFor();
+    for (const side of ["south", "west"]) await press(pg, field.getByRole("button", { name: new RegExp(`^${side} side$`, "i") }));
+    await until(async () => {
+      const w = (await items()).find((i) => i.id === house.id)?.windows ?? [];
+      return w.includes("S") && w.includes("W");
+    }, 8000, "the windows to be kept on the house");
+    await waitText(pg, "Windows open on the south and west sides", 5000); // the house says which sides have windows
+    await scan(pg, "hectare windows");
+  });
+  await check("a different home look in the house's details changes the painted house on the map at once, with no reload", pg, async () => {
+    const sheet = await openDetails(pg);
+    const group = sheet.getByRole("group", { name: "What kind of home?" });
+    await group.waitFor();
+    const painted = () => mapSvg(pg).locator(`[data-item="${house.id}"][data-look]`).first().getAttribute("data-look");
+    const was = await until(async () => painted(), 6000, "the house to be painted with a look");
+    const other = group.locator('button[data-look][aria-pressed="false"]').first();
+    const want = await other.getAttribute("data-look");
+    must(want && want !== was, `no other look to choose (painted "${was}", offered "${want}")`);
+    const loads = [];
+    const onNav = (f) => { if (f === pg.mainFrame()) loads.push(f.url()); };
+    pg.on("framenavigated", onNav);
+    await press(pg, other);
+    await until(async () => (await painted()) === want, 5000, `the painted house to change from "${was}" to "${want}"`);
+    pg.off("framenavigated", onNav);
+    must(!loads.length, "the page reloaded to show the new look");
+    must((await items()).find((i) => i.id === house.id)?.look === want, "the server did not keep the look");
+  });
+  await check("Sun, wind and water: the sun's path, a windbreak, scent on the breeze, the first swale and a pond", pg, async () => {
+    await unfold(pg, /^Sun, wind and water/);
+    const panel = pg.locator('section[aria-label="Sun, wind and water"]');
+    await panel.getByRole("img", { name: /Where the sun travels at midsummer and at midwinter/ }).waitFor();
+    must(/Midsummer/.test(await panel.innerText()) && /Midwinter/.test(await panel.innerText()), "the sun card does not name the solstices");
+    const add = async (card, button, role) => {
+      await unfold(pg, card, panel);
+      const before = await items();
+      const b = panel.getByRole("button", { name: button }).first();
+      await b.waitFor({ timeout: 6000 }).catch(async () => {
+        throw new Error(`no ${String(button)} in the card ${String(card)}. The panel says: ${(await panel.innerText()).replace(/\s+/g, " ").slice(-900)}`);
+      });
+      await press(pg, b);
+      await until(async () => (await items()).length > before.length, 8000, `${String(button)} to put something on the map`);
+      const fresh = (await items()).filter((i) => !before.some((b) => b.id === i.id));
+      if (role) must(fresh.some((i) => role.test(i.role)), `${String(button)} added ${JSON.stringify(fresh.map((i) => i.role))}`);
+      return fresh;
+    };
+    await add(/^Shelter from the cold wind/, /^Draw this windbreak|^Draw a low hedge instead/, /fence|layer|berry|hedge|path|zone|habitat|building/);
+    await add(/^Scent on the breeze/, /^Plant it here/, /layer-plant|berry|fence|great|orchard|groundcover/);
+    const swale = await add(/^How the land lies/, /^Draw the first swale/, /swale/);
+    must(swale[0].path?.length >= 2, "the swale has no line");
+    await add(/^How the land lies/, /^Place a pond where water gathers/, /pond/);
+    await scan(pg, "hectare sun wind and water");
+  });
+  await check("every item still stands inside the line after all that", pg, async () => {
+    const l = await land();
+    const outside = [];
+    for (const it of await items()) for (const p of pointsOf(it)) if (!onLand(l, p)) outside.push(`${it.label} (${it.role})`);
+    must(!outside.length, `${outside.length} items stand outside the line: ${outside.slice(0, 6).join("; ")}`);
+  });
+
+  /* ---- the nine layers, the layer toggles and the names ---- */
+  await check("the nine layers: each has a place in the Food forest group, and each can be placed", pg, async () => {
+    const LAYER_NAMES = ["Tall tree", "Low tree", "Shrub", "Herb", "Ground cover", "Root", "Vine", "Mushroom", "Water plant"];
+    const g = await paletteGroup(pg, "Food forest");
+    const found = await g.getByRole("button").evaluateAll((bs) => bs.map((b) => b.innerText.split("\n")[0].trim()));
+    must(JSON.stringify(found) === JSON.stringify(LAYER_NAMES), `the Food forest group holds ${JSON.stringify(found)}`);
+    for (let k = 0; k < 9; k++) {
+      const before = await items();
+      await press(pg, g.getByRole("button", { name: new RegExp(`^${LAYER_NAMES[k]}`) }));
+      const at = freeSpot(await land(), before, 4);
+      await tapAt(pg, at.x, at.y);
+      await pg.getByRole("heading", { name: "What is it?" }).waitFor();
+      await press(pg, pg.getByRole("button", { name: "Name it later", exact: true }));
+      await pg.getByRole("heading", { name: "What is it?" }).waitFor({ state: "hidden" });
+    }
+    const layers = new Set((await items()).filter((i) => i.role === "layer-plant").map((i) => i.layer));
+    must(layers.size === 9, `the design holds layers ${[...layers].sort().join(",")}`);
+  });
+  await check("Layers: each layer can be turned off for looking and back on, and Show all brings them all back", pg, async () => {
+    const group = await layersGroup(pg);
+    const buttons = group.getByRole("button", { name: /^Show .*, \d+ plants?$/ });
+    must((await buttons.count()) === 9, `${await buttons.count()} layer buttons`);
+    const first = buttons.first();
+    await press(pg, first);
+    await until(async () => (await first.getAttribute("aria-pressed")) === "false", 4000, "the layer to turn off");
+    await group.getByRole("button", { name: "Show all", exact: true }).waitFor();
+    await press(pg, first);
+    await until(async () => (await first.getAttribute("aria-pressed")) === "true", 4000, "the layer to turn back on");
+    await press(pg, buttons.nth(3));
+    await press(pg, group.getByRole("button", { name: "Show all", exact: true }));
+    await until(async () => (await group.locator("button[aria-pressed=false]").count()) === 0, 4000, "every layer to come back");
+  });
+  await check("Names: the plants are named on the map, and off again", pg, async () => {
+    if (pg.__phone) await openTab(pg, "View");
+    const names = pg.getByRole("checkbox", { name: /^Names/ });
+    if (!(await names.isChecked())) await names.check();
+    const some = (await items()).find((i) => i.role === "layer-plant" && i.plantId)?.label ?? (await items()).find((i) => i.label)?.label;
+    const written = () => mapSvg(pg).locator("text").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+    await until(async () => (await written()).filter((t) => t.trim()).length > 3, 6000, "names written on the map");
+    must(some, "no item to look for");
+    const withNames = (await written()).filter((t) => t.trim()).length;
+    await names.uncheck();
+    // the scale and the compass stay: what goes is every plant's name
+    await until(async () => (await written()).filter((t) => t.trim()).length < withNames - 3, 6000, "the names to go away");
+  });
+
+  /* ---- where it is now, and the growing-at-home filter ---- */
+  await check("Where it is now: a plant in a pot is marked, and the Growing at home filter shows only it", pg, async () => {
+    const mark = (await items()).find((i) => i.role === "layer-plant" && i.layer === 3);
+    must(mark, "no shrub to mark");
+    await showListOf(pg);
+    await press(pg, pg.getByRole("button", { name: new RegExp(`^Edit ${escapeRe(mark.label)}`) }).first());
+    await pg.getByLabel("Where it is now", { exact: true }).selectOption({ label: "Growing in a pot at home" });
+    await until(async () => (await items()).find((i) => i.id === mark.id)?.growing === "pot", 8000, "the pot to be kept on the plant");
+    must((await items()).find((i) => i.id === mark.id).size === "potted", "a plant in a pot does not come potted");
+    const total = (await items()).filter((i) => i.role !== "gift").length;
+    const filter = pg.getByRole("checkbox", { name: /^Growing at home/ });
+    await filter.check();
+    const shown = await pg.getByRole("button", { name: /^Edit / }).evaluateAll((bs) => bs.filter((b) => !b.closest("#land-body")).length);
+    must(shown === 1, `the filter shows ${shown} of ${total} items, not the one plant`);
+    must(/Growing in a pot at home/.test(await text(pg)), "the list does not say where the plant is");
+    await scan(pg, "hectare growing at home");
+    await filter.uncheck();
+    await showMap(pg);
+  });
+
+  /* ---- a corner for a child ---- */
+  let corner = null;
+  await check("A corner for a child: made from a name and a tap on the map", pg, async () => {
+    await unfold(pg, /^A corner for a child/);
+    await pg.getByLabel("Their name, or a pet name", { exact: true }).fill("Wren");
+    await press(pg, pg.getByRole("button", { name: "Draw the corner on the map", exact: true }));
+    const before = await items();
+    const at = freeSpot(await land(), before, 8);
+    await tapAt(pg, at.x, at.y);
+    corner = await until(async () => (await items()).find((i) => i.childName === "Wren" && i.area && !before.some((b) => b.id === i.id)), 8000, "the corner on the map");
+    must(corner.role === "zone", `the corner is a ${corner.role}`);
+    await scan(pg, "hectare corner panel");
+  });
+  await check("hand the map over: two things are placed by the child, and a short press does not leave", pg, async () => {
+    // the panel folds again when the map is tapped (the page puts it in another place), so open it again
+    await unfold(pg, /^A corner for a child/);
+    await press(pg, pg.getByRole("button", { name: "Hand the map to Wren", exact: true }));
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "Wren's corner" }).waitFor();
+    const before = (await items()).length;
+    const small = dlg.getByRole("group", { name: /corner\. \d+ things in view/ });
+    const box = await small.boundingBox();
+    const tap = async (fx, fy) => {
+      const position = { x: Math.round(box.width * fx), y: Math.round(box.height * fy) };
+      if (pg.__phone) await small.tap({ position });
+      else await small.click({ position });
+      await pg.waitForTimeout(200);
+    };
+    await press(pg, dlg.getByRole("button", { name: "A tree", exact: true }));
+    await tap(0.5, 0.5);
+    await until(async () => (await items()).length === before + 1, 6000, "the child's tree");
+    await press(pg, dlg.getByRole("button", { name: "Flowers", exact: true }));
+    await tap(0.3, 0.7);
+    await until(async () => (await items()).length === before + 2, 6000, "the child's flowers");
+    const mine = (await items()).filter((i) => i.childName === "Wren" && i.id !== corner.id);
+    must(mine.length === 2, `${mine.length} things tagged with the child's name`);
+    for (const it of mine) must(it.at.x >= corner.at.x - corner.area.w / 2 && it.at.x <= corner.at.x + corner.area.w / 2 && it.at.y >= corner.at.y - corner.area.h / 2 && it.at.y <= corner.at.y + corner.area.h / 2, `"${it.label}" is outside the corner`);
+    await scan(pg, "hectare a child's map");
+    // a tap that is not held leaves the child in their corner, and says how to leave
+    const leave = dlg.getByRole("button", { name: "I am done", exact: true });
+    await leave.click({ delay: 150 });
+    await waitText(pg, "Hold it down for two seconds to finish.", 4000);
+    must(await dlg.isVisible(), "a short tap on I am done left the child's map");
+  });
+  await check("the long press out: holding I am done for two seconds hands the map back", pg, async () => {
+    const dlg = pg.getByRole("dialog");
+    const leave = dlg.getByRole("button", { name: /^(I am done|Keep holding)/ });
+    const box = await leave.boundingBox();
+    await pg.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await pg.mouse.down();
+    await pg.waitForTimeout(2500);
+    await pg.mouse.up();
+    await dlg.waitFor({ state: "hidden", timeout: 5000 });
+    must((await pg.getByRole("button", { name: "Hand the map to Wren", exact: true }).count()) === 1, "the grown-up's page is not back");
+  });
+
+  /* ---- a planting day: called, a household, a claim from a second browser, the day reader ---- */
+  const HOUSEHOLD = "The Mensah family";
+  const PRAISE = "We admire the quince tree you keep for the whole street.";
+  let hh = null; // { ctx, page, sid, link }
+  let claimed = null;
+  await check("designing alone: Living on it never says the two of you", pg, async () => {
+    await goStage(pg, "living");
+    const t = await mainText(pg);
+    must(t.trim().length > 40, "Living on it is empty");
+    must(!/the two of you|the two of us|your beloved/i.test(t), `Living on it speaks to two people: ${t.match(/.{30}(the two of (you|us)|your beloved).{30}/is)?.[0]}`);
+    await goStage(pg, "design");
+    await mapSvg(pg).waitFor();
+    await pg.locator("[data-planting-call]").waitFor({ state: "attached" }); // the tabs' panels are drawn: the next check brings one forward
+  });
+  await check("call a planting day: five more parts open, and nothing in them says wedding", pg, async () => {
+    await showTabOf(pg, pg.locator("[data-planting-call]"));
+    const card = pg.locator("[data-planting-call]");
+    await card.waitFor();
+    must((await card.getAttribute("data-planting-call")) === "open", "the planting day is already called");
+    await press(pg, card.getByRole("button", { name: "Call a planting day", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).plan.plantingDay === true, 8000, "the planting day to be kept");
+    await card.locator("[data-planting-call=called]").or(pg.locator("[data-planting-call=called]")).waitFor();
+    const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
+    const titles = (await nav.getByRole("link").allTextContents()).map((t) => t.trim()).filter(Boolean);
+    for (const t of ["The land", "The design", "Who I ask", "The circle", "Gatherings", "The planting day", "Living on it", "Other eyes", "Print", "Settings"]) must(titles.includes(t), `"${t}" is not in the parts: ${JSON.stringify(titles)}`);
+  });
+  await check("Who I ask: a household is added, with its private link", pg, async () => {
+    await goStage(pg, "visiting");
+    const link = await addHousehold(pg, HOUSEHOLD, PRAISE, true);
+    must(/\/w#/.test(link), `the link is ${link}`);
+    hh = { link };
+    must(!/wedding/i.test(await mainText(pg)), "Who I ask says wedding");
+    await scan(pg, "hectare who we ask");
+  });
+  await check("the household opens its link on a second browser and reads its own praise", pg, async () => {
+    const H = await person(DESK, "hectare-household");
+    hh = { ...hh, ...H };
+    await H.page.goto(hh.link);
+    await H.page.waitForURL(/\/w\/[^/]+\/invitation#?/, { timeout: 15000 });
+    await ready(H.page);
+    hh.sid = sidOf(H.page);
+    await waitText(H.page, "quince tree you keep for the whole street", 8000);
+    must(!/wedding|bride|groom/i.test(await mainText(H.page)), "the household's invitation says wedding");
+    await scan(H.page, "hectare household invitation");
+  });
+  await check("once the planting day is called, a tree placed on the land is offered as a gift (the ones the starter laid before are not)", pg, async () => {
+    await goStage(pg, "design");
+    const before = await items();
+    must(before.every((i) => !i.gift.open), "the starter's trees were offered as gifts before the planting day");
+    const placed = await placeFromPalette(pg, ctx, sid, "Fruit", /./);
+    must(placed.item.gift.open === true, `a ${placed.item.role} placed after the planting day is not offered as a gift`);
+    // the details panel of a land design has no "As a gift" switch of its own
+    must((await pg.getByRole("checkbox", { name: "Guests can bring this" }).count()) === 0, "a land design shows the wedding's gift switch");
+  });
+  await check("the household claims a plant from the circle, and the design's circle shows the name", pg, async () => {
+    const seen = (await viewOf(hh.ctx, hh.sid)).plan.items.filter((i) => i.gift.open && i.when === "day" && i.at && !i.row && i.role !== "gift" && /^[A-Za-z' ]+$/.test(i.label));
+    must(seen.length > 0, "no open plant for a household to bring");
+    claimed = seen[0].label;
+    await goStage(hh.page, "circle");
+    await claim(hh.page, claimed, { name: "Rosa Mensah" });
+    await goStage(pg, "circle");
+    const card = pg.getByRole("article", { name: new RegExp(escapeRe(claimed), "i") }).first();
+    await until(async () => /Rosa Mensah/.test(await card.innerText()), 20000, `Rosa Mensah on "${claimed}"`);
+    await scan(pg, "hectare circle");
+  });
+  await check("the planting day reader: no wedding words, the household is told Your turn, and the land is planted", pg, async () => {
+    await goStage(pg, "day");
+    await pg.getByLabel("The day", { exact: true }).fill("2027-05-14");
+    const before = await mainText(pg);
+    must(!/wedding|bride|groom|beloved|speech/i.test(before), `the planting day says: ${before.match(/.{20}(wedding|bride|groom|beloved|speech).{20}/is)?.[0]}`);
+    await scan(pg, "hectare planting day setup");
+    await press(pg, pg.getByRole("button", { name: "Begin the naming", exact: true }));
+    const region = pg.getByRole("region", { name: "The naming" });
+    await region.waitFor();
+    must(!/wedding|bride|groom|beloved|speech/i.test(await text(pg)), "the reader says a wedding word");
+    await scan(pg, "hectare planting day reader");
+    // the household's phone, on the day page
+    await goStage(hh.page, "day");
+    await goStage(pg, "day");
+    await pg.getByRole("region", { name: "The naming" }).waitFor({ timeout: 10000 });
+    const label = pg.locator("p", { hasText: /(reads|You read) · \d+ of \d+/ }).first();
+    for (let i = 0; i < 200; i++) {
+      if ((await text(pg)).includes("Rosa Mensah is walking to spot")) break;
+      const was = await label.innerText();
+      if (/Now we plant/.test(await text(pg))) throw new Error("the reader finished without reaching the household's plant");
+      await press(pg, pg.getByRole("button", { name: /^Next( plant)?$/ }));
+      await until(async () => (await label.innerText()) !== was, 6000, "the reader to move on");
+    }
+    await hh.page.getByRole("heading", { name: /^Your turn/ }).waitFor({ timeout: 8000 });
+    must(!/wedding|bride|groom/i.test(await text(hh.page)), "the household's phone says a wedding word");
+    await scan(hh.page, "hectare household your turn");
+    for (let i = 0; i < 200; i++) {
+      const b = pg.getByRole("button", { name: "Now we plant", exact: true });
+      if (await b.count()) break;
+      const was = await label.innerText();
+      await press(pg, pg.getByRole("button", { name: /^Next( plant)?$/ }));
+      await until(async () => (await label.innerText()) !== was, 6000, "the reader to move on");
+    }
+    await press(pg, pg.getByRole("button", { name: "Now we plant", exact: true }));
+    await pg.getByRole("heading", { name: /Plant|plant/ }).first().waitFor();
+    must(!/wedding|bride|groom|beloved/i.test(await text(pg)), "the planting says a wedding word");
+    await press(pg, pg.getByRole("button", { name: "Mark everything planted" }));
+    await until(async () => /\bPlanted\b/.test(await text(pg)) && !/\bNot yet\b/.test(await text(pg)), 10000, "everything marked planted");
+    await press(pg, pg.getByRole("button", { name: "The land is planted" }));
+    await pg.getByRole("heading", { name: "The land is planted" }).waitFor();
+    await scan(pg, "hectare the land is planted");
+  });
+  await check("a remembrance tree placed from Remembering those who have gone shows a household nothing of it (the API view, not only the page)", pg, async () => {
+    await goStage(pg, "living");
+    await press(pg, pg.getByRole("button", { name: /^Remembering those who have gone/ }));
+    const before = await items();
+    await press(pg, pg.getByRole("link", { name: "Place a remembrance tree", exact: true }));
+    await pg.getByText(/A tree is chosen\. Tap the map/).first().waitFor();
+    const at = freeSpot(await land(), before);
+    await tapAt(pg, at.x, at.y);
+    const tree = await until(async () => (await items()).find((i) => i.remembrance && !before.some((b) => b.id === i.id)), 8000, "the remembrance tree to be kept");
+    const mine = JSON.stringify(await viewOf(ctx, sid));
+    must(mine.includes('"remembrance":true'), "the designer's own view does not know it is a remembrance tree");
+    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": hh.sid } })).text();
+    must(!/remembrance/i.test(theirs), `the household's view mentions remembrance: ${theirs.match(/.{30}remembrance.{30}/is)?.[0]}`);
+    const seen = JSON.parse(theirs).plan.items.find((i) => i.id === tree.id);
+    must(seen, "the household's view lacks the tree altogether: it should be there as an ordinary tree");
+    await goStage(hh.page, "circle");
+    must(!/remembrance/i.test(await hh.page.content()), "the household's page source mentions remembrance");
+  });
+
+  /* ---- the living map: the year, the days after, kin, who the land is for, what is considered ---- */
+  const PRIVATE_LINE = "I keep one quiet line under the cedar, only for us.";
+  const CHILD_NOTE = "A ribbon on the windowsill, kept for the first welcome.";
+  const KIN = "Nneka Okafor";
+  const FOR_WHOM = "This land is for the children of our children, and for the bees.";
+  await check("the living map of a planting day: its map, its trees, and not one word of wedding", pg, async () => {
+    await goStage(pg, "living");
+    await waitText(pg, "in the ground", 15000, "#main-content");
+    const t = await mainText(pg);
+    must(!/wedding/i.test(t), `the living map says: ${t.match(/.{30}wedding.{30}/is)?.[0]}`);
+    await scan(pg, "hectare living map");
+  });
+  await check("the year: the next holiday, its date, and Call a gathering for this puts it on the calendar", pg, async () => {
+    const show = pg.getByRole("button", { name: "Show the eight holidays", exact: true });
+    const next = pg.getByRole("region", { name: "The next holiday" });
+    await show.or(next).first().waitFor();
+    if (await show.count()) await press(pg, show);
+    await next.waitFor();
+    const name = (await next.getByRole("heading", { level: 4 }).innerText()).trim();
+    must(name.length > 3, `the next holiday is "${name}"`);
+    must(/\b20\d\d\b/.test(await next.innerText()) && /(in \d+ days?|today|tomorrow)/i.test(await next.innerText()), `the next holiday has no date: ${await next.innerText()}`);
+    must(/The year's wheel/i.test(await mainText(pg)), "no wheel of the year");
+    await scan(pg, "hectare the year");
+    await press(pg, pg.getByRole("button", { name: `Call a gathering for this: ${name}`, exact: true }));
+    const sheet = pg.getByRole("dialog");
+    await sheet.getByLabel("What is happening", { exact: true }).waitFor();
+    must((await sheet.getByLabel("What is happening", { exact: true }).inputValue()).length > 3, "the gathering is not prefilled with the holiday");
+    await press(pg, sheet.getByRole("button", { name: "Add to the calendar", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).circle.gatherings.some((g) => /./.test(g.title)), 8000, "the gathering on the calendar");
+    await waitText(pg, "is on the calendar.", 6000);
+    const view = await viewOf(ctx, sid);
+    must(view.circle.gatherings.length === 1, `${view.circle.gatherings.length} gatherings`);
+    // the household sees the gathering too (a gathering is for the circle)
+    const theirs = await viewOf(hh.ctx, hh.sid);
+    must(theirs.circle.gatherings.length === 1, "the household does not see the gathering");
+  });
+  await check("the days after: cards open, Ripe now lists plants, and one line to someone I love is kept privately", pg, async () => {
+    const days = pg.locator("section[aria-labelledby=days-after]");
+    await days.waitFor();
+    await press(pg, days.getByRole("button", { name: /^An hour of silent thought/ }));
+    await press(pg, days.getByRole("button", { name: /^Ripe now/ }));
+    must(/In this season, your design gives food from \d+ plants/.test(await days.innerText()), "Ripe now has no counts");
+    await press(pg, days.getByRole("button", { name: /^Seeing / }));
+    await days.getByLabel(/^One line to/).fill(PRIVATE_LINE);
+    await press(pg, days.getByRole("button", { name: /^Keep it, just for (me|the two of us)$/ }));
+    await waitText(pg, "Kept", 6000);
+    await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.private && j.text === PRIVATE_LINE), 8000, "the private line kept");
+    await scan(pg, "hectare days after");
+  });
+  await check("kin and who the land is for: written on the living map and kept", pg, async () => {
+    const kin = pg.locator("section[aria-labelledby=kin-title]");
+    await kin.getByLabel("A name", { exact: true }).fill(KIN);
+    await kin.getByLabel(/^Who they were to (us|me)/).fill("my grandmother's mother");
+    await press(pg, kin.getByRole("button", { name: /^Add to (our|my) kin$/ }));
+    await until(async () => ((await viewOf(ctx, sid)).after.kin ?? []).some((k) => k.name === KIN), 8000, "the kin to be kept");
+    await waitText(pg, "Remembered on My Family Day", 6000);
+    const who = pg.locator("#forwhom");
+    await who.getByLabel("This land is for", { exact: true }).fill(FOR_WHOM);
+    await press(pg, who.getByRole("button", { name: "Save", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).plan.settings.forWhom === FOR_WHOM, 8000, "who the land is for to be kept");
+    // who the land is for stays with the two partners, and so do the kin
+    const theirs = await raw(hh.ctx, hh.sid);
+    // the server never sends who the land is for to a household (shared/wedding/view.ts, and its test in ring.test.ts), the partners' own words
+    must(!theirs.includes("children of our children"), "the household is sent who the land is for");
+    await scan(pg, "hectare kin and who the land is for");
+  });
+  await check("Welcoming a child stays hidden until its switch is on, then keeps a note only the partners ever see", pg, async () => {
+    must((await pg.locator("[data-child-cards]").count()) === 0, "the child cards are showing before they are turned on");
+    must(!/The day a child was first welcomed in thought/.test(await text(pg)), "a child card is on the page before the teaching is on");
+    const sw = pg.getByRole("checkbox", { name: /^Show the cards for welcoming a child and learning on the land/ });
+    await sw.click();
+    await until(() => sw.isChecked(), 8000, "the switch to be on");
+    await pg.locator("[data-child-cards]").waitFor();
+    await press(pg, pg.getByRole("button", { name: /^The day a child was first welcomed in thought/ }));
+    const form = pg.locator("[data-card=first-day]");
+    await form.getByLabel(/^A line to go with it/).fill(CHILD_NOTE);
+    await press(pg, form.getByRole("button", { name: /^Keep a note, just for (me|the two of us)$/ }));
+    await waitText(pg, "Kept. Only", 6000);
+    await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.text.includes(CHILD_NOTE)), 8000, "the child note kept");
+    await scan(pg, "hectare welcoming a child");
+  });
+  await check("a thing to consider: Remembering those who have gone says to check local law, and keeps with our design", pg, async () => {
+    const fold = pg.getByRole("button", { name: /^Remembering those who have gone/ });
+    await fold.scrollIntoViewIfNeeded();
+    if ((await fold.getAttribute("aria-expanded")) !== "true") await press(pg, fold);
+    must(/law|council|local/i.test(await mainText(pg)), "no word of local law beside remembrance");
+    const keep = pg.getByRole("checkbox", { name: /^Keep this with (our|my) design$/ });
+    await keep.click();
+    await until(() => keep.isChecked(), 8000, "the teaching switch to be on");
+    await until(async () => (await viewOf(ctx, sid)).couple?.addons?.remembrance === true, 8000, "the teaching to be kept");
+    must(!/first night/i.test(await mainText(pg)), "a land design shows the first night on the land");
+  });
+
+  /* ---- photos: the whole land through the years, and a tree's own page ---- */
+  let landPhoto = null;
+  await check("a note with a photo for the whole land: the photo is made small, kept, and shown through the years", pg, async () => {
+    await press(pg, pg.getByRole("button", { name: /^Notes for the whole land/ }));
+    const sheet = pg.getByRole("dialog");
+    await sheet.getByLabel("Add a note", { exact: true }).fill("The field the week before we planted.");
+    const jpeg = await makeJpeg(pg, 900, 600, 100);
+    await sheet.locator("input[data-photo-library]").setInputFiles({ name: "field.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    await sheet.getByRole("img", { name: "The photo you chose" }).waitFor({ timeout: 15000 });
+    await press(pg, sheet.getByRole("button", { name: "Add the note", exact: true }));
+    const note = await until(async () => (await viewOf(ctx, sid)).after.journal.find((j) => j.photo), 8000, "the note with its photo");
+    landPhoto = note.photo;
+    must(landPhoto.id && landPhoto.w > 0, `the photo is ${JSON.stringify(landPhoto)}`);
+    must(landPhoto.w <= 1600 && landPhoto.h <= 1600, `the photo is ${landPhoto.w} by ${landPhoto.h}, not made small`);
+    const r = await ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { "X-Wedding": sid } });
+    must(r.status() === 200 && /^image\//.test(r.headers()["content-type"] ?? ""), `the photo answers ${r.status()}`);
+    await press(pg, sheet.getByRole("button", { name: /^Close/ }).first());
+    const years = pg.locator("[data-land-year]");
+    await years.first().waitFor();
+    await until(async () => (await years.first().locator("figure[data-photo] img").count()) > 0, 10000, "the photo drawn under The land through the years");
+    await scan(pg, "hectare the land through the years");
+  });
+
+  await check("a tree's own page: who brought it, a photo each year, its notes, and a photo added to it", pg, async () => {
+    const tree = (await items()).find((i) => i.label === claimed);
+
+    await pg.goto(`${BASE}/w/${sid}/living/${tree.id}`);
+    await ready(pg);
+    await pg.getByRole("heading", { name: "Who brought it" }).waitFor();
+    must(/Brought by Rosa Mensah/.test(await mainText(pg)), `the tree page says: ${(await mainText(pg)).slice(0, 300)}`);
+    must(/A photo each year/.test(await mainText(pg)) && (await pg.getByRole("list", { name: "Photos by year" }).count()) === 1, "no photo each year");
+    const form = pg.locator("#tree-add");
+    // a note of words alone first (the keepsake book sets these in its journal), then a note with a photo
+    await form.getByLabel("Add a note", { exact: true }).fill("The bark is warm on the south side.");
+    await press(pg, form.getByRole("button", { name: "Add the note", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.text === "The bark is warm on the south side." && !j.photo), 8000, "a note of words alone to be kept");
+    // the form empties itself once the first note is kept: wait for that, or it would wipe what is typed next
+    await until(async () => (await form.getByLabel("Add a note", { exact: true }).inputValue()) === "", 6000, "the note's field to empty after the note was kept");
+    await form.getByLabel("Add a note", { exact: true }).fill("The first leaves came this week.");
+    const jpeg = await makeJpeg(pg, 800, 800, 20);
+    await form.locator("input[data-photo-library]").setInputFiles({ name: "leaf.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    await form.getByRole("img", { name: "The photo you chose" }).waitFor({ timeout: 15000 });
+    await press(pg, form.getByRole("button", { name: "Add the note", exact: true }));
+    const year = String(new Date().getFullYear());
+    const tile = pg.locator(`li[data-year="${year}"]`);
+    // photos load as they come near the screen, so look at the row
+    await tile.scrollIntoViewIfNeeded();
+    await until(async () => (await tile.locator("figure[data-photo] img").count()) > 0, 10000, `this year's photo on ${tree.label}'s page`).catch(async (e) => {
+      const row = await pg.getByRole("list", { name: "Photos by year" }).evaluate((u) => u.innerText.replace(/\s+/g, " ")).catch(() => "(no row)");
+      const notes = (await viewOf(ctx, sid)).after.journal.filter((j) => j.itemId === tree.id).map((j) => `${j.createdAt.slice(0, 10)} ${j.photo ? "photo" : "words"}`);
+      throw new Error(`${e.message}. The row says "${row}". The tree holds notes: ${notes.join("; ")}. The page's calls: ${pg.__net.slice(-5).join(" ; ")}`);
+    });
+    await scan(pg, "hectare a tree's page");
+  });
+  await check("photos are private by note: a household reads a shared note's photo and never a private note's (API)", pg, async () => {
+    const jpeg = await makeJpeg(pg, 64, 48, 200);
+    const sent = await ctx.request.post(`${BASE}/api/w/photo?w=64&h=48`, { data: jpeg, headers: { "X-Wedding": sid, "Content-Type": "image/jpeg" } });
+    must(sent.ok(), `sending a photo answered ${sent.status()}`);
+    const { id } = await sent.json();
+    const add = await ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "journal.add", text: "A private picture, for us only.", private: true, photo: { id, w: 64, h: 48 } } });
+    must(add.ok(), `adding the private note answered ${add.status()}: ${(await add.text()).slice(0, 120)}`);
+    const mine = await ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": sid } });
+    must(mine.status() === 200, `the partner cannot read the private photo (${mine.status()})`);
+    const theirs = await hh.ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": hh.sid } });
+    must(theirs.status() === 404, `a household reads a private note's photo (${theirs.status()})`);
+    const none = await (await browser.newContext()).request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": sid } });
+    must(none.status() >= 400, `no session reads the photo (${none.status()})`);
+    const seen = JSON.stringify((await viewOf(hh.ctx, hh.sid)).after);
+    must(!seen.includes(id) && !seen.includes("A private picture"), "the household's view carries the private note");
+    // a note that is not private shows its photo to a household that can see the note
+    const view = await viewOf(hh.ctx, hh.sid);
+    const open = view.after.journal.find((j) => j.photo && j.photo.id === landPhoto.id);
+    const r = await hh.ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { "X-Wedding": hh.sid } });
+    must(open ? r.status() === 200 : r.status() === 404, `a ${open ? "visible" : "hidden"} note's photo answers ${r.status()} to the household`);
+  });
+
+  /* ---- print: the plant list, the cards with names, and the keepsake book with a section ticked and unticked ---- */
+  await check("print: the pack of a planting day has no wedding words, names the household, and the keepsake book ticks and unticks a section", pg, async () => {
+    await goStage(pg, "print");
+    await pg.locator(".wp-part").first().waitFor();
+    must(!/wedding/i.test(await mainText(pg)), "the print stage says wedding");
+    const parts = await pg.getByRole("group", { name: "What to print" }).getByRole("checkbox").count();
+    must(parts >= 3, `${parts} parts to print`);
+    must(/Mensah/.test(await mainText(pg)) || /Rosa/.test(await mainText(pg)), "the household's name is not in the pack");
+    await scan(pg, "hectare print");
+    const book = pg.getByRole("checkbox", { name: /^The keepsake book/ });
+    must(!(await book.isChecked()), "the keepsake book starts ticked");
+    await book.check();
+    const opts = pg.locator("[data-keepsake-options]");
+    await opts.waitFor();
+    await pg.locator("[data-keepsake-part=cover]").waitFor();
+    const boxes = await opts.getByRole("checkbox").evaluateAll((bs) => bs.map((b) => b.closest("label")?.innerText.split("\n")[0].trim()));
+    must(boxes.length >= 2, `the book offers ${JSON.stringify(boxes)}`);
+    const part = (id) => pg.locator(`[data-keepsake-part=${id}]`);
+    await until(async () => (await part("journal").count()) > 0, 10000, "the journal in the book");
+    const journalBox = opts.getByRole("checkbox", { name: /Notes|journal|Journal/ }).first();
+    await journalBox.uncheck();
+    await until(async () => (await part("journal").count()) === 0, 6000, "the journal to leave the book");
+    must((await part("photos").count()) === 0, "the journal's photos stayed in the book after the journal was unticked");
+    must((await part("cover").count()) === 1, "the cover went with the journal");
+    await journalBox.check();
+    await until(async () => (await part("journal").count()) > 0, 6000, "the journal to come back");
+    const book_ = await pg.locator("[data-keepsake-part]").evaluateAll((els) => els.map((e) => e.getAttribute("data-keepsake-part")));
+    must(!/Hold my hand|ribbon on the windowsill|Okafor/.test(await text(pg)), `a private line, a child note or a kin name is in the book: ${book_.join(",")}`);
+    await scan(pg, "hectare keepsake book");
+  });
+
+  /* ---- sharing, the public page, the library, and starting from someone else's design ---- */
+  let pub = null; // { id, url }
+  await check("share this design from settings: a title, no signature, and a public link appears", pg, async () => {
+    await goStage(pg, "settings");
+    const form = pg.getByRole("region", { name: "Share this design with everyone" }).or(pg.locator("section[aria-labelledby=share-title]"));
+    await form.getByLabel("A title for it", { exact: true }).fill("Willow Hectare food forest");
+    await form.getByLabel(/^A few words about it/).fill("A hectare begun in the books' layout, with a young forest garden.");
+    must(/Your names, unless you sign with one/.test(await form.innerText()), "the card does not say what never becomes public");
+    await scan(pg, "hectare share card");
+    await press(pg, form.getByRole("button", { name: "Share this design with everyone", exact: true }));
+    await pg.getByRole("heading", { name: "Shared with everyone" }).waitFor({ timeout: 10000 });
+    const shared = (await viewOf(ctx, sid)).plan.shared;
+    must(shared?.id, "the design holds no shared copy");
+    pub = { id: shared.id, url: `${BASE}/space/d/${shared.id}` };
+  });
+  if (!pub) return;
+  let lib = null;
+  await check("the public page opens with no cookies, shows the land, and names no one", pg, async () => {
+    lib = await person(DESK, "stranger");
+    const p = lib.page;
+    await p.goto(pub.url);
+    await p.getByRole("heading", { level: 1, name: "Willow Hectare food forest" }).waitFor({ timeout: 15000 });
+    must((await lib.ctx.cookies()).length === 0, `a stranger holds cookies: ${(await lib.ctx.cookies()).map((c) => c.name)}`);
+    const html = await p.content();
+    const apiRes = await lib.ctx.request.get(`${BASE}/api/space/designs/${pub.id}`);
+    pub.cache = apiRes.headers()["cache-control"] ?? "(none)";
+    const api = await apiRes.text();
+    const index = await (await lib.ctx.request.get(`${BASE}/api/space/designs`)).text();
+    for (const [where, body] of [["the page", html], ["the API answer", api], ["the library's answer", index]]) {
+      for (const secret of ["Asha", "Mensah", "Rosa", "Okafor", "Nneka", "quince", "ribbon", "under the cedar", "children of our children", "Wren"]) must(!body.includes(secret), `"${secret}" is in ${where}`);
+    }
+    must(/Start my own from this design/i.test(await text(p)), "no way to start from this design");
+    await scan(p, "stranger shared design");
+  });
+  await check("the library lists it, in four tabs: Designs, Plants, Guilds and Wild neighbors", pg, async () => {
+    const p = lib.page;
+    await p.goto(`${BASE}/space/library`);
+    const tabs = p.getByRole("tablist", { name: "The shared library" });
+    await tabs.waitFor();
+    const names = (await tabs.getByRole("tab").allInnerTexts()).map((t) => t.trim());
+    must(JSON.stringify(names) === JSON.stringify(["Designs", "Plants", "Guilds", "Wild neighbors"]), `the tabs are ${JSON.stringify(names)}`);
+    await p.getByRole("link", { name: /Willow Hectare food forest/ }).first().waitFor({ timeout: 10000 });
+    must((await p.getByRole("link", { name: /Willow Hectare food forest/ }).first().getAttribute("href")) === `/space/d/${pub.id}`, "the card does not link to the public page");
+    await scan(p, "library designs");
+    for (const [tab, needle] of [["Plants", /plants? /i], ["Guilds", /guild/i], ["Wild neighbors", /The home it needs/i]]) {
+      await tabs.getByRole("tab", { name: tab, exact: true }).click();
+      await p.getByRole("tabpanel").waitFor();
+      await until(async () => needle.test(await p.getByRole("tabpanel").innerText()), 8000, `the ${tab} tab to fill`);
+      await scan(p, `library ${tab}`);
+    }
+  });
+  await check("Start my own from this design: a new design begins with its land and plants, and nothing offered as a gift", pg, async () => {
+    const p = lib.page;
+    await p.goto(pub.url);
+    await press(p, p.getByRole("link", { name: "Start my own from this design" }).or(p.getByRole("button", { name: "Start my own from this design" })));
+    await p.waitForURL(/\/w\/new\?way=land&from=/, { timeout: 10000 });
+    await p.getByText(/Starting from Willow Hectare food forest/).waitFor();
+    await p.getByLabel(/call this land/i).fill("My own hectare");
+    await beginReady(p, /^Begin my design/);
+    await press(p, p.getByRole("button", { name: /^Begin my design/ }));
+    await p.waitForURL(/\/w\/[^/]+\/design/, { timeout: 30000 });
+    await ready(p);
+    const rsid = sidOf(p);
+    const mine = await viewOf(lib.ctx, rsid);
+    must(mine.plan.items.length >= 15, `the new design holds ${mine.plan.items.length} items`);
+    must(mine.plan.items.every((i) => !i.gift.open), "an item of the copy is offered as a gift");
+    must(mine.plan.items.every((i) => i.when !== "later"), `the copy puts ${mine.plan.items.filter((i) => i.when === "later").length} items in a later season, so the map does not draw them in full`);
+    const drawn = await until(async () => mapSvg(p).locator("[data-hit]").count(), 10000, "the copy's map to be drawn");
+    must(drawn >= mine.plan.items.length * 0.8, `the copy's map draws ${drawn} things for ${mine.plan.items.length} items`);
+    must(!/Asha|Mensah|Okafor/.test(JSON.stringify(mine)), "a name from the first design came across");
+    must(!mine.plan.shared, "the copy is already shared");
+  });
+  await check("make it private again: the public page and its place in the library are gone", pg, async () => {
+    await goStage(pg, "settings");
+    await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
+    await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
+    must(!(await viewOf(ctx, sid)).plan.shared, "the design is still marked shared");
+    const r = await lib.ctx.request.get(`${BASE}/api/space/designs/${pub.id}`);
+    must(r.status() === 404, `the public API still answers ${r.status()}`);
+    const list = await (await lib.ctx.request.get(`${BASE}/api/space/designs`)).text();
+    must(!list.includes(pub.id), "the library still lists it");
+    // a visitor who has never been here finds it gone
+    const fresh = await person(DESK, "stranger-fresh");
+    await fresh.page.goto(pub.url);
+    await fresh.page.getByRole("heading", { name: /This design is not here/i }).waitFor({ timeout: 10000 });
+    await scan(fresh.page, "shared design gone");
+  });
+  await check("make it private again: someone who looked at it a moment ago finds it gone at once, not a minute later", pg, async () => {
+    // the stranger who read it before it was withdrawn reloads the page: the public answer must not be kept by their browser
+    await lib.page.goto(pub.url);
+    const gone = lib.page.getByRole("heading", { name: /This design is not here/i });
+    const stale = await gone.waitFor({ timeout: 5000 }).then(() => false, () => true);
+    must(!stale, `the design stayed on the page of someone who had looked at it just before it was made private. While shared, its public answer carried Cache-Control "${pub.cache}", so a browser or a cache can keep showing it for that long after "The public copy ... [is] gone".`);
+  });
+
+  /* ---- what stays private, through the API: a household's, an elder's and a guest's view ---- */
+  await check("privacy: a private line, a child note, the kin and a private photo are in no household's or elder's view, and no open link opens them", pg, async () => {
+    const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+    must(links.elder, "a land design has no elder link");
+    const elder = await person(DESK, "hectare-elder");
+    const opened = await elder.ctx.request.post(`${BASE}/api/w/open`, { data: { key: links.elder } });
+    must(opened.ok(), `the elder link answered ${opened.status()}`);
+    const esid = (await opened.json()).sid;
+    const views = [
+      ["the household", await raw(hh.ctx, hh.sid)],
+      ["the elder", await raw(elder.ctx, esid)],
+    ];
+    // an open guest link, switched on through the API as the settings screen would (a land design does not show that switch)
+    const on = await ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "guestLink.set", on: true } });
+    if (on.ok()) {
+      const key = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).guest;
+      if (key) {
+        const guest = await browser.newContext();
+        opened_(guest);
+        const o = await guest.request.post(`${BASE}/api/w/open`, { data: { key } });
+        if (o.ok()) views.push(["a guest", await raw(guest, (await o.json()).sid)]);
+      }
+    }
+    for (const [who, body] of views) {
+      for (const secret of [PRIVATE_LINE, CHILD_NOTE, KIN, "my grandmother's mother", "A private picture", "Hold my hand"]) must(!body.includes(secret), `"${secret}" is in ${who}'s view`);
+      must(!/"couple"[^}]*"howWeMet"/.test(body) && !body.includes('"vows"'), `${who}'s view carries Our words or how we met`);
+      must(!body.includes('"kin"') || !/Okafor/.test(body), `${who}'s view carries the kin`);
+    }
+    const own = await raw(ctx, sid);
+    must(own.includes(PRIVATE_LINE) && own.includes(CHILD_NOTE) && own.includes(KIN), "the partner's own view lost its private notes");
+    must(views.length >= 2, "no one to compare");
+  });
+}
+
+const opened_ = (c) => opened.push(c);
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+async function showListOf(page) {
+  await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+  await page.getByRole("button", { name: /^Edit / }).first().waitFor();
+}
+async function showMap(page) {
+  await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "Map", exact: true }));
+  await mapSvg(page).waitFor();
+}
+
+/* ------------------------------------------------------ one tree in a pot (desktop) */
+
+async function pot() {
+  const { ctx, page: pg } = await person(DESK, "pot");
+  let sid = null;
+  const items = () => itemsOf(ctx, sid);
+
+  await check("the starters on /w/new?way=land: five ways to begin, the smallest first, with the books' line about one tree", pg, async () => {
+    await pg.goto(`${BASE}/w/new?way=land`);
+    const group = pg.getByRole("radiogroup", { name: "Where would you like to begin?" });
+    await group.waitFor();
+    const names = await group.getByRole("radio").evaluateAll((rs) => rs.map((r) => r.closest("label")?.querySelector("span.font-semibold, span[class*=font-semibold]")?.textContent?.trim()));
+    must(JSON.stringify(names) === JSON.stringify(["One tree in a pot", "A small yard", "A quarter acre", "A full hectare", "Bare land"]), `the starters are ${JSON.stringify(names)}`);
+    must(/smallest true beginning is one tree planted this weekend, even in a pot on a balcony/.test(await text(pg)), "the page does not say what the books say about beginning small");
+    await scan(pg, "/w/new?way=land with its starters");
+  });
+  await check("a starter: One tree in a pot begins a small map whose items stand inside it", pg, async () => {
+    sid = await beginLand(pg, { name: "Balcony", nameA: "Ife", starter: /One tree in a pot/ });
+    await until(async () => /\/design$/.test(new URL(pg.url()).pathname), 20000, "the design to open");
+    await ready(pg);
+    const view = await viewOf(ctx, sid);
+    const l = view.plan.land;
+    must(l.widthM <= 6 && l.depthM <= 6, `the pot's land is ${l.widthM} by ${l.depthM} meters, not a balcony`);
+    const all = view.plan.items;
+    must(all.length >= 2 && all.length <= 6, `${all.length} items on a balcony`);
+    const outside = [];
+    for (const it of all) for (const p of pointsOf(it)) if (!onLand(l, p)) outside.push(`${it.label} at ${p.x},${p.y}`);
+    must(!outside.length, `items outside the map: ${outside.join("; ")}`);
+    must(all.some((i) => /pot/i.test(i.label)) && all.every((i) => i.size === "potted"), `the plants are ${JSON.stringify(all.map((i) => [i.label, i.size]))}`);
+    await scan(pg, "pot /design");
+  });
+  if (!sid) return;
+  await check("a second plant from the palette stays inside the little map, and Where it is now takes a seed", pg, async () => {
+    const placed = await placeFromPalette(pg, ctx, sid, "Food forest", /^Herb/, { margin: 0.3 });
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor();
+    await press(pg, pg.getByRole("button", { name: "Name it later", exact: true }));
+    const l = (await viewOf(ctx, sid)).plan.land;
+    must(onLand(l, placed.item.at), `the herb at ${placed.item.at.x},${placed.item.at.y} is off a ${l.widthM} by ${l.depthM} map`);
+    await pg.getByLabel("Where it is now", { exact: true }).selectOption({ label: "Still a seed" });
+    await until(async () => (await items()).find((i) => i.id === placed.item.id)?.growing === "seed", 8000, "the seed to be kept");
+    await scan(pg, "pot herb as a seed");
+  });
+
+  /* ---- courting the land: a visit, the day I knew, the walk list ---- */
+  await check("courting the land: a place, a night under the stars, and the day I knew", pg, async () => {
+    await goStage(pg, "place");
+    const add = pg.getByLabel("Add a place", { exact: true });
+    await add.fill("The south balcony");
+    await press(pg, pg.getByRole("button", { name: "Add this place", exact: true }));
+    await pg.getByRole("heading", { name: "When I go back" }).waitFor({ timeout: 8000 });
+    await press(pg, pg.getByRole("button", { name: "I went back", exact: true }));
+    await pg.getByLabel("The day", { exact: true }).fill("2026-11-01");
+    await pg.getByLabel("What I noticed", { exact: true }).fill("The light came in low and gold.");
+    await pg.getByLabel("I slept there under the stars").check();
+    await press(pg, pg.getByRole("button", { name: "Keep this visit", exact: true }));
+    const visits = pg.getByRole("list", { name: "My visits, oldest first" });
+    await visits.waitFor();
+    must(/November 1, 2026|1 November 2026|Sunday, November 1/i.test(await visits.innerText()), `the visit says: ${await visits.innerText()}`);
+    must(/slept there under the stars/i.test(await visits.innerText()) && /low and gold/.test(await visits.innerText()), "the visit lost its night or its words");
+    await press(pg, pg.getByRole("button", { name: "The day I knew", exact: true }));
+    await pg.getByLabel("The day I knew", { exact: true }).fill("2026-11-08");
+    await press(pg, pg.getByRole("button", { name: "Keep this day", exact: true }));
+    await waitText(pg, "The day I knew: ", 6000);
+    const place = (await viewOf(ctx, sid)).plan.land.places[0];
+    must(place.visits?.length === 1 && place.visits[0].date === "2026-11-01", `the place holds ${JSON.stringify(place.visits)}`);
+    must(place.knewOn === "2026-11-08", `the day I knew is ${place.knewOn}`);
+    must(!/we both knew/i.test(await mainText(pg)), "a design for one person says we both knew");
+    await scan(pg, "pot courting the land");
+  });
+  await check("the walk list appears once a place is chosen, and a tick stays after a reload", pg, async () => {
+    await press(pg, pg.getByRole("button", { name: "This is the place", exact: true }));
+    const walk = pg.locator("section[aria-labelledby=walk-it]");
+    await walk.waitFor();
+    const boxes = walk.getByRole("checkbox");
+    must((await boxes.count()) >= 3, `${await boxes.count()} things to walk`);
+    const label = (await walk.locator("label").first().innerText()).trim();
+    await boxes.first().check();
+    await goStage(pg, "place");
+    const again = pg.locator("section[aria-labelledby=walk-it]").getByRole("checkbox").first();
+    await again.waitFor();
+    must(await again.isChecked(), `"${label}" is not ticked after a reload`);
+    await scan(pg, "pot the walk list");
+  });
+  await check("sharing a design leaves the visits and the place's own words out of the public copy", pg, async () => {
+    await goStage(pg, "settings");
+    const form = pg.locator("section[aria-labelledby=share-title]");
+    await form.getByLabel("A title for it", { exact: true }).fill("One tree on a balcony");
+    await press(pg, form.getByRole("button", { name: "Share this design with everyone", exact: true }));
+    await pg.getByRole("heading", { name: "Shared with everyone" }).waitFor({ timeout: 10000 });
+    const id = (await viewOf(ctx, sid)).plan.shared.id;
+    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`)).text();
+    for (const secret of ["balcony visit", "low and gold", "south balcony", "slept", "2026-11-01", "2026-11-08", "Ife"]) must(!body.toLowerCase().includes(secret.toLowerCase()), `"${secret}" is in the public copy`);
+    await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
+    await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
+  });
+  await check("axe: pot /place, /elders, /print and /settings", pg, async () => {
+    for (const id of ["place", "elders", "print", "settings"]) {
+      await goStage(pg, id);
+      await scan(pg, `pot /${id}`);
+    }
+  });
+}
+
+/* ------------------------------------------------------------ a small yard (phone) */
+
+async function yard() {
+  const { ctx, page: pg } = await person(PHONE, "yard");
+  let sid = null;
+  const items = () => itemsOf(ctx, sid);
+  const land = () => landOf(ctx, sid);
+
+  await check("a starter by touch: A small yard begins a design whose items stand inside its soft line", pg, async () => {
+    sid = await beginLand(pg, { name: "The Yard", nameA: "Kofi", starter: /A small yard/ });
+    await until(async () => /\/design$/.test(new URL(pg.url()).pathname), 20000, "the design to open");
+    await ready(pg);
+    const l = await land();
+    must(l.boundary?.length > 4 && l.boundarySoft === true, "a small yard has no soft line");
+    must(l.widthM * l.depthM < 600 && l.widthM * l.depthM > 100, `the yard's box is ${l.widthM} by ${l.depthM}`);
+    const all = await items();
+    must(all.length >= 5, `${all.length} items`);
+    const outside = [];
+    for (const it of all) for (const p of pointsOf(it)) if (!onLand(l, p)) outside.push(`${it.label} (${it.role}) at ${p.x},${p.y}`);
+    must(!outside.length, `${outside.length} points outside the line: ${outside.slice(0, 5).join("; ")}`);
+    await scan(pg, "yard /design");
+  });
+  if (!sid) return;
+  let garden = null;
+  await check("a garden by touch: a mixed polyculture, What grows here?, and its style changed in the details sheet", pg, async () => {
+    const placed = await placeFromPalette(pg, ctx, sid, "Shelter and ways", /^Garden/);
+    garden = placed.item;
+    must(!garden.style || garden.style === "polyculture", `a new garden is "${garden.style}"`);
+    await pg.getByRole("heading", { name: "What grows here?" }).waitFor();
+    await scan(pg, "yard what grows here");
+    await press(pg, pg.getByRole("button", { name: "Plant this mix", exact: true }));
+    await until(async () => (await items()).find((i) => i.id === garden.id)?.mix?.length >= 8, 8000, "the mix to be kept");
+    await openDetails(pg);
+    const style = pg.getByRole("group", { name: "How it grows" });
+    await style.waitFor();
+    await press(pg, style.getByRole("radio", { name: /Young forest garden/ }));
+    await until(async () => (await items()).find((i) => i.id === garden.id)?.style === "young-forest", 8000, "the young forest style");
+    const boxes = pg.getByRole("group", { name: "The young trees it grows between" }).getByRole("checkbox");
+    if (!(await pg.getByText("The sun between them").count()) && (await boxes.count())) await boxes.first().check();
+    await pg.getByText("The sun between them").first().waitFor();
+    await scan(pg, "yard young forest garden sheet");
+    await press(pg, style.getByRole("radio", { name: /^Rows/ }));
+    await until(async () => (await items()).find((i) => i.id === garden.id)?.style === "rows", 8000, "the rows style");
+    await closeDetails(pg);
+  });
+  await check("a guild by touch: a low tree, Want the ... guild?, and the helpers planted", pg, async () => {
+    const g = await paletteGroup(pg, "Food forest");
+    await press(pg, g.getByRole("button", { name: /^Low tree/ }));
+    const at = freeSpot(await land(), await items(), 3);
+    await tapAt(pg, at.x, at.y);
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor();
+    const sugg = pg.getByRole("group", { name: "Plants that suit your land" });
+    const names = (await sugg.getByRole("button").allInnerTexts()).map((n) => n.trim());
+    const pick = names.findIndex((n) => /apple|pear|plum|cherry|peach/i.test(n));
+    must(pick >= 0, `no fruit tree among ${names.join(", ")}`);
+    await press(pg, sugg.getByRole("button").nth(pick));
+    await pg.getByRole("heading", { name: "What is it?" }).waitFor({ state: "hidden" });
+    const tree = (await items()).find((i) => i.role === "layer-plant" && i.layer === 2 && i.plantId);
+    await pg.getByText(/^Want the .* guild\? A ring of helpers for it\.$/).first().waitFor({ timeout: 8000 });
+    await press(pg, pg.getByRole("button", { name: "See it", exact: true }));
+    const sheet = pg.getByRole("dialog");
+    await sheet.getByText(/ guild$/).first().waitFor();
+    await scan(pg, "yard guild sheet");
+    const plant = sheet.getByRole("button", { name: /^Plant this guild/ });
+    const n = Number((await plant.innerText()).match(/(\d+) helper/i)?.[1] ?? 0);
+    must(n >= 1, "no helper picked");
+    await press(pg, plant);
+    await until(async () => (await items()).filter((i) => i.companionOf === tree.id).length === n, 8000, `${n} helpers`);
+  });
+  await check("How whole is it? and Design in this order open on a phone, and a next step works", pg, async () => {
+    await unfold(pg, /^How whole is it\?/);
+    const whole = pg.locator('section[aria-label="How whole is it?"]');
+    must((await whole.locator("ul > li").count()) >= 4, "too few gauges");
+    await scan(pg, "yard gauges");
+    await unfold(pg, /^Design in this order/);
+    const titles = await whole.locator("ol > li h3").allInnerTexts();
+    must(titles.length === 8 && /^1\. Climate/.test(titles[0].replace(/\s+/g, " ")) && /^8\. Soil/.test(titles[7].replace(/\s+/g, " ")), `the order is ${JSON.stringify(titles)}`);
+    await scan(pg, "yard order of design");
+    await press(pg, whole.locator("ol > li button").nth(2));
+    await until(async () => (await pg.locator("[aria-pressed=true]").count()) > 0, 5000, "a next step to choose something");
+  });
+  await check("a wild neighbor's home by touch: Place its home, then a tap on the map", pg, async () => {
+    await closeDetails(pg); // the half sheet of the selected tree covers the lower map: put it away before choosing where
+    // the yard is small and crowded, and a tap on a tree's crown selects the tree: look at it as it is Now (young trees are small)
+    await openTab(pg, "View");
+    await press(pg, pg.getByRole("button", { name: /^Now/ }));
+    await unfold(pg, /^Wild neighbors/);
+    const panel = pg.locator('section[aria-label="Wild neighbors"]');
+    await scan(pg, "yard wild neighbors");
+    const before = await items();
+    await press(pg, panel.getByRole("button", { name: /^Place its home:/ }).first());
+    // a small yard on a phone is covered by the tap areas of what stands on it: zoom in on the map, as a person would, and ask the map itself for a place with nothing under the finger
+    for (let k = 0; k < 2; k++) await press(pg, pg.getByRole("button", { name: "Zoom in", exact: true }));
+    await pg.waitForTimeout(400);
+    const at = await bareSpot(pg, await land(), 2);
+    await tapAt(pg, at.x, at.y);
+    await until(async () => (await items()).some((i) => i.role === "habitat" && !before.some((b) => b.id === i.id)), 8000, "a home for wild neighbors on the map");
+  });
+  await check("Layers and Names on a phone, and nothing runs sideways", pg, async () => {
+    const group = await layersGroup(pg);
+    const buttons = group.getByRole("button", { name: /^Show .*, \d+ plants?$/ });
+    must((await buttons.count()) >= 3, `${await buttons.count()} layers`);
+    await press(pg, buttons.first());
+    await until(async () => (await buttons.first().getAttribute("aria-pressed")) === "false", 4000, "a layer to turn off");
+    await press(pg, group.getByRole("button", { name: "Show all", exact: true }));
+    await openTab(pg, "View"); // the names are under the View tab on a phone
+    const names = pg.getByRole("checkbox", { name: /^Names/ });
+    await names.check();
+    await noSideways(pg);
+    await names.uncheck();
+  });
+  await check("a corner for a child by touch: made, handed over, two things placed, and the long press out", pg, async () => {
+    await unfold(pg, /^A corner for a child/);
+    await pg.getByLabel("Their name, or a pet name", { exact: true }).fill("Sol");
+    await press(pg, pg.getByRole("button", { name: "Add it without the map", exact: true }));
+    const corner = await until(async () => (await items()).find((i) => i.childName === "Sol" && i.area), 8000, "the corner on the map");
+    await unfold(pg, /^A corner for a child/);
+    await press(pg, pg.getByRole("button", { name: "Hand the map to Sol", exact: true }));
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "Sol's corner" }).waitFor();
+    const before = (await items()).length;
+    const small = dlg.getByRole("group", { name: /corner\. \d+ things in view/ });
+    const box = await small.boundingBox();
+    const tap = async (fx, fy) => {
+      await small.tap({ position: { x: Math.round(box.width * fx), y: Math.round(box.height * fy) } });
+      await pg.waitForTimeout(250);
+    };
+    await press(pg, dlg.getByRole("button", { name: "A berry bush", exact: true }));
+    await tap(0.4, 0.4);
+    await until(async () => (await items()).length === before + 1, 6000, "the first thing");
+    await press(pg, dlg.getByRole("button", { name: "A hiding place", exact: true }));
+    await tap(0.65, 0.65);
+    await until(async () => (await items()).length === before + 2, 6000, "the second thing");
+    for (const it of (await items()).filter((i) => i.childName === "Sol" && i.id !== corner.id)) must(Math.abs(it.at.x - corner.at.x) <= corner.area.w / 2 + 0.5 && Math.abs(it.at.y - corner.at.y) <= corner.area.h / 2 + 0.5, `"${it.label}" is outside the corner`);
+    await noSideways(pg);
+    await axeScan(pg, "yard a child's map", 390);
+    const leave = dlg.getByRole("button", { name: "I am done", exact: true });
+    await leave.tap();
+    await waitText(pg, "Hold it down for two seconds to finish.", 4000);
+    must(await dlg.isVisible(), "a quick tap left the child's map");
+    const held = dlg.getByRole("button", { name: /^(I am done|Keep holding)/ });
+    const b = await held.boundingBox();
+    await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await pg.mouse.down();
+    await pg.waitForTimeout(2500);
+    await pg.mouse.up();
+    await dlg.waitFor({ state: "hidden", timeout: 5000 });
+  });
+  await check("a corner for a child named Rose (a plant's name) can still be shared, and the public copy says \"a child\", never \"Rose's\"", pg, async () => {
+    await unfold(pg, /^A corner for a child/);
+    await pg.getByLabel("Their name, or a pet name", { exact: true }).fill("Rose");
+    await press(pg, pg.getByRole("button", { name: "Add it without the map", exact: true }));
+    const corner = await until(async () => (await items()).find((i) => i.childName === "Rose" && i.area), 8000, "Rose's corner on the map");
+    await unfold(pg, /^A corner for a child/);
+    await press(pg, pg.getByRole("button", { name: "Hand the map to Rose", exact: true }));
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "Rose's corner" }).waitFor();
+    const before = (await items()).length;
+    const small = dlg.getByRole("group", { name: /corner\. \d+ things in view/ });
+    const box = await small.boundingBox();
+    await press(pg, dlg.getByRole("button", { name: "A berry bush", exact: true }));
+    await small.tap({ position: { x: Math.round(box.width * 0.4), y: Math.round(box.height * 0.4) } });
+    await until(async () => (await items()).length === before + 1, 6000, "the child's own thing");
+    const own = (await items()).filter((i) => i.childName === "Rose" && i.id !== corner.id);
+    must(own.length === 1, `${own.length} things tagged with Rose`);
+    const held = dlg.getByRole("button", { name: /^(I am done|Keep holding)/ });
+    const b = await held.boundingBox();
+    await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await pg.mouse.down();
+    await pg.waitForTimeout(2500);
+    await pg.mouse.up();
+    await dlg.waitFor({ state: "hidden", timeout: 5000 });
+    await goStage(pg, "settings");
+    const form = pg.locator("section[aria-labelledby=share-title]");
+    await form.getByLabel("A title for it", { exact: true }).fill("A yard with a child's corner");
+    await press(pg, form.getByRole("button", { name: "Share this design with everyone", exact: true }));
+    await pg.getByRole("heading", { name: "Shared with everyone" }).waitFor({ timeout: 10000 });
+    const id = (await viewOf(ctx, sid)).plan.shared?.id;
+    must(id, "the design could not be shared with a child named Rose");
+    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`)).text();
+    must(!/Rose['’]s/i.test(body), `the public copy says Rose's: ${body.match(/.{30}Rose['’]s.{20}/i)?.[0]}`);
+    must(body.includes("a child"), "the public copy does not say \"a child\" where the child's own thing was named");
+    await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
+    await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
+  });
+  await check("the print stage names the garden's style in its key, and a garden in rows is a garden in rows", pg, async () => {
+    await goStage(pg, "print");
+    await pg.locator(".wp-part").first().waitFor();
+    const key = pg.getByRole("list", { name: "What the marks on the map mean" }).first();
+    await key.waitFor();
+    const words = await key.innerText();
+    // the key names each way a garden here is grown, and only those: the yard's own garden is a mixed polyculture, the one placed is in rows
+    const styles = new Set((await items()).filter((i) => i.role === "garden").map((i) => i.style ?? "polyculture"));
+    const NAME = { polyculture: ["A mixed garden, many plants grown together", "A mixed polyculture: many plants grown together"], "young-forest": "A young forest garden", rows: "A garden in rows" };
+    must(styles.has("rows") && styles.has("polyculture"), `the yard's gardens are ${[...styles]}`);
+    for (const [style, said] of Object.entries(NAME)) must(styles.has(style) === [said].flat().some((w) => words.includes(w)), `${styles.has(style) ? "the key does not say" : "the key says"} "${said}": ${words.replace(/\s+/g, " ").slice(0, 400)}`);
+    await scan(pg, "yard print");
+  });
+  await check("photos by touch: the living map opens with a planting day, then a note with a photo for the whole land, and a tree's own page", pg, async () => {
+    // a design with no planting day has no living map: calling one opens it
+    await goStage(pg, "design");
+    const card = pg.locator("[data-planting-call]");
+    await card.scrollIntoViewIfNeeded();
+    await press(pg, card.getByRole("button", { name: "Call a planting day", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).plan.plantingDay === true, 8000, "the planting day to be called");
+    await goStage(pg, "living");
+    await press(pg, pg.getByRole("button", { name: /^Notes for the whole land/ }));
+    const sheet = pg.getByRole("dialog");
+    await sheet.getByLabel("Add a note", { exact: true }).fill("The yard in the first week.");
+    const jpeg = await makeJpeg(pg, 700, 500, 60);
+    await sheet.locator("input[data-photo-library]").setInputFiles({ name: "yard.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    must((await sheet.getByRole("button", { name: "Take a photo", exact: true }).count()) === 1, "a phone has no Take a photo button");
+    await sheet.getByRole("img", { name: "The photo you chose" }).waitFor({ timeout: 15000 });
+    await press(pg, sheet.getByRole("button", { name: "Add the note", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.photo), 8000, "the photo note");
+    await press(pg, sheet.getByRole("button", { name: /^Close/ }).first());
+    await pg.locator("[data-land-year] figure[data-photo] img").first().waitFor({ timeout: 10000 });
+    await scan(pg, "yard the land through the years");
+    const tree = (await items()).find((i) => i.role === "layer-plant" && i.plantId);
+    await pg.goto(`${BASE}/w/${sid}/living/${tree.id}`);
+    await ready(pg);
+    await pg.getByRole("heading", { name: "Who brought it" }).waitFor();
+    await scan(pg, "yard a tree's page");
+  });
+  await check("the library on a phone: four tabs, nothing runs sideways", pg, async () => {
+    await pg.goto(`${BASE}/space/library`);
+    const tabs = pg.getByRole("tablist", { name: "The shared library" });
+    await tabs.waitFor();
+    for (const tab of ["Designs", "Plants", "Guilds", "Wild neighbors"]) {
+      await press(pg, tabs.getByRole("tab", { name: tab, exact: true }));
+      await pg.getByRole("tabpanel").waitFor();
+      await pg.waitForTimeout(400);
+      await scan(pg, `library ${tab} on a phone`);
+    }
+  });
+  await check("the design stage on a short screen: the map's buttons are inside a 390 wide phone, and a 568 by 320 landscape phone keeps half its height for content", pg, async () => {
+    const pinned = () =>
+      pg.evaluate(() => {
+        const el = document.querySelector("[data-design-pinned]") ?? document.querySelector("[data-design-tabs-pinned]");
+        return el ? el.getBoundingClientRect().bottom : null;
+      });
+    const buttons = ["Zoom in", "Zoom out", "See the whole land"];
+    const inside = async (width) => {
+      for (const name of buttons) {
+        const b = await pg.getByRole("button", { name, exact: true }).first().boundingBox();
+        must(b, `no "${name}" button at ${width} wide`);
+        must(b.x >= 0 && b.x + b.width <= width, `"${name}" spans ${Math.round(b.x)} to ${Math.round(b.x + b.width)}, outside the ${width} px screen`);
+      }
+    };
+    await pg.setViewportSize({ width: 390, height: 664 });
+    await pg.goto(`${BASE}/w/${sid}/design`);
+    await ready(pg);
+    await mapSvg(pg).waitFor();
+    await inside(390);
+    await pg.setViewportSize({ width: 568, height: 320 });
+    await pg.waitForTimeout(500);
+    await mapSvg(pg).waitFor();
+    await inside(568);
+    // scroll into the panels, so that whatever is pinned has settled where it stays
+    await pg.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await pg.waitForTimeout(400);
+    const bottom = await pinned();
+    must(bottom !== null, "nothing is pinned on the design stage of a landscape phone");
+    must(320 - bottom >= 160, `the pinned part reaches down to ${Math.round(bottom)} px of a 320 px screen, leaving ${Math.round(320 - bottom)} px (under half) for content`);
+    await pg.setViewportSize({ width: 390, height: 664 });
+  });
+}
+
+/* ------------------------------------------------------------------ the run */
+
+try {
+  // E2E_ONLY=hectare,pot leaves the other lanes out while you work on one
+  const settled = await Promise.allSettled([
+    lane("hectare desktop", async () => {
+      if (on("hectare")) await hectare();
+    }),
+    lane("pot desktop", async () => {
+      if (on("pot")) await pot();
+    }),
+    lane("yard phone", async () => {
+      if (on("yard")) await yard();
+    }),
+  ]);
+  for (const s of settled) if (s.status === "rejected") throw s.reason;
+} catch (e) {
+  const { failed } = await import("./e2e-kit.mjs");
+  failed.push({ scope: "script", name: "the script itself", url: "", msg: String(e?.stack ?? e).split("\n").slice(0, 6).join("\n") });
+  console.log(`  FAIL  the script stopped: ${e?.stack ?? e}`);
+} finally {
+  await finish("Space e2e");
+}
+

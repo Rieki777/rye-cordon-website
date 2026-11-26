@@ -8,12 +8,12 @@ import { registerStorageRoutes } from "../storage";
 import { registerVoiceQuestRoutes, questGate } from "../voiceQuest";
 import { registerVoiceRoutes, voicesGate } from "../voices";
 import { registerTrailRoutes } from "../trail";
-import { registerWeddingRoutes } from "../wedding";
+import { registerWeddingRoutes, type WeddingHandle } from "../wedding";
 import compression from "compression";
 import { registerReelRoutes } from "../reel";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { securityHeaders, wwwRedirect } from "./http";
+import { healthAnswer, ownsItsBody, securityHeaders, TRUST_PROXY_HOPS, wwwRedirect } from "./http";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -38,6 +38,10 @@ async function startServer() {
   const app = express();
   const server = createServer(app);
   app.disable("x-powered-by");
+  // The site runs behind exactly one proxy (Railway's edge). Trusting one hop
+  // makes req.ip the address that proxy saw, and req.protocol its scheme; a
+  // client's own X-Forwarded-For values are never believed.
+  app.set("trust proxy", TRUST_PROXY_HOPS);
   app.use(wwwRedirect);
   app.use(securityHeaders);
   // gzip text responses (the JS bundle drops from about 840 KB to 270 KB)
@@ -48,11 +52,20 @@ async function startServer() {
   app.use("/api/quest", questGate, express.json({ limit: "45mb" }));
   // Rye's character narrations: up to a minute of audio, his inbox cookie only
   app.use("/api/voices", voicesGate, express.json({ limit: "7mb" }));
-  app.use(express.json({ limit: "1mb" }));
-  app.use(express.urlencoded({ limit: "1mb", extended: true }));
-  // Railway healthcheck gates deploy promotion on this responding.
+  // The wedding rite (/api/w) and the commons (/api/space) read their own
+  // bodies with their own limits, and answer bad JSON or a body too large in
+  // their usual JSON shape. The site's parsers must not get there first.
+  const json = express.json({ limit: "1mb" });
+  const form = express.urlencoded({ limit: "1mb", extended: true });
+  app.use((req, res, next) => (ownsItsBody(req.path) ? next() : json(req, res, next)));
+  app.use((req, res, next) => (ownsItsBody(req.path) ? next() : form(req, res, next)));
+  // Railway healthcheck gates deploy promotion on this responding. It
+  // answers 503 while the wedding store cannot be used, so a broken store
+  // never looks healthy.
+  let wedding: WeddingHandle | undefined;
   app.get("/health", (_req, res) => {
-    res.json({ ok: true });
+    const { status, body } = healthAnswer(wedding?.health());
+    res.status(status).json(body);
   });
   // R2 asset proxy (the R2 custom domain only serves legacy root keys).
   registerStorageRoutes(app);
@@ -61,7 +74,7 @@ async function startServer() {
   registerVoiceRoutes(app);
   registerTrailRoutes(app);
   // The wedding rite: private weddings under /api/w.
-  registerWeddingRoutes(app);
+  wedding = registerWeddingRoutes(app);
   registerReelRoutes(app);
   // tRPC API
   app.use(
@@ -90,4 +103,9 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+// A server that cannot start safely (no signing secret, no usable store
+// setting) says why in one line and stops, rather than running half set up.
+startServer().catch((e: unknown) => {
+  console.error(`[Server] not starting: ${e instanceof Error ? e.message : String(e)}`);
+  process.exit(1);
+});

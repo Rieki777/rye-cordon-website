@@ -7,8 +7,8 @@
  */
 
 import { createHash, createHmac } from "crypto";
-import { ENV } from "../_core/env";
 import type { Docs } from "../../shared/wedding/types";
+import { signingSecret } from "./secret";
 
 export type KeyKind = "a" | "b" | "invite" | "elder" | "guest" | "hh";
 
@@ -24,7 +24,7 @@ export interface EmailRecord {
   seat: "a" | "b";
 }
 
-const secret = () => ENV.cookieSecret || "dev-only-not-secret";
+const secret = () => signingSecret();
 
 export const sha256hex = (s: string) => createHash("sha256").update(s).digest("hex");
 

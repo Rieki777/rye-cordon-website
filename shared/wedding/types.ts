@@ -40,6 +40,8 @@ export type ItemRole =
   | "groundcover"
   | "child-tree"
   | "companion"
+  /** a food forest plant placed by its layer: `item.layer` says which, the label says what */
+  | "layer-plant"
   // places on the land
   | "pond"
   | "house"
@@ -51,6 +53,20 @@ export type ItemRole =
   | "hives"
   | "hens"
   | "goats"
+  // water, waste, soil and shelter: what a land design needs beyond plants
+  | "well"
+  | "tank"
+  | "greywater"
+  | "blackwater"
+  | "compost"
+  | "habitat"
+  | "building"
+  /** a named area: kitchen garden, pasture, wild corner. Uses `area`. */
+  | "zone"
+  // lines drawn point by point. They use `path`.
+  | "creek"
+  | "swale"
+  | "path"
   // gifts that are not a spot on the land (they may still have a place)
   | "work"
   | "material"
@@ -72,6 +88,18 @@ export const ROLE_KIND: Record<ItemRole, ItemKind> = {
   groundcover: "plant",
   "child-tree": "plant",
   companion: "plant",
+  "layer-plant": "plant",
+  well: "place",
+  tank: "place",
+  greywater: "place",
+  blackwater: "place",
+  compost: "place",
+  habitat: "place",
+  building: "place",
+  zone: "place",
+  creek: "place",
+  swale: "place",
+  path: "place",
   pond: "place",
   house: "place",
   garden: "place",
@@ -90,6 +118,66 @@ export const ROLE_KIND: Record<ItemRole, ItemKind> = {
   music: "gift",
   craft: "gift",
 };
+
+/**
+ * How a garden grows. We lean toward food that grows like a forest, a meadow
+ * or a savanna, so a new garden is a mixed polyculture unless its people say
+ * otherwise.
+ *  - "polyculture": thirty or forty annuals and perennials blended as one guild, no rows
+ *  - "young-forest": annuals grown between young trees in the first years, while the sun still reaches the ground
+ *  - "rows": annuals in straight lines
+ */
+export type GardenStyle = "polyculture" | "young-forest" | "rows";
+export const GARDEN_STYLES: GardenStyle[] = ["polyculture", "young-forest", "rows"];
+export const DEFAULT_GARDEN_STYLE: GardenStyle = "polyculture";
+/** The style a garden item is drawn and listed in. */
+export const gardenStyle = (item: { role: ItemRole; style?: GardenStyle }): GardenStyle | undefined =>
+  item.role === "garden" ? (item.style ?? DEFAULT_GARDEN_STYLE) : undefined;
+
+/**
+ * The looks a house or building can have. We lean toward homes that seem grown
+ * from the land: ceramic domes, earth-sheltered houses, cob and bamboo. The
+ * familiar pitched-roof house is here too, for people whose home is one.
+ */
+export type BuildingLook = "ceramic-dome" | "earthship" | "cob-round" | "bamboo" | "dome-cluster" | "timber" | "pitched";
+export const BUILDING_LOOKS: BuildingLook[] = ["ceramic-dome", "earthship", "cob-round", "bamboo", "dome-cluster", "timber", "pitched"];
+export const DEFAULT_BUILDING_LOOK: BuildingLook = "ceramic-dome";
+export const buildingLook = (item: { role: ItemRole; look?: BuildingLook }): BuildingLook | undefined =>
+  item.role === "house" || item.role === "building" ? (item.look ?? DEFAULT_BUILDING_LOOK) : undefined;
+
+/** Where a plant is on its way to the land. The books tell of seedlings raised in pots at home before the land exists. */
+export type Growing = "seed" | "pot" | "ready" | "ground";
+
+/** Roles drawn as a line through `item.path`. */
+export const LINE_ROLES: ItemRole[] = ["creek", "swale", "path"];
+export const isLine = (role: ItemRole) => LINE_ROLES.includes(role);
+
+/** The nine layers of a food forest, from the tallest crown down to the water's edge. */
+export type Layer = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+export interface LayerInfo {
+  id: Layer;
+  key: string;
+  name: string;
+  /** a few plants of this layer, to show what belongs here */
+  hint: string;
+  /** crown and height of a typical plant of this layer, used when nothing more exact is known */
+  crownM: number;
+  heightM: number;
+}
+
+export const LAYERS: LayerInfo[] = [
+  { id: 1, key: "canopy", name: "Tall tree", hint: "Walnut, chestnut, oak, mango", crownM: 10, heightM: 18 },
+  { id: 2, key: "low-tree", name: "Low tree", hint: "Apple, pear, cherry, plum, papaya", crownM: 5, heightM: 5 },
+  { id: 3, key: "shrub", name: "Shrub", hint: "Currant, blueberry, hazel, coffee", crownM: 1.6, heightM: 1.8 },
+  { id: 4, key: "herb", name: "Herb", hint: "Comfrey, rhubarb, mint, lemongrass", crownM: 0.8, heightM: 0.8 },
+  { id: 5, key: "ground", name: "Ground cover", hint: "Strawberry, clover, thyme", crownM: 0.6, heightM: 0.15 },
+  { id: 6, key: "root", name: "Root", hint: "Garlic, carrot, sweet potato, ginger", crownM: 0.4, heightM: 0.4 },
+  { id: 7, key: "vine", name: "Vine", hint: "Grape, kiwi, pole beans, passionfruit", crownM: 1.2, heightM: 4 },
+  { id: 8, key: "fungi", name: "Mushroom", hint: "Shiitake logs, wine cap beds, oyster", crownM: 0.6, heightM: 0.1 },
+  { id: 9, key: "water", name: "Water plant", hint: "Lotus, cattail, taro, watercress", crownM: 1, heightM: 0.8 },
+];
+export const layerInfo = (layer: Layer | undefined) => LAYERS.find((l) => l.id === layer);
 
 export interface Gift {
   /** guests may claim it */
@@ -118,6 +206,23 @@ export interface Item {
   row?: Point;
   /** a filled area centered on `at` (forest, garden, pond) */
   area?: { w: number; h: number };
+  /** a line drawn point by point (creek, swale, path). `at` is its first point. */
+  path?: Point[];
+  /** which of the nine food forest layers a "layer-plant" belongs to */
+  layer?: Layer;
+  /**
+   * How a house or building looks from above. Absent means the house style a
+   * design begins with: a rounded, ceramic, earth-sheltered home. See BUILDING_LOOKS.
+   */
+  look?: BuildingLook;
+  /** the sides of a house or building that have windows that open, as compass directions */
+  windows?: Compass[];
+  /** where a plant is on its way to the land: a seed, in a pot at home, ready to go in, or in the ground */
+  growing?: Growing;
+  /** a garden's way of growing. Absent on a garden means a mixed polyculture. */
+  style?: GardenStyle;
+  /** the plants blended in a garden or patch, by library id (up to 40) */
+  mix?: string[];
   /** how many plants, or how many pairs of hands for a work party */
   qty: number;
   /** planted on the wedding day, or in a later season */
@@ -131,6 +236,12 @@ export interface Item {
   /** a small gift at the foot of this tree (the tree's item id) */
   companionOf?: string;
   childName?: string;
+  /**
+   * A tree planted in remembrance of someone who has gone. Only the partners
+   * are ever sent it: to everyone else, and in a shared copy, it is an
+   * ordinary tree. The name and words for it are a private journal note.
+   */
+  remembrance?: boolean;
   gift: Gift;
   touchedBy: Seat;
   touchedAt: string;
@@ -143,6 +254,10 @@ export interface Place {
   /** "what we felt there" */
   felt?: string;
   chosen?: boolean;
+  /** each time we went back, newest last */
+  visits?: { date: string; note?: string }[];
+  /** the day we both knew, YYYY-MM-DD */
+  knewOn?: string;
 }
 
 export interface Note {
@@ -167,6 +282,65 @@ export interface Suggestion {
   decided?: "accepted" | "declined";
 }
 
+/** A picture of the real place (an aerial photo, a survey, a sketch) laid under the map. */
+export interface LandImage {
+  /** the stored picture: GET /api/w/image/<id> */
+  id: string;
+  /** its size in pixels */
+  pxW: number;
+  pxH: number;
+  /** where its top left corner sits on the land, in meters. May be negative. */
+  at: Point;
+  /** meters of land per pixel of picture */
+  mPerPx: number;
+  /** how strongly it shows, 0.1 to 1 */
+  fade: number;
+  /** the scale was set by measuring two points on the picture */
+  scaled: boolean;
+}
+
+/**
+ * What the open data says about the place a design stands in. Looked up from
+ * a pin that is rounded to one decimal of a degree (about ten kilometers), so
+ * the exact spot is never stored. Every figure is a long-run average for the
+ * area, not a measurement of this land.
+ */
+export interface PlaceFacts {
+  /** rounded to one decimal */
+  lat: number;
+  lon: number;
+  /** the ecoregion's name, from RESOLVE Ecoregions 2017 */
+  ecoregion?: string;
+  biome?: string;
+  /** Koppen climate class, such as "Cfb" */
+  koppen?: string;
+  /** hardiness zone worked out from the coldest nights of recent years */
+  zone?: number;
+  /** average rain in millimeters, January to December */
+  rainMm?: number[];
+  /** average temperature in Celsius, January to December */
+  tempC?: number[];
+  /** the usual last spring frost and first autumn frost, MM-DD. Absent where it does not freeze. */
+  lastFrost?: string;
+  firstFrost?: string;
+  /** where the wind most often comes from */
+  windFrom?: Compass;
+  /** in the cold half of the year, where it differs */
+  winterWindFrom?: Compass;
+  elevationM?: number;
+  /**
+   * The lie of the land around the pin, from open elevation data that is coarse
+   * (about 30 meters a cell): how steep it is as a percent, and which way the
+   * ground falls. A guide for a first look, never a survey.
+   */
+  slopePct?: number;
+  slopeFaces?: Compass;
+  /** the credits to show wherever these facts show */
+  credit: string;
+  /** when they were looked up, ISO */
+  at: string;
+}
+
 export interface Land {
   mode: LandMode;
   /** 100 x 100 is the hectare */
@@ -186,6 +360,19 @@ export interface Land {
   /** where the walk begins */
   gate: Point;
   places: Place[];
+  /** the property line, corner by corner. Absent: the whole rectangle is the land. */
+  boundary?: Point[];
+  /**
+   * The line is a soft, dreamed shape (the organic outline a new design begins
+   * with), so the map draws it as one flowing curve. A line someone traced over
+   * their own land keeps its true corners: absent or false.
+   */
+  boundarySoft?: boolean;
+  image?: LandImage;
+  /** what they call their bioregion or ecoregion, in their own words */
+  ecoregion?: string;
+  /** what the open data says about this place, when they asked for it */
+  facts?: PlaceFacts;
 }
 
 export interface Settings {
@@ -199,15 +386,73 @@ export interface Settings {
   familyDay: string;
   /** show the eight holidays of the year on the living map */
   holidays: boolean;
+  /** who this land is for, when we are gone: in our own words */
+  forWhom?: string;
 }
+
+/**
+ * "Our words": what each partner will say on the mound, in four parts. The
+ * books have no vows, no rings and no priest: the planting is the vow. These
+ * words are the couple's own, and only the two of them see them before the day.
+ */
+export interface Vows {
+  /** to each other */
+  you?: string;
+  /** to the land */
+  land?: string;
+  /** to all the life they will tend there */
+  life?: string;
+  /** to God, however they see God */
+  god?: string;
+}
+export const VOW_PARTS = ["you", "land", "life", "god"] as const;
+export type VowPart = (typeof VOW_PARTS)[number];
+
+/**
+ * A design its people chose to share with everyone. What is public is a copy
+ * made at that moment and kept apart from the design itself: the map, the
+ * climate and ecoregion, a title and a few words. Never the circle, the day,
+ * the journal, the words, kin, emails, links, or where exactly the land is.
+ */
+export interface Shared {
+  /** the public id: /space/d/<id> */
+  id: string;
+  title: string;
+  /** a few words about it, in their own voice */
+  about?: string;
+  /** the name they chose to sign it with, if any */
+  by?: string;
+  /** the ground picture is shared too (off unless they say so: an aerial photo can show where the land is) */
+  picture: boolean;
+  /** when it was first shared, and when the public copy was last renewed */
+  at: string;
+  renewedAt: string;
+}
+
+/** A wedding walks every stage. A land design is the map on its own: no circle, no day. */
+export type PlanKind = "wedding" | "land";
 
 export interface Plan {
   v: number;
   id: string;
+  /** absent means "wedding" */
+  kind?: PlanKind;
+  /** a land design's own name: "Hillside homestead" */
+  name?: string;
+  /** present while this design is shared with everyone */
+  shared?: Shared;
+  /**
+   * A land design that has called its people to a planting day. It then has
+   * the visiting, the invitations, the circle, the day and the living map,
+   * worded for a planting day and never for a wedding.
+   */
+  plantingDay?: boolean;
   createdAt: string;
   updatedAt: string;
   couple: {
-    seats: Record<Seat, { word: Word; name?: string; joined: boolean; ownWords?: string }>;
+    seats: Record<Seat, { word: Word; name?: string; joined: boolean; ownWords?: string; vows?: Vows }>;
+    /** already a couple, now marrying a land: the story stage speaks to them as they are */
+    together?: boolean;
     howWeMet?: string;
     children?: boolean;
   };
@@ -325,16 +570,30 @@ export interface Journal {
   guestId?: string;
   text: string;
   createdAt: string;
+  /** a note between the two partners: nobody else is ever sent it */
+  private?: boolean;
+  /** a photo kept with this note: GET /api/w/photo/<id>. Its size in pixels. */
+  photo?: { id: string; w: number; h: number };
+}
+
+/** One of the family's kin, remembered by name. Only the two partners see the list. */
+export interface Kin {
+  id: string;
+  name: string;
+  /** who they were to us, in a few words */
+  note?: string;
 }
 
 export interface After {
   v: number;
   journal: Journal[];
+  /** kin remembered by name, as the books ask, to the seventh generation */
+  kin?: Kin[];
 }
 
 /* ---------------- private to the couple ---------------- */
 
-export type AddonId = "slow-beginning" | "conception" | "forty-days" | "no-divorce" | "two-nights" | "child-tree" | "kin";
+export type AddonId = "slow-beginning" | "conception" | "forty-days" | "no-divorce" | "two-nights" | "child-tree" | "kin" | "first-night" | "remembrance";
 
 export interface Reflection {
   /** condition id ("1" to "7") to the partner's words */
@@ -468,6 +727,18 @@ export const LIMITS = {
   answer: 1500,
   findIt: 300,
   url: 300,
+  kin: 200,
+  mix: 40,
+  /** photos kept with journal notes, per design */
+  photos: 300,
+  /** one photo, after the browser has made it smaller */
+  photoBytes: 3_000_000,
+  visits: 60,
   landMinM: 5,
-  landMaxM: 400,
+  landMaxM: 2000,
+  boundaryCorners: 80,
+  pathPoints: 60,
+  /** a ground picture, after the browser has made it smaller */
+  imageBytes: 5_000_000,
+  imagePx: 4000,
 } as const;

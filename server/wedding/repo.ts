@@ -7,7 +7,7 @@
  * lookups are brought in step, so a replaced link stops opening anything.
  */
 
-import type { DocName, Docs } from "../../shared/wedding/types";
+import type { DocName, Docs, Shared } from "../../shared/wedding/types";
 import {
   docPath,
   emailPath,
@@ -18,6 +18,9 @@ import {
   type KeyRecord,
 } from "./keys";
 import type { WeddingStore } from "./store";
+
+/** where a wedding's ground picture lives; everything under weddings/<wid>/ goes when the wedding does */
+export const groundKey = (wid: string, id: string) => `weddings/${wid}/ground-${id}`;
 
 export const DOC_NAMES: DocName[] = ["plan", "circle", "day", "after", "priv"];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -35,6 +38,8 @@ export class WeddingRepo {
   private cache = new Map<string, Docs>();
   private queues = new Map<string, Promise<unknown>>();
   private emailQueue: Promise<unknown> = Promise.resolve();
+  /** the commons sets this: a shared design takes its public copy with it when it is deleted, whichever way it goes */
+  onGone?: (shared: Shared) => Promise<void>;
 
   constructor(
     private store: WeddingStore,
@@ -205,6 +210,23 @@ export class WeddingRepo {
     }
   }
 
+  putGround(wid: string, id: string, body: Uint8Array, contentType: string): Promise<void> {
+    return this.store.putBytes(groundKey(wid, id), body, contentType);
+  }
+
+  getGround(wid: string, id: string) {
+    return this.store.getBytes(groundKey(wid, id));
+  }
+
+  /** best effort: a picture that cannot be deleted now is swept with the wedding */
+  async delGround(wid: string, id: string): Promise<void> {
+    try {
+      await this.store.del(groundKey(wid, id));
+    } catch (e) {
+      console.warn("[Wedding] could not delete a picture:", (e as Error).message);
+    }
+  }
+
   /** Delete a wedding: every object under weddings/<wid>/ and its key and email lookups. */
   remove(wid: string): Promise<void> {
     return this.enqueue(wid, () => this.removeNow(wid));
@@ -213,6 +235,8 @@ export class WeddingRepo {
   private async removeNow(wid: string) {
     const docs = await this.read(wid);
     this.cache.delete(wid);
+    // the public copy goes first: if it cannot be removed, nothing else is, and the delete is tried again
+    if (docs?.plan.shared && this.onGone) await this.onGone(docs.plan.shared);
     if (docs) {
       for (const key of Array.from(liveKeys(docs).keys())) await this.store.del(keyPath(key));
       await this.syncEmails(wid, docs, undefined);

@@ -10,20 +10,56 @@
 
 import { useMemo } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
-import { eveList, leftToClaim, speechLines, spotNumbers } from "@shared/wedding/land";
-import { crownLine, coupleFull, firstName, togetherWords } from "@shared/wedding/terms";
-import type { Compass, Seat, View } from "@shared/wedding/types";
-import { clockTime, guestCards, longDate, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
+import { useWedding } from "@/components/wedding/store";
+import { num } from "@/components/wedding/kit/num";
+import { cap } from "@/components/wedding/kit/cap";
+import { eveList, leftToClaim, spotNumbers } from "@shared/wedding/land";
+import { crownLine, firstName, togetherWords, namingKind } from "@shared/wedding/terms";
+import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
+import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
+import { SEED, dayWords } from "@shared/wedding/dayWords";
+import { LayersSheet, RunHead, RunSheet } from "./LandPrint";
+import MapKey from "@/components/wedding/map/MapKey";
+import { ScaleLine } from "./scale";
+import { clockTime, dayLines, guestCards, isPlace, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
 
-export type PartId = "map" | "cards" | "speech" | "stakes" | "eve";
+export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve" | "layers";
 
 export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The wedding day map", hint: "The land in ink, every spot numbered, and who stands where." },
-  { id: "cards", title: "Guest cards", hint: "Eight to a page, with dashed lines to cut along." },
-  { id: "speech", title: "The speech", hint: "In large type, with your words and the crowning." },
-  { id: "stakes", title: "Stake labels", hint: "Twenty-four to a page, to tie to each stake." },
+  { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
+  { id: "speech", title: "The speech", hint: "In large type, with the words after the last plant and the crowning." },
+  { id: "words", title: WORDS_PRINT.title, hint: WORDS_PRINT.hint },
   { id: "eve", title: "The eve checklist", hint: "With boxes to tick by hand." },
+  { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
 ];
+
+/** Whether either partner has written any of "Our words". Only the couple's own view carries them. */
+export function hasWords(view: View): boolean {
+  if (view.role !== "partner") return false;
+  return Object.values(view.plan.couple.seats).some((s) => VOW_PARTS.some((p) => s.vows?.[p]?.trim()));
+}
+
+/**
+ * The planting day pack: the map, the plant list, a card for each person
+ * bringing a plant, the stake labels, and the design's plants by layer. It
+ * has no speech with words after it, no "Our words" and no eve list, since
+ * those belong to a wedding.
+ */
+export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
+  { id: "map", title: "The planting day map", hint: "The land in ink, every spot numbered, and who stands where." },
+  { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
+  { id: "layers", title: "The plants, by layer", hint: "The design's plants in the nine layers of a food forest." },
+  { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
+];
+
+/** The parts of the pack this view can print: "Our words" only when something is written, and a planting day's own list for a land design. */
+export const partsFor = (view: View) =>
+  view.plan.kind === "land"
+    ? PLANTING_PARTS
+    : PARTS.filter((p) => p.id !== "words" || hasWords(view)).map((p) => (p.id === "map" && view.plan.couple.together ? { ...p, title: "The map for the day" } : p));
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
@@ -33,17 +69,41 @@ function chunk<T>(list: T[], size: number): T[][] {
   return out;
 }
 
-export default function PrintPack({ view, parts }: { view: View; parts: Record<PartId, boolean> }) {
+/**
+ * Cards to a page: eight, but a card with the books' seed line is taller, so
+ * it counts as a card and a third. Pages without a seed card keep eight, so a
+ * wedding's pack is cut exactly as before.
+ */
+function cardPages<T extends { seed: string }>(cards: T[]): T[][] {
+  const pages: T[][] = [];
+  let used = 0;
+  for (const c of cards) {
+    const w = c.seed ? 1.4 : 1;
+    if (!pages.length || used + w > 8) {
+      pages.push([]);
+      used = 0;
+    }
+    pages[pages.length - 1].push(c);
+    used += w;
+  }
+  return pages;
+}
+
+export default function PrintPack({ view, parts }: { view: View; parts: Partial<Record<PartId, boolean>> }) {
   const { plan, day } = view;
   // claims the couple sees; pending or released ones never reach a card or a name
   const claims = useMemo(() => view.circle.claims.filter((c) => !c.pending), [view.circle.claims]);
-  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
+  const lines = useMemo(() => dayLines(plan, day, claims), [plan, day, claims]);
   const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
   const cards = useMemo(() => guestCards(plan, day, claims), [plan, day, claims]);
   const items = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
   const eve = useMemo(() => eveList(plan), [plan]);
+  const plants = useMemo(() => plantList(plan, day, claims), [plan, day, claims]);
 
-  const title = scrub(coupleFull(plan));
+  const { ground } = useWedding();
+  const w = dayWords(plan);
+  const isLand = w.land;
+  const title = scrub(w.heading);
   const when = [longDate(day.date), clockTime(day.time)].filter(Boolean).join(", ");
   const place = scrub(day.placeName);
   const { land } = plan;
@@ -67,7 +127,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
         <section className="wp-part wp-sheet" aria-labelledby="wp-map-h">
           <header className="wp-head">
             <div>
-              <p className="wp-eyebrow">The wedding day map</p>
+              <p className="wp-eyebrow">{w.print.mapTitle}</p>
               <h2 id="wp-map-h" className="wp-h1">
                 {title}
               </h2>
@@ -90,14 +150,23 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
               spots={spots}
               claimed={claimed}
               ink
-              label="The land in ink line from above, every gift spot marked with its number"
+              ground={isLand ? ground : undefined}
+              label={isLand ? "The land in ink line from above, every spot marked with its number" : "The land in ink line from above, every gift spot marked with its number"}
             />
           </div>
+          {/* the map's own arrow shows north, and the scale line under it gives the size */}
           <p className="wp-mapcap">
-            <b>{land.upIs === "N" ? "N ↑" : `Up is ${WORD[land.upIs]}`}</b> · {land.widthM} m across{land.depthM !== land.widthM ? `, ${land.depthM} m deep` : ""} · The gate is where the walk begins
+            {land.upIs !== "N" ? (
+              <>
+                <b>Up is {WORD[land.upIs]}</b> ·{" "}
+              </>
+            ) : null}
+            The gate is where the walk begins
           </p>
-          <h3 className="wp-h2">Who stands where</h3>
+          <ScaleLine plan={plan} />
+          <MapKey ink plan={plan} ground={isLand ? ground : undefined} show={{ spots: true }} className="wp-key" />
           {lines.length ? (
+            <RunHead head={<h3 className="wp-h2 wp-rh-h2">Who stands where</h3>}>
             <ol className="wp-who">
               {lines.map((l) => {
                 const item = items.get(l.itemId);
@@ -105,57 +174,79 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
                   <li key={l.itemId}>
                     <b>{l.spot}</b>
                     <span>
-                      {scrub(item?.label) || scrub(l.text)}
-                      <em>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</em>
+                      {cap(scrub(item?.label) || scrub(l.text))}
+                      {/* a place such as the pond or the mound is never brought, so it has no "No one yet" */}
+                      {l.bringers.length || !isPlace(item) ? <em>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</em> : null}
                     </span>
                   </li>
                 );
               })}
             </ol>
+            </RunHead>
           ) : (
-            <p>Nothing has a place on the land yet.</p>
+            <>
+              <h3 className="wp-h2">Who stands where</h3>
+              <p>Nothing has a place on the land yet.</p>
+            </>
           )}
           <p className="wp-foot">No email address or phone number is ever printed.</p>
         </section>
       ) : null}
 
-      {parts.cards ? (
-        <section className="wp-part" aria-labelledby="wp-cards-h">
-          <div className="wp-sheet wp-sheet-cards">
-            <p className="wp-eyebrow" id="wp-cards-h">
-              Guest cards · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
-            </p>
-            {cards.length ? (
-              chunk(cards, 8).map((page, k) => (
-                <div className="wp-cardpage" key={k}>
-                  {page.map((c) => (
-                    <article className="wp-card" key={c.claimId} data-card={c.claimId}>
-                      <span className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
-                        {c.spot ?? "Gate"}
-                      </span>
-                      <div className="wp-card-top">
-                        <p className="wp-card-name">{c.name}</p>
-                        <p className="wp-card-gift">{c.label}</p>
-                      </div>
-                      <div className="wp-card-body">
-                        <p>{c.walk}</p>
-                        {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
-                        {c.care ? <p>{c.care}</p> : null}
-                      </div>
-                    </article>
-                  ))}
+      {parts.plants ? (
+        <RunSheet head={`${title} · ${PLANT_LIST.title}`} labelledBy="wp-plants-h" empty={!plants.length}>
+          <h2 id="wp-plants-h" className="wp-h1">
+            {PLANT_LIST.title}
+          </h2>
+          {plants.length ? (
+            <>
+              <p className="wp-plants-sum">
+                {num(plants.reduce((n, g) => n + g.total, 0))} plants in all
+              </p>
+              {plants.map((g) => (
+                <div key={g.key} className="wp-plantgroup" data-plant-group={g.key}>
+                  <h3 className="wp-h2">
+                    {g.title} · {num(g.total)} {g.total === 1 ? "plant" : "plants"}
+                    {g.open > 0 ? ` · ${g.open} still open` : ""}
+                  </h3>
+                  <ol className="wp-plants">
+                    {g.rows.map((r) => (
+                      <li key={r.itemId} data-plant-row={r.itemId}>
+                        <b className="wp-plants-spot">
+                          {r.spot !== undefined ? <span className="sr-only">Spot </span> : null}
+                          {r.spot ?? ""}
+                        </b>
+                        <span className="wp-plants-what">
+                          {cap(r.name)}
+                          <em>
+                            {[r.form, r.bringers.length ? r.bringers.join(", ") : ""].filter(Boolean).join(" · ")}
+                            {r.open > 0 ? (
+                              <>
+                                {r.form || r.bringers.length ? " · " : ""}
+                                <strong>{r.bringers.length ? `${r.open} still open` : PLANT_LIST.open}</strong>
+                              </>
+                            ) : null}
+                          </em>
+                        </span>
+                        <span className="wp-plants-qty">
+                          {num(r.qty)}
+                          <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
-              ))
-            ) : (
-              <p>No one has chosen a gift for the day yet, so there are no cards to print.</p>
-            )}
-          </div>
-        </section>
+              ))}
+              {plan.items.some((i) => i.plantId?.startsWith("pp-")) ? <p className="wp-mapcap">Some plant data from Permapeople.org, CC BY-SA 4.0</p> : null}
+            </>
+          ) : (
+            <p>{PLANT_LIST.none}</p>
+          )}
+        </RunSheet>
       ) : null}
 
-      {parts.speech ? (
-        <section className="wp-part wp-sheet" aria-labelledby="wp-speech-h">
-          <p className="wp-eyebrow">{title}</p>
+      {parts.speech && !isLand ? (
+        <RunSheet head={`${title} · The speech`} labelledBy="wp-speech-h">
           <h2 id="wp-speech-h" className="wp-h1">
             The speech
           </h2>
@@ -175,7 +266,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
             <p>Nothing has a place on the land yet.</p>
           )}
           <div className="wp-words">
-            <h3 className="wp-h2">Our words</h3>
+            <h3 className="wp-h2">After the last plant</h3>
             {seats.map((s) => (
               <p key={s} className="wp-words-line">
                 <small>{speakerName(plan, s)} says</small>
@@ -187,37 +278,37 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
               {scrub(crownLine(plan))}
             </p>
           </div>
+        </RunSheet>
+      ) : null}
+
+      {parts.words && !isLand && hasWords(view) ? (
+        <section className="wp-part wp-sheet" aria-labelledby="wp-ourwords-h" data-our-words>
+          <p className="wp-eyebrow">{title}</p>
+          <h2 id="wp-ourwords-h" className="wp-h1">
+            {WORDS_PRINT.title}
+          </h2>
+          {seats.map((s) => {
+            const vows = plan.couple.seats[s].vows;
+            const written = VOW_PARTS.filter((p) => vows?.[p]?.trim());
+            if (!written.length) return null;
+            return (
+              <div key={s} className="wp-ourwords" data-words-of={s}>
+                <h3 className="wp-h2">{speakerName(plan, s)}</h3>
+                {written.map((p) => (
+                  <div key={p} className="wp-ourwords-part">
+                    <p className="wp-ourwords-label">{PART_COPY[p].short}</p>
+                    <p className="wp-ourwords-text">{vows?.[p]}</p>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
         </section>
       ) : null}
 
-      {parts.stakes ? (
-        <section className="wp-part" aria-labelledby="wp-stakes-h">
-          <div className="wp-sheet wp-sheet-stakes">
-            <p className="wp-eyebrow" id="wp-stakes-h">
-              Stake labels · tie one to each stake on the eve · 24 to a page
-            </p>
-            {lines.length ? (
-              chunk(lines, 24).map((page, k) => (
-                <div className="wp-stakepage" key={k}>
-                  {page.map((l) => {
-                    const item = items.get(l.itemId);
-                    return (
-                      <div className="wp-stake" key={l.itemId}>
-                        <b>{l.spot}</b>
-                        {item ? stakeName(item) : ""}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))
-            ) : (
-              <p>Nothing has a place on the land yet.</p>
-            )}
-          </div>
-        </section>
-      ) : null}
+      {parts.layers && isLand ? <LayersSheet view={view} /> : null}
 
-      {parts.eve ? (
+      {parts.eve && !isLand ? (
         <section className="wp-part wp-sheet" aria-labelledby="wp-eve-h">
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-eve-h" className="wp-h1">
@@ -232,6 +323,73 @@ export default function PrintPack({ view, parts }: { view: View; parts: Record<P
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+
+      {/* the parts to cut come last, each on pages of its own, so the reading parts can share pages and none is left near empty */}
+      {parts.cards ? (
+        <section className={cards.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-cards-h">
+          <div className="wp-sheet wp-sheet-cards">
+            <p className="wp-eyebrow" id="wp-cards-h">
+              Cards for each person · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
+            </p>
+            {cards.length ? (
+              cardPages(cards).map((page, k) => (
+                <div className="wp-cardpage" key={k}>
+                  {page.map((c) => (
+                    <article className="wp-card" key={c.claimId} data-card={c.claimId}>
+                      <span role="img" className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
+                        {c.spot ?? "Gate"}
+                      </span>
+                      <div className="wp-card-top">
+                        <p className="wp-card-name">{c.name}</p>
+                        <p className="wp-card-gift">{c.label}</p>
+                      </div>
+                      <div className="wp-card-body">
+                        <p>{c.walk}</p>
+                        {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
+                        {c.care ? <p>{c.care}</p> : null}
+                        {c.seed ? (
+                          <p className="wp-card-seed" data-card-seed>
+                            {c.seed} <span>{SEED.cardSource}</span>
+                          </p>
+                        ) : null}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ))
+            ) : (
+              <p>{isLand ? "No one has chosen anything to bring yet, so there are no cards to print." : "No one has chosen a gift for the day yet, so there are no cards to print."}</p>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      {parts.stakes ? (
+        <section className={lines.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-stakes-h">
+          <div className="wp-sheet wp-sheet-stakes">
+            <p className="wp-eyebrow" id="wp-stakes-h">
+              Stake labels · tie one to each stake {isLand ? "the day before" : "on the eve"} · up to 24 to a page
+            </p>
+            {lines.length ? (
+              chunk(lines, Math.ceil(lines.length / Math.ceil(lines.length / 24))).map((page, k) => (
+                <div className="wp-stakepage" key={k}>
+                  {page.map((l) => {
+                    const item = items.get(l.itemId);
+                    return (
+                      <div className="wp-stake" key={l.itemId}>
+                        <b>{l.spot}</b>
+                        {item ? stakeName(item, namingKind(plan)) : ""}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
+            ) : (
+              <p>Nothing has a place on the land yet.</p>
+            )}
+          </div>
         </section>
       ) : null}
     </div>

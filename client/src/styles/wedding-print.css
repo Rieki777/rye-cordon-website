@@ -98,15 +98,53 @@
   margin-top: 6mm;
   font-size: 12pt;
 }
+/* one marked line under every printed map for its scale */
+.wp-scale {
+  max-width: 150mm;
+  margin: 1mm auto 0;
+  min-height: 1.3em;
+  font-size: 12pt;
+}
+/* the land design's own map takes the whole width of the page */
+.wp-mapbox-full,
+.wp-mapcap-full {
+  max-width: none;
+}
+.wp-mapbox-full ~ .wp-scale {
+  max-width: none;
+}
 
-/* who stands where: two columns that flow from page to page */
+/* a sheet that runs over pages: its head is a table head, so it prints again on each page */
+.wp-rh {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+.wp-rh > thead {
+  display: table-header-group;
+}
+.wp-rh > tbody > tr {
+  break-inside: auto;
+}
+.wp-rh > tbody > tr > td {
+  padding: 0;
+  vertical-align: top;
+}
+.wp-rh-head {
+  padding: 0 0 4mm;
+  text-align: left;
+  border-bottom: 0.75pt solid #000;
+}
+
+/* who stands where: two columns, balanced, that flow from page to page.
+   (column-fill: auto with no set height left the whole list in the first column.) */
 .wp-who {
   margin: 0;
   padding: 0;
   list-style: none;
   column-count: 2;
   column-gap: 8mm;
-  column-fill: auto;
+  column-fill: balance;
 }
 .wp-who li {
   display: grid;
@@ -200,6 +238,16 @@
 }
 .wp-card-strong {
   font-weight: 600;
+}
+/* the books' seed line on a card for a seed or a bare root plant: smaller, so eight cards still fit a page */
+.wp-card-seed {
+  font-size: 9.5pt;
+  line-height: 1.15;
+  margin: 0;
+}
+.wp-card-seed span {
+  display: block;
+  font-size: 8.5pt;
 }
 
 /* the speech */
@@ -313,6 +361,94 @@
   border-radius: 1mm;
 }
 
+/* the plant list: spot, what and how it comes, how many */
+.wp-plants-sum {
+  margin-top: 3mm;
+  font-size: 12pt;
+  font-weight: 600;
+}
+.wp-plantgroup + .wp-plantgroup {
+  margin-top: 4mm;
+}
+.wp-plants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.wp-plants li {
+  display: grid;
+  grid-template-columns: 11mm 1fr 14mm;
+  gap: 2mm;
+  align-items: baseline;
+  padding: 1.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  break-inside: avoid;
+  font-size: 13pt;
+  line-height: 1.2;
+}
+.wp-plants-plain li {
+  grid-template-columns: 1fr 14mm;
+}
+.wp-plants-spot {
+  font-size: 14pt;
+  font-weight: 700;
+}
+.wp-plants-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.wp-plants-what em {
+  display: block;
+  font-style: normal;
+  font-size: 12pt;
+  font-weight: 400;
+}
+/* "Still open" in small capitals: on paper an underline reads as a link */
+.wp-plants-what strong {
+  font-weight: 700;
+  text-decoration: none;
+  font-variant: small-caps;
+  letter-spacing: 0.03em;
+}
+.wp-plants-qty {
+  font-size: 16pt;
+  font-weight: 700;
+  text-align: right;
+}
+.wp-key {
+  margin-top: 4mm;
+  font-size: 11pt;
+  color: #000;
+}
+
+/* "Our words": large enough to read aloud with the page at arm's length */
+.wp-ourwords + .wp-ourwords {
+  margin-top: 6mm;
+  padding-top: 2mm;
+  border-top: 2px solid #000;
+}
+.wp-ourwords-part {
+  margin-top: 4mm;
+  break-inside: avoid;
+}
+.wp-ourwords-label {
+  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-size: 10pt;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  break-after: avoid;
+}
+.wp-ourwords-text {
+  margin-top: 1mm;
+  font-size: 18pt;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* a narrow phone: the sheets shrink, the grids loosen */
 @media screen and (max-width: 640px) {
   .wp-sheet {
@@ -379,8 +515,23 @@
     max-width: none;
     width: auto;
   }
+  /* the reading parts share pages: a part begins under the last one, so no page is left with a few rows on it */
   html.wr-on .wp-part + .wp-part {
+    break-before: auto;
+    margin-top: 12mm;
+  }
+  /* the parts to cut (the cards and the stake labels) come last, each starting on a page of its own */
+  html.wr-on .wp-part[aria-labelledby="wp-cards-h"],
+  html.wr-on .wp-part[aria-labelledby="wp-stakes-h"] {
     break-before: page;
+    margin-top: 0;
+  }
+  /* a heading never ends a page without what it heads */
+  html.wr-on .wp-h1,
+  html.wr-on .wp-h2,
+  html.wr-on .wp-eyebrow,
+  html.wr-on .wp-head {
+    break-after: avoid;
   }
   html.wr-on .wp-sheet {
     max-width: none;
@@ -398,5 +549,187 @@
   }
   html.wr-on .wp-pack .wr-map {
     background: #fff !important;
+  }
+}
+
+/* ---------------- the keepsake book ---------------- */
+
+.wk-book {
+  margin-top: 0;
+}
+.wk-cover {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 190mm;
+  text-align: center;
+  break-inside: avoid;
+}
+.wk-title {
+  margin: 8mm 0 6mm;
+  font-size: 34pt;
+  font-weight: 600;
+  line-height: 1.1;
+  color: #000;
+  overflow-wrap: anywhere;
+}
+.wk-title.wk-small {
+  font-size: 24pt;
+}
+.wk-sub {
+  margin-top: 2mm;
+  font-size: 16pt;
+}
+.wk-story {
+  margin-top: 5mm;
+  font-size: 15pt;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wk-list {
+  margin: 4mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-list li {
+  display: block;
+  break-inside: avoid;
+  padding: 2.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  font-size: 13pt;
+  line-height: 1.3;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+.wk-list b {
+  display: block;
+  font-weight: 700;
+}
+.wk-list em {
+  display: block;
+  font-style: normal;
+  font-size: 11pt;
+}
+.wk-quote {
+  display: block;
+  font-size: 14pt;
+  white-space: pre-wrap;
+}
+.wk-tight li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3mm;
+}
+.wk-songs {
+  margin: 4mm 0 0;
+  padding: 0;
+  list-style: none;
+}
+.wk-songs li {
+  padding: 2.5mm 0;
+  border-bottom: 0.75pt solid #000;
+  font-size: 16pt;
+  break-inside: avoid;
+  overflow-wrap: anywhere;
+}
+
+/* photographs: two to a page, each with its note and name */
+.wk-photopage {
+  display: flex;
+  flex-direction: column;
+  gap: 8mm;
+}
+.wk-fig {
+  margin: 0;
+  break-inside: avoid;
+}
+.wk-frame {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 88mm;
+  overflow: hidden;
+}
+.wk-img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+.wk-missing {
+  font-size: 12pt;
+}
+.wk-fig figcaption {
+  margin-top: 3mm;
+  font-size: 12pt;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.wk-fig figcaption b {
+  display: block;
+  font-weight: 700;
+}
+.wk-fig figcaption em {
+  display: block;
+  font-style: normal;
+  font-size: 11pt;
+}
+
+@media print {
+  html.wr-on .wk-book.wk-after {
+    break-before: page;
+  }
+  /* short sections share pages instead of each taking a whole one; only the cover, the map, the photographs,
+     our words and the closing page start fresh */
+  html.wr-on .wk-book .wp-part + .wp-part {
+    break-before: auto;
+    margin-top: 10mm;
+  }
+  html.wr-on .wk-book .wk-cover + .wp-part,
+  html.wr-on .wk-book [data-keepsake-part="map"],
+  html.wr-on .wk-book [data-keepsake-part="photos"],
+  html.wr-on .wk-book [data-keepsake-part="words"],
+  html.wr-on .wk-book [data-keepsake-part="closing"] {
+    break-before: page;
+    margin-top: 0;
+  }
+  html.wr-on .wk-book .wp-h1,
+  html.wr-on .wk-book .wp-eyebrow {
+    break-after: avoid;
+  }
+  /* guest cards flow from page to page, a card is never cut, and no page is left with a few */
+  html.wr-on .wp-cardpage + .wp-cardpage {
+    break-before: auto;
+    margin-top: 4mm;
+  }
+  html.wr-on .wk-cover {
+    min-height: 185mm;
+  }
+  html.wr-on .wk-img {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
+
+/* ---------------- running heads, empty parts, the last labels ---------------- */
+
+/* a head that is a heading of its own (Who stands where) repeats as it is */
+.wp-rh-plain {
+  padding: 0;
+  border-bottom: 0;
+  font-weight: inherit;
+}
+.wp-rh-plain > .wp-rh-h2 {
+  margin-top: 6mm;
+}
+@media print {
+  /* a part with nothing in it says so on screen and is left off the paper */
+  html.wr-on .wp-part-empty {
+    display: none !important;
   }
 }

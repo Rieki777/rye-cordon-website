@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Space of Love, the whole of it</title>
+<style>
+  :root { --paper:#FBF6EA; --card:#FFFDF6; --ink:#2B2419; --soft:#6B5F4D; --forest:#2f5236; --bark:#7a5230; --gold:#B8741A; --river:#2c6464; --line:#d9cdb2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); }
+  body { width: 1080px; padding: 48px 44px 56px; font-family: Georgia, "Times New Roman", serif; color: var(--ink); position: relative; }
+  h1 { font-size: 64px; margin: 0; font-weight: 600; letter-spacing: -0.5px; }
+  .sub { font-size: 29px; color: var(--soft); margin: 8px 0 30px; }
+  .marriage { border: 2.5px solid var(--gold); background: var(--card); border-radius: 26px; padding: 22px 26px; text-align: center; }
+  .marriage b { display: block; font-size: 32px; margin-bottom: 6px; }
+  .marriage span { font-size: 29px; line-height: 1.35; }
+  .label { font-size: 26px; color: var(--soft); font-weight: 600; margin: 30px 0 12px; text-transform: uppercase; letter-spacing: 2px; font-family: "Courier New", monospace; }
+  .ways { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .way { border: 2px solid var(--ink); background: var(--card); border-radius: 22px; padding: 16px 14px; text-align: center; font-size: 27px; line-height: 1.25; }
+  .way small { display: block; font-size: 22px; color: var(--soft); margin-top: 6px; }
+  .down { text-align: center; font-size: 40px; line-height: 1; color: var(--soft); margin: 10px 0; }
+  .one { border: 2.5px solid var(--ink); background: var(--ink); color: var(--card); border-radius: 22px; padding: 18px 24px; text-align: center; }
+  .one b { font-size: 31px; display: block; }
+  .one span { font-size: 25px; opacity: .9; }
+  .flow { position: relative; margin-top: 8px; padding-left: 78px; padding-right: 54px; }
+  .flow::before { content: ""; position: absolute; left: 29px; top: 30px; bottom: 60px; width: 5px; background: var(--line); border-radius: 3px; }
+  .step { position: relative; background: var(--card); border: 2.5px solid var(--c); border-radius: 22px; margin: 0 0 22px; overflow: hidden; }
+  .step .n { position: absolute; }
+  .num { position: absolute; left: 4px; width: 56px; height: 56px; border-radius: 50%; background: var(--c); color: var(--card); font-size: 31px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+  .head { background: var(--c); color: var(--card); padding: 12px 20px; font-size: 32px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .head small { font-size: 22px; font-weight: 400; opacity: .92; white-space: nowrap; }
+  .body { padding: 16px 18px 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; }
+  .chip { font-size: 25px; line-height: 1.2; padding: 8px 15px; border-radius: 999px; border: 1.8px solid var(--line); background: #fff; }
+  .mini { font-size: 22px; font-family: "Courier New", monospace; letter-spacing: 1.5px; text-transform: uppercase; color: var(--c); font-weight: 700; margin: 16px 0 9px; }
+  .mini:first-child { margin-top: 0; }
+  .who { font-size: 23px; color: var(--soft); font-style: italic; margin-top: 14px; }
+  .heart .body { background: #f3f6ea; }
+  .heart .chip { border-color: #c5d2b4; }
+  .feeds .chip { border-color: #b9d2d2; background: #f2f8f8; }
+  .loop { position: absolute; right: 6px; border: 4px dashed var(--river); border-left: none; border-radius: 0 34px 34px 0; width: 40px; }
+  .looptext { position: absolute; right: -6px; transform-origin: right top; transform: rotate(-90deg) translate(0, -100%); font-size: 23px; color: var(--river); font-style: italic; white-space: nowrap; background: var(--paper); padding: 0 12px; }
+  .under { margin-top: 12px; border-top: 3px solid var(--line); padding-top: 20px; }
+  .under .chip { background: var(--card); border-color: var(--ink); }
+  .foot { font-size: 22px; color: var(--soft); margin-top: 22px; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>Space of Love</h1>
+  <p class="sub">Everything built, and how the parts fit together</p>
+
+  <div class="marriage">
+    <b>The marriage it holds</b>
+    <span>Two people + the land + all the life they tend there<br>+ God, however they see God</span>
+  </div>
+
+  <div class="label">Three ways in</div>
+  <div class="ways">
+    <div class="way">Planning a wedding<small>the whole rite</small></div>
+    <div class="way">Already together<small>marrying a land</small></div>
+    <div class="way">A homestead<small>even alone</small></div>
+  </div>
+  <div class="down">&#8595;</div>
+  <div class="one"><b>One private design</b><span>No accounts. Each person gets their own link. Private until you choose to share.</span></div>
+  <div class="down">&#8595;</div>
+
+  <div class="flow" id="flow">
+    <section class="step" style="--c:var(--bark)" data-n="1">
+      <div class="head">Find each other and the place <small>the two of you</small></div>
+      <div class="body">
+        <div class="chips">
+          <span class="chip">Choosing each other</span><span class="chip">The seven conditions</span><span class="chip">Finding the place</span><span class="chip">Visits, and the day you both knew</span><span class="chip">Drop a pin: ecoregion, climate, sun</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="step heart" style="--c:var(--forest)" data-n="2" id="heart">
+      <div class="head">Design the land: the map <small>the heart of it</small></div>
+      <div class="body">
+        <div class="mini" style="--c:var(--river)">What feeds it</div>
+        <div class="chips feeds">
+          <span class="chip">A picture of your real land, to scale</span><span class="chip">Thousands of plants, fitted to your climate</span><span class="chip">Wild neighbors near you (GBIF)</span><span class="chip">Guilds and starter designs</span><span class="chip">The books, beside each step</span><span class="chip">The shared library</span>
+        </div>
+        <div class="mini">What it holds</div>
+        <div class="chips">
+          <span class="chip">Your line, any shape</span><span class="chip">Water: pond, creek, swale, well, tank</span><span class="chip">Nine food forest layers</span><span class="chip">Gardens: polyculture, young forest, rows</span><span class="chip">Homes: ceramic dome, earthship, cob, bamboo</span><span class="chip">Living fence</span><span class="chip">Paths</span><span class="chip">Reed bed and compost</span><span class="chip">Homes for wild neighbors</span><span class="chip">A child's corner</span>
+        </div>
+        <div class="mini">How it helps you see</div>
+        <div class="chips">
+          <span class="chip">Four seasons</span><span class="chip">Now to 150 years</span><span class="chip">How whole is it?</span><span class="chip">Design in this order</span><span class="chip">Sun, wind and scent at the windows</span><span class="chip">Keyline and slope</span><span class="chip">A full year of harvest</span><span class="chip">Walk the land</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" style="--c:var(--river)" data-n="3">
+      <div class="head">Other eyes <small>elders</small></div>
+      <div class="body">
+        <div class="chips"><span class="chip">Elders read the design</span><span class="chip">Notes pinned to the map</span><span class="chip">You talk it over and change it</span></div>
+      </div>
+    </section>
+
+    <section class="step" style="--c:var(--gold)" data-n="4">
+      <div class="head">Gather the circle <small>households and guests</small></div>
+      <div class="body">
+        <div class="chips"><span class="chip">The visiting</span><span class="chip">Invitations</span><span class="chip">Every gift is a plant with its spot on the map</span><span class="chip">The festivities</span><span class="chip">Our words: the vows</span></div>
+        <p class="who">A land design gets the same circle when it calls a planting day.</p>
+      </div>
+    </section>
+
+    <section class="step" style="--c:var(--bark)" data-n="5">
+      <div class="head">The day <small>everyone</small></div>
+      <div class="body">
+        <div class="chips"><span class="chip">The eve</span><span class="chip">The speech from the mound, plant by plant</span><span class="chip">Everyone plants at once</span><span class="chip">The crowning</span><span class="chip">Print pack: ink map, stake labels, a card for each person</span></div>
+      </div>
+    </section>
+
+    <section class="step" style="--c:var(--forest)" data-n="6">
+      <div class="head">Live on it <small>for years</small></div>
+      <div class="body">
+        <div class="chips"><span class="chip">The living map, from the first day</span><span class="chip">Journal and photos</span><span class="chip">A page for every tree</span><span class="chip">A tree for each child</span><span class="chip">The year and its holidays</span><span class="chip">Gatherings, and vows said again</span><span class="chip">Kin remembered by name</span><span class="chip">A remembrance tree</span><span class="chip">The keepsake book</span></div>
+      </div>
+    </section>
+
+    <section class="step" style="--c:var(--river)" data-n="7" id="share">
+      <div class="head">Share it, if you wish <small>your choice</small></div>
+      <div class="body">
+        <div class="chips"><span class="chip">The shared library of designs</span><span class="chip">Start yours from one you love</span><span class="chip">Take it down any time</span></div>
+        <p class="who">What you share feeds the next family's map.</p>
+      </div>
+    </section>
+  </div>
+
+  <div class="under">
+    <div class="label" style="margin-top:0">Under everything</div>
+    <div class="chips">
+      <span class="chip">Private by default</span><span class="chip">Open source, share alike</span><span class="chip">Vegetarian, wild neighbors welcome</span><span class="chip">A painted map, curved like the wild</span><span class="chip">Works on a phone</span><span class="chip">Prints on paper</span>
+    </div>
+  </div>
+  <p class="foot">multiplayer.earth/space</p>
+
+  <script>
+    {
+    // numbered circles on the spine, and the dashed line from "share" back up to the map
+    const flow = document.getElementById("flow");
+    for (const s of flow.querySelectorAll(".step")) {
+      const d = document.createElement("div");
+      d.className = "num";
+      d.style.setProperty("--c", getComputedStyle(s).getPropertyValue("--c"));
+      d.style.background = getComputedStyle(s).borderTopColor;
+      d.textContent = s.dataset.n;
+      d.style.top = s.offsetTop + "px";
+      flow.appendChild(d);
+    }
+    const heart = document.getElementById("heart"), share = document.getElementById("share");
+    const top = heart.offsetTop + 150, bottom = share.offsetTop + share.offsetHeight - 40;
+    const loop = document.createElement("div");
+    loop.className = "loop";
+    loop.style.top = top + "px";
+    loop.style.height = bottom - top + "px";
+    flow.appendChild(loop);
+    const head = document.createElement("div");
+    head.style.cssText = `position:absolute;right:40px;top:${top - 13}px;width:0;height:0;border-top:15px solid transparent;border-bottom:15px solid transparent;border-right:22px solid #2c6464;`;
+    flow.appendChild(head);
+    }
+  </script>
+</body>
+</html>

@@ -70,13 +70,14 @@ export function LinkBox({ title, note, url, shareText, extra }: LinkBoxProps) {
       {note ? <p className="wr-hint mt-1">{note}</p> : null}
       <input id={id} className="wr-input mt-2 text-sm" style={{ fontFamily: "var(--wr-mono)" }} readOnly value={url} onFocus={(e) => e.currentTarget.select()} />
       <div className="wr-btnrow mt-2">
-        <Button variant="outline" onClick={copy}>
+        <Button variant="outline" onClick={copy} aria-label={`Copy ${title.toLowerCase()}`}>
           {state === "copied" ? <Tick aria-hidden size={16} /> : <Copy aria-hidden size={16} />}
           Copy
         </Button>
         {canShare ? (
           <Button
             variant="outline"
+            aria-label={`Share ${title.toLowerCase()}`}
             onClick={() => {
               void navigator.share({ title, text: shareText, url }).catch(() => {});
             }}

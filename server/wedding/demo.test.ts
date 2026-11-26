@@ -5,7 +5,9 @@
 
 import { describe, expect, it } from "vitest";
 import { demoDocs } from "../../shared/wedding/demo";
-import { landNotes, leftToClaim, plantCounts, rowShares, speechLines, speechMinutes, spotNumbers, walkOrder, walkTo } from "../../shared/wedding/land";
+import { landArea, onTheLand } from "../../shared/wedding/geometry";
+import { harvestBySeason, landNotes, layerCounts, leftToClaim, plantCounts, rowShares, speechLines, speechMinutes, spotNumbers, walkOrder, walkTo } from "../../shared/wedding/land";
+import { plantById } from "../../shared/wedding/plants";
 import { itemIn, stepSchema } from "../../shared/wedding/steps";
 import { LIMITS } from "../../shared/wedding/types";
 
@@ -36,7 +38,11 @@ describe("demoDocs", () => {
   it("is Sarah, Goddess, and John, God, both joined, on a temperate hectare", () => {
     expect(d.plan.couple.seats.a).toEqual({ word: "Goddess", name: "Sarah", joined: true });
     expect(d.plan.couple.seats.b).toEqual({ word: "God", name: "John", joined: true });
-    expect(d.plan.land).toMatchObject({ widthM: 100, depthM: 100, hemisphere: "N", climate: "temperate", zone: 6, slopeFaces: "S", waterRunsTo: "SE", windFrom: "W" });
+    expect(d.plan.land).toMatchObject({ hemisphere: "N", climate: "temperate", zone: 6, slopeFaces: "S", waterRunsTo: "SE", windFrom: "W", boundarySoft: true });
+    // about a hectare of oblong, soft land: never a square
+    expect(d.plan.land.widthM).toBeGreaterThan(d.plan.land.depthM * 1.2);
+    expect(landArea(d.plan.land)).toBeGreaterThan(9000);
+    expect(landArea(d.plan.land)).toBeLessThan(11000);
   });
 
   it("logs two places, one chosen with what they felt", () => {
@@ -202,8 +208,8 @@ describe("demoDocs", () => {
     expect(d.plan.couple.howWeMet!.length).toBeLessThanOrEqual(LIMITS.story);
   });
 
-  it("has everything on the land", () => {
-    const { widthM: W, depthM: D } = d.plan.land;
+  it("has everything on the land, and the gate on its line", () => {
+    const { widthM: W, depthM: D, boundary } = d.plan.land;
     for (const i of d.plan.items) {
       for (const p of [i.at, i.row]) if (p) {
         expect(p.x, i.label).toBeGreaterThanOrEqual(0);
@@ -213,7 +219,16 @@ describe("demoDocs", () => {
       }
     }
     const gate = d.plan.land.gate;
-    expect(Math.min(gate.x, W - gate.x, gate.y, D - gate.y)).toBeLessThan(1);
+    // the nearest point of the line to the gate is the gate itself, to within a tenth of a meter
+    let near = Infinity;
+    for (let k = 0; k < boundary!.length; k++) {
+      const a = boundary![k];
+      const b = boundary![(k + 1) % boundary!.length];
+      const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t = Math.max(0, Math.min(1, ((gate.x - a.x) * (b.x - a.x) + (gate.y - a.y) * (b.y - a.y)) / l2));
+      near = Math.min(near, Math.hypot(gate.x - (a.x + (b.x - a.x) * t), gate.y - (a.y + (b.y - a.y) * t)));
+    }
+    expect(near).toBeLessThan(0.15);
   });
 
   it("runs the rules without throwing, and the speech reads well", () => {
@@ -248,5 +263,157 @@ describe("demoDocs", () => {
     // American spelling, and no money
     expect(text).not.toMatch(/\b(colour|neighbour|favour|honour|metre|grey)\b/);
     expect(text).not.toMatch(/[$£€]|\bprice\b|\bpay\b/);
+  });
+});
+
+describe("demoDocs, the land designer's pieces", () => {
+  const d = demoDocs();
+  const added = d.plan.items.filter((i) => i.round && ["creek", "swale", "tank", "compost", "habitat", "layer-plant"].includes(i.role));
+  const byRole = (role: string) => d.plan.items.filter((i) => i.role === role);
+
+  it("has a soft, uneven property line inside its frame, and names the ecoregion", () => {
+    const { boundary, widthM: W, depthM: D, ecoregion, boundarySoft } = d.plan.land;
+    expect(boundarySoft).toBe(true);
+    expect(boundary!.length).toBeGreaterThanOrEqual(12);
+    for (const p of boundary!) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(W);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeLessThanOrEqual(D);
+    }
+    expect(landArea(d.plan.land)).toBeLessThan(W * D);
+    expect(ecoregion).toBe("Northern hardwood valleys");
+    expect(stepSchema.safeParse({ step: "land.set", boundary, ecoregion }).success).toBe(true);
+  });
+
+  it("keeps every item, every row end and every point of a line on the land", () => {
+    for (const i of d.plan.items) {
+      for (const p of [i.at, i.row, ...(i.path ?? [])]) if (p) expect(onTheLand(d.plan.land, p), i.label).toBe(true);
+    }
+  });
+
+  it("has one creek, one swale, one water tank, one compost place and one home for wildlife", () => {
+    for (const role of ["creek", "swale", "tank", "compost", "habitat"]) expect(byRole(role), role).toHaveLength(1);
+    for (const role of ["creek", "swale"]) {
+      const line = byRole(role)[0];
+      expect(line.path!.length, role).toBeGreaterThanOrEqual(2);
+      expect(line.at, role).toEqual(line.path![0]);
+      expect(line.row, role).toBeUndefined();
+      expect(line.area, role).toBeUndefined();
+    }
+    expect(byRole("habitat")[0].label).toBe("An owl box in the old birch");
+  });
+
+  it("has six layer plants across six layers, each with a warm, specific label and a library plant", () => {
+    const layers = byRole("layer-plant");
+    expect(layers).toHaveLength(6);
+    expect(new Set(layers.map((i) => i.layer)).size).toBe(6);
+    for (const i of layers) {
+      expect(i.layer, i.label).toBeDefined();
+      expect(plantById(i.plantId)?.layer, i.label).toBe(i.layer);
+      expect(i.label.length, i.label).toBeGreaterThan(20);
+    }
+    const counts = layerCounts(d.plan);
+    for (const l of layers) expect(counts[l.layer!], l.label).toBeGreaterThan(0);
+  });
+
+  it("waits for a later season, is no gift, and changes nothing about the day, the speech or the circle", () => {
+    expect(added).toHaveLength(11);
+    for (const i of added) {
+      expect(i.when, i.label).toBe("later");
+      expect(i.gift.open, i.label).toBe(false);
+      expect(d.circle.claims.some((c) => c.itemId === i.id), i.label).toBe(false);
+      expect(d.circle.households.some((h) => h.wishItemId === i.id), i.label).toBe(false);
+    }
+    const ids = new Set(added.map((i) => i.id));
+    expect(walkOrder(d.plan).some((id) => ids.has(id))).toBe(false);
+    const withoutAdded = { ...d.plan, items: d.plan.items.filter((i) => !ids.has(i.id)) };
+    expect(speechLines(d.plan, d.day, d.circle.claims)).toEqual(speechLines(withoutAdded, d.day, d.circle.claims));
+    expect(plantCounts(d.plan).day).toBe(plantCounts(withoutAdded).day);
+    expect(plantCounts(d.plan).fence).toBe(plantCounts(withoutAdded).fence);
+    // the six layer plants are all that the later count gains
+    expect(plantCounts(d.plan).later - plantCounts(withoutAdded).later).toBe(byRole("layer-plant").reduce((n, i) => n + i.qty, 0));
+    expect(d.circle.claims.length).toBeGreaterThanOrEqual(22);
+  });
+
+  it("lets the new pieces through every schema, and the quiet notes stay good", () => {
+    for (const i of added) {
+      const r = itemIn.safeParse(i);
+      expect(r.success, `${i.label}: ${r.success ? "" : r.error.issues[0]?.message}`).toBe(true);
+    }
+    expect(landNotes(d.plan).filter((n) => n.tone === "care")).toEqual([]);
+    expect(harvestBySeason(d.plan).autumn.keeps).toBeGreaterThan(0);
+  });
+});
+
+describe("demoDocs on the soft land", () => {
+  const d = demoDocs();
+  const label = (s: string) => d.plan.items.find((i) => i.label === s);
+
+  it("keeps the names the pages and the end to end script look for, with the same roles and gift settings", () => {
+    const want: [string, string][] = [
+      ["the apple by the garden", "orchard"],
+      ["the apple by the sleeping place", "orchard"],
+      ["the pear by the pond", "orchard"],
+      ["the family cedar", "family-tree"],
+      ["the birches along the north fence, west end", "fence-tree"],
+      ["the linden for Wren", "child-tree"],
+      ["the garden", "garden"],
+      ["the pond", "pond"],
+    ];
+    for (const [name, role] of want) {
+      const it = label(name);
+      expect(it, name).toBeDefined();
+      expect(it!.role, name).toBe(role);
+    }
+    for (const name of ["the apple by the garden", "the pear by the pond", "the family cedar", "the birches along the north fence, west end"]) expect(label(name)!.gift.open, name).toBe(true);
+    expect(label("the birches along the north fence, west end")!.qty).toBeGreaterThanOrEqual(21);
+    expect(label("the linden for Wren")!.id).toBe("i063");
+    expect(label("the garden")!.gift).toEqual({ open: false });
+  });
+
+  it("keeps the two apples and the two pears as pairs that can fruit", () => {
+    const apples = d.plan.items.filter((i) => i.role === "orchard" && i.plantId === "apple");
+    expect(apples).toHaveLength(2);
+    expect(apples[0].partnerOf).toBe(apples[1].id);
+    expect(apples[1].partnerOf).toBe(apples[0].id);
+    expect(d.plan.items.filter((i) => i.role === "orchard" && i.plantId === "pear")).toHaveLength(2);
+  });
+
+  it("lays the whole design inside the soft line: every point, row end, line and area corner", () => {
+    for (const i of d.plan.items) {
+      for (const p of [i.at, i.row, ...(i.path ?? [])]) if (p) expect(onTheLand(d.plan.land, p), i.label).toBe(true);
+      if (i.at && i.area) {
+        for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          expect(onTheLand(d.plan.land, { x: i.at.x + (dx * i.area.w) / 2, y: i.at.y + (dy * i.area.h) / 2 }), `${i.label} corner`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("walks every wedding day item once", () => {
+    const order = walkOrder(d.plan);
+    expect(new Set(order).size).toBe(order.length);
+    const off = new Set(["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path"]);
+    const day = d.plan.items.filter((i) => i.when === "day" && i.at && !off.has(i.role));
+    expect(new Set(order)).toEqual(new Set(day.map((i) => i.id)));
+  });
+
+  it("has fence rows that follow the line, one for each side, hugging it", () => {
+    const line = d.plan.land.boundary!;
+    const rows = d.plan.items.filter((i) => i.role === "fence-tree");
+    expect(rows.length).toBeGreaterThanOrEqual(line.length - 2);
+    const off = (p: { x: number; y: number }) => {
+      let best = Infinity;
+      for (let k = 0; k < line.length; k++) {
+        const a = line[k];
+        const b = line[(k + 1) % line.length];
+        const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2));
+        best = Math.min(best, Math.hypot(p.x - (a.x + (b.x - a.x) * t), p.y - (a.y + (b.y - a.y) * t)));
+      }
+      return best;
+    };
+    for (const r of rows) for (const e of [r.at!, r.row!]) expect(off(e), r.label).toBeLessThan(3);
   });
 });

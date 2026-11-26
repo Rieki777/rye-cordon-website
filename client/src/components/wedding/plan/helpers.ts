@@ -5,18 +5,120 @@
  * tests can reach all of it.
  */
 
-import { crownAt, dist } from "@shared/wedding/geometry";
-import { plantsFor } from "@shared/wedding/land";
-import { plantById, plantPlural, plantWord, type Plant } from "@shared/wedding/plants";
-import type { ItemIn } from "@shared/wedding/steps";
+import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
+import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import type { LibraryPlant } from "@shared/wedding/library";
+import type { Neighbor } from "@shared/wedding/neighbors";
+import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
+import type { ItemIn, Step } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
-import { COMPASS, ROLE_KIND, type Compass, type Item, type ItemRole, type Land, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
+import { COMPASS, DEFAULT_GARDEN_STYLE, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
 
 /* ---------------- words ---------------- */
 
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 export const r1 = (n: number) => Math.round(n * 10) / 10;
+
+/* ---------------- one wedding, or a homestead on its own ---------------- */
+
+/** a wedding, a land design, or a couple already together who marry a land (no wedding words, but the wedding's rite) */
+export type DesignKind = "wedding" | "land" | "together";
+
+/** Which kind of design a plan is: a plan with no kind is a wedding. */
+export const kindOf = (plan: Pick<Plan, "kind"> & { couple?: { together?: boolean } }): DesignKind => (plan.kind === "land" ? "land" : plan.couple?.together ? "together" : "wedding");
+
+export interface DesignWords {
+  /** a homestead on its own: no guests, no gifts, no wedding day, no speech */
+  land: boolean;
+  years: string;
+  nameHint: string;
+  first: string;
+  later: string;
+  laterIn: string;
+  roundHint: string;
+  smallTitle: string;
+  smallAdd: string;
+  smallGroup: string;
+  mound: string;
+  booksHint: string;
+  counts: (c: { day: number; later: number }) => string;
+  /** the lead under "The shape of your land" */
+  shapeLead: string;
+}
+
+const WEDDING_WORDS: DesignWords = {
+  land: false,
+  years: "Years from the wedding",
+  nameHint: "The words the speech will use.",
+  first: "Planted on the wedding day",
+  later: "A later season",
+  laterIn: "A later season",
+  roundHint: "Such as First anniversary.",
+  smallTitle: "Its small gifts",
+  smallAdd: "Add its small gifts",
+  smallGroup: "Small gifts for the trees",
+  mound: "Wedding mound",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
+  counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
+  shapeLead: "Pick the shape of the land the wedding grows on. You can change it whenever you like.",
+};
+/** a couple already together, who marry a land: the wedding's rite, with no wedding in the words */
+const TOGETHER_WORDS: DesignWords = {
+  ...WEDDING_WORDS,
+  years: "Years from the day",
+  first: "Planted on the day",
+  mound: "Mound",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  counts: (c) => countsFor(c, "on the day", "in later seasons"),
+  shapeLead: "Pick the shape of your land to begin with. You can change it whenever you like.",
+};
+const LAND_WORDS: DesignWords = {
+  land: true,
+  years: "Years from planting",
+  nameHint: "The name you will know it by, here and on paper.",
+  first: "In the first planting",
+  later: "In a later season",
+  laterIn: "In a later season",
+  roundHint: "Such as The second spring.",
+  smallTitle: "Plants at its feet",
+  smallAdd: "Add plants at its feet",
+  smallGroup: "Plants at the trees' feet",
+  mound: "Mound",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  counts: (c) => countsFor(c, "in the first planting", "in later seasons"),
+  shapeLead: "Pick the shape of your land to begin with. You can change it whenever you like.",
+};
+
+/** The words a design uses for itself. Every wedding screen keeps its own; a land design gets a homestead's. */
+export function wordsFor(kind: DesignKind | undefined): DesignWords {
+  return kind === "land" ? LAND_WORDS : kind === "together" ? TOGETHER_WORDS : WEDDING_WORDS;
+}
+
+/** The quiet notes from the land. A land design keeps its own: no speaking spot, and no wedding morning. */
+export function notesFor(plan: Plan): LandNote[] {
+  const notes = landNotes(plan);
+  if (plan.kind !== "land") return notes;
+  const day = plantCounts(plan).day;
+  return notes
+    .filter((n) => n.id !== "mound")
+    .map((n) => (n.id === "count" ? { ...n, text: `${day.toLocaleString("en-US")} plants is a lot for one planting. Keep the trees and groves for the first planting and let some wait for a later season.` } : n));
+}
+
+/** The books' hectare as a starting point. In a land design its mound is just a mound. */
+export function startLayout(land: Land, kind?: DesignKind): ItemIn[] {
+  const items = booksLayout(withZone(land));
+  // a land design starts with no planting day, so nothing in its layout is a gift
+  return kind === "land" ? withoutGifts({ kind: "land" }, forLandDesign(items)) : items;
+}
+
+function countsFor(c: { day: number; later: number }, first: string, later: string): string {
+  const n = (v: number) => v.toLocaleString("en-US");
+  if (!c.day && !c.later) return "No plants yet.";
+  if (!c.later) return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} ${first}.`;
+  if (!c.day) return `${n(c.later)} ${c.later === 1 ? "plant" : "plants"} ${later}.`;
+  return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} ${first}, ${n(c.later)} ${later}.`;
+}
 
 /** The places a couple points at when they say where something is. */
 export const LANDMARKS: ItemRole[] = ["pond", "house", "garden", "mound", "gazebo"];
@@ -182,17 +284,19 @@ const clampTo = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo,
 
 /**
  * Move an item by dx, dy meters and keep it on the land. A row moves whole
- * (both ends by the same amount) and an area by its middle, so each keeps its
- * shape. Returns the new `at` and, for a row, `row`.
+ * (both ends by the same amount), a line moves all of its points by the same
+ * amount, and an area moves by its middle, so each keeps its shape. Returns
+ * the new `at` and, for a row, `row`, and for a line, `path`.
  */
-export function movedBy(item: Pick<Item, "at" | "row">, dx: number, dy: number, land: Pick<Land, "widthM" | "depthM">): { at: Point; row?: Point } | null {
+export function movedBy(item: Pick<Item, "at" | "row"> & Partial<Pick<Item, "path">>, dx: number, dy: number, land: Pick<Land, "widthM" | "depthM">): { at: Point; row?: Point; path?: Point[] } | null {
   if (!item.at) return null;
-  const xs = [item.at.x, ...(item.row ? [item.row.x] : [])];
-  const ys = [item.at.y, ...(item.row ? [item.row.y] : [])];
+  const xs = [item.at.x, ...(item.row ? [item.row.x] : []), ...(item.path ?? []).map((q) => q.x)];
+  const ys = [item.at.y, ...(item.row ? [item.row.y] : []), ...(item.path ?? []).map((q) => q.y)];
   const mx = clampTo(dx, -Math.min(...xs), land.widthM - Math.max(...xs));
   const my = clampTo(dy, -Math.min(...ys), land.depthM - Math.max(...ys));
-  const out: { at: Point; row?: Point } = { at: { x: r1(item.at.x + mx), y: r1(item.at.y + my) } };
+  const out: { at: Point; row?: Point; path?: Point[] } = { at: { x: r1(item.at.x + mx), y: r1(item.at.y + my) } };
   if (item.row) out.row = { x: r1(item.row.x + mx), y: r1(item.row.y + my) };
+  if (item.path) out.path = item.path.map((q) => ({ x: r1(q.x + mx), y: r1(q.y + my) }));
   return out;
 }
 
@@ -202,7 +306,7 @@ export function withMoved(plan: Plan, id: string, dx: number, dy: number): Plan 
   if (!it) return plan;
   const m = movedBy(it, dx, dy, plan.land);
   if (!m) return plan;
-  return { ...plan, items: plan.items.map((i) => (i.id === id ? { ...i, at: m.at, ...(m.row ? { row: m.row } : {}) } : i)) };
+  return { ...plan, items: plan.items.map((i) => (i.id === id ? { ...i, at: m.at, ...(m.row ? { row: m.row } : {}), ...(m.path ? { path: m.path } : {}) } : i)) };
 }
 
 /** Keep a tapped point on the land, to a tenth of a meter. */
@@ -212,19 +316,33 @@ export function onLand(p: Point, land: Pick<Land, "widthM" | "depthM">): Point {
 
 /* ---------------- who is here ---------------- */
 
-export const HERE_MS = 30_000;
+export const HERE_MS = 8_000;
 
-/** "John is changing the hazels", when the other partner touched something in the last 30 seconds. */
+/**
+ * "John is changing the hazels", when the other partner touched one thing in
+ * the last few seconds. A change that stamped several things at the same
+ * moment (starting a layout, a guild, starting over) is not someone editing
+ * one of them, so it never counts; and it only ever names one thing.
+ */
 export function whoIsHere(plan: Plan, seat: Seat, nowMs: number): string | null {
   const them: Seat = seat === "a" ? "b" : "a";
-  let latest: Item | null = null;
-  let at = 0;
+  const byStamp = new Map<string, Item[]>();
   for (const it of plan.items) {
-    if (it.touchedBy !== them) continue;
+    if (it.touchedBy !== them || !it.touchedAt) continue;
     const t = Date.parse(it.touchedAt);
     if (Number.isNaN(t) || nowMs - t > HERE_MS || t - nowMs > HERE_MS) continue;
+    const list = byStamp.get(it.touchedAt) ?? [];
+    list.push(it);
+    byStamp.set(it.touchedAt, list);
+  }
+  let latest: Item | null = null;
+  let at = 0;
+  for (const [stamp, list] of Array.from(byStamp)) {
+    // many things at one moment is a change to the whole design, not one thing being edited
+    if (list.length > 1) continue;
+    const t = Date.parse(stamp);
     if (t >= at) {
-      latest = it;
+      latest = list[0];
       at = t;
     }
   }
@@ -254,27 +372,31 @@ export function touchedLine(plan: Plan, item: Pick<Item, "touchedBy" | "touchedA
 
 /* ---------------- the count ---------------- */
 
-export function countsLine(c: { day: number; later: number }): string {
-  const n = (v: number) => v.toLocaleString("en-US");
-  if (!c.day && !c.later) return "No plants yet.";
-  if (!c.later) return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} on the wedding day.`;
-  if (!c.day) return `${n(c.later)} ${c.later === 1 ? "plant" : "plants"} in later seasons.`;
-  return `${n(c.day)} ${c.day === 1 ? "plant" : "plants"} on the wedding day, ${n(c.later)} in later seasons.`;
+export function countsLine(c: { day: number; later: number }, kind?: DesignKind): string {
+  return wordsFor(kind).counts(c);
 }
 
 /* ---------------- the palette ---------------- */
 
 /** What the palette hands to the tools. */
 export type Choice =
-  | { kind: "plant"; role: ItemRole; plantId: string }
+  /** `remembrance`: the tree placed from "Place a remembrance tree" on the living map */
+  | { kind: "plant"; role: ItemRole; plantId: string; remembrance?: boolean }
   | { kind: "custom"; role: ItemRole; custom: { name: string; crownM: number; heightM: number } }
-  | { kind: "place"; role: ItemRole }
+  /** a place on the land; `label` is what to call it on the map, for a home made for one wild neighbor */
+  | { kind: "place"; role: ItemRole; label?: string }
+  /** a food forest layer: the plant is named after it is placed */
+  | { kind: "layer"; role: "layer-plant"; layer: Layer }
+  /** a creek, swale or path: drawn point by point */
+  | { kind: "line"; role: ItemRole }
   | { kind: "gift"; role: ItemRole };
 
 export interface PaletteEntry {
   key: string;
   name: string;
   color: string;
+  /** a few words under the name: which plants belong to a layer, whose home a habitat is */
+  hint?: string;
   choice: Choice;
 }
 export interface PaletteGroup {
@@ -283,7 +405,11 @@ export interface PaletteGroup {
   entries: PaletteEntry[];
 }
 
+/** The places of the wedding's own homestead, listed after the house in "Shelter and ways". */
 export const PLACE_ROLES: ItemRole[] = ["pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"];
+export const WATER_PLACES: ItemRole[] = ["pond", "well", "tank", "greywater"];
+export const SOIL_PLACES: ItemRole[] = ["compost", "blackwater"];
+export const SHELTER_PLACES: ItemRole[] = ["house", "building", "zone", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"];
 export const GIFT_ROLES: ItemRole[] = ["work", "material", "tool", "animal", "feast", "music", "craft"];
 
 const PLACE_COLOR: Partial<Record<ItemRole, string>> = {
@@ -297,7 +423,21 @@ const PLACE_COLOR: Partial<Record<ItemRole, string>> = {
   hives: "#D9A23A",
   hens: "#C98B5A",
   goats: "#9A8F7A",
+  well: "#6FA8C7",
+  tank: "#7C9CB0",
+  greywater: "#8FB8A8",
+  blackwater: "#8A7A5C",
+  compost: "#7A5E3E",
+  habitat: "#6E8F5A",
+  building: "#B48A6A",
+  zone: "#A8C18A",
+  creek: "#5FA3C4",
+  swale: "#7BAE9A",
+  path: "#C2A878",
 };
+
+/** One color for each of the nine layers in the palette. */
+const LAYER_COLOR: Record<Layer, string> = { 1: "#3F6F3A", 2: "#6E9A4B", 3: "#8DB36B", 4: "#A9C97A", 5: "#B9D28F", 6: "#B98B5E", 7: "#8A6FA8", 8: "#C9B79B", 9: "#6FB1C4" };
 
 export const ROLE_TITLE: Record<string, string> = {
   family: "The family tree, at the heart",
@@ -305,23 +445,39 @@ export const ROLE_TITLE: Record<string, string> = {
   fruit: "Fruit",
   fence: "The living fence",
   berries: "Berries and groundcover",
-  water: "Water, home and bees",
+  forest: "Food forest",
+  water: "Water",
+  soil: "Soil and waste",
+  shelter: "Shelter and ways",
+  wild: "Wild neighbors",
   gifts: "Gifts with no spot",
 };
 
 /** The plain name of a place or gift in the palette. */
-export function roleLabel(role: ItemRole): string {
+export function roleLabel(role: ItemRole, kind?: DesignKind): string {
   const names: Partial<Record<ItemRole, string>> = {
     pond: "Pond",
     house: "House",
     garden: "Garden",
-    mound: "Wedding mound",
+    mound: wordsFor(kind).mound,
     gazebo: "Gazebo of living wood",
     "sleep-shelter": "Summer sleeping place",
     bath: "Clay bath house",
     hives: "Log hives",
     hens: "Hen shelter",
     goats: "Goat pen",
+    "layer-plant": "Food forest plant",
+    well: "Spring or well",
+    tank: "Water tank",
+    greywater: "Greywater reed bed",
+    blackwater: "Compost toilet or septic",
+    compost: "Compost",
+    habitat: "A home for wild neighbors",
+    building: "Building",
+    zone: "A named area",
+    creek: "Creek",
+    swale: "Swale",
+    path: "Path",
     work: "Helping hands",
     material: "Materials",
     tool: "Tools",
@@ -335,7 +491,7 @@ export function roleLabel(role: ItemRole): string {
 
 function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEntry[] {
   const out: PaletteEntry[] = [];
-  for (const p of plantsFor(role, land)) {
+  for (const p of plantsFor(role, withZone(land)).filter((q) => suitsHere(q, land))) {
     if (seen.has(p.id)) continue;
     seen.add(p.id);
     out.push({ key: `${role}:${p.id}`, name: p.name, color: p.colors.leaf, choice: { kind: "plant", role, plantId: p.id } });
@@ -344,7 +500,8 @@ function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEnt
 }
 
 /** The palette for this land: plants by role (best for the climate first), then places, then gifts. */
-export function paletteFor(land: Land): PaletteGroup[] {
+export function paletteFor(land: Land, kind?: DesignKind): PaletteGroup[] {
+  const homestead = kind === "land";
   const groups: PaletteGroup[] = [];
   const add = (id: string, entries: PaletteEntry[]) => entries.length && groups.push({ id, title: ROLE_TITLE[id], entries });
   add("great", plantEntries("great-tree", land, new Set()));
@@ -353,10 +510,19 @@ export function paletteFor(land: Land): PaletteGroup[] {
   add("fence", [...plantEntries("fence-tree", land, fence), ...plantEntries("fence-shrub", land, fence)]);
   const berries = new Set<string>();
   add("berries", [...plantEntries("berry", land, berries), ...plantEntries("groundcover", land, berries)]);
+  const place = (role: ItemRole): PaletteEntry => ({ key: `place:${role}`, name: roleLabel(role, kind), color: PLACE_COLOR[role] ?? "#B9A77F", ...(role === "garden" ? { hint: GARDEN_HINT } : {}), choice: { kind: "place", role } });
+  const line = (role: ItemRole): PaletteEntry => ({ key: `line:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", hint: LINE_HINT[role], choice: { kind: "line", role } });
   add(
-    "water",
-    PLACE_ROLES.map((role) => ({ key: `place:${role}`, name: roleLabel(role), color: PLACE_COLOR[role] ?? "#B9A77F", choice: { kind: "place", role } as Choice })),
+    "forest",
+    LAYERS.map((l) => ({ key: `layer:${l.id}`, name: l.name, color: LAYER_COLOR[l.id], hint: layerHint(l.id, land), choice: { kind: "layer", role: "layer-plant", layer: l.id } as Choice })),
   );
+  add("water", [...WATER_PLACES.map(place), line("creek"), line("swale")]);
+  add("soil", SOIL_PLACES.map(place));
+  const shelter = SHELTER_PLACES.filter((r) => !(homestead && r === "mound"));
+  add("shelter", [...shelter.slice(0, 2).map(place), line("path"), ...shelter.slice(2).map(place)]);
+  add("wild", [{ ...place("habitat"), hint: "Say whose home it is: an owl box, a brush pile for hedgehogs." }]);
+  // a homestead on its own has no guests to bring gifts, and begins with the food forest
+  if (homestead) return [...groups.filter((g) => g.id === "forest"), ...groups.filter((g) => g.id !== "forest")];
   add(
     "gifts",
     GIFT_ROLES.map((role) => ({ key: `gift:${role}`, name: roleLabel(role), color: "#D9A23A", choice: { kind: "gift", role } as Choice })),
@@ -364,10 +530,21 @@ export function paletteFor(land: Land): PaletteGroup[] {
   return groups;
 }
 
-export function choiceName(c: Choice): string {
+/** The one line the garden's palette entry says: it places a mixed polyculture, not beds. */
+export const GARDEN_HINT = "Places a mixed polyculture, a meadow of food. Change how it grows any time.";
+
+const LINE_HINT: Partial<Record<ItemRole, string>> = {
+  creek: "Tap point after point along the water.",
+  swale: "A ditch along the contour that slows rain. Something to ask a local builder about.",
+  path: "Tap point after point along the way people walk.",
+};
+
+export function choiceName(c: Choice, kind?: DesignKind): string {
+  if (c.kind === "layer") return layerInfo(c.layer)?.name ?? "food forest plant";
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
-  return roleLabel(c.role);
+  if (c.kind === "place" && c.label) return c.label;
+  return roleLabel(c.role, kind);
 }
 
 export const isPlantChoice = (c: Choice | null): c is Extract<Choice, { kind: "plant" | "custom" }> => !!c && (c.kind === "plant" || c.kind === "custom");
@@ -379,7 +556,7 @@ const sizeFor = (info: PlantInfo): "bare-root" | "potted" => (info.bareRoot ? "b
 /** Default room for each place, in meters, before the land's size scales it. */
 const PLACE_AREA: Partial<Record<ItemRole, [number, number]>> = {
   pond: [16, 13],
-  house: [6, 5],
+  house: [6, 6],
   garden: [12, 9],
   mound: [5, 5],
   gazebo: [4, 4],
@@ -388,6 +565,14 @@ const PLACE_AREA: Partial<Record<ItemRole, [number, number]>> = {
   hives: [10, 10],
   hens: [7, 7],
   goats: [8, 8],
+  well: [2, 2],
+  tank: [3, 3],
+  greywater: [5, 3],
+  blackwater: [3, 3],
+  compost: [3, 2],
+  habitat: [2, 2],
+  building: [7, 7],
+  zone: [24, 18],
 };
 const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   house: { open: false },
@@ -396,7 +581,16 @@ const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   hives: { open: true, talkFirst: true },
   hens: { open: true, talkFirst: true },
   goats: { open: true, talkFirst: true },
+  well: { open: false },
+  tank: { open: false },
+  greywater: { open: false },
+  blackwater: { open: false },
+  compost: { open: false },
+  habitat: { open: false },
+  building: { open: false },
+  zone: { open: false },
 };
+const PLACE_BASE: Partial<Record<ItemRole, string>> = { habitat: "a home for wild neighbors", zone: "a named area", building: "a building" };
 
 /** The room a new place takes, scaled down on a small plot. */
 export function placeArea(role: ItemRole, land: Pick<Land, "widthM" | "depthM">): { w: number; h: number } {
@@ -418,12 +612,44 @@ export function areaDefault(role: ItemRole, land: Pick<Land, "widthM" | "depthM"
     "child-tree": [12, 10],
   };
   const [w, h] = base[role] ?? [10, 8];
-  return { w: r1(Math.min(w, land.widthM * 0.6)), h: r1(Math.min(h, land.depthM * 0.6)) };
+  const wide = Math.min(w, land.widthM * 0.6);
+  // an area is a little longer than wide, the way a grown patch lies, never a square
+  const deep = Math.min(h, land.depthM * 0.6, wide / 1.2);
+  return { w: r1(wide), h: r1(deep) };
 }
 
-export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+/** What a builder needs to know about the design to decide whether a new thing is offered as a gift. */
+export type GiftPlan = Partial<Pick<Plan, "kind" | "plantingDay">>;
+
+/** True when nothing here is a gift: a land design that has not called a planting day has no one to bring anything. */
+export const noGifts = (plan: GiftPlan) => plan.kind === "land" && !plan.plantingDay;
+
+/** The gift settings a new thing starts with: as the builder says in a wedding or once a planting day is called, and never a gift otherwise. */
+export function giftFor(plan: GiftPlan, gift: ItemIn["gift"]): ItemIn["gift"] {
+  return noGifts(plan) ? { open: false } : gift;
+}
+
+/** Every item in a step that adds things, with no gift where there can be none. */
+export function withoutGifts<T extends { gift: ItemIn["gift"] }>(plan: GiftPlan, items: T[]): T[] {
+  return noGifts(plan) ? items.map((i) => ({ ...i, gift: { open: false } })) : items;
+}
+
+export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
+  // a remembrance tree is an ordinary tree with one private mark, and never a gift for someone to bring
+  if (choice.kind === "plant" && choice.remembrance)
+    return {
+      role: choice.role,
+      plantId: info.plantId!,
+      label: clipLabel(singleLabel(info, at, plan)),
+      at,
+      qty: 1,
+      when: "day",
+      size: sizeFor(info),
+      remembrance: true,
+      gift: { open: false },
+    };
   return {
     role: choice.role,
     ...(info.plantId ? { plantId: info.plantId } : { custom: info.custom }),
@@ -432,11 +658,11 @@ export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>
     qty: 1,
     when: "day",
     size: sizeFor(info),
-    gift: { open: true },
+    gift: giftFor(plan, { open: true }),
   };
 }
 
-export function childItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, name: string, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function childItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, name: string, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   const n = name.trim();
@@ -449,11 +675,11 @@ export function childItem(choice: Extract<Choice, { kind: "plant" | "custom" }>,
     when: "day",
     size: sizeFor(info),
     ...(n ? { childName: n } : {}),
-    gift: { open: true },
+    gift: giftFor(plan, { open: true }),
   };
 }
 
-export function rowItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, a: Point, b: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function rowItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, a: Point, b: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   return {
@@ -465,11 +691,11 @@ export function rowItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, a
     qty: rowQty(lengthOf(a, b), info.spacingM),
     when: "day",
     size: sizeFor(info),
-    gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." },
+    gift: giftFor(plan, { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." }),
   };
 }
 
-export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land">, size?: { w: number; h: number }): ItemIn | null {
+export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan, size?: { w: number; h: number }): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   const area = size ?? areaDefault(choice.role, plan.land);
@@ -482,23 +708,26 @@ export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, 
     qty: areaQty(area.w, area.h, info.spacingM),
     when: "day",
     size: sizeFor(info),
-    gift: { open: true, note: "Any number is welcome." },
+    gift: giftFor(plan, { open: true, note: "Any number is welcome." }),
   };
 }
 
 /** A place (pond, house, garden...) at a point. */
-export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn {
-  const word = roleLabel(role).toLowerCase();
+export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan, label?: string): ItemIn {
+  const word = roleLabel(role, kindOf(plan)).toLowerCase();
   const exists = plan.items.some((i) => i.role === role);
-  const base = role === "mound" ? "the wedding mound" : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
+  const named = PLACE_BASE[role];
+  const base = named ? (exists ? `another ${named.replace(/^an? /, "")}` : named) : role === "mound" ? (plan.kind === "land" ? "the mound" : "the wedding mound") : role === "sleep-shelter" ? "the summer sleeping place" : role === "gazebo" ? "the gazebo of living wood" : `${exists ? "another" : "the"} ${word}`;
   return {
     role,
-    label: clipLabel(base),
+    label: clipLabel(label?.trim() || base),
     at,
     area: placeArea(role, plan.land),
     qty: 1,
     when: "day",
-    gift: PLACE_GIFT[role] ?? { open: true },
+    gift: giftFor(plan, PLACE_GIFT[role] ?? { open: true }),
+    // a new garden is a mixed polyculture, the way food grows like a forest
+    ...(role === "garden" ? { style: DEFAULT_GARDEN_STYLE } : {}),
   };
 }
 
@@ -526,5 +755,455 @@ export function crownSentence(item: Pick<Item, "role" | "plantId" | "custom">, y
 
 /** The plant a select can offer in place of this item's plant. */
 export function swapChoices(item: Pick<Item, "role" | "plantId">, land: Land): Plant[] {
-  return plantsFor(item.role, land);
+  return plantsFor(item.role, withZone(land)).filter((p) => suitsHere(p, land));
+}
+
+
+/* ---------------- food forest layers ---------------- */
+
+const article = (name: string) => (/^[aeiou]/i.test(name) || /^herb/i.test(name) ? "an" : "a");
+
+/** What a layer plant is called before it is named: "a low tree". */
+export function layerDefaultLabel(layer: Layer): string {
+  const name = (layerInfo(layer)?.name ?? "plant").toLowerCase();
+  return `${article(name)} ${name}`;
+}
+
+/** A food forest plant at a point. The couple name it right after. New ones wait for a later season and are not offered as gifts until the couple say so. */
+export function layerPlantItem(layer: Layer, at: Point, label?: string): ItemIn {
+  return { role: "layer-plant", layer, label: clipLabel(label?.trim() || layerDefaultLabel(layer)), at, qty: 1, when: "later", gift: { open: false } };
+}
+
+const ROOT_WORDS = /garlic|carrot|ginger|potato|beet|onion|horseradish|yam|radish|turnip/;
+const VINE_WORDS = /grape|kiwi|passion|bean|hops|vine/;
+const FUNGI_WORDS = /mushroom|shiitake|oyster|wine cap/;
+const WATER_WORDS = /lotus|cattail|taro|watercress|water chestnut/;
+
+/** A best guess at which of the nine layers a library plant belongs to. */
+export function layerGuess(p: Pick<Plant, "name" | "heightM" | "roles">): Layer {
+  const n = p.name.toLowerCase();
+  if (FUNGI_WORDS.test(n)) return 8;
+  if (WATER_WORDS.test(n)) return 9;
+  if (VINE_WORDS.test(n)) return 7;
+  if (ROOT_WORDS.test(n)) return 6;
+  if (p.heightM >= 10) return 1;
+  if ((p.roles.includes("fence-shrub") || p.roles.includes("berry")) && p.heightM <= 6) return 3;
+  if (p.heightM >= 3) return 2;
+  if (p.heightM >= 1) return 3;
+  if (p.heightM >= 0.3) return 4;
+  return 5;
+}
+
+/** Plants of our own library that suit this land's climate and a layer, best fits first. */
+export function plantsForLayerHere(layer: Layer, land: Land): Plant[] {
+  return plantsForLayer(layer, withZone(land)).slice(0, 12);
+}
+
+/**
+ * What choosing a plant from the open library sets on an item: its id (so the
+ * credit can be shown), its name, and its size, with the layer's usual size
+ * where the library gave none.
+ */
+export function libraryPatch(p: LibraryPlant, layer: Layer | undefined): { plantId: string; label: string; custom: { name: string; crownM: number; heightM: number } } {
+  const usual = layerInfo(layer);
+  return {
+    plantId: p.id,
+    label: clipLabel(p.name),
+    custom: { name: p.name.slice(0, LIMITS.name), crownM: p.crownM ?? usual?.crownM ?? 2, heightM: p.heightM ?? usual?.heightM ?? 2 },
+  };
+}
+
+/** Whether an item's plant came from the open library (Permapeople.org), which asks for credit wherever it shows. */
+export const fromLibrary = (item: Pick<Item, "plantId">) => !!item.plantId?.startsWith("pp-");
+
+/* ---------------- lines: creek, swale, path ---------------- */
+
+const LINE_WORD: Partial<Record<ItemRole, string>> = { creek: "creek", swale: "swale", path: "path" };
+
+/** Add a point to a line being drawn. Stops at the most points a line may have, and ignores a tap on the last point. */
+export function addPoint(path: Point[], p: Point): Point[] {
+  if (path.length >= LIMITS.pathPoints) return path;
+  const last = path[path.length - 1];
+  if (last && dist(last, p) < 0.05) return path;
+  return [...path, p];
+}
+
+/** Take back the last point. */
+export const undoPoint = (path: Point[]): Point[] => path.slice(0, -1);
+
+/** The item for a drawn line, or null when it has fewer than two points. */
+export function lineItem(role: ItemRole, path: Point[], plan: Pick<Plan, "items" | "land">): ItemIn | null {
+  if (!isLine(role) || path.length < 2) return null;
+  const pts = path.slice(0, LIMITS.pathPoints).map((p) => onLand(p, plan.land));
+  const word = LINE_WORD[role] ?? "line";
+  const exists = plan.items.some((i) => i.role === role);
+  return { role, label: clipLabel(`${exists ? "another" : "the"} ${word}`), at: pts[0], path: pts, qty: 1, when: "day", gift: { open: false } };
+}
+
+/** "34 m long, 5 points". */
+export function lineWords(path: Point[]): string {
+  return `${r1(pathLength(path))} m long, ${path.length} points`;
+}
+
+/* ---------------- copies and stamps ---------------- */
+
+/**
+ * A copy of a plant or place with its middle at `to`: the same role, layer,
+ * plant, label, size and gift. A row keeps its length and direction. Lines
+ * and gifts with no spot are not copied (null).
+ */
+export function copyItem(item: Item, to: Point, land: Pick<Land, "widthM" | "depthM">): ItemIn | null {
+  if (!item.at || isLine(item.role) || ROLE_KIND[item.role] === "gift") return null;
+  const at = onLand(to, land);
+  const out: ItemIn = {
+    role: item.role,
+    label: item.label,
+    at,
+    qty: item.qty,
+    when: item.when,
+    gift: { ...item.gift },
+  };
+  if (item.plantId) out.plantId = item.plantId;
+  if (item.custom) out.custom = { ...item.custom };
+  if (item.layer) out.layer = item.layer;
+  if (item.size) out.size = item.size;
+  if (item.variety) out.variety = item.variety;
+  if (item.round) out.round = item.round;
+  if (item.area) out.area = { ...item.area };
+  if (item.row) {
+    const m = movedBy(item, at.x - item.at.x, at.y - item.at.y, land);
+    if (m) {
+      out.at = m.at;
+      if (m.row) out.row = m.row;
+    }
+  }
+  return out;
+}
+
+/** A copy a little to the side of the original: 3 meters (more for a wide area) down and across, the other way when that runs off the land. */
+export function duplicateOf(item: Item, land: Pick<Land, "widthM" | "depthM">): ItemIn | null {
+  const from = item.at;
+  if (!from) return null;
+  const step = Math.max(3, item.area ? Math.round(item.area.w / 2 + 1) : 3);
+  const tries: [number, number][] = [[step, step], [-step, step], [step, -step], [-step, -step]];
+  const fits = (dx: number, dy: number) => {
+    const m = movedBy(item, dx, dy, land);
+    return !!m && Math.abs(m.at.x - from.x - dx) < 0.11 && Math.abs(m.at.y - from.y - dy) < 0.11;
+  };
+  const [dx, dy] = tries.find(([a, b]) => fits(a, b)) ?? tries[0];
+  return copyItem(item, { x: from.x + dx, y: from.y + dy }, land);
+}
+
+/* ---------------- the ground picture and its scale ---------------- */
+
+const MIN_M_PER_PX = 0.002;
+const MAX_M_PER_PX = 50;
+
+export interface ScaleResult {
+  /** the new meters of land per pixel of picture */
+  mPerPx: number;
+  /** the land's new size: the whole picture, kept within the limits */
+  widthM: number;
+  depthM: number;
+  /** the whole picture's size in meters, before the limits */
+  fullWidthM: number;
+  fullDepthM: number;
+  /** the picture is larger than the largest land: crop it closer */
+  tooLarge: boolean;
+}
+
+/**
+ * Two pins on the map are `a` and `b`; the person says they are `real` meters
+ * apart. The picture grows or shrinks by real over what the pins measure now.
+ * Null when the numbers cannot work (no distance, or a scale the map cannot hold).
+ */
+export function scaleMath(img: Pick<LandImage, "pxW" | "pxH" | "mPerPx">, a: Point, b: Point, real: number): ScaleResult | null {
+  const d = dist(a, b);
+  if (!(d > 0) || !Number.isFinite(real) || !(real > 0)) return null;
+  const mPerPx = img.mPerPx * (real / d);
+  if (!(mPerPx >= MIN_M_PER_PX && mPerPx <= MAX_M_PER_PX)) return null;
+  const fullWidthM = img.pxW * mPerPx;
+  const fullDepthM = img.pxH * mPerPx;
+  const fit = (v: number) => Math.min(LIMITS.landMaxM, Math.max(LIMITS.landMinM, v));
+  return { mPerPx, widthM: fit(fullWidthM), depthM: fit(fullDepthM), fullWidthM, fullDepthM, tooLarge: fullWidthM > LIMITS.landMaxM || fullDepthM > LIMITS.landMaxM };
+}
+
+/* ---------------- the property line ---------------- */
+
+const mid = (a: Point, b: Point): Point => ({ x: r1((a.x + b.x) / 2), y: r1((a.y + b.y) / 2) });
+
+/** Add a corner at the end of a line being drawn. Stops at the most corners a property line may have. */
+export function cornerAdd(corners: Point[], p: Point): Point[] {
+  if (corners.length >= LIMITS.boundaryCorners) return corners;
+  const last = corners[corners.length - 1];
+  if (last && dist(last, p) < 0.05) return corners;
+  return [...corners, p];
+}
+
+/** The middle of the side that runs from corner i to the next one. */
+export const sideMiddle = (corners: Point[], i: number): Point => mid(corners[i], corners[(i + 1) % corners.length]);
+
+/** Add a corner in the middle of the side after corner i. The new corner is number i + 1. */
+export function cornerInsert(corners: Point[], i: number): Point[] {
+  if (corners.length >= LIMITS.boundaryCorners || i < 0 || i >= corners.length) return corners;
+  return [...corners.slice(0, i + 1), sideMiddle(corners, i), ...corners.slice(i + 1)];
+}
+
+/** Take away corner i. A property line never has fewer than three corners, so below that nothing changes. */
+export function cornerRemove(corners: Point[], i: number): Point[] {
+  if (corners.length <= 3 || i < 0 || i >= corners.length) return corners;
+  return corners.filter((_, j) => j !== i);
+}
+
+/** Move corner i to a point. */
+export function cornerMove(corners: Point[], i: number, to: Point): Point[] {
+  if (i < 0 || i >= corners.length) return corners;
+  return corners.map((c, j) => (j === i ? to : c));
+}
+
+/** A rectangle a tenth in from each edge: a start a keyboard can reach. */
+export function startRectangle(land: Pick<Land, "widthM" | "depthM">): Point[] {
+  const x = r1(land.widthM * 0.1);
+  const y = r1(land.depthM * 0.1);
+  return [{ x, y }, { x: r1(land.widthM - x), y }, { x: r1(land.widthM - x), y: r1(land.depthM - y) }, { x, y: r1(land.depthM - y) }];
+}
+
+/** "Start from a soft shape": a flowing, oblong outline for this land's size, kept as a dreamed line that draws as one curve. */
+export const softShapeStep = (land: Pick<Land, "widthM" | "depthM"> & { gate?: Point }, seed: string): Step => {
+  // the same shape a new design begins with: the wandering coast, drawn from this design's own seed
+  const r = reshape(land, landSeed(seed), BEGAN_AS);
+  return { step: "land.set", boundary: r.boundary, boundarySoft: true, gate: r.gate };
+};
+
+/** True when a spot is outside the land's own line (a land with no line has none to be past). */
+export const pastTheLine = (land: Pick<Land, "widthM" | "depthM" | "boundary">, p: Point): boolean => !!land.boundary && !onTheLand(land, p);
+
+/** A line tapped corner by corner is a traced one: it keeps its true corners, so no flag is sent. */
+export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", boundary: corners });
+
+/** Moving a corner of a flowing line keeps it flowing, and moving a corner of a traced line keeps its corners. */
+export const editedLineStep = (land: Pick<Land, "boundarySoft">, corners: Point[]): Step => ({ step: "land.set", boundary: corners, ...(land.boundarySoft ? { boundarySoft: true } : {}) });
+
+/* ---------------- the shape of the land ---------------- */
+
+/** The shape every new design begins with. */
+export const BEGAN_AS: LandShape = "coast";
+
+/** The order the cards come in, and what each says. */
+export const SHAPE_CARDS: { shape: LandShape; name: string; line: string }[] = [
+  { shape: "coast", name: "Wandering coast", line: "A line that wanders, like a shore." },
+  { shape: "oblong", name: "Oblong", line: "Long and softly uneven." },
+  { shape: "oval", name: "Oval", line: "Calm and rounded, with no sharp turns." },
+  { shape: "bean", name: "Bean", line: "Rounded, with one sheltered bay on a long side." },
+  { shape: "square", name: "Square", line: "For square land. It keeps its true corners." },
+];
+
+/** The seed of a shape: the design's own id (the sample uses the one it was made with), and a counter for "Try another". */
+export const landSeed = (planId: string) => (planId === "demo" ? "sample" : planId);
+export const outlineSeed = (planId: string, n: number) => (n > 0 ? `${landSeed(planId)}~${n}` : landSeed(planId));
+
+/** How many other outlines of a shape this tab has tried, kept in this browser tab only. */
+export type ShapeTries = Partial<Record<LandShape, number>>;
+const triesKey = (planId: string) => `wr-shape-tries:${planId}`;
+export function readTries(planId: string): ShapeTries {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(triesKey(planId)) ?? "{}") as ShapeTries;
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+export function writeTries(planId: string, tries: ShapeTries): void {
+  try {
+    window.sessionStorage.setItem(triesKey(planId), JSON.stringify(tries));
+  } catch {
+    /* no room, or no storage: the counter starts again, nothing is lost */
+  }
+}
+
+const sameLine = (a: Point[], b: Point[]) => a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) < 0.06 && Math.abs(p.y - b[i].y) < 0.06);
+
+/** Which shape the land's line is, and which outline of it: null for a line someone drew or changed. A land with no line is no shape either. */
+export function shapeNow(land: Pick<Land, "widthM" | "depthM" | "boundary">, planId: string, tries: ShapeTries = {}): { shape: LandShape; n: number } | null {
+  const line = land.boundary;
+  if (!line) return null;
+  for (const { shape } of SHAPE_CARDS) {
+    const most = shape === "square" ? 0 : Math.max(0, Math.min(200, tries[shape] ?? 0));
+    for (let n = 0; n <= most; n++) {
+      if (sameLine(line, landOutline(shape, land.widthM, land.depthM, outlineSeed(planId, n)))) return { shape, n };
+    }
+  }
+  return null;
+}
+
+/** The one step that gives the land a shape: the new line, drawn soft except the square, and the gate moved onto it. */
+export function shapeStep(land: Pick<Land, "widthM" | "depthM" | "gate">, planId: string, shape: LandShape, n = 0): Step {
+  const r = reshape(land, outlineSeed(planId, n), shape);
+  return { step: "land.set", boundary: r.boundary, boundarySoft: shapeIsSoft(shape), gate: r.gate };
+}
+
+/** How many things would end up outside a new line. A line counts if any of its points would. Nothing is moved by counting. */
+export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point[]): number {
+  const frame = { widthM: plan.land.widthM, depthM: plan.land.depthM, boundary };
+  let n = 0;
+  for (const it of plan.items) {
+    const pts = it.path?.length ? it.path : it.at ? [it.at] : [];
+    if (pts.some((p) => !onTheLand(frame, p))) n++;
+  }
+  return n;
+}
+
+/** What picking a shape would do: the one step to send, and how many placed things would end up outside its line. */
+export function pickPlan(plan: Pick<Plan, "id" | "items" | "land">, shape: LandShape, n = 0): { step: Step; outside: number } {
+  const step = shapeStep(plan.land, plan.id, shape, n);
+  return { step, outside: step.step === "land.set" && step.boundary ? outsideCount(plan, step.boundary) : 0 };
+}
+
+/** "100 by 100 meters", without the long tails a scaled picture leaves. */
+export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
+  return `${Math.round(land.widthM)} by ${Math.round(land.depthM)} meters`;
+}
+
+/** The size as a summary says it: the smallest map, square and with no line, is the one tree in a pot, so it says so. */
+export function summarySize(land: Pick<Land, "widthM" | "depthM" | "boundary">): string | null {
+  return !land.boundary && land.widthM === 5 && land.depthM === 5 ? "a pot on a step or a windowsill" : null;
+}
+
+/** The point halfway along a line: where its grip sits. */
+export function pathMiddle(path: Point[]): Point {
+  const total = pathLength(path);
+  if (path.length < 2 || total === 0) return path[0] ?? { x: 0, y: 0 };
+  let left = total / 2;
+  for (let i = 1; i < path.length; i++) {
+    const seg = dist(path[i - 1], path[i]);
+    if (left <= seg && seg > 0) {
+      const t = left / seg;
+      return { x: path[i - 1].x + (path[i].x - path[i - 1].x) * t, y: path[i - 1].y + (path[i].y - path[i - 1].y) * t };
+    }
+    left -= seg;
+  }
+  return path[path.length - 1];
+}
+
+/* ---------------- a remembrance tree ---------------- */
+
+/**
+ * What "Place a remembrance tree" on the living map chooses in the design: a
+ * great tree that suits this land, the first the library offers for it,
+ * marked as a remembrance so the next tap on the map places it.
+ */
+export function remembranceChoice(land: Land): Extract<Choice, { kind: "plant" }> | null {
+  const tree = plantsFor("great-tree", land)[0];
+  return tree ? { kind: "plant", role: "great-tree", plantId: tree.id, remembrance: true } : null;
+}
+
+/* ---------------- wild neighbors ---------------- */
+
+/**
+ * What "Place its home" does for a wild neighbor: a home for wildlife that
+ * carries the neighbor's own label (so the next tap on the map places it), or,
+ * for one that lives in a pond or a hedge, a pointer to the palette group we
+ * already have for that.
+ */
+export function homeAction(n: Pick<Neighbor, "via" | "homeLabel">): { choice: Choice; group: string; go?: undefined } | { choice?: undefined; group: string; go: { label: string; group: string } } {
+  if (n.via === "pond") return { group: "water", go: { label: "Show me the pond", group: "water" } };
+  if (n.via === "hedgerow") return { group: "fence", go: { label: "Show me the living fence", group: "fence" } };
+  return { group: "wild", choice: { kind: "place", role: "habitat", label: n.homeLabel } };
+}
+
+/* ---------------- setting the scale, and the land as it was ---------------- */
+
+const clampIn = (p: Point, w: number, d: number): Point => ({ x: r1(Math.min(w, Math.max(0, p.x))), y: r1(Math.min(d, Math.max(0, p.y))) });
+
+/**
+ * The one step that sets a picture's scale, and what it says. The land takes
+ * the picture's size. A line that is still one of the shapes to pick from
+ * grows with it, so it keeps its place over the picture. A line the person
+ * drew stays where it is when it still fits, and is stretched to fit when it
+ * does not, and either way it is said plainly.
+ */
+export function scaleStep(land: Land, planId: string, r: Pick<ScaleResult, "mPerPx" | "widthM" | "depthM">): { step: Step; said: string } {
+  const base = { step: "land.set" as const, widthM: r.widthM, depthM: r.depthM, image: { at: { x: 0, y: 0 }, mPerPx: r.mPerPx, scaled: true } };
+  const size = sizeWords(r);
+  const now = land.boundary ? shapeNow(land, planId) : null;
+  if (land.boundary && now) {
+    const s = shapeStep({ widthM: r.widthM, depthM: r.depthM, gate: { x: (land.gate.x * r.widthM) / land.widthM, y: (land.gate.y * r.depthM) / land.depthM } }, planId, now.shape, now.n);
+    if (s.step === "land.set") return { step: { ...base, boundary: s.boundary, boundarySoft: s.boundarySoft, gate: s.gate }, said: `The scale is set. Your land is now ${size}, and its shape grew with the picture.` };
+  }
+  if (land.boundary) {
+    const fits = land.boundary.every((p) => p.x <= r.widthM && p.y <= r.depthM);
+    if (fits) return { step: { ...base, ...(land.gate ? { gate: clampIn(land.gate, r.widthM, r.depthM) } : {}) }, said: `The scale is set. Your land is now ${size}. I left the line you drew where it was, so move its corners onto the picture if they no longer sit right.` };
+    const kx = r.widthM / land.widthM;
+    const ky = r.depthM / land.depthM;
+    const boundary = land.boundary.map((p) => clampIn({ x: p.x * kx, y: p.y * ky }, r.widthM, r.depthM));
+    const gate = land.gate ? clampIn({ x: land.gate.x * kx, y: land.gate.y * ky }, r.widthM, r.depthM) : undefined;
+    return {
+      step: { ...base, boundary, ...(land.boundarySoft ? { boundarySoft: true } : {}), ...(gate ? { gate } : {}) },
+      said: `The scale is set. Your land is now ${size}. The line you drew did not fit, so I stretched it with the land. Check its corners against the picture.`,
+    };
+  }
+  return { step: { ...base, ...(land.gate ? { gate: clampIn(land.gate, r.widthM, r.depthM) } : {}) }, said: `The scale is set. Your land is now ${size}.` };
+}
+
+/** The land as it was before a picture changed its size: kept in this browser, so it can be put back after the picture goes. */
+export interface LandBefore {
+  widthM: number;
+  depthM: number;
+  boundary?: Point[];
+  boundarySoft?: boolean;
+  gate?: Point;
+}
+const beforeKey = (planId: string) => `wr-land-before:${planId}`;
+export function rememberLandBefore(planId: string, land: Land): void {
+  try {
+    if (window.localStorage.getItem(beforeKey(planId))) return; // the first size is the one worth keeping
+    const keep: LandBefore = { widthM: land.widthM, depthM: land.depthM, boundary: land.boundary, boundarySoft: land.boundarySoft, gate: land.gate };
+    window.localStorage.setItem(beforeKey(planId), JSON.stringify(keep));
+  } catch {
+    /* no storage: the way back is only the undo */
+  }
+}
+export function readLandBefore(planId: string): LandBefore | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(beforeKey(planId)) ?? "null") as LandBefore | null;
+    return v && typeof v.widthM === "number" && typeof v.depthM === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function forgetLandBefore(planId: string): void {
+  try {
+    window.localStorage.removeItem(beforeKey(planId));
+  } catch {
+    /* nothing to forget */
+  }
+}
+/** The step that puts the land back to the size and line it had before. */
+export function landBackStep(b: LandBefore): Step {
+  return { step: "land.set", widthM: b.widthM, depthM: b.depthM, boundary: b.boundary ?? null, ...(b.boundary && b.boundarySoft ? { boundarySoft: true } : {}), ...(b.gate ? { gate: b.gate } : {}) };
+}
+
+/* ---------------- what a tap and a Done mean while a tool is on ---------------- */
+
+/**
+ * A tap on something already on the map, while a tool is on: with Select it
+ * selects the thing and with Talk it pins a note to it; with anything chosen
+ * to place (or a line being drawn) it is a tap on the land at that spot, so a
+ * shrub can go under a canopy tree. Designers stack layers.
+ */
+export function tapOnItemPlaces(tool: string): boolean {
+  return tool !== "select" && tool !== "talk";
+}
+
+/**
+ * What "Done" does with a line being drawn: a path, creek or swale with two
+ * points or more is kept ("finish"), a new property line with three corners or
+ * more is closed ("close"), one too short to keep is asked about ("ask"), and
+ * anything else simply ends the tool ("end"). Nothing drawn is thrown away
+ * without a word.
+ */
+export function doneMeans(tool: string, points: number, hasBoundary: boolean): "finish" | "close" | "ask" | "end" {
+  if (tool === "line") return points >= 2 ? "finish" : points === 1 ? "ask" : "end";
+  if (tool === "boundary" && !hasBoundary) return points >= 3 ? "close" : points > 0 ? "ask" : "end";
+  return "end";
 }

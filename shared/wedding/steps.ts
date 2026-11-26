@@ -7,10 +7,12 @@
  */
 
 import { z } from "zod";
+import { stripHidden } from "./text";
 import { COMPASS, LIMITS, type Role } from "./types";
 
-const text = (max: number) => z.string().trim().min(1).max(max);
-const softText = (max: number) => z.string().trim().max(max);
+// control characters, direction overrides and the invisible go before anything else (shared/wedding/text.ts)
+const text = (max: number) => z.string().overwrite(stripHidden).trim().min(1).max(max);
+const softText = (max: number) => z.string().overwrite(stripHidden).trim().max(max);
 const id = z.string().regex(/^[A-Za-z0-9_-]{4,24}$/);
 const seat = z.enum(["a", "b"]);
 const compass = z.enum(COMPASS as [string, ...string[]]);
@@ -19,7 +21,8 @@ const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const hm = z.string().regex(/^\d{2}:\d{2}$/);
 
 export const ITEM_ROLES = [
-  "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion",
+  "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion", "layer-plant",
+  "well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path",
   "pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats",
   "work", "material", "tool", "animal", "feast", "music", "craft",
 ] as const;
@@ -41,6 +44,20 @@ export const itemIn = z.object({
   at: point.optional(),
   row: point.optional(),
   area: z.object({ w: z.number().min(0.5).max(LIMITS.landMaxM), h: z.number().min(0.5).max(LIMITS.landMaxM) }).optional(),
+  /** creek, swale and path: the line, point by point */
+  path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
+  /** how a house or building looks from above */
+  look: z.enum(["ceramic-dome", "earthship", "cob-round", "bamboo", "dome-cluster", "timber", "pitched"]).optional(),
+  /** the sides of a house or building with windows that open */
+  windows: z.array(z.enum(["N", "NE", "E", "SE", "S", "SW", "W", "NW"])).max(8).optional(),
+  /** where a plant is on its way to the land */
+  growing: z.enum(["seed", "pot", "ready", "ground"]).optional(),
+  /** a garden's way of growing: a mixed polyculture (the default), a young forest garden, or rows */
+  style: z.enum(["polyculture", "young-forest", "rows"]).optional(),
+  /** the plants blended in a garden or patch, by library id */
+  mix: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,40}$/)).max(LIMITS.mix).optional(),
+  /** a "layer-plant" says which of the nine layers it is */
+  layer: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6), z.literal(7), z.literal(8), z.literal(9)]).optional(),
   qty: z.number().int().min(1).max(2000),
   when: z.enum(["day", "later"]),
   round: softText(LIMITS.name).optional(),
@@ -49,6 +66,8 @@ export const itemIn = z.object({
   partnerOf: id.optional(),
   companionOf: id.optional(),
   childName: softText(LIMITS.name).optional(),
+  /** a tree in remembrance of someone who has gone: partners only */
+  remembrance: z.boolean().optional(),
   gift,
 });
 export type ItemIn = z.infer<typeof itemIn>;
@@ -57,7 +76,21 @@ const s = <N extends string, S extends z.ZodRawShape>(name: N, shape: S) => z.ob
 
 export const stepSchema = z.discriminatedUnion("step", [
   // the couple
-  s("couple.set", { seat, word: z.enum(["God", "Goddess"]).optional(), name: softText(LIMITS.name).nullable().optional(), ownWords: softText(LIMITS.words).nullable().optional() }),
+  s("couple.set", {
+    seat,
+    word: z.enum(["God", "Goddess"]).optional(),
+    name: softText(LIMITS.name).nullable().optional(),
+    ownWords: softText(LIMITS.words).nullable().optional(),
+    /** "Our words", part by part. A part sent as null or empty is cleared. A partner writes only their own. */
+    vows: z
+      .object({
+        you: softText(LIMITS.words).nullable().optional(),
+        land: softText(LIMITS.words).nullable().optional(),
+        life: softText(LIMITS.words).nullable().optional(),
+        god: softText(LIMITS.words).nullable().optional(),
+      })
+      .optional(),
+  }),
   s("couple.story", { howWeMet: softText(LIMITS.story).nullable().optional(), children: z.boolean().optional() }),
   // the land
   s("land.set", {
@@ -72,9 +105,34 @@ export const stepSchema = z.discriminatedUnion("step", [
     waterRunsTo: compass.nullable().optional(),
     windFrom: compass.nullable().optional(),
     gate: point.optional(),
+    /** the property line. null goes back to the whole rectangle. */
+    boundary: z.array(point).min(3).max(LIMITS.boundaryCorners).nullable().optional(),
+    /** draw the line as one flowing curve (a dreamed shape) or with its true corners (a traced one) */
+    boundarySoft: z.boolean().optional(),
+    ecoregion: softText(LIMITS.name).nullable().optional(),
+    /**
+     * Move, scale or fade the ground picture, or send null to remove it.
+     * The picture itself arrives by POST /api/w/image, which also sets its first place.
+     */
+    image: z
+      .object({
+        at: z.object({ x: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM), y: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM) }).optional(),
+        mPerPx: z.number().min(0.002).max(50).optional(),
+        fade: z.number().min(0.1).max(1).optional(),
+        scaled: z.boolean().optional(),
+      })
+      .nullable()
+      .optional(),
   }),
+  /** a land design's name */
+  s("plan.name", { name: softText(LIMITS.name).nullable() }),
+  /** a land design calls its people to a planting day, or calls it off (refused once anyone has claimed a gift) */
+  s("plan.plantingDay", { on: z.boolean() }),
   s("place.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
-  s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional() }),
+  s("place.update", { id, name: text(LIMITS.name).optional(), note: softText(LIMITS.note).optional(), felt: softText(LIMITS.note).optional(), knewOn: ymd.nullable().optional() }),
+  /** we went back to this place */
+  s("place.visit", { id, date: ymd, note: softText(LIMITS.note).optional() }),
+  s("place.unvisit", { id, index: z.number().int().min(0).max(LIMITS.visits) }),
   s("place.remove", { id }),
   s("place.choose", { id: id.nullable() }),
   // the design
@@ -100,6 +158,7 @@ export const stepSchema = z.discriminatedUnion("step", [
     crowning: z.enum(["a", "b", "each"]).optional(),
     familyDay: z.string().regex(/^\d{2}-\d{2}$/).optional(),
     holidays: z.boolean().optional(),
+    forWhom: softText(LIMITS.note).nullable().optional(),
   }),
   // the visiting and the circle
   s("household.add", { name: text(LIMITS.name), praise: text(LIMITS.praise), wishItemId: id.optional() }),
@@ -109,15 +168,21 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("claim.release", { id }),
   /** the couple answers a "talk with us first" claim */
   s("claim.confirm", { id, yes: z.boolean() }),
-  /** on a new phone: "this one is mine", matched by the name used when claiming */
-  s("claim.mine", { id, name: text(LIMITS.name) }),
+  /**
+   * On a new phone: "this one is mine", matched by the name used when claiming. A household's claim moves
+   * only to that household's own link; a claim made through the open guest link needs the email kept for it.
+   */
+  s("claim.mine", { id, name: text(LIMITS.name), email: z.string().trim().email().max(320).optional() }),
+  /** the couple keeps (or clears, with null) the email a guest can use to find their claim on another phone */
+  s("claim.email", { id, email: z.string().trim().email().max(320).nullable() }),
   s("offer.add", { name: text(LIMITS.name), text: text(LIMITS.note) }),
   s("offer.place", { id, itemId: id }),
   s("offer.decline", { id }),
   // the festivities
   s("rhyme.add", { name: text(LIMITS.name), text: text(LIMITS.rhyme) }),
   s("rhyme.hide", { id, hidden: z.boolean() }),
-  s("song.add", { title: text(LIMITS.name), url: z.string().trim().url().max(LIMITS.url).optional() }),
+  /** a song, and where to hear it: an http or https address only */
+  s("song.add", { title: text(LIMITS.name), url: z.string().trim().url().max(LIMITS.url).regex(/^https?:\/\//i).optional() }),
   s("song.remove", { id }),
   s("gathering.add", { date: ymd, time: hm.optional(), title: text(LIMITS.name), where: softText(LIMITS.name).optional(), note: softText(LIMITS.note).optional() }),
   s("gathering.update", { id, date: ymd.optional(), time: hm.nullable().optional(), title: text(LIMITS.name).optional(), where: softText(LIMITS.name).optional(), note: softText(LIMITS.note).optional() }),
@@ -133,10 +198,21 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("item.planted", { itemId: id, planted: z.boolean() }),
   s("day.plantAll", {}),
   // after
-  s("journal.add", { itemId: id.optional(), text: text(LIMITS.note), name: text(LIMITS.name).optional() }),
+  s("journal.add", {
+    itemId: id.optional(),
+    text: text(LIMITS.note),
+    name: text(LIMITS.name).optional(),
+    /** partners only: a note just for the two of us */
+    private: z.boolean().optional(),
+    /** a photo already sent with POST /api/w/photo, by the id that call answered with */
+    photo: z.object({ id, w: z.number().int().min(16).max(LIMITS.imagePx), h: z.number().int().min(16).max(LIMITS.imagePx) }).optional(),
+  }),
   s("journal.remove", { id }),
+  /** kin remembered by name */
+  s("kin.add", { name: text(LIMITS.name), note: softText(LIMITS.note).optional() }),
+  s("kin.remove", { id }),
   // private to the couple
-  s("addon.set", { id: z.enum(["slow-beginning", "conception", "forty-days", "no-divorce", "two-nights", "child-tree", "kin"]), on: z.boolean() }),
+  s("addon.set", { id: z.enum(["slow-beginning", "conception", "forty-days", "no-divorce", "two-nights", "child-tree", "kin", "first-night", "remembrance"]), on: z.boolean() }),
   s("reflect.share", { answers: z.record(z.string().regex(/^[1-7]$/), softText(LIMITS.answer)) }),
   s("reflect.unshare", {}),
   s("email.set", { email: z.string().trim().email().max(320).nullable() }),
@@ -156,20 +232,20 @@ const CIRCLE: Role[] = ["partner", "household", "guest"];
 
 /** Who may take each step. apply.ts adds the finer rules (a guest releases only their own claim, and so on). */
 export const STEP_ROLES: Record<StepName, Role[]> = {
-  "couple.set": P, "couple.story": P, "land.set": P,
-  "place.add": P, "place.update": P, "place.remove": P, "place.choose": P,
+  "couple.set": P, "couple.story": P, "land.set": P, "plan.name": P, "plan.plantingDay": P,
+  "place.add": P, "place.update": P, "place.remove": P, "place.choose": P, "place.visit": P, "place.unvisit": P,
   "item.add": P, "item.addMany": P, "item.update": P, "item.remove": P, "items.replace": P,
   "note.add": P, "note.reply": P, "note.agree": P, "note.remove": P,
   "suggestion.add": ["elder"], "suggestion.decide": P, "elders.bless": P,
   "settings.set": P,
   "household.add": P, "household.update": P, "household.remove": P,
-  "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS,
+  "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS, "claim.email": P,
   "offer.add": GUESTS, "offer.place": P, "offer.decline": P,
   "rhyme.add": CIRCLE, "rhyme.hide": P, "song.add": P, "song.remove": P,
   "gathering.add": P, "gathering.update": P, "gathering.remove": P,
   "day.set": P, "day.freeze": P, "eve.check": P, "day.phase": P, "day.at": P,
   "day.arrive": CIRCLE, "item.planted": CIRCLE, "day.plantAll": P,
-  "journal.add": CIRCLE, "journal.remove": P,
+  "journal.add": CIRCLE, "journal.remove": P, "kin.add": P, "kin.remove": P,
   "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
 };

@@ -1,7 +1,7 @@
 /*
  * The wedding cookie and the other signed things: sessions, sign-in links
  * and Rye's switch link. All are HS256 tokens signed with the site secret
- * (same fallback as the voice quest). Each kind carries its own `purpose`
+ * (secret.ts: JWT_SECRET, never a fallback). Each kind carries its own `purpose`
  * or none, so one can never be passed off as another.
  */
 
@@ -10,6 +10,7 @@ import { jwtVerify, SignJWT } from "jose";
 import { ENV } from "../_core/env";
 import type { Role, Seat } from "../../shared/wedding/types";
 import { isSid } from "./keys";
+import { secretBytes } from "./secret";
 
 export const COOKIE_DAYS = 180;
 export const MAGIC_MINUTES = 30;
@@ -27,7 +28,7 @@ export interface Session {
   sid: string;
 }
 
-const secret = () => new TextEncoder().encode(ENV.cookieSecret || "dev-only-not-secret");
+const secret = secretBytes;
 
 export const cookieName = (sid: string) => `mpe_w_${sid}`;
 
@@ -69,7 +70,13 @@ export function readCookie(req: Request, name: string): string | undefined {
   const raw = req.headers.cookie ?? "";
   for (const part of raw.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
+    if (k !== name) continue;
+    // a broken percent sequence is no session, never a crash
+    try {
+      return decodeURIComponent(v.join("="));
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

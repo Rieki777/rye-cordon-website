@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 2268" width="640" height="2268" font-family="Georgia, 'Times New Roman', serif">
+<rect width="100%" height="100%" fill="#FBF6EA"/>
+<text x="24" y="50" font-size="30" fill="#2B2419" font-weight="600" font-style="normal" text-anchor="start">Space of Love</text>
+<text x="24" y="82" font-size="17" fill="#6B5F4D" font-weight="400" font-style="normal" text-anchor="start">The whole map, and what each part draws from the books</text>
+<circle cx="32" cy="110" r="7" fill="#2f5236"/>
+<text x="46" y="116" font-size="16" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Live today</text>
+<circle cx="166" cy="110" r="7" fill="#B8741A"/>
+<text x="180" y="116" font-size="16" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Building now</text>
+<circle cx="318" cy="110" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="332" y="116" font-size="16" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Next</text>
+<rect x="24" y="136" width="592" height="118" rx="14" fill="#FFFDF6" stroke="#B8741A" stroke-width="1.5"/>
+<text x="320" y="166" font-size="20" fill="#2B2419" font-weight="600" font-style="normal" text-anchor="middle">The marriage</text>
+<text x="320" y="194" font-size="18" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="middle">Two people + the land</text>
+<text x="320" y="218" font-size="18" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="middle">+ all the life they tend there</text>
+<text x="320" y="242" font-size="18" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="middle">+ God, however they see God</text>
+<text x="24" y="288" font-size="17" fill="#6B5F4D" font-weight="600" font-style="normal" text-anchor="start">Three ways in</text>
+<rect x="24" y="298" width="592" height="38" rx="19" fill="#FFFDF6" stroke="#2B2419" stroke-width="1.2"/>
+<text x="320" y="323" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="middle">Planning a wedding</text>
+<rect x="24" y="344" width="592" height="38" rx="19" fill="#FFFDF6" stroke="#2B2419" stroke-width="1.2"/>
+<text x="320" y="369" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="middle">Already together, marrying a land</text>
+<rect x="24" y="390" width="592" height="38" rx="19" fill="#FFFDF6" stroke="#2B2419" stroke-width="1.2"/>
+<text x="320" y="415" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="middle">Designing a homestead, even alone</text>
+<path d="M320 442 v18 m-8 -8 l8 8 l8 -8" stroke="#6B5F4D" stroke-width="2" fill="none"/>
+<rect x="24" y="472" width="592" height="236" rx="14" fill="#FFFDF6" stroke="#7a5230" stroke-width="1.5"/>
+<path d="M38 472 h564 a14 14 0 0 1 14 14 v24 h-592 v-24 a14 14 0 0 1 14 -14 z" fill="#7a5230"/>
+<text x="40" y="498" font-size="19" fill="#FFFDF6" font-weight="600" font-style="normal" text-anchor="start">1. Find each other and the place</text>
+<circle cx="48" cy="532" r="7" fill="#2f5236"/>
+<text x="66" y="538" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Choosing each other</text>
+<circle cx="48" cy="562" r="7" fill="#2f5236"/>
+<text x="66" y="568" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The seven conditions</text>
+<circle cx="48" cy="592" r="7" fill="#2f5236"/>
+<text x="66" y="598" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Finding the place</text>
+<circle cx="48" cy="622" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="628" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Drop a pin: ecoregion, climate, sun, slope</text>
+<text x="40" y="662" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">From the books: they look together and wait for the land to</text>
+<text x="40" y="683" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">choose them. (Book 6, A union of two)</text>
+<path d="M320 718 v14 m-7 -7 l7 7 l7 -7" stroke="#6B5F4D" stroke-width="2" fill="none"/>
+<rect x="24" y="742" width="592" height="446" rx="14" fill="#FFFDF6" stroke="#2f5236" stroke-width="1.5"/>
+<path d="M38 742 h564 a14 14 0 0 1 14 14 v24 h-592 v-24 a14 14 0 0 1 14 -14 z" fill="#2f5236"/>
+<text x="40" y="768" font-size="19" fill="#FFFDF6" font-weight="600" font-style="normal" text-anchor="start">2. Design the land</text>
+<circle cx="48" cy="802" r="7" fill="#B8741A"/>
+<text x="66" y="808" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">A picture of the real land, to scale</text>
+<circle cx="48" cy="832" r="7" fill="#B8741A"/>
+<text x="66" y="838" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The property line</text>
+<circle cx="48" cy="862" r="7" fill="#B8741A"/>
+<text x="66" y="868" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Nine food forest layers, plant by plant</text>
+<circle cx="48" cy="892" r="7" fill="#B8741A"/>
+<text x="66" y="898" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Water, waste, soil, shelter, wildlife homes</text>
+<circle cx="48" cy="922" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="928" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Design in order: water, ways, shelter, plants</text>
+<circle cx="48" cy="952" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="958" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Guilds: "Want the apple guild?"</text>
+<circle cx="48" cy="982" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="988" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Wild neighbors and the homes they need</text>
+<circle cx="48" cy="1012" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="1018" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Wind, scent and the windows of the house</text>
+<circle cx="48" cy="1042" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="1048" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">A full year of harvest, and food that keeps</text>
+<circle cx="48" cy="1072" r="7" fill="#2f5236"/>
+<text x="66" y="1078" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The land talks back: notes on the design</text>
+<circle cx="48" cy="1102" r="7" fill="#2f5236"/>
+<text x="66" y="1108" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Other eyes: the elders review it</text>
+<text x="40" y="1142" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">From the books: one hectare with a living fence, forest,</text>
+<text x="40" y="1163" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">pond, garden like a meadow, and the family tree. (Book 4)</text>
+<path d="M320 1198 v14 m-7 -7 l7 7 l7 -7" stroke="#6B5F4D" stroke-width="2" fill="none"/>
+<rect x="24" y="1222" width="592" height="236" rx="14" fill="#FFFDF6" stroke="#2c6464" stroke-width="1.5"/>
+<path d="M38 1222 h564 a14 14 0 0 1 14 14 v24 h-592 v-24 a14 14 0 0 1 14 -14 z" fill="#2c6464"/>
+<text x="40" y="1248" font-size="19" fill="#FFFDF6" font-weight="600" font-style="normal" text-anchor="start">3. Gather the circle</text>
+<circle cx="48" cy="1282" r="7" fill="#2f5236"/>
+<text x="66" y="1288" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The visiting</text>
+<circle cx="48" cy="1312" r="7" fill="#2f5236"/>
+<text x="66" y="1318" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The circle: every guest brings a plant</text>
+<circle cx="48" cy="1342" r="7" fill="#2f5236"/>
+<text x="66" y="1348" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The festivities</text>
+<circle cx="48" cy="1372" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="1378" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Our words: what we will say on the mound</text>
+<text x="40" y="1412" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">From the books: the couple visit each household and praise</text>
+<text x="40" y="1433" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">what it tends. Each brings one plant. (Book 6)</text>
+<path d="M320 1468 v14 m-7 -7 l7 7 l7 -7" stroke="#6B5F4D" stroke-width="2" fill="none"/>
+<rect x="24" y="1492" width="592" height="266" rx="14" fill="#FFFDF6" stroke="#B8741A" stroke-width="1.5"/>
+<path d="M38 1492 h564 a14 14 0 0 1 14 14 v24 h-592 v-24 a14 14 0 0 1 14 -14 z" fill="#B8741A"/>
+<text x="40" y="1518" font-size="19" fill="#FFFDF6" font-weight="600" font-style="normal" text-anchor="start">4. The day</text>
+<circle cx="48" cy="1552" r="7" fill="#2f5236"/>
+<text x="66" y="1558" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The eve</text>
+<circle cx="48" cy="1582" r="7" fill="#2f5236"/>
+<text x="66" y="1588" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The speech from the mound, plant by plant</text>
+<circle cx="48" cy="1612" r="7" fill="#2f5236"/>
+<text x="66" y="1618" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Our words to each other</text>
+<circle cx="48" cy="1642" r="7" fill="#2f5236"/>
+<text x="66" y="1648" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Everyone plants at once, then the crowning</text>
+<circle cx="48" cy="1672" r="7" fill="#2f5236"/>
+<text x="66" y="1678" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The print pack</text>
+<text x="40" y="1712" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">From the books: no priest and no rings. The planting itself</text>
+<text x="40" y="1733" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">is the vow. (Book 6 and Book 8)</text>
+<path d="M320 1768 v14 m-7 -7 l7 7 l7 -7" stroke="#6B5F4D" stroke-width="2" fill="none"/>
+<rect x="24" y="1792" width="592" height="206" rx="14" fill="#FFFDF6" stroke="#4f7a3a" stroke-width="1.5"/>
+<path d="M38 1792 h564 a14 14 0 0 1 14 14 v24 h-592 v-24 a14 14 0 0 1 14 -14 z" fill="#4f7a3a"/>
+<text x="40" y="1818" font-size="19" fill="#FFFDF6" font-weight="600" font-style="normal" text-anchor="start">5. Live on it</text>
+<circle cx="48" cy="1852" r="7" fill="#2f5236"/>
+<text x="66" y="1858" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">The living map and the journal</text>
+<circle cx="48" cy="1882" r="7" fill="#2f5236"/>
+<text x="66" y="1888" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">A tree for each child, the year's holidays</text>
+<circle cx="48" cy="1912" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="1918" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Keep it private, or share it with everyone</text>
+<text x="40" y="1952" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">From the books: the land comes to know the family. A tree</text>
+<text x="40" y="1973" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">for each child. My Family Day. (Books 4 and 8)</text>
+<path d="M320 2008 v14 m-7 -7 l7 7 l7 -7" stroke="#6B5F4D" stroke-width="2" fill="none"/>
+<rect x="24" y="2032" width="592" height="212" rx="14" fill="#FFFDF6" stroke="#2B2419" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="40" y="2062" font-size="19" fill="#2B2419" font-weight="600" font-style="normal" text-anchor="start">The shared library, open to every design</text>
+<circle cx="48" cy="2094" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="2100" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Plants for your ecoregion</text>
+<circle cx="48" cy="2124" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="2130" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Guilds that work, and who shared them</text>
+<circle cx="48" cy="2154" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="2160" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Wild neighbors and the homes they need</text>
+<circle cx="48" cy="2184" r="6" fill="none" stroke="#8a8272" stroke-width="2.5"/>
+<text x="66" y="2190" font-size="17" fill="#2B2419" font-weight="400" font-style="normal" text-anchor="start">Designs people chose to share</text>
+<text x="40" y="2222" font-size="15" fill="#6B5F4D" font-weight="400" font-style="italic" text-anchor="start">Every design can draw from it and give back to it.</text>
+</svg>

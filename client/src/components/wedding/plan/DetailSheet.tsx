@@ -1,0 +1,210 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The selected thing's sheet on a phone. It rises under the tabs, at about half
+ * the screen, so the map and the tabs above stay in view and
+ * a thumb can still drag the thing it is reading about. A tap on the grip (or
+ * a drag up) gives it the whole screen; a drag down gives the map back, and a
+ * second drag down closes it.
+ *
+ * It is not modal: nothing behind it is locked, Escape closes it, and its
+ * Close button sits in the same place every time. It is a labeled region,
+ * placed in the page right after the map, so Tab reaches it next.
+ * Escape closes it from inside it, and from the map spot or the button that
+ * opened it. Once it closes, focus goes back to that spot or button, so a
+ * keyboard never lands on the bare page.
+ */
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { Button } from "@/components/wedding/kit";
+
+export type SheetHeight = "half" | "full";
+
+export interface DetailSheetProps {
+  open: boolean;
+  title: string;
+  height: SheetHeight;
+  onHeight: (h: SheetHeight) => void;
+  onClose: () => void;
+  /** the element under which the half sheet starts (the tab bar) */
+  anchor: React.RefObject<HTMLElement | null>;
+  /** the map above: the half sheet never rises over its foot, where its zoom buttons are */
+  floor?: React.RefObject<HTMLElement | null>;
+  children?: ReactNode;
+}
+
+type Focusable = Element & { focus: (o?: FocusOptions) => void };
+
+/** The element to give focus back to: the one that opened the sheet, or the same map spot drawn again since. */
+export function openerNow(el: Focusable | null, hit: string | null, doc: Document = document): Focusable | null {
+  if (el && el.isConnected) return el;
+  if (hit) return doc.querySelector<SVGGElement>(`[data-hit="${hit.replace(/["\\]/g, "\\$&")}"]`);
+  return null;
+}
+
+/**
+ * Where the half sheet's top edge sits: under the tabs, so a tab can always be
+ * tapped, and never higher than a third of the screen. On a short screen the
+ * tabs can sit lower than two thirds down, and the sheet still starts under
+ * them; it only stops 180 px above the foot, so it keeps room for itself.
+ */
+export function halfTop(anchorTop: number, viewH: number): number {
+  return Math.round(Math.min(viewH - SHEET_ROOM, Math.max(viewH * 0.33, anchorTop)));
+}
+/** The least the half sheet keeps for itself at the foot of the screen. */
+export const SHEET_ROOM = 180;
+
+/** The half sheet's top, kept below the map's foot (its zoom buttons) when there is one. */
+export function sheetTop(anchorTop: number, viewH: number, floorBottom?: number): number {
+  const t = halfTop(anchorTop, viewH);
+  return floorBottom === undefined ? t : Math.round(Math.max(t, Math.min(floorBottom, viewH - 120)));
+}
+
+export default function DetailSheet({ open, title, height, onHeight, onClose, anchor, floor, children }: DetailSheetProps) {
+  const [top, setTop] = useState<number | null>(null);
+  const drag = useRef<{ y: number; moved: boolean } | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const self = useRef<HTMLElement>(null);
+  const opener = useRef<Focusable | null>(null);
+  const openerHit = useRef<string | null>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+
+  // remember what opened the sheet (a map spot, or a list row's Edit button), and what it moves to while open
+  useEffect(() => {
+    if (!open) return;
+    const a = document.activeElement;
+    if (a && a !== document.body && !self.current?.contains(a) && "focus" in a) {
+      opener.current = a as Focusable;
+      openerHit.current = a.getAttribute("data-hit");
+    }
+  }, [open, title]);
+
+  // once it closes, focus goes back to what opened it, unless it already moved somewhere on purpose
+  useEffect(() => {
+    if (open) return;
+    const back = openerNow(opener.current, openerHit.current);
+    opener.current = null;
+    openerHit.current = null;
+    const a = document.activeElement;
+    if (back && (!a || a === document.body)) back.focus({ preventScroll: true });
+  }, [open]);
+
+  // Escape on the map spot or the button that opened it closes the sheet too; a map that closed its own name card first keeps the sheet
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t || self.current?.contains(t)) return;
+      if (t === opener.current || t.closest("[data-hit]")) {
+        e.preventDefault();
+        close.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // follow the tabs as the page scrolls and the screen turns
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const a = anchor.current?.getBoundingClientRect();
+      const f = floor?.current?.getBoundingClientRect();
+      // the half sheet starts under the tabs, so a tab can still be tapped (and the map's zoom buttons stay clear)
+      if (a) setTop(sheetTop(a.bottom, window.innerHeight, f && f.height > 0 ? f.bottom : undefined));
+    };
+    const ask = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
+    // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
+    const a0 = anchor.current?.getBoundingClientRect();
+    if (a0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
+    read();
+    window.addEventListener("scroll", ask, { passive: true });
+    window.addEventListener("resize", ask);
+    // the pinned block above can grow (a question under the map, a tool's line): follow it
+    const box = anchor.current?.parentElement;
+    const ro = box && typeof ResizeObserver !== "undefined" ? new ResizeObserver(ask) : null;
+    if (box) ro?.observe(box);
+    return () => {
+      ro?.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", ask);
+      window.removeEventListener("resize", ask);
+    };
+  }, [open, anchor, floor]);
+
+  // a new thing starts at the top of its sheet
+  useEffect(() => {
+    body.current?.scrollTo?.({ top: 0 });
+  }, [title]);
+
+  if (!open) return null;
+
+  const style = height === "full" ? { top: "4rem" } : top !== null ? { top } : { top: "50dvh" };
+  const grow = height === "half";
+
+  return (
+    <section
+      ref={self}
+      role="region"
+      aria-label={title}
+      className="wr-noprint fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-2xl border-t-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] shadow-[0_-10px_30px_rgba(43,36,25,0.22)]"
+      style={style}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div
+        className="flex flex-none items-center gap-2 border-b border-[var(--wr-line)] px-3 pb-1 pt-1"
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => {
+          drag.current = { y: e.clientY, moved: false };
+        }}
+        onPointerMove={(e) => {
+          if (drag.current && Math.abs(e.clientY - drag.current.y) > 8) drag.current.moved = true;
+        }}
+        onPointerUp={(e) => {
+          const d = drag.current;
+          drag.current = null;
+          if (!d || !d.moved) return;
+          const dy = e.clientY - d.y;
+          if (dy < -40) onHeight("full");
+          else if (dy > 40) {
+            if (height === "full") onHeight("half");
+            else onClose();
+          }
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+      >
+        <button
+          type="button"
+          className="wr-btn wr-btn-quiet !min-w-11 !px-2"
+          aria-label={grow ? "Show more of the details" : "Show the map again"}
+          aria-expanded={!grow}
+          onClick={() => onHeight(grow ? "full" : "half")}
+        >
+          {grow ? <ChevronUp aria-hidden size={20} /> : <ChevronDown aria-hidden size={20} />}
+        </button>
+        <h2 className="m-0 line-clamp-2 min-w-0 flex-1 text-lg font-semibold leading-tight">{title}</h2>
+        <Button variant="quiet" onClick={onClose}>
+          <X aria-hidden size={16} />
+          Close
+        </Button>
+      </div>
+      <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-2">
+        {children}
+      </div>
+    </section>
+  );
+}

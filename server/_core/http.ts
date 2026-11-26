@@ -13,11 +13,36 @@ export const SECURITY_HEADERS: Record<string, string> = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "SAMEORIGIN",
-  "Content-Security-Policy": "frame-ancestors 'self'",
-  // the voice quest and Rye's narration studio use the mic; nothing else asks for devices
-  "Permissions-Policy": "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)",
+  "Content-Security-Policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+  // the voice quest and the narration studio use the mic; Space of Love may ask where your land is, and only when you tap for it
+  "Permissions-Policy": "camera=(), geolocation=(self), payment=(), usb=(), microphone=(self)",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 };
+
+/**
+ * How many proxies stand in front of the app: one, Railway's edge. Express
+ * then takes req.ip from the last X-Forwarded-For entry (the one that proxy
+ * added) and ignores whatever a client wrote before it.
+ */
+export const TRUST_PROXY_HOPS = 1;
+
+/** The wedding rite and the commons read their own request bodies (their own limits, their own error answers). */
+export function ownsItsBody(pathname: string): boolean {
+  return /^\/api\/(w|space)(\/|$)/.test(pathname);
+}
+
+/**
+ * What /health answers: 200 only once the wedding store has been written to,
+ * read back and cleaned up; 503 while it is being checked or when it cannot
+ * be used, with a plain reason, so a broken store never looks healthy.
+ */
+export function healthAnswer(store: { ok: boolean | null; store: string; error?: string } | undefined): { status: number; body: Record<string, unknown> } {
+  const ok = store?.ok === true;
+  return {
+    status: ok ? 200 : 503,
+    body: { ok, store: store?.store ?? "starting", ...(store?.ok === null ? { checking: true } : {}), ...(store?.error ? { error: store.error } : {}) },
+  };
+}
 
 export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
   res.set(SECURITY_HEADERS);

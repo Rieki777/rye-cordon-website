@@ -11,15 +11,19 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
+import { isFirstNight, seedKind } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
 import { SpotDisc } from "./GuestCircle";
-import { bringWords, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
+import { FirstNightLine } from "./BooksGifts";
+import { bringWords, cap, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
+import { SeedNote } from "./ui";
 import { AskFirst, FindIt, Plain, Stepper, useRememberedName, useTry } from "./ui";
+import { namingKind } from "@shared/wedding/terms";
 
 export default function GiftPage({ id }: { id: string }) {
-  const { view, items, claims, spots, claimed, mine, byId, couple } = useCircleData();
+  const { view, items, claims, spots, claimed, mine, byId, couple, w } = useCircleData();
   const { href } = useStage();
   const item = byId.get(id);
 
@@ -30,7 +34,7 @@ export default function GiftPage({ id }: { id: string }) {
   if (!item || !item.gift.open) {
     return (
       <div className="wr wr-page">
-        <Empty action={<Button href={href("circle")}>See all the gifts</Button>}>That gift is no longer here. The couple may have changed the plan a moment ago.</Empty>
+        <Empty action={<Button href={href("circle")}>{w.bring.goneButton}</Button>}>{w.bring.gone}</Empty>
       </div>
     );
   }
@@ -44,19 +48,20 @@ export default function GiftPage({ id }: { id: string }) {
   const pair = partnerSentence(item, items);
   const care = careLine(item);
   const plant = ROLE_KIND[item.role] === "plant";
+  const seed = seedKind(item);
   const date = dateWords(item.gift.date);
 
   return (
     <div className="wr wr-page">
       <nav aria-label="Back" className="mb-3">
         <Link href={parent && parent.gift.open ? href("circle", parent.id) : href("circle")} className="inline-flex min-h-[44px] items-center" style={{ color: "var(--wr-forest)" }}>
-          &lsaquo; {parent && parent.gift.open ? parent.label : "All the gifts"}
+          &lsaquo; {parent && parent.gift.open ? parent.label : w.bring.back}
         </Link>
       </nav>
-      <Eyebrow className="!m-0">{couple}&apos;s circle · a gift</Eyebrow>
+      <Eyebrow className="!m-0">{couple}&apos;s circle · {w.bring.one}</Eyebrow>
       <div className="mt-2 flex items-center justify-between gap-3">
         <h1 className="wr-title m-0" style={{ fontSize: "clamp(1.6rem, 6vw, 2.2rem)" }}>
-          {item.label}
+          {cap(item.label)}
         </h1>
         {spot !== undefined ? <SpotDisc n={spot} /> : null}
       </div>
@@ -68,8 +73,8 @@ export default function GiftPage({ id }: { id: string }) {
 
       <dl className="m-0 mt-4">
         <Fact term="Bring">
-          {bringWords(item)}
-          {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 ? ". Someone is bringing this one." : "."}
+          {bringWords(item, namingKind(view.plan))}
+          {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 && held.length === 0 ? ". Someone is bringing this one." : "."}
         </Fact>
         {pair ? <Fact term="Which">{pair}</Fact> : null}
         {item.gift.findIt || plant ? (
@@ -84,9 +89,19 @@ export default function GiftPage({ id }: { id: string }) {
           </Fact>
         ) : null}
         {care ? <Fact term="Carry it">{care}</Fact> : null}
+        {seed ? (
+          <Fact term="The books">
+            <SeedNote kind={seed} />
+          </Fact>
+        ) : null}
+        {isFirstNight(item) ? (
+          <Fact term="The books">
+            <FirstNightLine />
+          </Fact>
+        ) : null}
         {date ? <Fact term="The date">{date}</Fact> : null}
-        {item.gift.note ? (
-          <Fact term="From us">
+        {item.gift.note && (view.plan.kind !== "land" || view.plan.plantingDay) ? (
+          <Fact term={w.bring.fromUs}>
             <Plain>{item.gift.note}</Plain>
           </Fact>
         ) : null}
@@ -94,8 +109,8 @@ export default function GiftPage({ id }: { id: string }) {
 
       {item.gift.talkFirst && held.length === 0 ? (
         <div className="mt-4">
-          <Notice tone="ask" title="Talk with us first">
-            This one lasts a long time, so {couple} would like to talk with you before it is settled. Tell them you would like to bring it, and they will answer you.
+          <Notice tone="ask" title={w.bring.talkFirst}>
+            {w.bring.talkFirstBody}
           </Notice>
         </div>
       ) : null}
@@ -135,7 +150,7 @@ export default function GiftPage({ id }: { id: string }) {
       {small.length > 0 ? (
         <section aria-labelledby="small-h" className="mt-6">
           <h2 id="small-h" className="wr-eyebrow" style={{ margin: "0 0 8px" }}>
-            Small gifts that help this tree
+            {w.bring.small}
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {small.map((s) => (
@@ -148,7 +163,7 @@ export default function GiftPage({ id }: { id: string }) {
       ) : null}
 
       {left > 0 ? (
-        <ClaimForm item={item} left={left} />
+        <ClaimForm item={item} left={left} heldQty={held.reduce((n, c) => n + c.qty, 0)} />
       ) : held.length === 0 ? (
         <div className="mt-6">
           <Notice tone="good" title={false}>
@@ -173,7 +188,7 @@ export default function GiftPage({ id }: { id: string }) {
 
 function Fact({ term, children }: { term: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-3 border-b border-dashed py-2" style={{ borderColor: "#d9cba9" }}>
+    <div className="grid grid-cols-[92px_minmax(0,1fr)] gap-x-3 border-b border-dashed py-2" style={{ borderColor: "#d9cba9" }}>
       <dt className="wr-eyebrow" style={{ margin: 0, paddingTop: 4 }}>
         {term}
       </dt>
@@ -194,7 +209,7 @@ function SmallRow({ item }: { item: Item }) {
       className="flex min-h-[44px] items-center justify-between gap-3 rounded-[10px] border-[1.5px] px-3 py-2 no-underline"
       style={{ borderColor: "var(--wr-line-strong)", background: "var(--wr-card)", borderStyle: left === 0 ? "dashed" : "solid", color: "var(--wr-ink)" }}
     >
-      <span>{item.label}</span>
+      <span>{cap(item.label)}</span>
       <span className="flex-none text-[0.92rem]" style={{ color: "var(--wr-soft)" }}>
         {left === 0 ? (first ? `${first}'s` : "taken") : item.qty > 1 && left < item.qty ? `${left} left` : "open"}
       </span>
@@ -205,7 +220,7 @@ function SmallRow({ item }: { item: Item }) {
 /* ---------------- a claim that is mine ---------------- */
 
 function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
-  const { view, claims, spots, couple } = useCircleData();
+  const { view, claims, spots, w } = useCircleData();
   const { run, busy, why } = useTry();
   const spot = spots[item.id];
   const share = rowShares(item, claims).find((s) => s.claimId === claim.id);
@@ -214,12 +229,12 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
       {item.qty > 1 || item.row ? <p className="m-0 font-semibold">{stretchWords(item, share, claim.qty)}</p> : null}
       {claim.pending ? (
         <p className="m-0 mt-1">
-          We have told {couple}. They will answer you.
-          {spot !== undefined ? ` If they say yes, at dawn you will stand on spot ${spot}, holding it.` : ""}
+          {w.bring.asked}
+          {spot !== undefined ? ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.` : ""}
         </p>
       ) : (
         <p className="m-0 mt-1">
-          {spot !== undefined ? `At dawn you will stand on spot ${spot}, holding it.` : "At dawn, bring it to the gate."}
+          {spot !== undefined ? `${cap(w.dawn)} you will stand on spot ${spot}, holding it.` : `${cap(w.dawn)}, bring it to the gate.`}
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}
@@ -253,9 +268,11 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
 /* ---------------- a claim that is someone else's ---------------- */
 
 function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
+  const { w } = useCircleData();
   const { run, busy, why } = useTry();
   const [asking, setAsking] = useState(false);
   const [name, setName] = useRememberedName();
+  const [email, setEmail] = useState("");
   const [empty, setEmpty] = useState(false);
   return (
     <div className="rounded-lg border px-3 py-2" style={{ borderColor: "var(--wr-line)", background: "var(--wr-card)" }}>
@@ -280,15 +297,16 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
               setEmpty(true);
               return;
             }
-            void run({ step: "claim.mine", id: claim.id, name: name.trim() }).then((r) => {
+            void run({ step: "claim.mine", id: claim.id, name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) }).then((r) => {
               if (r) setAsking(false);
             });
           }}
         >
           <Field label="The name you used when you chose it" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.name} error={empty && !name.trim() ? "Type the name you used." : undefined} />
+          <Field label="The email you gave when you chose it (if you gave one)" type="email" value={email} autoComplete="email" onChange={(e) => setEmail(e.target.value)} hint={`${w.bring.onlyKeepers} It is how the page knows it is you.`} />
           {why ? (
             <Notice tone="care" title={false}>
-              That name did not match this one. Try the name exactly as you typed it, or choose another gift.
+              {w.bring.noMatch}
             </Notice>
           ) : null}
           <div className="wr-btnrow" style={{ marginTop: 0 }}>
@@ -307,15 +325,15 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
 
 /* ---------------- the claim form ---------------- */
 
-function ClaimForm({ item, left }: { item: Item; left: number }) {
-  const { couple } = useCircleData();
+function ClaimForm({ item, left, heldQty }: { item: Item; left: number; heldQty: number }) {
+  const { w } = useCircleData();
   const { run, busy, why } = useTry();
   const [name, setName] = useRememberedName();
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const [email, setEmail] = useState("");
   const [empty, setEmpty] = useState(false);
-  const [done, setDone] = useState(false);
+  const [more, setMore] = useState(false);
   const share = item.qty > 1;
   const many = Math.min(qty, left);
 
@@ -334,17 +352,33 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
       ...(email.trim() ? { email: email.trim() } : {}),
     });
     if (r) {
-      setDone(true);
+      setMore(false);
       setNote("");
       setEmail("");
       setQty(1);
     }
   };
 
+  // someone who already brings part of this is told what is left, and the form waits until they ask for it
+  if (heldQty > 0 && !more) {
+    return (
+      <Card as="section" aria-label="What is still open" className="mt-6">
+        <p className="m-0 text-[1.05rem]">
+          You are bringing {heldQty} of the {item.qty}. {left} {left === 1 ? "is" : "are"} still open.
+        </p>
+        <div className="wr-btnrow">
+          <Button variant="outline" aria-label={`Bring more of ${item.label}`} onClick={() => setMore(true)}>
+            Bring more of this
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <Card as="section" aria-labelledby="claim-h" className="mt-6">
       <h2 id="claim-h" className="m-0 text-xl font-semibold">
-        {item.gift.talkFirst ? "Tell us you would like to bring it" : share ? "Choose how many you will bring" : "I will bring this"}
+        {item.gift.talkFirst ? w.bring.askTitle : share ? "Choose how many you will bring" : "I will bring this"}
       </h2>
       <form
         className="mt-3 flex flex-col gap-4"
@@ -354,7 +388,7 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
           void send();
         }}
       >
-        <Field label="Your name" value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={empty && !name.trim() ? "Add your name, so we know who is bringing it." : undefined} />
+        <Field label="Your name" value={name} maxLength={LIMITS.name} onChange={(e) => setName(e.target.value)} autoComplete="name" error={empty && !name.trim() ? w.bring.nameMissing : undefined} />
         {share ? (
           <div>
             <p className="wr-label" id="qty-l" style={{ margin: "0 0 6px" }}>
@@ -367,9 +401,9 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
             </p>
           </div>
         ) : null}
-        <TextArea label="A note for the couple (optional)" rows={2} value={note} maxLength={LIMITS.note} onChange={(e) => setNote(e.target.value)} hint="Which variety, when you can arrive, anything they should know." />
+        <TextArea label={w.bring.noteLabel} rows={2} value={note} maxLength={LIMITS.note} onChange={(e) => setNote(e.target.value)} hint="Which variety, when you can arrive, anything they should know." />
         <Field
-          label={`Email, if you like · only ${couple} see this`}
+          label={w.bring.emailLabel}
           type="email"
           value={email}
           autoComplete="email"
@@ -386,9 +420,9 @@ function ClaimForm({ item, left }: { item: Item; left: number }) {
             {item.gift.talkFirst ? "Ask to bring it" : share && many > 1 ? `I will bring ${many}` : "I will bring this"}
           </Button>
         </div>
-        {done ? (
-          <p role="status" className="m-0" style={{ color: "var(--wr-forest)" }}>
-            Thank you.{item.gift.talkFirst ? ` We have told ${couple}. They will answer you.` : " It is yours now. The details are above."}
+        {busy ? (
+          <p role="status" className="m-0" style={{ color: "var(--wr-soft)" }}>
+            Saving it now.
           </p>
         ) : null}
       </form>

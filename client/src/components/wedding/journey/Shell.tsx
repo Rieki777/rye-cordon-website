@@ -7,69 +7,138 @@
  * one thin line, because those pages need the whole room. Everything that
  * should not reach paper carries wr-noprint.
  * Fallback is what shows in place of a wedding that cannot be shown.
+ * A land design is the map on its own: its frame never says wedding, beloved
+ * or God, it offers only the five stages a land design has, and an address
+ * for a stage it does not have lands on the design instead of on an error.
  */
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "wouter";
-import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea } from "@/components/wedding/kit";
-import { SignInForm } from "@/components/wedding/journey/EnterHelp";
+import { Link, Redirect } from "wouter";
+import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
+import { CircleClosed, SignInForm } from "@/components/wedding/journey/EnterHelp";
+import { deleteWaitWords } from "@/components/wedding/journey/deleteWait";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
-import { homeStage, stagesFor } from "@shared/wedding/stages";
-import { coupleTitle, who } from "@shared/wedding/terms";
+import { homeStage, stagesFor, type StageId } from "@shared/wedding/stages";
+import type { Role } from "@shared/wedding/types";
+import { preloadStage } from "@/pages/wedding/registry";
+import { GONE, LAND_COPY } from "@shared/wedding/copy";
+import { designTitle, designingAlone, who, unwed } from "@shared/wedding/terms";
 
 const QUIET = new Set(["day", "print"]);
+
+/**
+ * Whether this person may stand on this stage. Partners of a wedding may
+ * still look at the invitation their households read.
+ */
+export function stageAllowed(stages: { id: StageId }[], stage: StageId, role: Role, land: boolean): boolean {
+  if (stages.some((s) => s.id === stage)) return true;
+  return role === "partner" && !land && stage === "invitation";
+}
 
 export default function Shell({ children }: { children: ReactNode }) {
   const { view, base, error, clearError, sample } = useWedding();
   const { stage, href } = useStage();
   const quiet = QUIET.has(stage);
+  const land = view.plan.kind === "land";
+  const stages = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay, designingAlone(view.plan), !!view.plan.couple.together);
   const youAre =
     view.role === "partner"
-      ? `You are here as ${who(view.plan, view.seat ?? "a").full}`
+      ? land
+        ? (who(view.plan, view.seat ?? "a").name ? `You are here as ${who(view.plan, view.seat ?? "a").name}` : LAND_COPY.designerYouAre)
+        : `You are here as ${who(view.plan, view.seat ?? "a").full}`
       : view.role === "elder"
-        ? "You are here as an elder"
+        ? land
+          ? LAND_COPY.elderYouAre
+          : "You are here as an elder"
         : view.role === "household"
           ? `You are here for ${view.circle.households[0]?.name ?? "your household"}`
-          : "You are here as a guest";
+          : land
+            ? LAND_COPY.guestYouAre
+            : "You are here as a guest";
+
+  // a stage this person or this kind of design does not have: go home at once, before anything of it is drawn
+  if (!sample && !stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
 
   return (
-    <div className="wr wr-shell">
+    <div className="wr wr-shell" data-stage={stage}>
       <header className="wr-shell-head wr-noprint">
         {quiet ? (
           <p className="wr-eyebrow m-0 flex flex-wrap items-center justify-between gap-x-4">
-            <span>{sample ? "A sample wedding" : coupleTitle(view.plan)}</span>
-            <Link className="underline underline-offset-4" href={href(homeStage(view.role))}>
+            <span>{sample ? "A sample wedding" : designTitle(view.plan)}</span>
+            <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href(homeStage(view.role))}>
               All the stages
             </Link>
           </p>
         ) : (
           <>
-            <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : coupleTitle(view.plan)}</p>
+            <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
             <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
-            <StageNav stages={stagesFor(view.role)} current={stage} base={base} />
+            <StageNav stages={stages} current={stage} base={base} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
           </>
         )}
       </header>
       {error ? (
-        <div className="wr-noprint mx-auto w-full max-w-[44rem] px-4">
+        <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
           <Notice tone="care" title={false}>
             <p className="m-0">{TROUBLE[error]}</p>
             <ButtonRow className="mt-2">
-              <Button variant="quiet" onClick={clearError}>
+              <Button variant="quiet" onClick={clearError} aria-label="Dismiss this message">
                 Dismiss
               </Button>
             </ButtonRow>
           </Notice>
         </div>
       ) : null}
+      {stage !== "settings" ? <DeleteWaiting /> : null}
       <div>{children}</div>
-      <Footer quiet={quiet} />
+      <Footer quiet={quiet} design={stage === "design"} />
     </div>
   );
 }
 
-function Footer({ quiet }: { quiet: boolean }) {
+/** A delete that is waiting, quietly above every stage, for both partners. Settings has the full card. */
+function DeleteWaiting() {
+  const { view, act, busy } = useWedding();
+  const { href } = useStage();
+  const ask = view.couple?.deleteAsk;
+  if (view.role !== "partner" || !ask) return null;
+  const me = view.seat ?? "a";
+  const isLand = view.plan.kind === "land";
+  // the one who asked, named as Settings names them
+  const named = who(view.plan, ask.by);
+  const themWords = isLand ? (named.name ?? "Your co-designer") : named.call.charAt(0).toUpperCase() + named.call.slice(1);
+  const w = deleteWaitWords(ask, me, themWords, isLand);
+  return (
+    <div className="wr-noprint mx-auto w-full max-w-[44rem] px-4" data-delete-waiting>
+      <Notice tone="care" title={false}>
+        <p className="m-0">{w.line}</p>
+        {w.mine ? (
+          <ButtonRow className="mt-2">
+            <Button variant="outline" disabled={busy} onClick={() => void act({ step: "delete.cancel" })}>
+              Cancel the delete
+            </Button>
+            <Button variant="quiet" href={href("settings")}>
+              Settings
+            </Button>
+          </ButtonRow>
+        ) : (
+          <>
+            <p className="wr-hint m-0 mt-1">{w.note}</p>
+            <p className="m-0 mt-1">{w.copy}</p>
+            <ButtonRow className="mt-2">
+              <Button variant="quiet" href={href("settings")}>
+                Settings
+              </Button>
+            </ButtonRow>
+          </>
+        )}
+      </Notice>
+    </div>
+  );
+}
+
+function Footer({ quiet, design = false }: { quiet: boolean; design?: boolean }) {
   const { view, base, sample } = useWedding();
   const { href } = useStage();
   const [open, setOpen] = useState(false);
@@ -78,6 +147,7 @@ function Footer({ quiet }: { quiet: boolean }) {
   const [sent, setSent] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const sid = base.split("/")[2] ?? "";
+  const land = view.plan.kind === "land";
 
   async function report(e: FormEvent) {
     e.preventDefault();
@@ -99,9 +169,11 @@ function Footer({ quiet }: { quiet: boolean }) {
   };
 
   if (view.role === "partner") {
+    // on the design the way to settings sits in its More menu, so nothing stray hangs under the map
+    if (design) return null;
     return (
-      <footer className="wr-noprint mx-auto w-full max-w-[44rem] px-4 pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
-        <Link className="underline underline-offset-4" href={href("settings")}>
+      <footer className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem] pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
+        <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href("settings")}>
           Settings, links and your privacy
         </Link>
       </footer>
@@ -109,8 +181,8 @@ function Footer({ quiet }: { quiet: boolean }) {
   }
   if (quiet) return null;
   return (
-    <footer className="wr-noprint mx-auto w-full max-w-[44rem] px-4 pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
-      <p className="m-0">This wedding is private. What you see here was meant for you, so please keep it among friends.</p>
+    <footer className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem] pb-10 pt-2 text-[0.95rem] text-[var(--wr-soft)]">
+      <p className="m-0">{land ? LAND_COPY.privateFooter : unwed(view.plan, "This wedding is private. What you see here was meant for you, so please keep it among friends.")}</p>
       <ButtonRow className="mt-2">
         <Button variant="quiet" onClick={() => setOpen(true)}>
           Report this page
@@ -118,17 +190,17 @@ function Footer({ quiet }: { quiet: boolean }) {
       </ButtonRow>
       <Sheet open={open} onClose={close} title="Report this page">
         {sample ? (
-          <p>The sample wedding cannot be reported. In a real wedding, this sends a note to Rye, who can switch the wedding off.</p>
+          <p>The sample wedding cannot be reported. In a real wedding, this sends a note to me, and I can switch the page off.</p>
         ) : sent ? (
           <>
-            <p>Thank you. Rye has been told and will have a look.</p>
+            <p>Thank you. It has come to me, and I will have a look.</p>
             <ButtonRow className="mt-3">
               <Button onClick={close}>Close</Button>
             </ButtonRow>
           </>
         ) : (
           <form onSubmit={report}>
-            <p className="m-0">If something here is not right, tell Rye in a few words. It goes to Rye, who made this.</p>
+            <p className="m-0">{land ? LAND_COPY.reportOff : "If something here is not right, tell me in a few words. It comes to me, and I made this."}</p>
             <TextArea label="What is wrong" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={600} rows={4} />
             {trouble ? <p className="wr-error mt-2">{TROUBLE[trouble]}</p> : null}
             <ButtonRow className="mt-3">
@@ -146,42 +218,59 @@ function Footer({ quiet }: { quiet: boolean }) {
 type FallbackStatus = "loading" | "closed" | "resting" | "gone" | "offline";
 
 /** What to show in place of a wedding that cannot be shown. */
-export function Fallback({ status }: { status: FallbackStatus }) {
+export function Fallback({ status, circle, calledOff }: { status: FallbackStatus; circle?: boolean; calledOff?: boolean }) {
+  // an elder, a household or a guest never began the design, so a closed link never asks them for an email
+  if (status === "closed" && circle) return <CircleClosed calledOff={calledOff} />;
+  return <FallbackPage status={status} />;
+}
+
+function FallbackPage({ status }: { status: FallbackStatus }) {
   let body: ReactNode;
+  useTitle(
+    status === "loading"
+      ? "Opening your Space of Love"
+      : status === "closed"
+        ? "This page has closed · Space of Love"
+        : status === "resting"
+          ? "This Space of Love is resting"
+          : status === "gone"
+            ? "This Space of Love is gone"
+            : "No signal just now · Space of Love",
+  );
   if (status === "loading") {
-    body = <Page title="Opening your wedding" lead="One moment." />;
+    body = <Page title={GONE.opening} lead="One moment." />;
   } else if (status === "closed") {
     body = (
-      <Page title="This page has closed" lead={TROUBLE.closed}>
-        <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again, on this phone. If you cannot find it, and you gave an email when you began, ask for a new way in.</p>
+      <Page title="This page has closed">
+        <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again, on this phone. If it was replaced, ask the person who sent it to you for a new one. If you began this design and gave an email, I can send you a new way in.</p>
         <SignInForm />
         <ButtonRow className="mt-6">
-          <Button href="/games/wedding" variant="quiet">
-            Go to the door
+          <Button href="/space" variant="outline">
+            {GONE.back}
           </Button>
         </ButtonRow>
       </Page>
     );
   } else if (status === "resting") {
     body = (
-      <Page title="This wedding is resting" lead={TROUBLE.resting}>
-        <p className="mt-2 text-[var(--wr-soft)]">Nothing has been lost. Come back to the same link in a little while, or write to Rye if you wonder why.</p>
+      <Page title={GONE.restingTitle} lead={GONE.restingLead}>
+        <p className="mt-2 text-[var(--wr-soft)]">{GONE.restingBody}</p>
         <ButtonRow className="mt-4">
-          <Button href="/games/wedding" variant="outline">
-            Go to the door
+          <Button href="/space" variant="outline">
+            {GONE.back}
           </Button>
         </ButtonRow>
       </Page>
     );
   } else if (status === "gone") {
     body = (
-      <Page title="This wedding is gone" lead="It has been deleted, and nothing of it is kept. Goodbye, and thank you for walking it. A deleted wedding cannot be brought back.">
+      <Page title={GONE.goneTitle} lead={GONE.goneLead}>
         <ButtonRow className="mt-4">
-          <Button href="/games/wedding" variant="outline">
-            Go to the door
+          <Button href="/space" variant="outline">
+            {GONE.back}
           </Button>
-          <Button href="/w/new" variant="quiet">
-            Begin a new wedding
+          <Button href="/space#ways" variant="quiet">
+            {GONE.again}
           </Button>
         </ButtonRow>
       </Page>
@@ -190,11 +279,16 @@ export function Fallback({ status }: { status: FallbackStatus }) {
     body = (
       <Page title="No signal just now" lead={TROUBLE.offline}>
         <p className="mt-2 text-[var(--wr-soft)]">This page will try again by itself. You can also reload it when your phone finds a signal.</p>
+        <ButtonRow className="mt-4">
+          <Button href="/space" variant="outline">
+            {GONE.back}
+          </Button>
+        </ButtonRow>
       </Page>
     );
   }
   return (
-    <div className="wr pt-16" role={status === "loading" ? "status" : undefined}>
+    <div className="wr pt-24 md:pt-28" role={status === "loading" ? "status" : undefined}>
       {body}
     </div>
   );

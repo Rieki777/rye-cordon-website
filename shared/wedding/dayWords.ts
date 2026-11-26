@@ -1,0 +1,615 @@
+/*
+ * The words of the circle and the day, for a wedding and for a planting day.
+ * A wedding walks the whole rite. A land design that has called a planting
+ * day gathers its people the same way, but it is not a wedding: no couple, no
+ * beloved, no God or Goddess, no crown and no vow. Everything in the circle
+ * and day folders that differs between the two is asked of dayWords(plan),
+ * so a screen never has to decide for itself.
+ * For a wedding every string here is the string the screens always used.
+ * Also here, because they are new and belong to these two folders: the seed
+ * held between the lips, the first shelter and table, gifts of care for after
+ * a birth, the visiting notice, and the later planting rounds. Each teaching
+ * from the books is told in close paraphrase with book and chapter, never as
+ * our own claim, and none of it says what a practice does for health.
+ * Pure: no React, no browser. No em dashes.
+ */
+
+import { CHILD_SOURCES, PANELS } from "./canon";
+import { DAY, INVITE, STAGE_COPY } from "./copy";
+import { plantById } from "./plants";
+import { coupleFull, coupleTitle, crownLine, designTitle, togetherWords, who } from "./terms";
+import type { ItemIn } from "./steps";
+import { ROLE_KIND, type Item, type Plan, type Seat } from "./types";
+
+/** What dayWords needs from a plan. The items are only read to find the mound. */
+export type WordsPlan = Pick<Plan, "couple" | "kind" | "name"> & Partial<Pick<Plan, "items" | "settings">>;
+
+export type GroupKey = "day" | "small" | "hands" | "made" | "land" | "care" | "later";
+
+/** The first word of a sentence in capitals: "the Goddess" becomes "The Goddess". */
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const WEDDING_GROUPS: Record<GroupKey, string> = {
+  day: "Trees and plants for the wedding day",
+  small: "Small gifts at the foot of a tree",
+  hands: "Helping hands",
+  made: "The feast, music and things made by hand",
+  land: "Tools, materials, places and animal homes",
+  care: "Gifts of care for after a birth",
+  later: "Plantings for later seasons",
+};
+
+export interface DayWords {
+  /** true for a land design: it speaks of a planting day, never a wedding */
+  land: boolean;
+  /** true for a land design one person is making on their own: it never says "we", "us" or "our" for them */
+  solo: boolean;
+  /** how the people of this design speak of themselves: "we", "us", "our", or "I", "me", "my" for one person */
+  voice: { we: string; us: string; our: string };
+  /** the circle as a household or a guest reads it: a wedding's gifts, or what people bring to a planting day */
+  bring: {
+    /** "Your gifts", or "What you are bringing" */
+    yours: string;
+    /** the button on a card: "Open this gift", or "Open this one" */
+    open: string;
+    /** the heading over every open thing: "The gifts", or "What to bring" */
+    all: string;
+    /** the link back to the list: "All the gifts", or "Everything to bring" */
+    back: string;
+    /** the eyebrow over one thing: "a gift", or "something to bring" */
+    one: string;
+    /** "Small gifts that help this tree", or "Small plants that help this tree" */
+    small: string;
+    /** what the map says about a thing that is not open to bring */
+    notOpen: (label: string) => string;
+    /** the line under the circle map */
+    mapHint: string;
+    /** the map's own label */
+    mapLabel: string;
+    noneOpen: string;
+    allTaken: string;
+    /** "Only the couple see it.", or "Only the person designing Hill Farm sees it." */
+    onlyKeepers: string;
+    /** the note field on the form to bring something */
+    noteLabel: string;
+    /** the email field on that form */
+    emailLabel: string;
+    /** the title of the form when it waits for an answer, and of the notice above it */
+    askTitle: string;
+    talkFirst: string;
+    talkFirstBody: string;
+    /** after asking to bring something that waits for an answer */
+    asked: string;
+    /** a missing name on the form */
+    nameMissing: string;
+    /** when a choice made on another phone cannot be matched */
+    noMatch: string;
+    /** the label over a note the people of this design wrote on a thing */
+    fromUs: string;
+    /** the place to offer something that is not on the list */
+    offerLead: string;
+    offerSend: string;
+    waitingAnswer: string;
+    waitingRead: string;
+    placed: string;
+    noMoney: string;
+    gone: string;
+    goneButton: string;
+    /** "Your gift is chosen" on the invitation */
+    chosen: string;
+    /** the heading over what a guest brings on the day: one, or more than one */
+    dayOne: string;
+    dayMany: string;
+  };
+  /** the invitation, in the voice of the people of this design */
+  invite: { cameToTell: string; welcome: string; comeOn: string; tellYou: string };
+  /** "The wedding day" or "The planting day" */
+  dayName: string;
+  /** the people of this design, as a sentence names them: "Sarah and John", "Hill Farm", or "this land" */
+  host: string;
+  /** a label over a screen: the couple's title, or the land's name */
+  hostTitle: string;
+  /** the heading on paper */
+  heading: string;
+  /** "at dawn" or "on the day", for the line about where to stand */
+  dawn: string;
+  /** the names of the gift groups */
+  groups: Record<GroupKey, string>;
+  /** the name of the visiting stage */
+  visitingName: string;
+  visiting: { title: string; lead: string; hand: string; notForYou: string; shareTitle: (h: string) => string; guestShareTitle: string; guestShareText: string };
+  invitation: { heading: string; mapLabel: string };
+  /** the line when a gift cannot be placed on the map right now */
+  declined: (host: string) => string;
+  day: {
+    notSet: string;
+    onTheMorning: string;
+    paperFirst: string;
+    calmTitle: string;
+    calmLead: string;
+    afterPlanting: string;
+    /** the label over a guest's gold "your turn" screen */
+    turnLabel: string;
+    justSaid: (speaker: string, text: string) => string;
+  };
+  reader: {
+    /** "The speech" or "The naming" */
+    name: string;
+    lead: string;
+    intro: string;
+    begin: string;
+    whoTitle: string;
+    whoLine: (speakers: Seat[]) => string;
+    whoHint: string;
+    speaks: (speaker: string) => string;
+    speaker: (seat: Seat) => string;
+    last: string;
+    lastButton: string;
+    empty: string;
+    back: string;
+    backTo: "words" | "speech";
+  };
+  print: {
+    mapTitle: string;
+    mapHint: string;
+    cardsHint: string;
+    stakesHint: string;
+  };
+}
+
+/* ---------------- a wedding: the words as they always were ---------------- */
+
+function weddingWords(plan: WordsPlan): DayWords {
+  const together = !!plan.couple.together;
+  const speaker = (seat: Seat) => cap(who(plan, seat).call);
+  return {
+    land: false,
+    solo: false,
+    voice: { we: "we", us: "us", our: "our" },
+    bring: {
+      yours: "Your gifts",
+      open: "Open this gift",
+      all: "The gifts",
+      back: "All the gifts",
+      one: "a gift",
+      small: "Small gifts that help this tree",
+      notOpen: (label) => `${label} is part of the land, not a gift.`,
+      mapHint: "Tap a spot to open that gift. A lit spot has someone bringing it.",
+      mapLabel: "Map of the land. Lit spots are gifts someone is bringing. Press one to open it.",
+      noneOpen: "No gifts are open yet. Come back soon.",
+      allTaken: "Every gift has someone bringing it. Thank you. You can still offer something else, below.",
+      onlyKeepers: "Only the couple see it.",
+      noteLabel: "A note for the couple (optional)",
+      emailLabel: `Email, if you like. Only ${coupleTitle(plan)} see it.`,
+      askTitle: "Tell them you would like to bring it",
+      talkFirst: "Talk with us first",
+      talkFirstBody: `This one lasts a long time, so ${coupleTitle(plan)} would like to talk with you before it is settled. Tell them you would like to bring it, and they will answer you.`,
+      asked: `We have told ${coupleTitle(plan)}. They will answer you.`,
+      nameMissing: "Add your name, so we know who is bringing it.",
+      noMatch:
+        "We could not match that. If you chose this through a link the couple sent you, open that same link on this phone. If you chose it from the open link, type the name and the email exactly as you gave them, or ask the couple to set your email on it.",
+      fromUs: "From us",
+      offerLead: `If your heart says something that is not on the list, tell ${coupleTitle(plan)}. A song, a seedling from your own tree, a loaf, a day of work.`,
+      offerSend: `Send it to ${coupleTitle(plan)}`,
+      waitingAnswer: `Waiting for ${coupleTitle(plan)} to answer.`,
+      waitingRead: `Waiting for ${coupleTitle(plan)} to read it.`,
+      placed: `${coupleTitle(plan)} placed it on the map`,
+      noMoney: INVITE.noMoney,
+      gone: "That gift is no longer here. The couple may have changed the design a moment ago.",
+      goneButton: "See all the gifts",
+      chosen: "Your gift is chosen",
+      dayOne: "Your gift",
+      dayMany: "Your gifts",
+    },
+    invite: { cameToTell: INVITE.cameToTell, welcome: INVITE.welcome, comeOn: "We welcome you to come.", tellYou: "We will tell you as soon as it is." },
+    // a couple already together marries a land, not each other: their day is just the day
+    dayName: together ? "The day" : "The wedding day",
+    host: coupleTitle(plan),
+    hostTitle: coupleTitle(plan),
+    heading: coupleFull(plan),
+    dawn: "at dawn",
+    groups: together ? { ...WEDDING_GROUPS, day: "Trees and plants for the day" } : WEDDING_GROUPS,
+    visitingName: "The visiting",
+    visiting: {
+      title: STAGE_COPY.visiting.title,
+      lead: STAGE_COPY.visiting.lead,
+      hand: STAGE_COPY.visiting.hand ?? "",
+      notForYou: "This page is for the couple. Your own page is your invitation.",
+      shareTitle: (c) => `An invitation from ${c}`,
+      guestShareTitle: `${coupleTitle(plan)} invite you`,
+      guestShareText: together ? `Come and choose a gift for ${coupleTitle(plan)}'s land.` : `Come and choose a gift for ${coupleTitle(plan)}'s wedding land.`,
+    },
+    invitation: {
+      heading: INVITE.married,
+      mapLabel: "The couple's land from above. Glowing spots carry the names of guests who have already chosen a gift.",
+    },
+    declined: (host) => `${host} thank you, and cannot place this one right now.`,
+    day: {
+      notSet: "The couple have not set the day yet.",
+      onTheMorning: "On the morning, this page will tell you when it is your turn.",
+      paperFirst: DAY.paperFirst,
+      calmTitle: "The speech has begun",
+      calmLead: "The couple are about to begin.",
+      afterPlanting: DAY.afterPlanting,
+      turnLabel: coupleTitle(plan),
+      justSaid: (s, text) => `${s} just said: “${text}”`,
+    },
+    reader: {
+      name: "The speech",
+      lead: "Set the day, then read through the speech. When the light comes, begin it from the mound.",
+      intro: "",
+      begin: "Begin the speech",
+      whoTitle: "Who speaks and who crowns",
+      whoLine: (speakers) =>
+        `${speakers.length === 2 ? `${speaker(speakers[0])} and ${speaker(speakers[1])} take turns reading the speech.` : `${speaker(speakers[0] ?? "a")} reads the speech.`} ${plan.settings ? crownLine({ couple: plan.couple, settings: plan.settings }) : ""}`.trim(),
+      whoHint: "Change this in settings",
+      speaks: (s) => `${s} speaks`,
+      speaker,
+      last: "That is the last plant. Your words come next.",
+      lastButton: "Now our words",
+      empty: "Nothing has a place on the land yet, so there is no speech to read. Go on to your words when you are ready.",
+      back: "Go back to the words",
+      backTo: "words",
+    },
+    print: {
+      mapTitle: together ? "The map for the day" : "The wedding day map",
+      mapHint: "The land in ink, every spot numbered, and who stands where.",
+      cardsHint: "Eight to a page, with dashed lines to cut along.",
+      stakesHint: "Up to twenty-four to a page, to tie to each stake.",
+    },
+  };
+}
+
+/* ---------------- a land design: a planting day ---------------- */
+
+/** The names a land design's people go by, "Sarah and John", or "" when none was given. */
+function namesOf(plan: WordsPlan): string {
+  const names = (["a", "b"] as Seat[]).map((s) => plan.couple.seats[s].name?.trim()).filter((n): n is string => !!n);
+  return names.length === 2 ? `${names[0]} and ${names[1]}` : (names[0] ?? "");
+}
+
+function landWords(plan: WordsPlan): DayWords {
+  const named = plan.name?.trim();
+  const host = named || namesOf(plan) || "this land";
+  const hasMound = !!plan.items?.some((i) => i.role === "mound");
+  const where = hasMound ? "the mound" : "the gate";
+  // one person on their own speaks as "I", and two who design it together as "we"
+  const solo = !plan.couple.seats.b.joined;
+  // one person alone is never "the first reader": they are the one who designs the land
+  const reader = (seat: Seat) => plan.couple.seats[seat].name?.trim() || (solo ? `The person designing ${host}` : seat === "a" ? "The first reader" : "The second reader");
+  const v = solo ? { we: "I", us: "me", our: "my" } : { we: "we", us: "us", our: "our" };
+  const We = solo ? "I" : "We";
+  const keepers = solo ? `the person designing ${host}` : `the people designing ${host}`;
+  const onlyKeepers = solo ? `Only the person designing ${host} sees it.` : `Only the people designing ${host} see it.`;
+  return {
+    land: true,
+    solo,
+    voice: v,
+    bring: {
+      yours: "What you are bringing",
+      open: "Open this one",
+      all: "What to bring",
+      back: "Everything to bring",
+      one: "something to bring",
+      small: "Small plants that help this tree",
+      notOpen: (label) => `${label} is part of the land, and not something to bring.`,
+      mapHint: "Tap a spot to open it. A lit spot has someone bringing it.",
+      mapLabel: "Map of the land. Lit spots are things someone is bringing. Press one to open it.",
+      noneOpen: "Nothing is open to bring yet. Come back soon.",
+      allTaken: "Everything has someone bringing it. Thank you. You can still offer something else, below.",
+      onlyKeepers,
+      noteLabel: `A note for ${host}, if you like`,
+      emailLabel: `Email, if you like. ${onlyKeepers}`,
+      askTitle: "Tell them you would like to bring it",
+      talkFirst: `Talk with ${v.us} first`,
+      talkFirstBody: `This one lasts a long time, so ${v.we} would like to talk with you before it is settled. Tell ${v.us} you would like to bring it, and ${v.we} will answer you.`,
+      asked: "Your ask is sent. The answer will show here.",
+      nameMissing: "Add your name, so it is clear who is bringing it.",
+      noMatch: `That did not match. If you chose this through a link you were sent, open that same link on this phone. If you chose it from the open link, type the name and the email exactly as you gave them, or ask ${keepers} to set your email on it.`,
+      fromUs: solo ? "From me" : "From us",
+      offerLead: `If your heart says something that is not on the list, tell ${v.us} here. A song, a seedling from your own tree, a loaf, a day of work.`,
+      offerSend: "Send it",
+      waitingAnswer: "Waiting for an answer.",
+      waitingRead: "Waiting to be read.",
+      placed: "It has a place on the map now",
+      noMoney: "Nothing here is bought or sold. What people bring is trees, tools and helping hands.",
+      gone: "That one is no longer here. The design may have changed a moment ago.",
+      goneButton: "See everything to bring",
+      chosen: "You are bringing it",
+      dayOne: "What you are bringing",
+      dayMany: "What you are bringing",
+    },
+    invite: {
+      cameToTell: `${We} came to tell you.`,
+      welcome: `Come as you are, and bring what your hands can carry. ${We} would love to plant this land with you.`,
+      comeOn: `${We} would love you to come.`,
+      tellYou: `${We} will tell you as soon as it is.`,
+    },
+    dayName: "The planting day",
+    host,
+    hostTitle: designTitle({ ...plan, kind: "land" }),
+    heading: designTitle({ ...plan, kind: "land" }),
+    dawn: "on the day",
+    groups: { ...WEDDING_GROUPS, day: "Trees and plants for the planting day", small: "Small plants at the foot of a tree", made: "Food, music and things made by hand", care: "Care for after a birth" },
+    visitingName: solo ? "Who I ask" : "Who we ask",
+    visiting: {
+      title: solo ? "Who I ask" : "Who we ask",
+      lead: "In the books people go to every door and say what they admire there, and that praise is what moves each family to choose what to bring. Write what you admire about each household before you ask them to the planting day.",
+      hand: "Praise what you see, and mean it.",
+      notForYou: "This page is for the people of this design. Your own page is your invitation.",
+      shareTitle: (c) => `An invitation from ${c}`,
+      guestShareTitle: `Come and plant with ${host}`,
+      guestShareText: `Come and choose a plant to bring for ${host}'s planting day.`,
+    },
+    invitation: {
+      heading: `Come and plant with ${v.us}`,
+      mapLabel: "The land from above. Glowing spots carry the names of people who have already chosen what to bring.",
+    },
+    declined: (h) => `Thank you from ${h}. This one cannot be placed right now.`,
+    day: {
+      notSet: "The day has not been set yet.",
+      onTheMorning: "On the day, this page will tell you when it is your turn.",
+      paperFirst: "Print the map and the cards the night before, and bring them with you. Paper still works when a phone does not.",
+      calmTitle: "The naming has begun",
+      calmLead: "The naming is about to begin.",
+      afterPlanting: "The trees will stand witness to the years ahead.",
+      turnLabel: designTitle({ ...plan, kind: "land" }),
+      justSaid: (_s, text) => `Just now: “${text}”`,
+    },
+    reader: {
+      name: "The naming",
+      lead: `Set the day, then read through the naming. When everyone is gathered, begin it from ${where}.`,
+      intro: `Stand at ${where} and say where each plant will go. Then everyone plants at once.`,
+      begin: "Begin the naming",
+      whoTitle: "Who reads",
+      whoLine: (speakers) => (solo ? "You name the plants." : speakers.length === 2 ? `${reader(speakers[0])} and ${reader(speakers[1])} take turns naming the plants.` : `${reader(speakers[0] ?? "a")} names the plants.`),
+      whoHint: "Change this in settings",
+      speaks: (s) => `${s} reads`,
+      speaker: reader,
+      last: "That is the last one. Then everyone plants.",
+      lastButton: "Now we plant",
+      empty: "Nothing has a place on the land yet, so there is no naming to read. Go on to the planting when you are ready.",
+      back: "Go back to the naming",
+      backTo: "speech",
+    },
+    print: {
+      mapTitle: "The planting day map",
+      mapHint: "The land in ink, every spot numbered, and who stands where.",
+      cardsHint: "Eight to a page, with dashed lines to cut along.",
+      stakesHint: "Up to twenty-four to a page, to tie to each stake.",
+    },
+  };
+}
+
+/** The words for this design: the wedding's own, or a planting day's. */
+export function dayWords(plan: WordsPlan): DayWords {
+  return plan.kind === "land" ? landWords(plan) : weddingWords(plan);
+}
+
+/** What a wedding says after the last plant is named. A planting day has no such page. */
+export const afterLastPlant = (plan: Plan, seat: Seat) => (plan.kind === "land" ? "" : togetherWords(plan, seat));
+
+/* ---------------- the seed held between the lips (item 1) ---------------- */
+
+export type SeedKind = "seed" | "root";
+
+/** Which plants carry the seed line: seeds, and bare root plants. The rule is the eve checklist's own. */
+export function seedKind(item: Pick<Item, "role" | "size" | "plantId">): SeedKind | null {
+  if (ROLE_KIND[item.role] !== "plant") return null;
+  if (item.size === "seed") return "seed";
+  const bare = item.size ? item.size === "bare-root" : !!plantById(item.plantId)?.bareRoot;
+  return bare ? "root" : null;
+}
+
+export const SEED = {
+  /** on the gift page and in the planting step */
+  seed: "In the books, a seed is held between the lips before it is planted, so the plant comes to know the one who plants it. You can do the same, or hold it in your closed hand for a moment.",
+  root: "In the books, a seed is held between the lips before it is planted, so the plant comes to know the one who plants it. With a bare root plant, you may hold it close to you for a moment before it goes in.",
+  /** on a printed card, where room is short */
+  cardSeed: "In the books, a seed held between the lips, or in a closed hand, comes to know the one who plants it.",
+  cardRoot: "In the books, a plant comes to know the one who plants it. You might hold it close for a moment before it goes in.",
+  title: "The books' teaching",
+  source: "Book 2, The Space of Love. Book 4, Co-Creation: The Space of Love. Book 1, What she said about the dachniks.",
+  cardSource: "Books 1, 2 and 4",
+} as const;
+
+export const seedLine = (kind: SeedKind) => SEED[kind];
+export const seedCardLine = (kind: SeedKind) => (kind === "seed" ? SEED.cardSeed : SEED.cardRoot);
+
+/* ---------------- the first shelter and table (item 5) ---------------- */
+
+export const FIRST_NIGHT = {
+  label: "Our first shelter and table",
+  note: "Hands to raise a simple shelter and lay a table, and the poles, boards and thatch to make them.",
+  qty: 6,
+  open: "Open it to the circle",
+  title: "A first shelter and table",
+  lead: "You have chosen to hold the books' teaching of the first night on the land. If you like, open one gift that the whole circle can take on together: hands and materials for a simple shelter, and a table laid.",
+  done: "It is open to the circle. You will find it among the gifts below.",
+  fromBooks: "From the books",
+} as const;
+
+/** The one open gift for the first shelter and table, as the registry adds it. */
+export const firstNightItem = (): ItemIn => ({ role: "work", label: FIRST_NIGHT.label, qty: FIRST_NIGHT.qty, when: "day", gift: { open: true, note: FIRST_NIGHT.note } });
+
+export const isFirstNight = (item: Pick<Item, "role" | "label">) => item.role === "work" && item.label.trim().toLowerCase() === FIRST_NIGHT.label.toLowerCase();
+
+/** The line from the books for the first shelter and table, and where it comes from. */
+export function firstNightFor(plan: WordsPlan): { line: string; source: string } {
+  if (plan.kind === "land") {
+    return {
+      line: "In the books, once the planting is done, the people raise a simple shelter on the new land before evening and then leave. The ones who made the land spend their first night there, with the young trees their circle has just planted all around them.",
+      source: "Book 6, The Book of Kin: A union of two",
+    };
+  }
+  return { line: PANELS["first-night"].paraphrase[0], source: PANELS["first-night"].source.join(". ") };
+}
+
+/* ---------------- gifts of care after a birth (item 16) ---------------- */
+
+export interface CareKind {
+  key: "meals" | "chores" | "company";
+  label: string;
+  role: "feast" | "work";
+  note: string;
+  choice: string;
+}
+
+export const CARE = {
+  round: "Care after a birth",
+  title: "Care for the first forty days",
+  lead: "In the books, after a birth the household looks after the mother for forty days, and others do everything else, so she can rest and nurse and look at her child. If it would help, you can ask your circle for a little care. Nobody sees it until you open it.",
+  source: CHILD_SOURCES.birthPlace,
+  firstDay: "The first day",
+  firstHint: "The day you expect to need care, or any day you choose. Four dates follow, ten days apart.",
+  kinds: [
+    { key: "meals", label: "A meal for the house", role: "feast", note: "Bring a meal that needs nothing more than warming, so no one has to cook that day.", choice: "Meals" },
+    { key: "chores", label: "An hour of house work", role: "work", note: "An hour of dishes, washing, sweeping or tending the garden, whatever the house needs that day.", choice: "House work" },
+    { key: "company", label: "An afternoon of company", role: "work", note: "Come and sit a while, hold the child if you are asked to, and go when it is time to rest.", choice: "Company" },
+  ] as CareKind[],
+  open: "Open these to the circle",
+  none: "Choose at least one kind of care.",
+  noDate: "Choose the first day.",
+  opened: "These are open to your circle now. You will find them below, with their dates.",
+  offsets: [0, 10, 20, 30] as number[],
+} as const;
+
+export const isCare = (item: Pick<Item, "round">) => item.round === CARE.round;
+
+/**
+ * The gifts of care the registry adds when the partners open them: each kind
+ * they chose, on four dates ten days apart from the first day. They are for
+ * a later time, so they never land on a planting day's cards or stakes.
+ */
+export function careItems(firstDay: string, keys: CareKind["key"][]): ItemIn[] {
+  const kinds = CARE.kinds.filter((k) => keys.includes(k.key));
+  return CARE.offsets.flatMap((off) =>
+    kinds.map((k) => ({ role: k.role, label: k.label, qty: 1, when: "later" as const, round: CARE.round, gift: { open: true, date: addDays(firstDay, off), note: k.note } })),
+  );
+}
+
+/** The day `offset` days after a YYYY-MM-DD date, as YYYY-MM-DD. Empty when the date is not one. */
+export function addDays(ymd: string, offset: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return "";
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) + offset * 86_400_000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/* ---------------- the visiting notice (item 9) ---------------- */
+
+/** Whole days from `now` (local) to a YYYY-MM-DD date. Null when it is not a date. Negative once it has passed. */
+export function daysUntil(ymd: string | undefined, now: Date = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd ?? "");
+  if (!m) return null;
+  const day = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((day - today) / 86_400_000);
+}
+
+export const VISITING_WEEKS = 6;
+
+export interface VisitingNotice {
+  /** "15 weeks to go" */
+  weeks: string;
+  /** the gentle note, only in the last six weeks and only for a house not yet told */
+  note?: string;
+}
+
+/**
+ * How long until the day, for a household card. Null with no date or when the
+ * day has gone by. In the last six weeks, a house that has not opened its
+ * invitation gets the books' note: the couple tell every house six weeks before.
+ */
+export function visitingNotice(plan: WordsPlan, date: string | undefined, opened: boolean, now: Date = new Date()): VisitingNotice | null {
+  const days = daysUntil(date, now);
+  if (days === null || days < 0) return null;
+  const weeks = days === 0 ? "The day is today" : days < 7 ? `${days} ${days === 1 ? "day" : "days"} to go` : `${Math.floor(days / 7)} ${Math.floor(days / 7) === 1 ? "week" : "weeks"} to go`;
+  const out: VisitingNotice = { weeks };
+  if (days <= VISITING_WEEKS * 7 && !opened) {
+    out.note =
+      plan.kind === "land"
+        ? "In the books, the people visit every house six weeks before the day. This house has not opened its invitation yet, so a visit may be welcome. (Book 8 part 2, Rites of Love: the deep teaching.)"
+        : "In the books, the couple visit every house six weeks before the day. This house has not opened its invitation yet, so a visit may be welcome. (Book 8 part 2, Rites of Love: Wedding rites, the deep teaching.)";
+  }
+  return out;
+}
+
+/* ---------------- later planting rounds (item 5 of this lane) ---------------- */
+
+export const LATER_NAME = "A later season";
+
+/** The round an item belongs to, by its name. */
+export const roundName = (item: Pick<Item, "round">) => item.round?.trim() || LATER_NAME;
+
+export interface Round {
+  name: string;
+  items: Item[];
+}
+
+/** The plants marked for a later season, grouped by round in the order they were added. Care gifts are not plants and never appear. */
+export function laterRounds(items: Item[]): Round[] {
+  const out: Round[] = [];
+  for (const it of items) {
+    if (ROLE_KIND[it.role] !== "plant" || it.when !== "later") continue;
+    const name = roundName(it);
+    const r = out.find((x) => x.name === name);
+    if (r) r.items.push(it);
+    else out.push({ name, items: [it] });
+  }
+  return out;
+}
+
+/** The calendar entry that calls a round's planting day. It is a gathering, so everyone in the circle can see it. */
+export const roundGatheringTitle = (name: string) => `Planting day: ${name}`;
+
+export const ROUNDS = {
+  title: "The next planting days",
+  lead: "Some plants wait for another season. Each round is its own list, and you can ask your circle to bring it, on a day you call.",
+  call: "Call this planting day",
+  change: "Change the date",
+  clear: "Take the date off",
+  dateLabel: "The date of this planting day",
+  noDate: "No date yet",
+  read: "Read this round",
+  readLead: "Read the plants of this round aloud, one by one. This reading stays on your phone. Each person marks their own plant in the ground.",
+  guestHeading: "Plants you are bringing for later",
+  guestLead: "These plants wait for their season. Each has a number on its own list, and a walk from the gate.",
+  mark: "It is in the ground",
+  marked: "It is in the ground. Thank you.",
+  unmark: "Not yet",
+  back: "Back to the day",
+  finish: "This round is read",
+} as const;
+
+/** The print stage of a land design that has called a planting day. */
+export const PLANTING_PRINT = {
+  lead: "Print what you need to carry to the land: the map, the plant list, a card for each person bringing a plant and a label for each stake.",
+  pack: "The pack, as it will print",
+} as const;
+
+/* ---------------- calling a planting day (item 36) ---------------- */
+
+export const PLANTING_CALL = {
+  title: "A planting day",
+  what: "A planting day is when the people you ask come with trees and tools, and everyone plants at once. You can design a Space of Love on your own, and ask others when you are ready. In the books, a person alone can begin with the smallest piece, one tree, and a friend comes with others to help finish an unfinished domain.",
+  source: "Book 3, Put your vision of happiness into practice. Book 1, The story of Svetlana and Ivan.",
+  opens: "Calling one adds four parts for you: Who we ask, The circle, Gatherings and The planting day. The people you ask are sent their own invitation, they open their links just as people do for any gathering, and they can follow Living on it too.",
+  call: "Call a planting day",
+  called: "You have called a planting day.",
+  calledLead: "Your people can be asked, and the circle, the gatherings and the day are open to you.",
+  off: "Call it off",
+  offQuestion: "Call off the planting day? The circle and the day close, and your design stays as it is.",
+  offYes: "Yes, call it off",
+  holds: "People are already bringing plants to this day, so it has to stay for now. If you need to call it off, tell them first, then let their choices go in the circle.",
+  gone: "The planting day is called off. Your design is unchanged.",
+  go: "Open who we ask",
+  /** the same two lines for one person designing alone, who is never "we" */
+  opensAlone: "Calling one adds four parts for you: Who I ask, The circle, Gatherings and The planting day. The people you ask are sent their own invitation, they open their links just as people do for any gathering, and they can follow Living on it too.",
+  goAlone: "Open who I ask",
+  /** while it is held: where each choice can be let go */
+  toCircle: "Open the circle",
+} as const;
+
+/** A planting day stays while anyone is bringing a plant: the step refuses, and the screen says so kindly before it comes to that. */
+export const callOffBlocked = (claims: readonly unknown[]) => claims.length > 0;

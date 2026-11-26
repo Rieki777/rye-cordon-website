@@ -16,31 +16,103 @@ export interface Who {
   name?: string;
   /** how to refer to them in a sentence: "Sarah", or "the Goddess" when no name was given */
   call: string;
-  /** the full form for headings and print: "Sarah, Goddess", or "Goddess" */
+  /** how they are named where there is room for one name: "Sarah", or "Goddess" when no name was given */
   full: string;
 }
 
 export function who(plan: Couple, seat: Seat): Who {
   const s = plan.couple.seats[seat];
   const name = s.name?.trim() || undefined;
-  return { word: s.word, name, call: name ?? `the ${s.word}`, full: name ? `${name}, ${s.word}` : s.word };
+  return { word: s.word, name, call: name ?? `the ${s.word}`, full: name ?? s.word };
 }
 
-/** "Sarah and John", "Sarah and a God", or "A Goddess and a God" */
+/**
+ * One person designing a land on their own: nobody has joined them yet. Every
+ * screen asks this before it says "the two of you", "us" or "our". A wedding
+ * is always two people, even before the second one opens the link.
+ */
+export const designingAlone = (plan: Pick<Plan, "couple" | "kind">): boolean => plan.kind === "land" && !plan.couple.seats.b.joined;
+
+/**
+ * "Sarah and John", or "A Goddess and a God" before any name is given. While
+ * only one name is given, that one name stands alone ("Sarah"), never "Sarah
+ * and a God": the second is named once they give a name.
+ */
 export function coupleTitle(plan: Couple): string {
   const a = who(plan, "a");
   const b = who(plan, "b");
   if (a.name && b.name) return `${a.name} and ${b.name}`;
-  if (a.name) return `${a.name} and a ${b.word}`;
-  if (b.name) return `A ${a.word} and ${b.name}`;
+  if (a.name) return a.name;
+  if (b.name) return b.name;
   return `A ${a.word} and a ${b.word}`;
 }
 
-/** For print and headings: "Sarah, Goddess, and John, God" */
+/**
+ * The kind of words a design's things are named in. A land design, and a
+ * couple already together who marry a land (`couple.together`), have no
+ * wedding: their mound is "The mound", never "The wedding mound".
+ */
+export const namingKind = (plan: { kind?: Plan["kind"]; couple?: { together?: boolean } }): "wedding" | "land" => (plan.kind === "land" || plan.couple?.together ? "land" : "wedding");
+
+/** A design with no wedding in it: a land design, or a couple already together marrying a land. */
+export const noWedding = (plan: { kind?: Plan["kind"]; couple?: { together?: boolean } }): boolean => namingKind(plan) === "land";
+
+/** How a wedding's own sentences are said for a couple already together: the day, the mound, their Space of Love. */
+const UNWED: [RegExp, string][] = [
+  [/\bThe wedding day\b/g, "The day"],
+  [/\bthe wedding day\b/g, "the day"],
+  [/\bwedding mound\b/g, "mound"],
+  [/\bAfter the wedding\b/g, "After the day"],
+  [/\bbefore the wedding\b/g, "before the day"],
+  [/\bEvery wedding\b/g, "Every Space of Love"],
+  [/\bThis wedding\b/g, "This Space of Love"],
+  [/\bthis wedding\b/g, "this Space of Love"],
+  [/\bYour wedding\b/g, "Your Space of Love"],
+  [/\byour wedding\b/g, "your Space of Love"],
+  [/\bthe whole wedding\b/g, "the whole Space of Love"],
+  [/\bA wedding\b/g, "A Space of Love"],
+  [/\btheir own wedding\b/g, "their own Space of Love"],
+  [/\bthe wedding\b/g, "the day"],
+];
+
+/**
+ * A wedding's sentence as a couple already together hears it. They chose each
+ * other long ago and marry a land, so nothing they read says wedding. Every
+ * other design gets the sentence as it is.
+ */
+export function unwed(plan: { kind?: Plan["kind"]; couple?: { together?: boolean } }, text: string): string {
+  if (plan.kind === "land" || !plan.couple?.together) return text;
+  return UNWED.reduce((t, [re, to]) => t.replace(re, to), text);
+}
+
+/**
+ * Who signed a note, as the reader sees it. A wedding signs with the partner's
+ * name or their word ("the Goddess"). A land design never shows a seat word:
+ * a partner's note is signed with their name when there is one, "me" for the
+ * one reading their own note, and nothing at all otherwise (""). A household's
+ * or a guest's note keeps the name they wrote.
+ */
+export function noteBy(plan: Pick<Plan, "couple" | "kind">, note: { by: "partner" | "guest"; seat?: Seat; name: string }, reader?: Seat): string {
+  if (note.by !== "partner" || plan.kind !== "land") return note.name;
+  const seat = note.seat;
+  const name = seat ? plan.couple.seats[seat].name?.trim() : undefined;
+  if (name) return name;
+  return seat && reader && seat === reader ? "me" : "";
+}
+
+/**
+ * For print and headings: "Sarah and John, Space of Love design". God and
+ * Goddess stand where we would otherwise say he or she. Once a name is given,
+ * the name is what we use.
+ */
 export function coupleFull(plan: Couple): string {
-  const a = who(plan, "a");
-  const b = who(plan, "b");
-  return a.name || b.name ? `${a.full}, and ${b.full}` : `${a.word} and ${b.word}`;
+  return `${coupleTitle(plan)}, Space of Love design`;
+}
+
+/** The name of a design: a land design's own name, or the couple's heading. */
+export function designTitle(plan: Pick<Plan, "couple" | "kind" | "name">): string {
+  if (plan.kind === "land") return plan.name?.trim() || "A land design";
+  return coupleFull(plan);
 }
 
 /** How `seat` is spoken of by their beloved: "my beloved Goddess" */

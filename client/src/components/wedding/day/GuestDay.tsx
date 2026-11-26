@@ -10,15 +10,18 @@ import { useMemo } from "react";
 import { Button, Card, Empty, Hand, Page } from "@/components/wedding/kit";
 import LandMap from "@/components/wedding/map/LandMap";
 import { useStage } from "@/components/wedding/nav";
-import { useWedding } from "@/components/wedding/store";
+import { usePace, useWedding } from "@/components/wedding/store";
+import { num } from "@/components/wedding/kit/num";
 import { DAY } from "@shared/wedding/copy";
+import { ROUNDS, dayWords, laterRounds, roundName, seedKind } from "@shared/wedding/dayWords";
+import { SeedNote } from "@/components/wedding/circle/ui";
 import { itemName } from "@shared/wedding/geometry";
-import { speechLines, spotNumbers, walkTo } from "@shared/wedding/land";
-import { coupleTitle, firstName } from "@shared/wedding/terms";
+import { spotNumbers, walkTo } from "@shared/wedding/land";
+import { firstName, namingKind } from "@shared/wedding/terms";
 import type { Item } from "@shared/wedding/types";
 import { Big, Label, OfflineLine, Quiet } from "./bits";
 import { useBuzzOnTurn, useOnline, useWakeLock } from "./hooks";
-import { careLine, claimsToArrive, scrub, seasonOf, speakerFor, speakerName, stretchText, whenText } from "./logic";
+import { careLine, claimsToArrive, dayLines, plantingSplit, roundLines, scrub, seasonOf, speakerFor, stretchText, whenText } from "./logic";
 
 function useGuestFacts() {
   const { view, error } = useWedding();
@@ -28,7 +31,7 @@ function useGuestFacts() {
   const mine = useMemo(() => claims.filter((c) => c.mine && !c.pending), [claims]);
   const byItem = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
   const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
-  const lines = useMemo(() => speechLines(plan, day, claims), [plan, day, claims]);
+  const lines = useMemo(() => dayLines(plan, day, claims), [plan, day, claims]);
   // one entry for each of my gifts that goes in on the day
   const gifts = useMemo(
     () =>
@@ -38,7 +41,8 @@ function useGuestFacts() {
       }),
     [mine, byItem, spots],
   );
-  return { view, plan, day, claims, mine, byItem, spots, lines, gifts, offline: error === "offline" || !online };
+  const w = dayWords(plan);
+  return { view, plan, day, claims, mine, byItem, spots, lines, gifts, w, offline: error === "offline" || !online };
 }
 type Facts = ReturnType<typeof useGuestFacts>;
 
@@ -48,17 +52,18 @@ function Gift({ f, g, children }: { f: Facts; g: Facts["gifts"][number]; childre
   return (
     <Card className="mt-3" as="article">
       <div className="flex items-start gap-3">
-        <span className="flex h-14 min-w-14 flex-none items-center justify-center rounded-full border-2 border-[#2B2419] px-1 text-[1.5rem] font-semibold" aria-label={g.spot !== undefined ? `Spot ${g.spot}` : "No spot"}>
+        <span role="img" className="flex h-14 min-w-14 flex-none items-center justify-center rounded-full border-2 border-[#2B2419] px-1 text-[1.5rem] font-semibold" aria-label={g.spot !== undefined ? `Spot ${g.spot}` : "No spot"}>
           {g.spot ?? "Gate"}
         </span>
         <div className="min-w-0">
-          <h3 className="m-0 text-[1.4rem] font-semibold leading-tight">{scrub(g.item.label) || itemName(g.item)}</h3>
+          <h3 className="m-0 text-[1.4rem] font-semibold leading-tight">{scrub(g.item.label) || itemName(g.item, namingKind(f.plan))}</h3>
           {g.claim.qty > 1 ? <p className="m-0 text-[#4A3F30]">You are bringing {g.claim.qty}.</p> : null}
         </div>
       </div>
       <p className="mt-3 text-[1.1rem]">{walkTo(g.item, f.plan)}</p>
       {stretch ? <p className="mt-1 text-[1.1rem] font-medium">{stretch}</p> : null}
       {care ? <p className="mt-1 text-[1.05rem] text-[#4A3F30]">{care}</p> : null}
+      {seedKind(g.item) ? <SeedNote kind={seedKind(g.item)!} className="mt-2 text-[1.05rem] text-[#4A3F30]" /> : null}
       {children}
     </Card>
   );
@@ -70,11 +75,11 @@ function Before({ f }: { f: Facts }) {
   const { href } = useStage();
   const { day } = f;
   return (
-    <Page title="The wedding day" lead={whenText(day) ? `${whenText(day)}${day.placeName ? `, ${scrub(day.placeName)}` : ""}.` : "The couple have not set the day yet."} hand="Come as you are, and bring what your hands can carry.">
+    <Page title={f.w.dayName} lead={whenText(day) ? `${whenText(day)}${day.placeName ? `, ${scrub(day.placeName)}` : ""}.` : f.w.day.notSet} hand="Come as you are, and bring what your hands can carry.">
       {f.offline ? <OfflineLine /> : null}
       <section aria-labelledby="yg">
         <h2 id="yg" className="m-0 mt-4 text-[1.5rem] font-medium">
-          {f.gifts.length > 1 ? "Your gifts" : "Your gift"}
+          {f.gifts.length > 1 ? f.w.bring.dayMany : f.w.bring.dayOne}
         </h2>
         {f.gifts.length ? (
           f.gifts.map((g) => <Gift key={g.claim.id} f={f} g={g} />)
@@ -82,8 +87,9 @@ function Before({ f }: { f: Facts }) {
           <Empty action={<Button href={href("circle")}>See what is still open</Button>}>You are not bringing anything yet. If something calls to you, you can still choose it.</Empty>
         )}
       </section>
-      <p className="mt-6 rounded-lg border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-2 text-[1.05rem]">{DAY.paperFirst}</p>
-      <p className="mt-3 text-[#4A3F30]">On the morning, this page will tell you when it is your turn.</p>
+      <p className="mt-6 rounded-lg border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-2 text-[1.05rem]">{f.w.day.paperFirst}</p>
+      <p className="mt-3 text-[#4A3F30]">{f.w.day.onTheMorning}</p>
+      <LaterRounds f={f} />
     </Page>
   );
 }
@@ -103,7 +109,7 @@ function YourTurn({ f }: { f: Facts }) {
   );
   const myName = firstName(f.mine.find((c) => c.id === ids[0])?.name ?? "");
   const said = at >= 0 ? lines[at] : undefined;
-  const speaker = speakerName(plan, speakerFor(plan.settings.speakers, at));
+  const speaker = f.w.reader.speaker(speakerFor(plan.settings.speakers, at));
   const arrive = async () => {
     for (const id of ids) await act({ step: "day.arrive", claimId: id, here: true });
   };
@@ -112,7 +118,7 @@ function YourTurn({ f }: { f: Facts }) {
       <div className="wr mx-auto flex min-h-full w-full max-w-5xl flex-col gap-3 !bg-transparent px-5 pb-8 pt-5 md:flex-row md:items-start md:gap-8 md:pt-10">
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <Label>
-            {scrub(coupleTitle(plan))}
+            {scrub(f.w.day.turnLabel)}
             {day.date ? ` · ${whenText({ date: day.date })}` : ""}
           </Label>
           <h1 className="m-0 text-[clamp(3rem,9vw,5.5rem)] font-semibold leading-none tracking-[-0.015em]">
@@ -126,7 +132,7 @@ function YourTurn({ f }: { f: Facts }) {
           <p className="m-0 text-[1.15rem] text-[#4A3F30]">{item ? walkTo(item, plan) : ""}</p>
           {said ? (
             <Hand className="!text-[1.6rem] !text-[#1F4A4A]">
-              {speaker} just said: “{said.text}”
+              {f.w.day.justSaid(speaker, said.text)}
             </Hand>
           ) : null}
           <div className="mt-auto pt-3">
@@ -150,23 +156,40 @@ function YourTurn({ f }: { f: Facts }) {
   );
 }
 
+/** How often a phone in the circle asks for news while the speech is read (the day itself asks every 2.5 seconds). */
+export const SPEECH_PACE_MS = 1200;
+
+/** The top of the speech screen once a household is standing on its spot. */
+export const ON_SPOT = {
+  title: "You are on your spot",
+  line: "Stay there and listen. When everyone is standing, you all plant together.",
+};
+
 function Calm({ f }: { f: Facts }) {
   const { act } = useWedding();
   const { day, lines, gifts } = f;
   const n = lines.length;
   const at = Math.min(Math.max(0, day.at), Math.max(0, n - 1));
   const line = lines[at];
+  // once they are standing on their spot, the top of the screen says so, where a phone can see it
+  const standing = gifts.some((g) => f.day.arrived.includes(g.claim.id));
   return (
-    <Page title="The speech has begun" lead={line ? line.text : "The couple are about to begin."}>
+    <Page title={standing ? ON_SPOT.title : f.w.day.calmTitle} lead={line ? line.text : f.w.day.calmLead}>
       {f.offline ? <OfflineLine /> : null}
+      {standing ? (
+        <p className="mt-3 flex items-center gap-2 text-[1.2rem] font-semibold text-[#234029]" role="status" data-on-spot>
+          <span aria-hidden className="inline-block h-4 w-4 flex-none rounded-full bg-[#2F5236]" />
+          {ON_SPOT.line}
+        </p>
+      ) : null}
       {n ? (
         <p className="mt-4 text-[1.3rem] font-medium" role="status">
-          {at + 1} of {n} plants named.
+          {at + 1} of {n} named.
         </p>
       ) : null}
       <section aria-labelledby="mg">
         <h2 id="mg" className="m-0 mt-6 text-[1.5rem] font-medium">
-          {gifts.length > 1 ? "Your gifts" : "Your gift"}
+          {gifts.length > 1 ? f.w.bring.dayMany : f.w.bring.dayOne}
         </h2>
         {gifts.length ? (
           gifts.map((g) => {
@@ -178,7 +201,7 @@ function Calm({ f }: { f: Facts }) {
                 {arrivedHere ? (
                   <p className="mt-3 flex items-center gap-2 text-[1.2rem] font-semibold text-[#234029]" role="status">
                     <span aria-hidden className="inline-block h-4 w-4 rounded-full bg-[#2F5236]" />
-                    You are on your spot.
+                    You are standing here.
                   </p>
                 ) : passed ? (
                   <div className="mt-3">
@@ -205,6 +228,8 @@ function Calm({ f }: { f: Facts }) {
 
 function Speech({ f }: { f: Facts }) {
   useWakeLock(true);
+  // the reader moves on every few seconds, so this screen asks more often while the speech is read
+  usePace(SPEECH_PACE_MS);
   const at = Math.min(Math.max(0, f.day.at), Math.max(0, f.lines.length - 1));
   const line = f.lines[at];
   const ids = claimsToArrive(
@@ -233,8 +258,9 @@ function Planting({ f }: { f: Facts }) {
             <Card key={g.item.id} className="mt-4" tone={on ? "selected" : "plain"} as="article">
               <p className="m-0 text-[1.3rem] font-semibold">
                 {g.spot !== undefined ? `Spot ${g.spot}: ` : ""}
-                {scrub(g.item.label) || itemName(g.item)}
+                {scrub(g.item.label) || itemName(g.item, namingKind(f.plan))}
               </p>
+              {seedKind(g.item) ? <SeedNote kind={seedKind(g.item)!} className="mt-2 text-[1.05rem] text-[#4A3F30]" /> : null}
               <div className="mt-3">
                 {on ? (
                   <>
@@ -259,13 +285,80 @@ function Planting({ f }: { f: Facts }) {
 
 function Done({ f }: { f: Facts }) {
   const { href } = useStage();
+  // the land is called planted only when it is: a day closed with plants still out of the ground says so
+  const { plants } = plantingSplit(f.plan, f.day);
+  const done = plants.filter((r) => f.day.planted.includes(r.item.id)).length;
+  const whole = done >= plants.length;
   return (
-    <Page title="The land is planted" lead={DAY.afterPlanting}>
+    <Page title={whole ? "The land is planted" : `${f.w.dayName} is closed`} lead={whole ? f.w.day.afterPlanting : `${num(done)} of ${num(plants.length)} plants are marked as planted.`}>
       {f.offline ? <OfflineLine /> : null}
       <Button size="large" href={href("living")}>
         Open the living map
       </Button>
+      <LaterRounds f={f} />
     </Page>
+  );
+}
+
+/* ---------------- the plants that wait for a later season ---------------- */
+
+/**
+ * The plants this person is bringing for a later round, each with its number
+ * on that round's own list and its walk from the gate. A planting day for a
+ * later round has no gold "your turn" that every phone follows, because the
+ * model does not say which round the day is on. Each person marks their own
+ * plant in the ground. A wedding shows this only once its day is done.
+ */
+function LaterRounds({ f }: { f: Facts }) {
+  const { act } = useWedding();
+  const show = f.plan.kind === "land" || f.day.phase === "done";
+  const rounds = laterRounds(f.plan.items);
+  const mine = new Set(f.mine.map((c) => c.itemId));
+  if (!show) return null;
+  const mineRounds = rounds
+    .map((r) => ({ ...r, ...roundLines(f.plan, f.day, f.claims, r.name), held: r.items.filter((i) => mine.has(i.id)) }))
+    .filter((r) => r.held.length > 0);
+  if (!mineRounds.length) return null;
+  return (
+    <section aria-labelledby="later-h" className="mt-8" data-later-rounds>
+      <h2 id="later-h" className="m-0 text-[1.5rem] font-medium">
+        {ROUNDS.guestHeading}
+      </h2>
+      <p className="mt-1 text-[#4A3F30]">{ROUNDS.guestLead}</p>
+      {mineRounds.map((r) => (
+        <div key={r.name} className="mt-4">
+          <Label>{roundName({ round: r.name })}</Label>
+          {r.held.map((item) => {
+            const spot = r.lines.find((l) => l.itemId === item.id)?.spot;
+            const on = f.day.planted.includes(item.id);
+            return (
+              <Card key={item.id} className="mt-2" tone={on ? "selected" : "plain"} as="article">
+                <p className="m-0 text-[1.3rem] font-semibold">
+                  {spot !== undefined ? `Spot ${spot}: ` : ""}
+                  {scrub(item.label) || itemName(item, namingKind(f.plan))}
+                </p>
+                <p className="mt-2 text-[1.05rem]">{walkTo(item, f.plan)}</p>
+                {seedKind(item) ? <SeedNote kind={seedKind(item)!} className="mt-2 text-[1.05rem] text-[#4A3F30]" /> : null}
+                <div className="mt-3">
+                  {on ? (
+                    <>
+                      <p className="m-0 mb-2 text-[1.2rem] font-semibold text-[#234029]" role="status">
+                        {ROUNDS.marked}
+                      </p>
+                      <Quiet onClick={() => void act({ step: "item.planted", itemId: item.id, planted: false })}>{ROUNDS.unmark}</Quiet>
+                    </>
+                  ) : (
+                    <Big size="large" onClick={() => void act({ step: "item.planted", itemId: item.id, planted: true })}>
+                      {ROUNDS.mark}
+                    </Big>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -283,7 +376,8 @@ export default function GuestDay() {
     case "speech":
       return <Speech f={f} />;
     case "words":
-      return <Words f={f} />;
+      // a planting day has no words step: it goes straight to planting
+      return f.w.land ? <Planting f={f} /> : <Words f={f} />;
     case "planting":
       return <Planting f={f} />;
     case "done":

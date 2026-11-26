@@ -10,13 +10,14 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { applyStep } from "@shared/wedding/apply";
+import { applyStep, withLandImage } from "@shared/wedding/apply";
 import { demoDocs } from "@shared/wedding/demo";
-import { StepError, stepSchema, type Step, type StepErrorCode } from "@shared/wedding/steps";
-import type { Actor, Docs, Links, View, Word } from "@shared/wedding/types";
+import { StepError, stepSchema, type Step } from "@shared/wedding/steps";
+import type { LibraryAnswer } from "@shared/wedding/library";
+import type { Actor, Docs, Links, View } from "@shared/wedding/types";
 import { viewFor } from "@shared/wedding/view";
+import { GroundContext } from "./map/view";
 
-export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down";
 export type Status = "loading" | "ready" | "closed" | "resting" | "gone" | "offline";
 
 /** Kind words for each refusal. Screens show `TROUBLE[error]`. */
@@ -25,10 +26,10 @@ export const TROUBLE: Record<Trouble, string> = {
   "not-found": "That is no longer here. Someone may have changed it a moment ago.",
   "not-yours": "That gift is in someone else's hands.",
   taken: "Someone has just taken that one. Have a look at what is still open.",
-  full: "This wedding has as many of those as it can hold.",
+  full: "This design has as many of those as it can hold.",
   "has-claims": "Someone is already bringing this, so it has to stay for now.",
   bad: "Something in that did not fit. Have another look and try again.",
-  resting: "This wedding is resting for now.",
+  resting: "This design is resting for now.",
   closed: "This page has closed. Open your link again to come back in.",
   offline: "No signal just now. Your printed pages have everything you need.",
   "slow-down": "That was a lot at once. Give it a minute and try again.",
@@ -48,6 +49,49 @@ export interface WeddingCtx {
   refresh: () => Promise<void>;
   /** Ask for faster or slower refreshing while a screen is open. Returns a function that undoes it. */
   pace: (ms: number) => () => void;
+  /**
+   * The ground picture under the map, as an address an <image> can show, or
+   * null when there is none (or it is still on its way). Pass it to LandMap.
+   */
+  ground: string | null;
+  /**
+   * Lay a new ground picture under the map (partners only). Give it a picture
+   * already made small by `shrinkPicture`. Resolves false when it was refused.
+   * To remove the picture: act({ step: "land.set", image: null }).
+   */
+  setGround: (picture: { blob: Blob; w: number; h: number }) => Promise<boolean>;
+  /**
+   * Send a photo to keep with a journal note (give it a picture already made
+   * small by `shrinkPicture(file, 1600)`). Resolves with what `journal.add`
+   * needs as `photo`, or null when it was refused.
+   */
+  addPhoto: (picture: { blob: Blob; w: number; h: number }) => Promise<{ id: string; w: number; h: number } | null>;
+  /** Fetch one journal photo as an address an <img> can show. The caller revokes it. Null when it cannot be had. */
+  photoUrl: (id: string) => Promise<string | null>;
+  /**
+   * Share this design with everyone (partners only), renew its public copy, or
+   * make it private again with null. What becomes public is listed in the
+   * commons contract: the map and a few words, never the people.
+   */
+  share: (input: { title: string; about?: string; by?: string; picture?: boolean } | null) => Promise<boolean>;
+  /**
+   * Which wild neighbors have been recorded near this land (from GBIF, by the
+   * rounded place). `offline` means it could not be asked. The sample is always offline.
+   */
+  neighbors: () => Promise<{ seen: Record<string, number>; credit: string; offline?: true }>;
+  /**
+   * Ask the open data about a place (partners only): its ecoregion, climate,
+   * rain, frost, wind and hardiness zone. The pin is rounded to about ten
+   * kilometers before it is kept. Resolves false when it could not be done.
+   * To forget the place: findPlace(null).
+   */
+  findPlace: (pin: { lat: number; lon: number } | null, opts?: { exact?: { lat: number; lon: number } }) => Promise<boolean>;
+  /**
+   * Look a plant up by name in the open plant library (Permapeople.org,
+   * CC BY-SA 4.0). `offline` in the answer means the library could not be
+   * reached: fall back to our own plants. The sample is always offline.
+   */
+  library: (q: string, layer?: number) => Promise<LibraryAnswer>;
   /** true in the sample wedding: everything works, nothing is saved */
   sample: boolean;
   /** the start of every address in this wedding: "/w/abc123" or "/games/wedding/sample" */
@@ -70,71 +114,12 @@ export function usePace(ms: number) {
 
 /* ---------------- talking to the server ---------------- */
 
-type Reply<T> = { ok: true; data: T; status: number } | { ok: false; error: Trouble; status: number };
-
-async function call<T>(method: "GET" | "POST", path: string, sid: string | null, body?: unknown): Promise<Reply<T>> {
-  try {
-    const res = await fetch(`/api/w${path}`, {
-      method,
-      credentials: "same-origin",
-      headers: {
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        "X-Wedding": sid ?? "new",
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    if (res.status === 204) return { ok: true, data: undefined as T, status: 204 };
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    if (!res.ok) {
-      const code = (data.error ?? (res.status === 401 ? "closed" : res.status === 429 ? "slow-down" : "bad")) as Trouble;
-      return { ok: false, error: code in TROUBLE ? code : "bad", status: res.status };
-    }
-    return { ok: true, data: data as T, status: res.status };
-  } catch {
-    return { ok: false, error: "offline", status: 0 };
-  }
-}
-
-export interface NewWeddingInput {
-  a: { word: Word; name?: string };
-  b: { word: Word; name?: string };
-  ownWords?: string;
-  email?: string;
-  /** honeypot: stays empty */
-  company?: string;
-  startedAt?: number;
-}
-
-/** The calls that happen before there is a wedding to provide. */
-export const weddingApi = {
-  create: (input: NewWeddingInput) => call<{ sid: string; view: View; links: Links }>("POST", "", null, input),
-  open: (how: { key: string } | { magic: string }) => call<{ sid: string; view: View }>("POST", "/open", null, how),
-  magic: (email: string) => call<{ ok: true }>("POST", "/magic", null, { email }),
-  report: (sid: string, reason: string) => call<{ ok: true }>("POST", "/report", sid, { reason }),
-};
-
-/** A full address for a key: what a person copies and sends. */
-export const linkFor = (key: string) => `${window.location.origin}/w#${key}`;
-
-/**
- * Read the key out of a wedding link's address ("/w#<key>" or "/w#m.<token>").
- * The part after # never reaches the server on its own.
- */
-export function keyFromHash(hash: string): { key: string } | { magic: string } | null {
-  const h = hash.replace(/^#/, "").trim();
-  if (!h) return null;
-  if (h.startsWith("m.")) return { magic: h.slice(2) };
-  return /^[A-Za-z0-9_-]{16,64}$/.test(h) ? { key: h } : null;
-}
+// the request helper and the calls before a wedding live in api.ts, light enough for the page that opens a link
+import { call, firstViews, type Trouble } from "./api";
+import { GIVE_UP_MS, isOlder, maySend, nextDelay } from "./poll";
+export { call, firstViews, keepsAlive, keyFromHash, linkFor, weddingApi, type NewWeddingInput, type Trouble } from "./api";
 
 const versions = (v: View["v"]) => [v.plan, v.circle, v.day, v.after, ...(v.couple !== undefined ? [v.couple] : [])].join(".");
-
-/**
- * The newest view of each wedding this tab has seen, by sid. The page that
- * creates or opens a wedding puts the first one here, so the first screen
- * draws without a second fetch, and the provider keeps it current after that.
- */
-export const firstViews = new Map<string, View>();
 
 /* ---------------- a real wedding ---------------- */
 
@@ -173,38 +158,74 @@ export function WeddingProvider({
     [sid],
   );
 
-  const refresh = useCallback(async () => {
+  // once a design is deleted it stays deleted on this screen: no later poll may call it "closed"
+  const goneRef = useRef(false);
+
+  // the polls still on their way, by when each was sent
+  const inFlight = useRef<number[]>([]);
+
+  /** Ask for anything newer. True when the answer changed what this screen holds. */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (goneRef.current) return false;
     const have = viewRef.current;
-    const r = await call<View>("GET", have ? `/me?v=${versions(have.v)}` : "/me", sid);
+    const sent = Date.now();
+    inFlight.current.push(sent);
+    let r: Awaited<ReturnType<typeof call<View>>>;
+    try {
+      r = await call<View>("GET", have ? `/me?v=${versions(have.v)}` : "/me", sid, undefined, { timeoutMs: GIVE_UP_MS });
+    } finally {
+      const i = inFlight.current.indexOf(sent);
+      if (i >= 0) inFlight.current.splice(i, 1);
+    }
+    // an answer that was already on its way when the design was deleted changes nothing
+    if (goneRef.current) return false;
     if (r.ok) {
-      if (r.status !== 204) take(r.data);
-      else setStatus("ready");
-      return;
+      if (r.status === 204 || !r.data?.v) {
+        setStatus("ready");
+        return false;
+      }
+      // a slow answer that left the server before the one on screen is dropped, so the screen never steps back
+      if (isOlder(r.data.v, viewRef.current?.v)) return false;
+      const changed = !viewRef.current || versions(r.data.v) !== versions(viewRef.current.v);
+      take(r.data);
+      return changed;
     }
     if (r.error === "offline") {
       // keep showing what we have; a guest at dawn may be out of signal
       if (!have) setStatus("offline");
-      return;
+      return false;
     }
     setStatus(r.error === "closed" ? "closed" : r.error === "resting" ? "resting" : r.status === 404 ? "gone" : have ? "ready" : "closed");
+    return false;
   }, [sid, take]);
 
-  // the first load, then steady polling that rests while the tab is hidden
+  // the first load, then steady polling that rests while the tab is hidden. A poll goes out on time even while
+  // a slow one is still on its way (see poll.ts), and the next look comes sooner after a change.
   useEffect(() => {
-    void refresh();
+    let stopped = false;
     let t: number | undefined;
-    const loop = () => {
-      t = window.setTimeout(async () => {
-        if (!document.hidden) await refresh();
-        loop();
-      }, tick);
+    const schedule = (ms: number) => {
+      window.clearTimeout(t);
+      t = window.setTimeout(beat, ms);
     };
-    loop();
+    const beat = () => {
+      if (stopped) return;
+      if (document.hidden || !maySend(Date.now(), inFlight.current, tick)) return schedule(tick);
+      schedule(tick);
+      void refresh().then(
+        (changed) => {
+          if (!stopped && changed) schedule(nextDelay(tick, true));
+        },
+        () => {},
+      );
+    };
+    beat();
     const onShow = () => {
-      if (!document.hidden) void refresh();
+      if (!document.hidden) beat();
     };
     document.addEventListener("visibilitychange", onShow);
     return () => {
+      stopped = true;
       window.clearTimeout(t);
       document.removeEventListener("visibilitychange", onShow);
     };
@@ -233,6 +254,7 @@ export function WeddingProvider({
         return null;
       }
       if (r.data.deleted) {
+        goneRef.current = true;
         setStatus("gone");
         return { deleted: true };
       }
@@ -252,18 +274,164 @@ export function WeddingProvider({
     return r.ok ? r.data : null;
   }, [sid]);
 
+  const findPlace = useCallback<WeddingCtx["findPlace"]>(
+    async (pin, opts) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      // the exact spot goes along only when the person ticked the box: it is used once for the slope and never kept
+      const r = await call<{ view: View }>("POST", "/place", sid, pin ? { lat: pin.lat, lon: pin.lon, ...(opts?.exact ? { exact: opts.exact } : {}) } : { forget: true });
+      setBusy((n) => n - 1);
+      if (!r.ok) {
+        setError(r.error);
+        return false;
+      }
+      take(r.data.view);
+      return true;
+    },
+    [sid, take],
+  );
+
+  const addPhoto = useCallback<WeddingCtx["addPhoto"]>(
+    async ({ blob, w, h }) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      try {
+        const res = await fetch(`/api/w/photo?w=${Math.round(w)}&h=${Math.round(h)}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": blob.type || "image/jpeg", "X-Wedding": sid },
+          body: blob,
+        });
+        const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+        if (!res.ok || !data.id) {
+          const code = (data.error ?? (res.status === 401 ? "closed" : res.status === 429 ? "slow-down" : "bad")) as Trouble;
+          setError(code in TROUBLE ? code : "bad");
+          return null;
+        }
+        return { id: data.id, w: Math.round(w), h: Math.round(h) };
+      } catch {
+        setError("offline");
+        return null;
+      } finally {
+        setBusy((n) => n - 1);
+      }
+    },
+    [sid],
+  );
+
+  const photoUrl = useCallback<WeddingCtx["photoUrl"]>(
+    async (id) => {
+      try {
+        const res = await fetch(`/api/w/photo/${encodeURIComponent(id)}`, { credentials: "same-origin", headers: { "X-Wedding": sid } });
+        return res.ok ? URL.createObjectURL(await res.blob()) : null;
+      } catch {
+        return null;
+      }
+    },
+    [sid],
+  );
+
+  const share = useCallback<WeddingCtx["share"]>(
+    async (input) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      const r = await call<{ view: View }>("POST", "/share", sid, input ?? { off: true });
+      setBusy((n) => n - 1);
+      if (!r.ok) {
+        setError(r.error);
+        return false;
+      }
+      take(r.data.view);
+      return true;
+    },
+    [sid, take],
+  );
+
+  const neighbors = useCallback<WeddingCtx["neighbors"]>(async () => {
+    const r = await call<{ seen: Record<string, number>; credit: string; offline?: true }>("GET", "/neighbors", sid);
+    return r.ok && r.data ? r.data : { seen: {}, credit: "", offline: true as const };
+  }, [sid]);
+
+  const library = useCallback<WeddingCtx["library"]>(
+    async (q, layer) => {
+      const r = await call<LibraryAnswer>("GET", `/library/plants?q=${encodeURIComponent(q)}${layer ? `&layer=${layer}` : ""}`, sid);
+      return r.ok && r.data ? r.data : OFFLINE;
+    },
+    [sid],
+  );
+
+  // the ground picture: fetched with the wedding's own header, then shown from memory
+  const imageId = view?.plan.land.image?.id ?? null;
+  const [ground, setGroundUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!imageId) {
+      setGroundUrl(null);
+      return;
+    }
+    let live = true;
+    let made: string | null = null;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/w/image/${imageId}`, { credentials: "same-origin", headers: { "X-Wedding": sid } });
+        if (!res.ok || !live) return;
+        made = URL.createObjectURL(await res.blob());
+        if (live) setGroundUrl(made);
+        else URL.revokeObjectURL(made);
+      } catch {
+        /* out of signal: the map simply shows no picture */
+      }
+    })();
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [imageId, sid]);
+
+  const setGround = useCallback<WeddingCtx["setGround"]>(
+    async ({ blob, w, h }) => {
+      setError(null);
+      setBusy((n) => n + 1);
+      try {
+        const res = await fetch(`/api/w/image?w=${Math.round(w)}&h=${Math.round(h)}`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": blob.type || "image/jpeg", "X-Wedding": sid },
+          body: blob,
+        });
+        const data = (await res.json().catch(() => ({}))) as { view?: View; error?: string };
+        if (!res.ok || !data.view) {
+          const code = (data.error ?? (res.status === 401 ? "closed" : res.status === 429 ? "slow-down" : "bad")) as Trouble;
+          setError(code in TROUBLE ? code : "bad");
+          return false;
+        }
+        take(data.view);
+        return true;
+      } catch {
+        setError("offline");
+        return false;
+      } finally {
+        setBusy((n) => n - 1);
+      }
+    },
+    [sid, take],
+  );
+
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh, pace, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh: async () => void (await refresh()), pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
   // out of signal with a wedding already loaded: keep showing it
   if (!value) return <>{fallback(status === "offline" ? "offline" : "loading")}</>;
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <GroundContext.Provider value={ground}>{children}</GroundContext.Provider>
+    </Ctx.Provider>
+  );
 }
 
 /* ---------------- the sample wedding ---------------- */
@@ -272,6 +440,9 @@ export type SampleAs = "partner" | "household" | "elder";
 
 /** The sample wedding as this tab has changed it. Gone on reload. */
 let sampleDocs: Docs | null = null;
+let sampleGround: string | null = null;
+const OFFLINE: LibraryAnswer = { plants: [], offline: true, credit: "" };
+const samplePhotos = new Map<string, Blob>();
 let sampleIds = 0;
 
 function sampleActor(docs: Docs, as: SampleAs): Actor {
@@ -318,10 +489,45 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
     [actor],
   );
 
+  // the sample's ground picture never leaves this tab
+  const [ground, setGroundUrl] = useState<string | null>(() => (docs.current.plan.land.image ? sampleGround : null));
+  useEffect(() => {
+    if (!view.plan.land.image && ground) setGroundUrl(null);
+  }, [view.plan.land.image, ground]);
+  const setGround = useCallback<WeddingCtx["setGround"]>(
+    async ({ blob, w, h }) => {
+      if (actor.role !== "partner") return false;
+      if (sampleGround) URL.revokeObjectURL(sampleGround);
+      sampleGround = URL.createObjectURL(blob);
+      docs.current = sampleDocs = withLandImage(docs.current, { id: `s${(++sampleIds).toString(36).padStart(5, "0")}`, pxW: Math.round(w), pxH: Math.round(h) }, { now: new Date().toISOString(), id: () => "" });
+      setView(viewFor(docs.current, actor));
+      setGroundUrl(sampleGround);
+      return true;
+    },
+    [actor],
+  );
+
   const value = useMemo<WeddingCtx>(
     () => ({
       view,
       act,
+      ground,
+      setGround,
+      library: async () => OFFLINE,
+      // the sample has no server to ask, so it cannot look a place up
+      findPlace: async () => false,
+      share: async () => false,
+      neighbors: async () => ({ seen: {}, credit: "", offline: true as const }),
+      // the sample keeps a photo in this tab only
+      addPhoto: async ({ blob, w, h }) => {
+        const id = `s${(++sampleIds).toString(36).padStart(5, "0")}`;
+        samplePhotos.set(id, blob);
+        return { id, w: Math.round(w), h: Math.round(h) };
+      },
+      photoUrl: async (id) => {
+        const b = samplePhotos.get(id);
+        return b ? URL.createObjectURL(b) : null;
+      },
       busy: false,
       error,
       clearError: () => setError(null),
@@ -331,8 +537,12 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       sample: true,
       base,
     }),
-    [view, act, error, base],
+    [view, act, error, base, ground, setGround],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      <GroundContext.Provider value={ground}>{children}</GroundContext.Provider>
+    </Ctx.Provider>
+  );
 }

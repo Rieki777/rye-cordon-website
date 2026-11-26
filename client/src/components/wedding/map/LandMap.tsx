@@ -8,13 +8,18 @@
  */
 
 import { forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { plantPoints } from "@shared/wedding/geometry";
-import { ROLE_KIND, type Item, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
-import { pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { footOf, itemAria, larger, placeDiscs, placeLabels, type ClaimInfo, type Foot } from "./model";
-import { Garden, Gate, Paths, PlaceSymbol, Pond } from "./places";
-import { Ground, PlantMarks } from "./plants";
-import { MapViewContext, clientToLand, zoomStep } from "./view";
+import { namingKind } from "@shared/wedding/terms";
+import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
+import { layerOf } from "@shared/wedding/land";
+import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
+import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
+import { Boundary } from "./boundary";
+import { LineMarks } from "./lines";
+import { Ground, HedgeBand, PlantMarks, type GroundPic } from "./plants";
+import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
+import { useArt } from "./sprites";
 
 export { itemAria, clientToLand };
 export type { ClaimInfo, Pin };
@@ -40,7 +45,34 @@ export interface LandMapProps {
   /** the accessible description of this map */
   label?: string;
   className?: string;
+  /** the ground picture under the map (from useWedding().ground). Shown only when plan.land.image is set. */
+  ground?: string | null;
+  /** write each plant's short label beside it */
+  showLabels?: boolean;
+  /** plants of these layers are not drawn, cannot be tapped and get no label. A way of looking only: the plan is not changed. */
+  hideLayers?: Layer[];
   /** drawn last, in meters (an editor's drag handles) */
+  /** the light the land is seen in: plain day, or the dusk of the evening before (lanterns, fireflies). Day when left out. */
+  mood?: "day" | "dusk";
+  /** show only the land around one point (a tree's own page): the map is cut to a square of this radius, in meters */
+  focus?: { at: Point; radiusM: number };
+  /** draw the gate (true when left out). A small picture made from a design's outline alone does not know where the gate is. */
+  showGate?: boolean;
+  /**
+   * A tap on a plant, a place, a spot or a pin shows a small card with its name. On by default on every map that is
+   * not an editing tool (a map given `onLand` or `children`, its drag handles, is taken to be one). Pass true or false to say otherwise.
+   */
+  callout?: boolean | "pins";
+  /**
+   * A button inside the name card of an item, for a map where a tap used to go straight to another page (a gift, a tree's
+   * page). The tap opens the card and it stays; the button goes. Return null for an item that has nowhere to go.
+   */
+  calloutAction?: (id: string) => { label: string; run: () => void } | null;
+  /**
+   * How stake numbers are shown. "auto": small quiet dots when the whole land is on a small screen (your own spots and
+   * the highlighted one stay full discs), discs wherever they fit otherwise. "dots" and "discs" force one or the other.
+   */
+  spotStyle?: "auto" | "dots" | "discs";
   children?: ReactNode;
 }
 
@@ -78,6 +110,8 @@ interface Model {
   rows: Item[];
   singles: Item[];
   symbols: Item[];
+  zones: Item[];
+  lines: Item[];
   /** every drawn item in paint order, for the tap targets */
   order: Item[];
   paths: { x: number; y: number; stop: number }[];
@@ -94,13 +128,17 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   const rows: Item[] = [];
   const singles: Item[] = [];
   const symbols: Item[] = [];
+  const zones: Item[] = [];
+  const lines: Item[] = [];
   for (const it of items) {
     const f = footOf(it, years, w, d);
     if (!f) continue;
     feet.push(f);
     byId.set(it.id, f);
     itemById.set(it.id, it);
-    if (ROLE_KIND[it.role] === "plant") {
+    if (isLine(it.role)) lines.push(it);
+    else if (it.role === "zone") zones.push(it);
+    else if (ROLE_KIND[it.role] === "plant") {
       if (it.row) rows.push(it);
       else if (it.area) plantAreas.push(it);
       else singles.push(it);
@@ -109,21 +147,30 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   }
   // large crowns first, so small plants stay visible on top of them
   singles.sort((a, b) => (byId.get(b.id)?.crown ?? 0) - (byId.get(a.id)?.crown ?? 0));
-  const order = [...plantAreas, ...ground, ...rows, ...singles, ...symbols];
+  // the trees of a living fence stand up out of its hedge, so the shrub rows are drawn first
+  rows.sort((a, b) => Number(a.role === "fence-tree") - Number(b.role === "fence-tree"));
+  // paths first, then swales, then creeks on top
+  lines.sort((a, b) => LINE_ORDER.indexOf(a.role) - LINE_ORDER.indexOf(b.role));
+  const order = [...zones, ...lines, ...plantAreas, ...ground, ...rows, ...singles, ...symbols];
   const paths: Model["paths"] = [];
   for (const role of ["mound", "house"] as const) {
     const it = items.find((i) => i.role === role);
     const f = it && byId.get(it.id);
     if (f) paths.push({ x: f.cx, y: f.cy, stop: Math.max(f.rx, f.ry) + 0.9 * u });
   }
-  return { feet, byId, itemById, plantAreas, ground, rows, singles, symbols, order, paths };
+  return { feet, byId, itemById, plantAreas, ground, rows, singles, symbols, zones, lines, order, paths };
 }
+
+/** A pond is drawn with reeds and moss past its water: this much wider than its own size. */
+const POND_EDGE = 1.18;
+const LINE_ORDER: string[] = ["path", "swale", "creek"];
 
 /** A signature of everything that decides where things stand, so the model is rebuilt only when it must be. */
 function signature(items: Item[], years: Years, w: number, d: number): string {
   let s = `${years}|${w}x${d}`;
   for (const i of items) {
-    s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}`;
+    s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}:${i.layer ?? ""}:${i.when}:${i.label}:${i.style ?? ""}:${i.look ?? ""}:${i.size ?? ""}`;
+    if (i.path) for (const p of i.path) s += `;${p.x},${p.y}`;
   }
   return s;
 }
@@ -131,7 +178,9 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
 /* ---------------- the map ---------------- */
 
 const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, ref) {
-  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children } = props;
+  const { plan, season, years, ink = false, onItem, onLand, label = "Map of the land, seen from above", className, children, showLabels = false, hideLayers, mood = "day", spotStyle = "auto" } = props;
+  const shared = useContext(GroundContext);
+  const ground = props.ground !== undefined ? props.ground : shared;
   const spots = useStable(props.spots, sameSpots);
   const claimed = useStable(props.claimed, sameClaims);
   const planted = useStable(props.planted, sameList);
@@ -148,6 +197,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // how big the map is on screen, so tap targets can be 44 px whatever the land size
   const inner = useRef<SVGSVGElement | null>(null);
   const [px, setPx] = useState(390);
+  // true once the map has really been measured on a screen (never on a page rendered to a string)
+  const [seen, setSeen] = useState(false);
+  // the thing whose name card is open, and the one thing that holds the map's place in the tab order
+  const [open, setOpen] = useState<{ kind: "item" | "pin"; id: string } | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const setRef = useCallback(
     (el: SVGSVGElement | null) => {
       inner.current = el;
@@ -161,7 +215,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     if (!el || typeof ResizeObserver === "undefined") return;
     const read = () => {
       const width = el.clientWidth;
-      if (width > 0) setPx(Math.round(width / 20) * 20 || 20);
+      if (width > 0) {
+        setPx(Math.round(width / 20) * 20 || 20);
+        setSeen(true);
+      }
     };
     read();
     const ro = new ResizeObserver(read);
@@ -169,26 +226,50 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     return () => ro.disconnect();
   }, []);
 
-  const sig = signature(plan.items, years, w, d);
+  const hideKey = hideLayers && hideLayers.length ? [...hideLayers].sort().join(",") : "";
+  const shownItems = useMemo(() => {
+    if (!hideKey) return plan.items;
+    const hidden = new Set(hideKey.split(",").map(Number));
+    return plan.items.filter((i) => {
+      if (ROLE_KIND[i.role] !== "plant") return true;
+      const l = layerOf(i);
+      return !(l && hidden.has(l));
+    });
+  }, [plan.items, hideKey]);
+  const sig = signature(shownItems, years, w, d);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const model = useMemo(() => buildModel(plan.items, years, w, d), [sig]);
+  const model = useMemo(() => buildModel(shownItems, years, w, d), [sig]);
 
   /* overlays: stake numbers, names, planted dots */
-  const R = (L * 0.021) / zf;
-  const font = (L * 0.026) / zf;
+  // (a pond's reeds and moss reach a little past its water: names keep clear of them too)
+  // on paper a number can be a little smaller than on a screen, and the drawing under it shows more
+  const R = (L * (ink ? 0.018 : 0.021)) / zf;
+  const font = (L * (ink ? 0.0225 : 0.026)) / zf;
   const nameSize = (L * 0.034) / zf;
   const overlay = useMemo(() => {
-    const wanted = model.feet.filter((f) => spots && spots[f.id] !== undefined).map((f) => ({ id: f.id, x: f.first.x, y: f.first.y }));
-    const placed = placeDiscs(wanted, R);
-    const discs: Disc[] = wanted.map((s) => {
-      const p = placed.get(s.id) ?? s;
-      return { id: s.id, n: spots![s.id], x: p.x, y: p.y, dashed: claimed !== undefined && !claimed[s.id] };
+    // your own spots and the one being pointed at come first: they are always full numbered discs
+    const firsts = new Set<string>(highlight ?? []);
+    for (const [id, c] of Object.entries(claimed ?? {})) if (c.mine) firsts.add(id);
+    const wanted = model.feet.filter((f) => spots && spots[f.id] !== undefined).map((f) => ({ id: f.id, x: f.first.x, y: f.first.y, first: firsts.has(f.id) }));
+    // a whole land on a phone is quiet: dots, and a tap for the name. Zoomed in or on a wide screen, discs wherever they fit. Print moves a number aside on a leader line.
+    const quiet = !ink && (spotStyle === "dots" || (spotStyle === "auto" && seen && px * zq < 560));
+    const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d });
+    // zoomed in, a disc is never larger than the thing it marks, though never too small to read (about 11 px across its radius)
+    const capOf = (id: string) => {
+      const f = model.byId.get(id);
+      return zq > 1 && f ? Math.max(Math.min(f.rx, f.ry), 11 / ((px / w) * zq)) : undefined;
+    };
+    const discs: Disc[] = wanted.map((sp) => {
+      const at = placed.get(sp.id)!;
+      return { id: sp.id, n: spots![sp.id], x: at.x, y: at.y, dashed: claimed !== undefined && !claimed[sp.id], dot: at.as === "dot", from: at.from, first: sp.first, cap: capOf(sp.id) };
     });
+    const full = discs.filter((sp) => !sp.dot);
     const reqs = Object.entries(claimed ?? {})
-      .filter(([id, c]) => c.label && model.byId.has(id))
+      .filter(([id, c]) => c.label && model.byId.has(id) && (!quiet || firsts.has(id)))
       .map(([id, c]) => {
         const f = model.byId.get(id)!;
-        const disc = placed.get(id);
+        const at = placed.get(id);
+        const disc = at && at.as === "disc" ? at : undefined;
         const x = disc?.x ?? f.first.x;
         const y = disc?.y ?? f.first.y;
         const single = f.shape === "circle" || f.shape === "ellipse";
@@ -198,81 +279,326 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     // pin labels and stake discs are in the way of names, so names move aside
     const pinBoxes = (pins ?? []).flatMap((p) => {
       const s = u / zf;
-      const wide = Math.min(p.label?.length ?? 0, 30) * nameSize * 0.4;
+      const wide = Math.min(p.label?.length ?? 0, 20) * nameSize * 0.4;
       const left = pinOnLeft(p, s, nameSize, w);
       const tip = { x0: p.at.x - 2 * s, y0: p.at.y - 6 * s, x1: p.at.x + 2 * s, y1: p.at.y };
       if (!p.label) return [tip];
       const x0 = left ? p.at.x - 2.2 * s - wide : p.at.x + 2.2 * s;
       return [tip, { x0, y0: p.at.y - 3.6 * s - nameSize * 0.8, x1: x0 + wide, y1: p.at.y - 3.6 * s + nameSize * 0.25 }];
     });
+    // a name is written only where it covers no disc, no pin and no other name; the rest wait for a tap or a closer look
     const spotsAt = placeLabels(
-      reqs,
+      [...reqs].sort((x, y) => Number(firsts.has(y.id)) - Number(firsts.has(x.id))),
       nameSize,
-      [...discs.map((s) => ({ x0: s.x - R, y0: s.y - R, x1: s.x + R, y1: s.y + R })), ...pinBoxes],
+      [...full.map((sp) => ({ x0: sp.x - R, y0: sp.y - R, x1: sp.x + R, y1: sp.y + R })), ...pinBoxes],
       { w, d },
+      { drop: true },
     );
-    const names: Name[] = reqs.map((r) => ({ id: r.id, text: r.text, spot: spotsAt.get(r.id)!, mine: !!claimed?.[r.id]?.mine }));
-    const discAt = new Map(discs.map((s) => [s.id, s]));
+    const names: Name[] = reqs.filter((r) => spotsAt.has(r.id)).map((r) => ({ id: r.id, text: r.text, spot: spotsAt.get(r.id)!, mine: !!claimed?.[r.id]?.mine }));
+    // everything already written on the map, so plant and place labels keep clear of it
+    const blocks: Box[] = [
+      ...full.map((sp) => ({ x0: sp.x - R, y0: sp.y - R, x1: sp.x + R, y1: sp.y + R })),
+      ...pinBoxes,
+      ...names.map((nm) => {
+        const wide = Math.min(nm.text.length, 24) * nameSize * 0.4;
+        const x0 = nm.spot.anchor === "middle" ? nm.spot.x - wide / 2 : nm.spot.anchor === "start" ? nm.spot.x : nm.spot.x - wide;
+        return { x0, y0: nm.spot.y - nameSize * 0.85, x1: x0 + wide, y1: nm.spot.y + nameSize * 0.3 };
+      }),
+    ];
+    const discAt = new Map(full.map((sp) => [sp.id, sp]));
     const dots: Point[] = [];
     for (const id of planted ?? []) {
       const it = model.itemById.get(id);
       const f = model.byId.get(id);
       if (!it || !f) continue;
-      const pts = ROLE_KIND[it.role] === "plant" && (it.row || it.area) ? plantPoints(it) : [{ x: f.cx, y: f.cy }];
+      const pts = ROLE_KIND[it.role] === "plant" && (it.row || it.area) ? plantPoints(it).map((q) => grownPoint(it, q)) : [{ x: f.cx, y: f.cy }];
       const disc = discAt.get(id);
       if (pts.length === 1) dots.push(disc ? { x: disc.x + R * 0.78, y: disc.y + R * 0.78 } : { x: pts[0].x + Math.min(f.rx, 1.2 * u) * 0.3, y: pts[0].y + Math.min(f.ry, 1.2 * u) * 0.3 });
       else dots.push(...pts);
     }
-    return { discs, names, dots };
-  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u]);
+    return { discs, names, dots, blocks };
+  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq]);
 
-  const interactive = !!onItem;
+  /* the short name of each plant and place, set beside it where there is room */
+  // never smaller than about 9.5 px on the glass, however small the map is on the screen
+  const labelSize = Math.max(nameSize * 0.56, 12.5 / ((px / w) * zq));
+  // a whole land on a phone names only its places; its plants are named from the first step closer
+  const small = seen && px < 560;
+  const labels = useMemo(() => {
+    if (!showLabels) return null;
+    const reqs: (LabelRequest & { lines: string[] })[] = [];
+    const seen = new Set<string>();
+    const add = (it: Item) => {
+      const f = model.byId.get(it.id);
+      if (!f || seen.has(it.id)) return;
+      seen.add(it.id);
+      const say = it.label.trim();
+      // what the person called it always wins; a long name wraps to a second line before it is ever cut
+      const raw = say || itemName(it, namingKind(plan));
+      const full = raw.charAt(0).toUpperCase() + raw.slice(1);
+      const lines = full.length > 20 ? wrapWords(full, Math.max(13, Math.min(22, Math.ceil(full.length / 2) + 2)), 2) : [full];
+      const text = lines.reduce((x, y) => (y.length > x.length ? y : x), "");
+      if (isLine(it.role) && it.path && it.path.length >= 2) {
+        const m = midOfLine(it.path);
+        reqs.push({ id: it.id, text, lines, rows: lines.length, x: m.x, y: m.y, clear: 1.2 * u });
+      } else {
+        const single = f.shape === "circle" || f.shape === "ellipse";
+        reqs.push({ id: it.id, text, lines, rows: lines.length, x: f.cx, y: f.cy, clear: (single ? Math.max(f.rx, f.ry) : f.ry) * (it.role === "pond" ? POND_EDGE : 1) });
+      }
+    };
+    // who is named first, and so wins the room: places and water, the family tree and the great trees, areas and lines.
+    // The rest of the plants are named as the person zooms in: the larger crowns first, the rows and patches last.
+    const great = (it: Item) => it.role === "family-tree" || it.role === "great-tree" || it.role === "child-tree" || (model.byId.get(it.id)?.crown ?? 0) >= 7 * u;
+    const places = [...model.symbols, ...model.ground, ...model.zones];
+    const first = small && zq < 1.5 ? [...places, ...model.lines] : [...places, ...model.singles.filter(great), ...model.lines];
+    const second = [...model.singles.filter((it) => !great(it) && (model.byId.get(it.id)?.crown ?? 0) >= 2.4 * u), ...model.plantAreas];
+    const third = [...model.singles, ...model.rows];
+    first.forEach(add);
+    if (zq >= 1.5 || (!small && model.order.length <= 40)) second.forEach(add);
+    if (zq >= 3 || (!small && model.order.length <= 24)) third.forEach(add);
+    // no name lies over another place: the pond with its reedy edge, a home, a garden
+    const taken: Box[] = places.flatMap((it) => {
+      const f = model.byId.get(it.id);
+      if (!f) return [];
+      const k = it.role === "pond" ? POND_EDGE : 1;
+      return [{ id: it.id, x0: f.cx - f.rx * k, y0: f.cy - f.ry * k, x1: f.cx + f.rx * k, y1: f.cy + f.ry * k }];
+    });
+    // a name is written only where it covers nothing already written: one that would lie over a name that came before it is left out
+    const at = placeLabels(reqs, labelSize, [...overlay.blocks, ...taken], { w, d }, { drop: true });
+    return reqs.filter((r) => at.has(r.id)).map((r): Name => ({ id: r.id, text: r.lines[0], lines: r.lines, spot: at.get(r.id)!, mine: false }));
+  }, [showLabels, model, overlay.blocks, labelSize, w, d, u, plan.kind, zq, small]);
+
+  // the picture under the map, only when there is both an address and a picture on the plan
+  const img = plan.land.image;
+  const pic = useMemo<GroundPic | undefined>(
+    () => (ground && img ? { src: ground, x: img.at.x, y: img.at.y, w: img.pxW * img.mPerPx, h: img.pxH * img.mPerPx, opacity: img.fade } : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, img?.at.x, img?.at.y, img?.pxW, img?.pxH, img?.mPerPx, img?.fade],
+  );
+  const corners = plan.land.boundary && plan.land.boundary.length >= 3 ? landCorners(plan.land) : null;
+
+  // the evening before: where the lanterns hang, where the water and the groves are
+  const dusk = mood === "dusk" && !ink;
+  const duskSpots = useMemo<DuskSpots | null>(() => {
+    if (!dusk) return null;
+    const lit = new Set(["house", "mound", "gazebo", "bath", "sleep-shelter", "building"]);
+    const out: DuskSpots = { lanterns: [{ x: gate.x, y: gate.y, r: 4 * u }], ponds: [], groves: [], hedges: [], greats: [] };
+    for (const f of model.feet) {
+      const it = model.itemById.get(f.id);
+      if (!it) continue;
+      if (lit.has(it.role)) out.lanterns.push({ x: f.cx, y: f.cy, r: Math.max(f.rx, f.ry) + (it.role === "house" || it.role === "mound" ? 6 : 3.5) * u });
+      else if (it.role === "pond") out.ponds.push(f);
+      else if (f.kind === "plant" && f.shape === "box") out.groves.push(f);
+      else if (f.kind === "plant" && f.shape === "capsule") out.hedges!.push(f);
+      else if (f.kind === "plant" && (it.role === "family-tree" || it.role === "great-tree" || f.rx >= 3.5 * u)) out.greats!.push(f);
+    }
+    return out;
+  }, [dusk, model, gate.x, gate.y, u]);
+  // a tap shows a name card on every map that is not an editing tool, and still reaches onItem when there is one
+  // (a map that takes taps on bare land, or carries an editor's handles, is a tool: there a tap must keep meaning what the tool says)
+  const calloutOn = !ink && !!(props.callout ?? (!children && !onLand));
+  // "pins": only the pins open a card (an editing map, where a tap on an item keeps meaning what the tool says)
+  const itemCards = calloutOn && props.callout !== "pins";
+  const interactive = !!onItem || calloutOn;
   const grouped = interactive || !!onLand;
   const hitM = 44 / ((px / w) * zq);
+  // the largest tap targets are laid down first, so the smallest end up on top
+  const hitOrder = useMemo(() => [...model.order].sort((x, y) => footSize(model.byId.get(y.id)!) - footSize(model.byId.get(x.id)!)), [model]);
+  // pins take part in the arrow keys too, as small things at their own place
+  const navFeet = useMemo(
+    () => [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))],
+    [model, pins, calloutOn, u],
+  );
+  // one thing on the map holds its place in the tab order; the arrow keys move from there
+  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (model.order[0]?.id ?? null);
 
+  const choose = (id: string) => {
+    if (id.startsWith("pin:")) {
+      setOpen({ kind: "pin", id: id.slice(4) });
+      return;
+    }
+    if (itemCards) setOpen({ kind: "item", id });
+    onItem?.(id);
+  };
+  // the card's button, when the map was given one, and whether a key opened the card (then the focus goes to the button)
+  const actionBtn = useRef<SVGGElement | null>(null);
+  const [keyOpened, setKeyOpened] = useState(false);
+  const cardAction = open && open.kind === "item" && itemCards && props.calloutAction ? props.calloutAction(open.id) : null;
+  const hasAction = !!cardAction;
+  useEffect(() => {
+    if (keyOpened && open && hasAction) actionBtn.current?.focus();
+  }, [keyOpened, open, hasAction]);
+  const focusOn = (id: string | null) => {
+    if (!id) return;
+    setFocusId(id);
+    inner.current?.querySelector<SVGGElement>(`[data-hit="${id.replace(/["\\]/g, "\\$&")}"]`)?.focus();
+  };
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   const onKey = (e: KeyboardEvent<SVGGElement>, id: string) => {
     if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
       e.stopPropagation();
-      onItem?.(id);
+      setKeyOpened(true);
+      choose(id);
+    } else if (ARROWS[e.key]) {
+      e.preventDefault();
+      focusOn(stepFocus(id, ARROWS[e.key][0], ARROWS[e.key][1], navFeet));
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      focusOn(e.key === "Home" ? (model.order[0]?.id ?? null) : (model.order[model.order.length - 1]?.id ?? null));
+    } else if (e.key === "Escape" && open) {
+      e.preventDefault();
+      setOpen(null);
     }
   };
+  /** Leave the map for whatever comes after it on the page. */
+  const skip = () => {
+    const svg = inner.current;
+    if (!svg) return;
+    const next = Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')).find(
+      (el) => !svg.contains(el) && !!(svg.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) && el.offsetParent !== null,
+    );
+    next?.focus();
+  };
 
-  const env = { season, ink, w, d };
+  // the name card: what the thing is called, what it is, its spot and who is bringing it
+  const card = useMemo(() => {
+    if (!open || !calloutOn) return null;
+    const size = nameSize * 0.95;
+    if (open.kind === "pin") {
+      const pn = (pins ?? []).find((q) => q.id === open.id);
+      if (!pn || !pn.label) return null;
+      // a pin is a note: its whole text, not only its first words
+      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines: wrapWords(pn.label, 30, 14), size };
+    }
+    const it = model.itemById.get(open.id);
+    const f = model.byId.get(open.id);
+    if (!it || !f) return null;
+    const kind = itemName(it, namingKind(plan));
+    const say = it.label.trim();
+    const title = (say || kind).charAt(0).toUpperCase() + (say || kind).slice(1);
+    const more: string[] = [];
+    if (spots?.[it.id] !== undefined) more.push(`Spot ${spots[it.id]}`);
+    const c = claimed?.[it.id];
+    if (c) more.push(c.mine ? "you are bringing it" : c.label ? `brought by ${c.label}` : "chosen");
+    // a thing that is part of the land and not open to the circle (the mound, a house) is never "not chosen yet"
+    else if (claimed && it.gift?.open !== false) more.push("not chosen yet");
+    if (planted?.includes(it.id)) more.push("planted");
+    const lines = [...wrapWords(title, 26, 2)];
+    if (say && say.toLowerCase() !== kind.toLowerCase()) lines.push(...wrapWords(kind, 34, 1));
+    if (more.length) lines.push(...wrapWords(more.join(", "), 34, 2));
+    const at = isLine(it.role) && it.path && it.path.length >= 2 ? midOfLine(it.path) : { x: f.cx, y: f.cy };
+    const single = f.shape === "circle" || f.shape === "ellipse";
+    return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, size };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, plan.kind]);
+
+  // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
+  // dry country grows golden grass and scattered crowns: a savanna more than a meadow
+  const dry = plan.land.climate === "arid" || plan.land.climate === "mediterranean";
+  const art = useArt(season, ink, px * zq * (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1), dry);
+  // a row planted along a soft boundary follows its curve
+  const softEdge = plan.land.boundarySoft ? plan.land.boundary : undefined;
+  const edge = useMemo(() => (softEdge && softEdge.length >= 3 ? softPoints(softEdge) : null), [softEdge]);
+  // which way the pole lies and which way the land falls, as turns from the top of the map: an earthship banks its earth to the pole, a swale's mound sits downhill
+  const pole = bearing(plan.land.hemisphere === "S" ? "S" : "N", plan.land.upIs);
+  const fall = plan.land.slopeFaces ? bearing(plan.land.slopeFaces, plan.land.upIs) : null;
+  // the living fence is painted once, as one hedge along the land's edge, whatever the size of the land
+  const hedge = useMemo(() => {
+    // (a land with no line drawn round it is its own rectangle: the hedge follows that)
+    const frame = corners ?? [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: d }, { x: 0, y: d }];
+    const fence = model.rows.filter((it) => (it.role === "fence-shrub" || it.role === "fence-tree") && it.at && it.row);
+    if (!fence.length) return null;
+    const line = corners && plan.land.boundarySoft ? softPoints(corners, 6) : frame.flatMap((q, i) => { const z = frame[(i + 1) % frame.length]; const k = Math.max(4, Math.ceil(Math.hypot(z.x - q.x, z.y - q.y) / (2 * u))); return Array.from({ length: k }, (_, j) => ({ x: q.x + ((z.x - q.x) * j) / k, y: q.y + ((z.y - q.y) * j) / k })); });
+    const shrubs = fence.filter((it) => it.role === "fence-shrub").map((it) => model.byId.get(it.id)?.crown ?? 0).sort((x, y) => x - y);
+    const trees = fence.map((it) => model.byId.get(it.id)?.crown ?? 0).sort((x, y) => x - y);
+    const wide = shrubs.length ? Math.max(shrubs[Math.floor(shrubs.length / 2)] * 0.86, 1.5 * u) : Math.max(trees[Math.floor(trees.length / 2)] * 0.42, 1.5 * u);
+    const runs = hedgeRuns(line, fence.map((it) => ({ a: it.at!, b: it.row! })), gate, u, wide * 4, wide * 4.5);
+    if (!runs) return null;
+    // a fence row the hedge does not reach (one set well inside the land) keeps its own band
+    const ring = runs.flat();
+    const held = new Set(
+      fence
+        .filter((it) => {
+          let on = 0;
+          for (let k = 0; k <= 6; k++) {
+            const q = { x: it.at!.x + ((it.row!.x - it.at!.x) * k) / 6, y: it.at!.y + ((it.row!.y - it.at!.y) * k) / 6 };
+            if (ring.some((r) => Math.hypot(r.x - q.x, r.y - q.y) < wide + 3.5 * u)) on++;
+          }
+          return on >= 5;
+        })
+        .map((it) => it.id),
+    );
+    return { runs, wide, held };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, corners, plan.land.boundarySoft, gate.x, gate.y, u, w, d]);
+  const env = { season, ink, w, d, art, dry, edge, pole, fall };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
+  // the pot's small land is a paved round: no meadow, no gate, no paths to walk
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const paved = useMemo(() => potLand(plan), [sig, w, d, corners]);
+  // nothing is planted along the line yet: the boundary shows the faint shape of the hedge that could be
+  const bareEdge = !model.rows.some((it) => it.role === "fence-tree" || it.role === "fence-shrub");
 
   return (
     <svg
       ref={setRef}
       className={["wr-map", className].filter(Boolean).join(" ")}
-      viewBox={`0 0 ${w} ${d}`}
+      viewBox={props.focus ? `${n(props.focus.at.x - props.focus.radiusM)} ${n(props.focus.at.y - props.focus.radiusM)} ${n(props.focus.radiusM * 2)} ${n(props.focus.radiusM * 2)}` : `0 0 ${w} ${d}`}
       preserveAspectRatio="xMidYMid meet"
-      style={{ aspectRatio: `${w} / ${d}` }}
+      style={{ aspectRatio: props.focus ? "1 / 1" : `${w} / ${d}` }}
       role={grouped ? "group" : "img"}
       aria-label={label}
       data-ink={ink ? "true" : undefined}
       data-season={season}
-      onClick={onLand ? (e) => onLand(clientToLand(e.currentTarget, e.clientX, e.clientY)) : undefined}
+      data-mood={dusk ? "dusk" : undefined}
+      onClick={
+        onLand || calloutOn
+          ? (e) => {
+              if (open) setOpen(null);
+              setKeyOpened(false);
+              onLand?.(clientToLand(e.currentTarget, e.clientX, e.clientY));
+            }
+          : undefined
+      }
     >
-      <Ground {...env} />
-      {model.paths.length > 0 && <Paths gate={gate} targets={model.paths} w={w} d={d} ink={ink} />}
+      {interactive && <SkipLink size={nameSize} onSkip={skip} />}
+      <Ground {...env} pic={pic} fade={!corners} paved={paved} />
+      {dusk && <DuskShadows feet={model.feet} u={u} />}
+      {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} suggest={bareEdge} />}
+      {model.zones.length > 0 && (
+        <g className="wr-layer-zones">
+          {model.zones.map((it) => (
+            <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
+          ))}
+        </g>
+      )}
+      {model.lines.length > 0 && (
+        <g className="wr-layer-lines">
+          {model.lines.map((it) => (
+            <LineMarks key={it.id} item={it} {...env} />
+          ))}
+        </g>
+      )}
+      {model.paths.length > 0 && !paved && <Paths gate={gate} targets={model.paths} w={w} d={d} ink={ink} />}
       {!ink && claimed && <GlowLayer feet={model.feet} claimed={claimed} u={u} />}
       <g className="wr-layer-areas">
         {model.plantAreas.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}
         {model.ground.map((it) =>
-          it.role === "pond" ? <Pond key={it.id} item={it} foot={feetOf(it)} {...env} /> : <Garden key={it.id} item={it} foot={feetOf(it)} {...env} />,
+          it.role === "pond" ? <Pond key={it.id} item={it} foot={feetOf(it)} {...env} /> : <Garden key={it.id} item={it} foot={feetOf(it)} years={years} {...env} />,
         )}
       </g>
+      {hedge && <HedgeBand runs={hedge.runs} wide={hedge.wide} season={season} ink={ink} u={u} />}
       <g className="wr-layer-rows">
         {model.rows.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}
       </g>
       <g className="wr-layer-plants">
         {model.singles.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}
       </g>
       <g className="wr-layer-places">
@@ -280,16 +606,19 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           <PlaceSymbol key={it.id} item={it} foot={feetOf(it)} {...env} />
         ))}
       </g>
-      <Gate gate={gate} w={w} d={d} ink={ink} />
+      {props.showGate !== false && !paved && <Gate gate={gate} w={w} d={d} ink={ink} art={art} />}
+      {dusk && duskSpots && <DuskLayer w={w} d={d} u={u} spots={duskSpots} />}
       {claimed && <RingLayer feet={model.feet} claimed={claimed} u={u} ink={ink} />}
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
-      {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} />}
-      {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} />}
+      {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} ringed={model.singles.filter((it) => it.role === "family-tree").map((it) => it.id)} />}
+      {labels && labels.length > 0 && <NamesLayer names={labels} size={labelSize} ink={ink} />}
+      {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} dotR={Math.max(R * 0.3, 3 / ((px / w) * zq))} />}
       {overlay.names.length > 0 && <NamesLayer names={overlay.names} size={nameSize} ink={ink} />}
       {pins && pins.length > 0 && <PinsLayer pins={pins} s={u / zf} size={nameSize} w={w} />}
+      {ink && <PrintFurniture w={w} d={d} u={u} bar={scaleBar(w)} north={bearing("N", plan.land.upIs)} />}
       {interactive && (
         <g className="wr-layer-hits">
-          {model.order.map((it) => {
+          {hitOrder.map((it) => {
             const f = model.byId.get(it.id)!;
             const need = Math.max(0, hitM / 2 - Math.min(f.rx, f.ry));
             return (
@@ -297,28 +626,94 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 key={it.id}
                 className="wr-hit"
                 role="button"
-                tabIndex={0}
+                data-hit={it.id}
+                tabIndex={it.id === tabId ? 0 : -1}
+                onFocus={() => setFocusId(it.id)}
                 aria-label={itemAria(it, {
                   spot: spots?.[it.id],
                   claim: claimed?.[it.id],
                   planted: planted?.includes(it.id),
                   unclaimed: claimed !== undefined && !claimed[it.id],
+                  kind: namingKind(plan),
                 })}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onItem?.(it.id);
+                  setKeyOpened(false);
+                  // the finger means the smallest thing it is truly on, not whichever target happens to lie on top
+                  const svg = e.currentTarget.ownerSVGElement;
+                  const at = svg ? clientToLand(svg, e.clientX, e.clientY) : null;
+                  choose((at && pickAt(at, model.feet, model.itemById, hitM / 2, u)) ?? it.id);
                 }}
                 onKeyDown={(e) => onKey(e, it.id)}
               >
-                <FootShape foot={f} pad={need} fill="transparent" stroke="none" pointerEvents="all" />
-                <g className="wr-ring" fill="none" strokeLinejoin="round">
-                  <FootShape foot={f} pad={need + 0.6 * u} stroke="#ffffff" strokeWidth={n(1.5 * u)} />
-                  <FootShape foot={f} pad={need + 0.6 * u} stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
-                </g>
+                {isLine(it.role) && it.path && it.path.length >= 2 ? (
+                  <>
+                    {/* a wide see-through line so a finger can find it, and a ring on each side of it */}
+                    <path className="wr-hit-line" d={smoothPath(it.path)} fill="none" stroke="transparent" strokeWidth={n(Math.max(hitM, 3 * u))} strokeLinecap="round" strokeLinejoin="round" pointerEvents="stroke" />
+                    <g className="wr-ring" fill="none" strokeLinejoin="round" strokeLinecap="round">
+                      {[-1, 1].map((side) => (
+                        <g key={side}>
+                          <path d={smoothPath(offsetLine(it.path!, side * 2 * u))} stroke="#ffffff" strokeWidth={n(1.5 * u)} />
+                          <path d={smoothPath(offsetLine(it.path!, side * 2 * u))} stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
+                        </g>
+                      ))}
+                    </g>
+                  </>
+                ) : (
+                  <>
+                    <FootShape foot={f} pad={need} fill="transparent" stroke="none" pointerEvents="all" />
+                    <g className="wr-ring" fill="none" strokeLinejoin="round">
+                      <FootShape foot={f} pad={need + 0.6 * u} stroke="#ffffff" strokeWidth={n(1.5 * u)} />
+                      <FootShape foot={f} pad={need + 0.6 * u} stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
+                    </g>
+                  </>
+                )}
               </g>
             );
           })}
+          {calloutOn &&
+            (pins ?? []).map((pn) => (
+              <g
+                key={`pin:${pn.id}`}
+                className="wr-hit"
+                role="button"
+                data-hit={`pin:${pn.id}`}
+                tabIndex={`pin:${pn.id}` === tabId ? 0 : -1}
+                onFocus={() => setFocusId(`pin:${pn.id}`)}
+                aria-label={`${pn.kind === "note" ? "A note" : "A thought from an elder"}${pn.label ? `: ${pn.label}` : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  choose(`pin:${pn.id}`);
+                }}
+                onKeyDown={(e) => onKey(e, `pin:${pn.id}`)}
+              >
+                <circle cx={n(pn.at.x)} cy={n(pn.at.y - (3.4 * u) / zf)} r={n(Math.max(hitM / 2, (2.6 * u) / zf))} fill="transparent" pointerEvents="all" />
+                <circle className="wr-ring" cx={n(pn.at.x)} cy={n(pn.at.y - (3.4 * u) / zf)} r={n((3.4 * u) / zf)} fill="none" stroke="#1F4A4A" strokeWidth={n(0.7 * u)} strokeDasharray={`${n(1.4 * u)} ${n(0.8 * u)}`} />
+              </g>
+            ))}
         </g>
+      )}
+      {card && (
+        <Callout
+          {...card}
+          w={w}
+          d={d}
+          action={
+            cardAction
+              ? {
+                  label: cardAction.label,
+                  run: cardAction.run,
+                  minH: hitM,
+                  btnRef: actionBtn,
+                  onEscape: () => {
+                    const id = open?.id ?? null;
+                    setOpen(null);
+                    focusOn(id);
+                  },
+                }
+              : undefined
+          }
+        />
       )}
       {children && <g className="wr-map-children">{children}</g>}
     </svg>

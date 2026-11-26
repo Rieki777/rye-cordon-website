@@ -1,26 +1,27 @@
 /*
  * One complete sample wedding: Sarah, Goddess, and John, God, on a temperate
- * hectare. The public door's "walk through a sample wedding", the
+ * hectare of soft, irregular land. The public door's "walk through a sample wedding", the
  * accessibility scan and the tests all use it. Everything is fixed (ids,
  * dates, words) so it reads the same every time. Nothing here is a real
  * person, and there is no email address anywhere in it.
  */
 
-import { dist } from "./geometry";
-import { booksLayout, companionsFor, defaultGate, itemsFromLayout } from "./land";
+import { dist, inPoly, matureCrown } from "./geometry";
+import { booksLayout, companionsFor, defaultLand, itemsFromLayout, walkOrder } from "./land";
 import { plantById } from "./plants";
 import type { ItemIn } from "./steps";
-import type { Claim, Docs, Household, Item, Land, Point } from "./types";
+import type { Claim, Docs, Household, Item, Land, Layer, Plan, Point } from "./types";
 
 const T = (day: string, hm = "10:00") => `${day}T${hm}:00.000Z`;
 
 /** A fresh copy each call, so the sample can be changed freely in memory. */
 export function demoDocs(): Docs {
   const place = { id: "pl001", name: "The south meadow, Hollis farm", note: "Open and sunny, with the old hedge on the west side and a spring in the low corner.", felt: "We both stopped at the same moment.", chosen: true };
+  // the land every new design begins on: oblong, irregular and soft, about a hectare, with its gate on the line
+  const shape = defaultLand("sample");
   const land: Land = {
     mode: "have",
-    widthM: 100,
-    depthM: 100,
+    ...shape,
     hemisphere: "N",
     climate: "temperate",
     zone: 6,
@@ -28,15 +29,29 @@ export function demoDocs(): Docs {
     slopeFaces: "S",
     waterRunsTo: "SE",
     windFrom: "W",
-    gate: { x: 0, y: 0 },
     places: [place, { id: "pl002", name: "Grandma Rosa's back field", note: "A good field, but the road is loud and the soil is thin on the ridge." }],
   };
-  land.gate = defaultGate(land);
+  land.ecoregion = "Northern hardwood valleys";
 
   /* ---- the design: the books' layout, plus a child's tree and small gifts at the foot of three trees ---- */
   let n = 0;
-  const nextId = () => `i${String(++n).padStart(3, "0")}`;
+  // the child's tree is always i063, as it has been, so the pages that point at it keep pointing at it
+  const CHILD_ID = "i063";
+  const nextId = () => {
+    n += 1;
+    if (n === 63) n += 1;
+    return `i${String(n).padStart(3, "0")}`;
+  };
   const made = itemsFromLayout(booksLayout(land), { id: nextId, by: "a", at: T("2026-11-02") });
+  // the two apples keep their names: the first on the walk is by the garden, the other by the sleeping place
+  const apple2 = made.filter((i) => i.role === "orchard" && i.plantId === "apple");
+  if (apple2.length === 2) {
+    const sample = { land, items: made } as unknown as Plan;
+    const order = walkOrder(sample);
+    if (order.indexOf(apple2[1].id) < order.indexOf(apple2[0].id)) [apple2[0].at, apple2[1].at] = [apple2[1].at, apple2[0].at];
+    apple2[0].label = "the apple by the garden";
+    apple2[1].label = "the apple by the sleeping place";
+  }
   made.forEach((it, k) => {
     it.touchedBy = k % 3 === 2 ? "b" : "a";
     it.touchedAt = T(k % 2 ? "2026-11-02" : "2026-11-03", k % 2 ? "10:00" : "19:30");
@@ -46,22 +61,44 @@ export function demoDocs(): Docs {
   const byLabel = (s: string) => items.find((i) => i.label.includes(s));
 
   // the child's tree goes in the open ground near the orchard
-  const spots = items.filter((i) => i.at && i.role !== "fence-tree" && i.role !== "fence-shrub").map((i) => ({ at: i.at as Point, r: i.area ? Math.max(i.area.w, i.area.h) / 2 + 4 : 6 }));
-  let spot: Point = { x: 62, y: 92 };
-  let best = Infinity;
-  for (let x = 54; x <= 94; x += 2) {
-    for (let y = 54; y <= 94; y += 2) {
-      if (spots.some((s) => dist({ x, y }, s.at) < s.r + 3)) continue;
-      const d = dist({ x, y }, { x: 62, y: 92 });
-      if (d < best) {
-        best = d;
-        spot = { x, y };
+  const line = land.boundary as Point[];
+  const xs = line.map((q) => q.x);
+  const ys = line.map((q) => q.y);
+  const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  // a point stands well inside the line when a ring of eight points around it, `m` meters off, is on the land too
+  const clear = (q: Point, m: number) =>
+    inPoly(q, line) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => inPoly({ x: q.x + Math.cos((k * Math.PI) / 4) * m, y: q.y + Math.sin((k * Math.PI) / 4) * m }, line));
+  // what already stands: a point and a radius, or a rectangle
+  const standing = items
+    .filter((i) => i.at && !i.row)
+    .map((i) => ({ at: i.at as Point, r: i.area ? 0 : Math.max(1, matureCrown(i) / 2), w: i.area?.w ?? 0, h: i.area?.h ?? 0 }));
+  // a free spot near where we would like a piece, clear of everything already standing and of the edge
+  const nearSpot = (pref: Point, size: number, edge = 6, ok?: (p: Point) => boolean): Point => {
+    let found: Point | null = null;
+    let bestD = Infinity;
+    for (let x = Math.ceil(box.x0); x <= box.x1; x += 1) {
+      for (let y = Math.ceil(box.y0); y <= box.y1; y += 1) {
+        const d = dist({ x, y }, pref);
+        if (d >= bestD) continue;
+        const blocked = standing.some((o) => (o.w ? Math.abs(x - o.at.x) < o.w / 2 + size / 2 + 2 && Math.abs(y - o.at.y) < o.h / 2 + size / 2 + 2 : dist({ x, y }, o.at) < o.r + size / 2 + 2));
+        if (blocked || !clear({ x, y }, edge) || (ok && !ok({ x, y }))) continue;
+        bestD = d;
+        found = { x, y };
       }
     }
-  }
+    const at = found ?? pref;
+    standing.push({ at, r: size / 2, w: 0, h: 0 });
+    return at;
+  };
+  const orchardAt = items.filter((i) => i.role === "orchard" && i.at).map((i) => i.at as Point);
+  const orchardMid = { x: orchardAt.reduce((n, q) => n + q.x, 0) / (orchardAt.length || 1), y: orchardAt.reduce((n, q) => n + q.y, 0) / (orchardAt.length || 1) };
+  // the child's tree stands out of the garden's sun, never on its south side
+  const bed = items.find((i) => i.role === "garden");
+  const inSun = (p: Point) => !!bed?.at && p.y > bed.at.y && Math.abs(p.x - bed.at.x) < (bed.area?.w ?? 20) / 2 + 9;
+  const spot: Point = nearSpot({ x: orchardMid.x + 4, y: orchardMid.y + 16 }, 9, 6, (p) => !inSun(p));
   const childPlant = plantById("linden");
   const child: Item = {
-    id: nextId(),
+    id: CHILD_ID,
     role: "child-tree",
     plantId: childPlant?.id,
     label: "the linden for Wren",
@@ -98,7 +135,7 @@ export function demoDocs(): Docs {
       at: pond.at as Point,
       itemId: pond.id,
       by: "a" as const,
-      text: "Should the pond be larger? The books make it wide enough to swim a few strokes.",
+      text: "Should the pond be larger? The books make it wide enough to bathe in.",
       createdAt: T("2026-11-09", "08:20"),
       replies: [
         { by: "b" as const, text: "Larger means more digging. Could we start at sixteen meters and widen it next spring?", at: T("2026-11-09", "12:05") },
@@ -127,7 +164,7 @@ export function demoDocs(): Docs {
 
   /* ---- the circle ---- */
   const households: Household[] = [
-    { id: "h001", name: "The Lindqvist family", praise: "Their old apple tree by the gate was the first welcome we ever had here. Every autumn they leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
+    { id: "h001", name: "The Lindqvist family", praise: "Their old apple tree by the gate was the first welcome we ever had here. Every fall they leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
     { id: "h002", name: "The Okafor family", praise: "They keep bees, and they taught us to stand still among them. Their honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47") },
     { id: "h003", name: "Grandma Rosa", praise: "She planted the first orchard in this valley with her own hands, and she still knows every tree by name.", openedAt: T("2026-11-14", "08:15") },
     { id: "h004", name: "The Hollis family", praise: "They gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30") },
@@ -144,7 +181,9 @@ export function demoDocs(): Docs {
   ];
 
   const rowA = items.filter((i) => i.role === "fence-tree" && i.label.includes("north fence"))[0] ?? items.find((i) => i.role === "fence-tree");
-  const rowB = items.filter((i) => i.role === "fence-tree" && i.label.includes("east fence"))[0] ?? rowA;
+  // the north row is planted a little closer so that two households can share twenty one of it
+  if (rowA && rowA.qty < 21) rowA.qty = 21;
+  const rowB = items.filter((i) => i.role === "fence-tree" && i.label.includes("east fence") && i.qty >= 10)[0] ?? rowA;
   const claims: Claim[] = [];
   let c = 0;
   const claim = (itemId: string | undefined, householdId: string, name: string, qty: number, day: string, extra: Partial<Claim> = {}) => {
@@ -184,6 +223,65 @@ export function demoDocs(): Docs {
   claim(items.find((i) => i.role === "companion")?.id, "h008", "Karin Bergstrom", 1, "2026-11-19");
   claim(plums[1]?.id, "h013", "Sigrid Haugen", 1, "2026-11-19");
   claim(child.id, "h010", "Ivo Petrov", 1, "2026-11-19", { note: "A tree for Wren from the two of us." });
+
+  /* ---- the land designer's pieces: the property line, water, compost, a home for wildlife, and plants placed by layer ----
+     All of them wait for a later season and none is a gift, so the circle, the speech and the counts for the day stay as they were. */
+  // the property line is the land's own soft line, set above; these pieces all stand well inside it
+  // a free spot near where we would like a piece (see nearSpot above)
+  const house = byRole("house")[0];
+  const hx = house.at as Point;
+  const gx = garden.at as Point;
+  const q = (role: Item["role"], label: string, at: Point, round: string, day: string, extra: Partial<Item> = {}) => {
+    items.push({ qty: 1, ...extra, id: nextId(), role, label, at, when: "later", round, gift: { open: false }, touchedBy: "a", touchedAt: T(day, "18:10") });
+  };
+  // where a horizontal line across the land meets its line, first from the west and last toward the east
+  const across = (y: number): [number, number] => {
+    const hit: number[] = [];
+    for (let k = 0; k < line.length; k++) {
+      const u = line[k];
+      const v = line[(k + 1) % line.length];
+      if (u.y > y !== v.y > y) hit.push(u.x + ((y - u.y) / (v.y - u.y)) * (v.x - u.x));
+    }
+    return [Math.min(...hit), Math.max(...hit)];
+  };
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const midY = (box.y0 + box.y1) / 2;
+  // the creek runs down the east side, a little in from the line
+  const creekPts = [0.22, 0.4, 0.55, 0.7, 0.84].map((t, k) => {
+    const y = box.y0 + (box.y1 - box.y0) * t;
+    return { x: r1(across(y)[1] - 9 + (k % 2 ? 1.5 : -1.5)), y: r1(y) };
+  });
+  q("creek", "the creek that runs down the east side", creekPts[0], "First spring", "2026-11-20", { path: creekPts });
+  // the swale lies across the slope, above the orchard
+  const orchardTop = Math.min(...orchardAt.map((o) => o.y));
+  const swaleY = orchardTop - 4.5;
+  const swaleX0 = Math.min(...orchardAt.map((o) => o.x)) - 3;
+  const swalePts = [0, 1, 2, 3].map((k) => ({ x: r1(swaleX0 + k * 10), y: r1(swaleY + (k % 2 ? 0.5 : 0)) }));
+  q("swale", "the swale above the orchard that holds the rain", swalePts[0], "First spring", "2026-11-20", { path: swalePts });
+  const tankAt = nearSpot({ x: hx.x + 11, y: hx.y - 4 }, 3);
+  q("tank", "the rain tank by the house", tankAt, "First spring", "2026-11-20", { area: { w: 3, h: 3 } });
+  const gw = garden.area?.w ?? 20;
+  const gh = garden.area?.h ?? 12;
+  const compostAt = nearSpot({ x: gx.x + gw / 2 + 4, y: gx.y + gh / 2 + 2 }, 2);
+  q("compost", "the compost bays at the garden's edge", compostAt, "First spring", "2026-11-21", { area: { w: 2, h: 2 } });
+  q("habitat", "An owl box in the old birch", { x: r1(across(midY)[0] + 4), y: r1(midY) }, "First spring", "2026-11-21", {});
+  const layerPlant = (layer: Layer, plantId: string, label: string, pref: Point, size: number, qty: number, round: string, day: string, area?: { w: number; h: number }, ok?: (p: Point) => boolean) => {
+    const p = plantById(plantId);
+    const at = nearSpot(pref, size, 6, ok);
+    q("layer-plant", label, at, round, day, { layer, plantId, qty, ...(area ? { area } : {}), ...(p ? { size: p.bareRoot ? "bare-root" : "potted" } : {}) });
+  };
+  layerPlant(1, "sweet-chestnut", "a sweet chestnut for the grandchildren to climb", { x: box.x0 + (box.x1 - box.x0) * 0.2, y: box.y0 + (box.y1 - box.y0) * 0.42 }, 8, 1, "First anniversary", "2026-11-22", undefined, (p) => !inSun(p));
+  const gateAt = land.gate;
+  const elder = nearSpot({ x: gateAt.x - 14, y: gateAt.y - 8 }, 2.5);
+  q("layer-plant", "the elderberry by the gate, for the bees and for syrup", elder, "First anniversary", "2026-11-22", { layer: 3, plantId: "elderberry", qty: 2, size: "bare-root" });
+  layerPlant(4, "rhubarb", "the rhubarb by the kitchen door", { x: hx.x - 7, y: hx.y + 1 }, 1.2, 3, "First anniversary", "2026-11-22", undefined, (p) => !inSun(p));
+  layerPlant(6, "garlic", "the garlic bed, planted on the shortest day", { x: gx.x - gw / 2 - 6, y: gx.y + gh / 2 + 3 }, 3, 40, "First fall", "2026-11-23", { w: 3, h: 1.5 });
+  // the vine climbs the sunny side of the house, in the gap between the house and the garden
+  const houseBottom = hx.y + (house.area?.h ?? 7) / 2;
+  const gardenTop = gx.y - gh / 2;
+  q("layer-plant", "the grapevine between the house and the garden, climbing toward the sun", { x: r1(hx.x - 3), y: r1((houseBottom + gardenTop) / 2) }, "First anniversary", "2026-11-23", { layer: 7, plantId: "grape", qty: 2, size: "bare-root" });
+  const pondAt = pond.at as Point;
+  q("layer-plant", "the watercress in the shallow edge of the pond", { x: r1(pondAt.x), y: r1(pondAt.y + (pond.area?.h ?? 14) / 2 - 1.5) }, "First spring", "2026-11-23", { layer: 9, plantId: "watercress", qty: 6, area: { w: 4, h: 1 }, size: "potted" });
 
   const circle = {
     v: 1,
