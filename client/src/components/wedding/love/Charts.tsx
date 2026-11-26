@@ -176,7 +176,6 @@ export function ChartView({ view, note }: { view: GeneKeysView; note?: string })
 
       <details className="rounded-[16px_20px_16px_18px] border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-3.5 py-1">
         <summary className="flex min-h-[44px] cursor-pointer items-center font-medium">{CHARTS.venus}</summary>
-        <p className="wr-hint m-0">{CHARTS.venusNote}</p>
         <div className="mt-2 mb-3 grid grid-cols-2 gap-2">
           {view.love.map((s) => (
             <SphereTile key={s.sphere} s={s} moonNote={MOON_SPHERES.has(s.sphere)} />
