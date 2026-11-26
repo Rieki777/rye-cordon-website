@@ -1295,7 +1295,7 @@ describe("the books' layout as a land design holds it", () => {
     expect(items.some((i) => i.role === "mound" && i.label === "the mound")).toBe(true);
     // the crown and the embroidered clothes stay with a wedding
     expect(items.some((i) => i.role === "craft")).toBe(false);
-    expect(items.length).toBe(booksLayout(land).filter((i) => i.role !== "craft").length);
+    expect(items.length).toBe(booksLayout(land).filter((i) => !["craft", "feast", "music", "work", "material", "tool", "animal"].includes(i.role)).length);
   });
 });
 
@@ -1880,9 +1880,9 @@ const forLandDesignOf = (layout: ItemIn[]) => forLandDesignFn(layout);
 describe("no line: the old layout is unchanged, to the byte", () => {
   it("gives the same layouts and gates as before for four sizes, six climates, both hemispheres and three turns", () => {
     const DIGESTS: Record<string, string> = {
-      "10x15": "c126abb54d9d7af1",
-      "30x40": "7fb411ea02339fb5",
-      // the 70 by 70 and 100 by 100 layouts' words changed (the shrubs between the fence trees, and the first fall), and nothing else did
+      "10x15": "4187c3452050cad1",
+      "30x40": "62fdd87860c11715",
+      // the small layouts name their pond "the wild pond"; the 70 by 70 and 100 by 100 layouts' words changed (the shrubs between the fence trees, and the first fall); nothing else did
       "70x70": "7c278facae10c19d",
       "100x100": "68e61b808a76904c",
     };

@@ -92,6 +92,8 @@ export function itemFromPublic(p: PublicItem): ItemIn {
     ...(p.layer ? { layer: p.layer } : {}),
     ...(p.style ? { style: p.style } : {}),
     ...(p.mix?.length ? { mix: [...p.mix] } : {}),
+    ...(p.look ? { look: p.look } : {}),
+    ...(p.size ? { size: p.size } : {}),
     // where their plant stands today (a pot, the ground) is theirs: a copy begins as a design, drawn in full
     qty: p.qty,
     when: "day",

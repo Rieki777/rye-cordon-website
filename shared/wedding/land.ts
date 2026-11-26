@@ -719,8 +719,8 @@ function regionName(c: Point, land: Land, center: Point): string {
  */
 export function forLandDesign(items: ItemIn[]): ItemIn[] {
   return items
-    // the crown and the embroidered clothes belong to a wedding day alone
-    .filter((i) => i.role !== "craft")
+    // the crown, the embroidered clothes, the feast, the music and the work party belong to a day with a circle: a land design begins with the land alone
+    .filter((i) => ROLE_KIND[i.role] !== "gift")
     .map((i) => {
       const label = i.role === "mound" ? "the mound" : i.role === "feast" ? "the feast" : i.label;
       // a note written for a wedding's circle is not carried into a land design
@@ -929,7 +929,7 @@ export function booksLayout(land: Land): ItemIn[] {
   const [pondW, pondH] = organic(sz.pond, sz.pond, "pond", 1.5);
   const pond = place(pondW, pondH, pondPref, open, 1.5, true);
   if (pond) {
-    push({ role: "pond", label: tier === "tiny" || tier === "small" ? "the wildlife pond" : "the pond", at: pond.c, area: { w: pond.w, h: pond.h }, qty: 1, when: "day", gift: { open: true } });
+    push({ role: "pond", label: tier === "tiny" || tier === "small" ? "the wild pond" : "the pond", at: pond.c, area: { w: pond.w, h: pond.h }, qty: 1, when: "day", gift: { open: true } });
     marks.push({ rect: rectAt(pond.c, pond.w, pond.h), word: "pond" });
   }
   if (tier !== "tiny" && pond) {

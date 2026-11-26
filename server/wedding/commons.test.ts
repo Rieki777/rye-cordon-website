@@ -72,7 +72,7 @@ describe("a public copy", () => {
   it("is built field by field: an item carries only the fields it is meant to", () => {
     const docs = richDocs();
     const pub = publicCopy(docs, shared());
-    const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "style", "mix", "growing", "qty"]);
+    const allowed = new Set(["role", "plantId", "custom", "label", "at", "row", "area", "path", "layer", "style", "mix", "growing", "look", "size", "qty"]);
     for (const it of pub.items) for (const k of Object.keys(it)) expect(allowed.has(k), k).toBe(true);
     expect(Object.keys(pub.land).sort()).toEqual(expect.arrayContaining(["widthM", "depthM", "hemisphere", "climate", "upIs"]));
     expect(Object.keys(pub.land).every((k) => ["widthM", "depthM", "hemisphere", "climate", "zone", "upIs", "slopeFaces", "waterRunsTo", "windFrom", "boundary", "boundarySoft", "gate", "ecoregion", "image"].includes(k))).toBe(true);

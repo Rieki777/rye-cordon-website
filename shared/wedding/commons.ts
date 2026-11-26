@@ -17,7 +17,8 @@ import { isRemembrance, readRemembrance } from "./remembrance";
 import { INVISIBLE, stripHidden } from "./text";
 import { areaWords, inPoly, landArea } from "./geometry";
 import { defaultGate, layerOf } from "./land";
-import { GARDEN_STYLES, LIMITS, ROLE_KIND, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Land, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
+import { PLANTS } from "./plants";
+import { BUILDING_LOOKS, GARDEN_STYLES, LIMITS, ROLE_KIND, type BuildingLook, type PlantSize, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Land, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
 
 /** The public id of a design: twelve characters. Checked before any store is touched. */
 export const COMMONS_ID = /^[A-Za-z0-9_-]{12}$/;
@@ -40,6 +41,10 @@ export interface PublicItem {
   mix?: string[];
   /** where a plant is on its way to the land */
   growing?: Growing;
+  /** how a home is built: a word from a fixed list, never text */
+  look?: BuildingLook;
+  /** how a plant comes: bare-root, in a pot, a seed, a cutting. The pot starter needs it to draw its pot. */
+  size?: PlantSize;
   qty: number;
 }
 
@@ -163,6 +168,25 @@ const GROWING: Growing[] = ["seed", "pot", "ready", "ground"];
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const NOT_LETTERS = new RegExp("[^\\p{L}]+", "u");
+const PLANT_SIZES: PlantSize[] = ["bare-root", "potted", "seed", "cutting"];
+
+/** Every word of every plant name in the library: Rose, Hazel, Bean, Willow. Many children carry one of these names. */
+const PLANT_WORDS: Set<string> = new Set(
+  [
+    ...PLANTS.flatMap((p) => p.name.toLowerCase().split(NOT_LETTERS)),
+    // names children carry that a person may also type for a plant or a place on the land, whether or not our own library holds it
+    ..."rose lily ivy daisy violet poppy holly fern olive sage basil heather jasmine laurel willow rowan ash iris flora clover juniper linden aspen briar bay myrtle primrose marigold zinnia dahlia camellia magnolia azalea blossom rue cedar forest river sky meadow reed moss robin wren bean pea berry cherry apple peach plum pear fig ginger pepper saffron clementine senna calla aster lavender tansy yarrow indigo oak elm birch maple hawthorn hazel alder elder lotus sorrel thyme rosemary angelica veronica erica bryony petunia lilac acacia amaryllis".split(
+      " ",
+    ),
+  ].flatMap((w) => (w.length >= 2 ? [w, w.endsWith("s") ? w.slice(0, -1) : `${w}s`] : [])),
+);
+/**
+ * A child whose name is also a plant's (Rose, Hazel, Bean) cannot be told from the plant by the word alone.
+ * Such a name is hidden on the child's own things, and left alone everywhere else: a rose stays a rose.
+ */
+export const isPlantWord = (name: string): boolean => PLANT_WORDS.has(name.trim().toLowerCase());
+
 /** A child's name in a label becomes "a child": children are never named in public. */
 function blurChild(label: string, names: string[]): string {
   let out = label;
@@ -176,7 +200,9 @@ function blurChild(label: string, names: string[]): string {
 function publicItem(it: Item, kids: string[]): PublicItem | null {
   // gifts, claims and the rite are not part of a land design's public face
   if (ROLE_KIND[it.role] === "gift" || !it.at) return null;
-  const out: PublicItem = { role: it.role, label: cleanText(blurChild(it.label, kids), LIMITS.label), at: pt(it.at), qty: Math.max(1, Math.min(9999, Math.round(num(it.qty)) || 1)) };
+  // a child's name is hidden in every label; a name that is also a plant's only on that child's own things
+  const hide = [...kids.filter((k) => !isPlantWord(k)), ...(it.childName ? [it.childName] : [])];
+  const out: PublicItem = { role: it.role, label: cleanText(blurChild(it.label, hide), LIMITS.label), at: pt(it.at), qty: Math.max(1, Math.min(9999, Math.round(num(it.qty)) || 1)) };
   if (it.plantId && PLANT_ID.test(it.plantId)) out.plantId = it.plantId;
   if (it.custom) {
     const name = cleanText(it.custom.name, LIMITS.name);
@@ -193,6 +219,9 @@ function publicItem(it: Item, kids: string[]): PublicItem | null {
     if (mix.length) out.mix = mix;
   }
   if (ROLE_KIND[it.role] === "plant" && it.growing && GROWING.includes(it.growing)) out.growing = it.growing;
+  // a home's look and a plant's size are words from fixed lists
+  if (it.look && BUILDING_LOOKS.includes(it.look)) out.look = it.look;
+  if (it.size && PLANT_SIZES.includes(it.size)) out.size = it.size;
   return out;
 }
 
@@ -320,6 +349,8 @@ export function planOfPublic(d: PublicDesign): Plan {
     ...(p.style ? { style: p.style } : {}),
     ...(p.mix ? { mix: p.mix } : {}),
     ...(p.growing ? { growing: p.growing } : {}),
+    ...(p.look ? { look: p.look } : {}),
+    ...(p.size ? { size: p.size } : {}),
     qty: p.qty,
     when: "day" as const,
     gift: { open: false },
@@ -530,7 +561,8 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     add(s.text, "an elder's words");
   }
   for (const it of plan.items) {
-    add(it.childName, "a child's name", 2);
+    // a child named for a plant (Rose, Bean) cannot block a design that grows that plant: the name is hidden on the child's own things instead
+    if (!isPlantWord(it.childName ?? "")) add(it.childName, "a child's name", 2);
     add(it.round, "a later planting's name");
     add(it.variety, "a variety note");
     add(it.gift.findIt, "a gift note");
