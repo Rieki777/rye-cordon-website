@@ -1,26 +1,42 @@
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { lazy, Suspense } from "react";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
-
-// The night-world pages ship in the main bundle; everything else loads on visit.
-const Games = lazy(() => import("./pages/Games"));
+// Every page loads on visit. The page you arrived on starts downloading right
+// away, alongside the app, so the painted first frame hands straight over to it.
+const homeChunk = () => import("./pages/Home");
+const gamesChunk = () => import("./pages/Games");
+const rolesChunk = () => import("./pages/Roles");
+const workChunk = () => import("./pages/WorkWithMe");
+const reelChunk = () => import("./pages/Reel");
+const bookChunk = () => import("./pages/Book");
+const ARRIVAL: Array<[RegExp, () => Promise<unknown>]> = [
+  [/^\/$/, homeChunk],
+  [/^\/games\/?$/, gamesChunk],
+  [/^\/roles\/?$/, rolesChunk],
+  [/^\/work-with-me\/?$/, workChunk],
+  [/^\/reel\/?$/, reelChunk],
+  [/^\/book\/?$/, bookChunk],
+];
+if (typeof window !== "undefined") {
+  const arrival = ARRIVAL.find(([re]) => re.test(window.location.pathname));
+  if (arrival) void arrival[1]().catch(() => {});
+}
+const Home = lazy(homeChunk);
+const Games = lazy(gamesChunk);
 const Journey = lazy(() => import("./pages/Journey"));
 const Blog = lazy(() => import("./pages/Blog"));
 const BlogPost = lazy(() => import("./pages/BlogPost"));
 const Resources = lazy(() => import("./pages/Resources"));
-const WorkWithMe = lazy(() => import("./pages/WorkWithMe"));
+const WorkWithMe = lazy(workChunk);
 const Quest = lazy(() => import("./pages/Quest"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const Speaking = lazy(() => import("./pages/Speaking"));
 const OneSheet = lazy(() => import("./pages/OneSheet"));
-const Reel = lazy(() => import("./pages/Reel"));
-const Roles = lazy(() => import("./pages/Roles"));
+const Reel = lazy(reelChunk);
+const Roles = lazy(rolesChunk);
 const Sources = lazy(() => import("./pages/Sources"));
-const Book = lazy(() => import("./pages/Book"));
+const Book = lazy(bookChunk);
 const BookReader = lazy(() => import("./pages/BookReader"));
 // Space of Love, the app: its home at /space, the wedding rite's public door, a sample wedding, and private weddings under /w.
 const Space = lazy(() => import("./pages/wedding/Space"));
@@ -39,7 +55,7 @@ import DayArc from "./components/DayArc";
 function Router() {
   return (
     <Layout>
-      <Suspense fallback={<div className="min-h-screen" />}>
+      <Suspense fallback={<div className="page-wait min-h-screen" aria-hidden="true" />}>
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/games" component={Games} />
@@ -78,11 +94,8 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
-        <TooltipProvider>
-          <Toaster />
-          <DayArc />
-          <Router />
-        </TooltipProvider>
+        <DayArc />
+        <Router />
       </ThemeProvider>
     </ErrorBoundary>
   );
