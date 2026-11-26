@@ -164,6 +164,8 @@ export const stepSchema = z.discriminatedUnion("step", [
     familyDay: z.string().regex(/^\d{2}-\d{2}$/).optional(),
     holidays: z.boolean().optional(),
     forWhom: softText(LIMITS.note).nullable().optional(),
+    /** lane NUDGE: the weekly rest day, 0 (Sunday) to 6, or null to clear it */
+    restDay: z.number().int().min(0).max(6).nullable().optional(),
   }),
   // the visiting and the circle
   s("household.add", { name: text(LIMITS.name), praise: text(LIMITS.praise), wishItemId: id.optional() }),

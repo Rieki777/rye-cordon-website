@@ -15,6 +15,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button, ButtonRow, Card, Check, Field, Notice, Page, Segmented, Select, TextArea } from "@/components/wedding/kit";
+import { RestDayCard } from "@/components/wedding/today/RestDayField";
 import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { forgetDesign, touchDesign } from "@/components/wedding/journey/linkMemory";
@@ -357,6 +358,9 @@ export default function SettingsStage() {
       ) : (
         <LandLoveStory />
       )}
+
+      {/* lane NUDGE: the weekly rest day */}
+      <RestDayCard />
 
       {isLand ? null : (
       <>

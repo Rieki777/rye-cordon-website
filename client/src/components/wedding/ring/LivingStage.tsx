@@ -40,6 +40,7 @@ import { YearSection } from "./YearSection";
 import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
 import MarkPlanted from "../day/MarkPlanted";
+import { TodayCard } from "@/components/wedding/today/TodayCard";
 
 const SEASONS: { value: Season; label: string }[] = [
   { value: "spring", label: "Spring" },
@@ -115,6 +116,8 @@ function LivingMap() {
   return (
     <Page wide title={c.title} lead={land && !partner ? LAND_COPY.living.leadCircle : unwed(plan, c.lead)} hand={c.hand}>
       <div className="flex flex-col gap-10">
+        {/* lane NUDGE: one thing to consider today, partners only */}
+        <TodayCard />
         <section aria-labelledby="live-map">
           <h2 id="live-map" className="sr-only">
             The map

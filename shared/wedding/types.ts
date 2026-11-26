@@ -848,3 +848,15 @@ export interface View {
    */
   clock?: { offsetMin: number };
 }
+
+/* ---------------- lane NUDGE: the weekly rest day ---------------- */
+// Declared again here so this addition stays in one block; TypeScript merges it into Settings above.
+
+export interface Settings {
+  /**
+   * The day of the week the people designing this land rest, 0 for Sunday to
+   * 6 for Saturday, when they chose one. On that day the Today card offers the
+   * books' weekly rest-day gathering. Partners only: never sent to anyone else.
+   */
+  restDay?: number;
+}

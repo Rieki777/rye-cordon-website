@@ -754,6 +754,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (step.forWhom?.trim()) s.forWhom = step.forWhom.trim();
         else delete s.forWhom;
       }
+      // lane NUDGE: the weekly rest day
+      if (step.restDay !== undefined) {
+        if (step.restDay === null) delete s.restDay;
+        else s.restDay = step.restDay;
+      }
       break;
     }
 

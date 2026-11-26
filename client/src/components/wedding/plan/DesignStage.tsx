@@ -62,6 +62,8 @@ import SunPanel, { type MapMarks } from "./SunPanel";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
 import Wholeness from "./Wholeness";
+import { TodayCard } from "@/components/wedding/today/TodayCard";
+import type { NudgeGo } from "@shared/wedding/today";
 import NeighborsPanel from "./NeighborsPanel";
 import PlantingDayCall from "@/components/wedding/circle/PlantingDayCall";
 import type { Neighbor } from "@shared/wedding/neighbors";
@@ -1161,6 +1163,14 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const onPickCorner = useEvent(pickCornerSpot);
   const onOpenDetails = useEvent(openDetails);
   const onGrowAnnuals = useEvent(() => void growAnnuals());
+  // lane NUDGE: a Today nudge about this design opens what it names right here
+  const onToday = useEvent((g: NudgeGo) => {
+    if (g.stage !== "design") return false;
+    if (g.gauge) goTo(g.gauge);
+    else if (g.id && plan.items.some((i) => i.id === g.id)) openDetails(g.id);
+    else if (g.panel === "land") (wide ? setSideTab("land") : setPhoneTab("land"));
+    return true;
+  });
   const onStartNote = useEvent(() => setDraft({ at: { x: live.current.plan.land.widthM / 2, y: live.current.plan.land.depthM / 2 } }));
   const onShowNote = useEvent(showNote);
   const onStartLandTool = useEvent(startLandTool);
@@ -1491,6 +1501,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const growPanel = (
     <div className="flex flex-col gap-3">
+      {/* lane NUDGE: one thing to consider today; what it points to on this screen opens here */}
+      <TodayCard here={onToday} />
       <MemoWholeness plan={slow} onGo={onGo} />
       <MemoSun plan={slow} onMarks={setMarks} show={sunShow} />
       <AroundHome plan={slow} />
