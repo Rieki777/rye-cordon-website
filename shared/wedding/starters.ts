@@ -183,7 +183,7 @@ export const STARTERS: Starter[] = [
     line: "A balcony or a windowsill is enough. One small tree or shrub that suits where you live, with basil or strawberry at its feet.",
     widthM: POT_MAP_M,
     depthM: POT_MAP_M,
-    size: "A balcony, about 2 by 2 meters, on the smallest map",
+    size: "A balcony or a windowsill, on the smallest map I draw",
     itemsFor: onePot,
   },
   {

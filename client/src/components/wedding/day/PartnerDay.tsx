@@ -407,7 +407,7 @@ function Planting() {
           </ul>
         </section>
       ) : null}
-      {error && error !== "offline" ? <p className="mt-3 text-[#8A2E12]">{TROUBLE[error]}</p> : null}
+      {error && error !== "offline" ? <p className="mt-3 text-[var(--wr-warm-red)]">{TROUBLE[error]}</p> : null}
       {asking && !all ? (
         <Notice tone="ask" title={done === 0 ? "Nothing is marked as planted yet" : "Not every plant is marked"} className="mt-6">
           <p>

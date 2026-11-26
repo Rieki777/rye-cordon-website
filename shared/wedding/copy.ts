@@ -650,7 +650,7 @@ export const TOGETHER_STORY = {
   wordsHint: "Each of you says one line to the other at the start of the day, the way you speak after all these years.",
   metTitle: "How we found each other",
   metLabel: "In a few lines, if you like",
-  metHint: "Where you began, what you have built, and what you now want to plant. Your guests will read this on their invitation.",
+  metHint: "Where you began, what you have built, and what you now want to plant. Only the two of you see this.",
 };
 
 /** The stages a land design words its own way. */
