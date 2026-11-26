@@ -269,7 +269,7 @@ function WalkIt({ planId, isLand }: { planId: string; isLand: boolean }) {
           Walk it before you draw it
         </h2>
         <p className="mt-1 mb-0 text-[1.02rem] leading-snug">
-          {isLand ? "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, I can try these three walks." : "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, you can try these three walks."}
+          {isLand ? "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, try these three walks." : "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, you can try these three walks."}
         </p>
         <div className="mt-3 space-y-1">
           {WALK_STEPS.map((s) => (
@@ -457,7 +457,7 @@ function WindRose({ windFrom, winterWindFrom }: { windFrom?: Compass; winterWind
   };
   const label = `A compass showing the wind most often comes from ${windFrom ? COMPASS_WORDS[windFrom] : "no one direction"}${winterWindFrom ? `, and in the cooler months from ${COMPASS_WORDS[winterWindFrom]}` : ""}.`;
   return (
-    <svg viewBox="0 0 120 120" role="img" aria-label={label} className="block h-auto shrink-0" style={{ width: 132 }}>
+    <svg viewBox="-8 -6 136 132" role="img" aria-label={label} className="block h-auto shrink-0" style={{ width: 140 }}>
       <circle cx={c} cy={c} r="50" fill="var(--wr-card)" stroke="var(--wr-line-strong)" strokeWidth="1.2" />
       {COMPASS.map((d, i) => {
         const ang = (i * 45 * Math.PI) / 180;
@@ -824,6 +824,20 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
   );
 }
 
+/** Does this place hold anything a person wrote or kept? An empty one can go at once. */
+export const placeHolds = (p: Pick<Place, "note" | "felt" | "chosen" | "visits" | "knewOn">): boolean => !!(p.note?.trim() || p.felt?.trim() || p.chosen || p.visits?.length || p.knewOn);
+
+/** What goes with a place when it is removed, in plain words. */
+export function removeWords(p: Pick<Place, "note" | "felt" | "visits" | "knewOn">, alone: boolean): string {
+  const parts: string[] = [];
+  if (p.note?.trim() || p.felt?.trim()) parts.push("what is written about it");
+  if (p.visits?.length) parts.push(p.visits.length === 1 ? "the visit kept there" : `the ${p.visits.length} visits kept there`);
+  if (p.knewOn) parts.push(alone ? "the day I knew" : "the day we both knew");
+  if (!parts.length) return "It goes from the list.";
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${list[0].toUpperCase()}${list.slice(1)} ${parts.length === 1 && !/visits/.test(parts[0]) ? "goes" : "go"} with it, and this cannot be taken back.`;
+}
+
 export default function PlaceStage() {
   const { view, act } = useWedding();
   const { href } = useStage();
@@ -843,6 +857,8 @@ export default function PlaceStage() {
   const [sizeError, setSizeError] = useState("");
   const [pending, setPending] = useState<{ w: number; d: number } | null>(null);
   const [newName, setNewName] = useState("");
+  // a place that holds notes, visits or the day we knew is only removed after a second, plain yes
+  const [removing, setRemoving] = useState<string | null>(null);
   const [fresh, setFresh] = useState(0);
 
   /**
@@ -1006,10 +1022,28 @@ export default function PlaceStage() {
                     ) : (
                       <Button onClick={() => void act({ step: "place.choose", id: p.id })}>This is the place</Button>
                     )}
-                    <Button variant="quiet" onClick={() => void act({ step: "place.remove", id: p.id })}>
+                    <Button variant="quiet" onClick={() => (placeHolds(p) ? setRemoving(p.id) : void act({ step: "place.remove", id: p.id }))}>
                       Remove {p.name}
                     </Button>
                   </ButtonRow>
+                  {removing === p.id ? (
+                    <div role="group" aria-label={`Remove ${p.name}?`} className="mt-3 border-t pt-3" style={{ borderColor: "var(--wr-line)" }}>
+                      <p className="m-0 text-[15px]">Remove {p.name}? {removeWords(p, isLand)}</p>
+                      <ButtonRow className="mt-2">
+                        <Button
+                          onClick={() => {
+                            setRemoving(null);
+                            void act({ step: "place.remove", id: p.id });
+                          }}
+                        >
+                          Yes, remove it
+                        </Button>
+                        <Button variant="quiet" onClick={() => setRemoving(null)}>
+                          Keep it
+                        </Button>
+                      </ButtonRow>
+                    </div>
+                  ) : null}
                 </Card>
               </li>
             ))}
