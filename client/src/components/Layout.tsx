@@ -317,7 +317,8 @@ export default function Layout({ children }: LayoutProps) {
 
       {/* Footer */}
       <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#24261d] border-t-[1.5px] border-[#24261d]" : "bg-emerald-deep"}`}>
-        <div className="container py-12 md:py-16">
+        {/* the bottom padding keeps the last line clear of the field guide chip and the back-to-top button */}
+        <div className="container pt-12 pb-24 md:pt-16 md:pb-24">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-12">
             {/* Brand */}
             <div>
