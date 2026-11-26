@@ -56,6 +56,8 @@ const SKIP =
 export type ForestApi = {
   plantSomewhere: () => boolean;
   launchSomewhere: () => boolean;
+  /** is any open painted sky on screen right now? */
+  skyOpen: () => boolean;
   clear: () => void;
   setHover: (on: boolean) => void;
   celebrate: () => void;
@@ -1395,6 +1397,11 @@ export default function LivingGround({
     }, 2200);
 
     apiRef.current = {
+      skyOpen: () => {
+        for (let y = 80; y < H - 40; y += 28)
+          for (let x = 12; x < W - 12; x += 28) if (isSky(document.elementFromPoint(x, y), x, y)) return true;
+        return false;
+      },
       launchSomewhere: () => {
         for (let i = 0; i < 40; i++) {
           const x = W * (0.04 + Math.random() * 0.92);
@@ -1607,6 +1614,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const [hover, setHoverState] = useState(true);
   const [touch, setTouch] = useState(false);
   const [hint, setHint] = useState(false);
+  // phones: the hint mentions the sky only when some is open on screen
+  const [skyHere, setSkyHere] = useState(true);
   const layersDone = useRef(false);
   const allDone = useRef(false);
   const toastTimer = useRef(0);
@@ -1650,6 +1659,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     let t = 0;
     let t2 = 0;
     const show = () => {
+      setSkyHere(api.current?.skyOpen() ?? true);
       setHint(true);
       t2 = window.setTimeout(() => setHint(false), 14000);
     };
@@ -1948,7 +1958,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
             <path d="M12 14.5c0-3-2.4-5-5.5-5 0 3 2.4 5 5.5 5Z" />
             <path d="M7 21h10" />
           </svg>
-          <span className="lg-chip-t">{n === 0 && hint ? (LITE ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
+          <span className="lg-chip-t">{n === 0 && hint ? (LITE || (touch && !skyHere) ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
           <span className="lg-chip-n">
             {n}
             <span aria-hidden="true">/</span>

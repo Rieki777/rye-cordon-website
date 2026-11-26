@@ -57,6 +57,8 @@ export default function VoiceAnswer({
   value: AnswerValue;
   onChange: (v: AnswerValue) => void;
 }) {
+  // "tap" on a touch screen, "click" with a mouse
+  const [press] = useState(() => (typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? "tap" : "click"));
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(40).fill(0.05));
@@ -238,7 +240,7 @@ export default function VoiceAnswer({
                   ))}
                 </div>
                 <p className="mpe-mono text-[0.75rem] mpe-soft" aria-live="polite">
-                  Recording · {fmt(seconds)} · tap the square when you're done
+                  Recording · {fmt(seconds)} · {press} the square when you're done
                 </p>
                 {canTranscribe && (finalRef.current || interim) && (
                   <p className="mt-3 mpe-soft text-[0.95rem] leading-relaxed line-clamp-3">
@@ -249,7 +251,7 @@ export default function VoiceAnswer({
               </>
             ) : (
               <>
-                <p className="text-lg leading-relaxed">Tap the mic and talk it out with me.</p>
+                <p className="text-lg leading-relaxed">{press === "tap" ? "Tap" : "Click"} the mic and talk it out with me.</p>
                 <p className="mpe-faint text-sm mt-1">
                   Up to {MAX_SECONDS / 60} minutes.{canTranscribe ? " I'll see a live transcript too." : ""}
                 </p>
