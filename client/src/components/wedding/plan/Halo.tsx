@@ -27,8 +27,9 @@ export const FOCUS_GOLD = "#8a6416";
  */
 export const EDITOR_MAP_CSS = `
 .wr-editor-map .wr-highlight { display: none; }
-.wr-editor-map .wr-ring [stroke="#1F4A4A"] { stroke: ${FOCUS_GOLD}; stroke-dasharray: none; }
-.wr-editor-map .wr-ring [stroke="#ffffff"] { stroke-width: 0.9%; }
+.wr-editor-map .wr-hit:focus, .wr-editor-map .wr-hit:focus-visible { outline: none; }
+.wr-editor-map .wr-ring [stroke="#1F4A4A"] { stroke: ${FOCUS_GOLD}; stroke-dasharray: none; stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.wr-editor-map .wr-ring [stroke="#ffffff"] { stroke-width: 7px; vector-effect: non-scaling-stroke; }
 .wr-editor-map .wr-move-handle .wr-grip-look { opacity: 0; transition: opacity 120ms ease-out; }
 .wr-editor-map .wr-move-handle[data-dragging] .wr-grip-look { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .wr-editor-map .wr-move-handle .wr-grip-look { transition: none; } }
@@ -82,8 +83,9 @@ export function SelectionHalo({ item, plan, years }: { item: Item; plan: Plan; y
   }
   if (!foot) return <g ref={ref} />;
   const pad = haloPad(u, foot.crown);
-  const round = foot.shape === "circle" || foot.shape === "ellipse";
-  const r = Math.max(foot.rx, foot.ry) + pad;
+  // a plant, a home or a small place gets a round halo; only a long row or a wide area follows its own shape
+  const round = foot.shape === "circle" || foot.shape === "ellipse" || (foot.kind === "place" && Math.max(foot.rx, foot.ry) <= 8);
+  const r = Math.hypot(foot.rx, foot.ry) * (foot.shape === "circle" || foot.shape === "ellipse" ? 0.71 : 1) + pad;
   return (
     <g ref={ref} pointerEvents="none" aria-hidden className="wr-sel-halo" data-halo={round ? "round" : "shape"}>
       <defs>

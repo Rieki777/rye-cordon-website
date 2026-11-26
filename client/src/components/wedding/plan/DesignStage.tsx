@@ -590,13 +590,22 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /* ---------- selecting: the details come where the person can see them ---------- */
 
   const prevSel = useRef<string | null>(null);
+  // a selection made from a panel (a child's corner just added) or brought back on load only rings the thing on the
+  // pinned map: on a phone it does not lift a sheet over the panel the person is working in
+  const quiet = useRef(false);
+  const selectQuietly = useCallback((id: string | null) => {
+    quiet.current = true;
+    setSelectedId(id);
+  }, []);
   useEffect(() => {
     if (selectedId === prevSel.current) return;
     prevSel.current = selectedId;
+    const hush = quiet.current;
+    quiet.current = false;
     writeRemembered(selKey(plan.id), selectedId);
     if (!selectedId) return;
     if (live.current.wide) setSideTab("details");
-    else setDetails(true);
+    else if (!hush) setDetails(true);
   }, [selectedId, plan.id, setSideTab]);
   // what was selected when this browser tab last looked comes back, if it is still there
   const restored = useRef<string | null>(null);
@@ -604,7 +613,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (restored.current === plan.id) return;
     restored.current = plan.id;
     const id = readRemembered(selKey(plan.id), isStr);
-    if (id && plan.items.some((i) => i.id === id)) setSelectedId(id);
+    if (id && plan.items.some((i) => i.id === id)) selectQuietly(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan.id]);
   // a selected thing that went away (removed here, by the other person, or by undo) lets its sheet go
@@ -1313,7 +1322,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   if (guildOffer && offered?.id !== selected?.id) toolControls.push(<div key="guild">{guildOffer}</div>);
 
   const toolBox = toolControls.length ? (
-    <div className={`flex flex-col gap-3 ${landTool || tool === "corner" ? "rounded-2xl bg-[var(--wr-card)] p-3 ring-1 ring-[var(--wr-line-strong)]" : ""}`}>{toolControls}</div>
+    <div className={`flex flex-col gap-3 ${landTool || tool === "corner" ? "rounded-2xl bg-[var(--wr-card)] px-3 py-2 ring-1 ring-[var(--wr-line-strong)] lg:p-3" : ""}`}>{toolControls}</div>
   ) : null;
 
   /* ---------- the pieces ---------- */
@@ -1409,7 +1418,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       <MemoWholeness plan={slow} onGo={onGo} />
       <MemoSun plan={slow} onMarks={setMarks} show={sunShow} />
       <MemoNeighbors plan={slow} onPlace={onPlaceHome} />
-      <MemoCorner plan={slow} onPickSpot={onPickCorner} onHand={setHandTo} onSelect={setSelectedId} onEdit={onOpenDetails} />
+      <MemoCorner plan={slow} onPickSpot={onPickCorner} onHand={setHandTo} onSelect={selectQuietly} onEdit={onOpenDetails} />
       <MemoLandNotes notes={notes} counts={counts} kind={design} onSelect={onOpenDetails} onGrowAnnuals={onGrowAnnuals} />
       <MemoTalking plan={slow} seat={seat} onStart={onStartNote} onShow={onShowNote} />
       <MemoPlantingDay />
@@ -1663,7 +1672,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               {startOverAsk}
               {/* a running tool's own buttons (Close the line, Finish the line, Use this distance...) stay right under the tabs */}
               {toolBox ? (
-                <div data-design-toolbox className={tool !== "select" && tool !== "place" ? "sticky z-10 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 shadow-[0_8px_12px_-10px_rgba(43,36,25,0.35)]" : ""} style={tool !== "select" && tool !== "place" ? { top: stuck } : undefined}>
+                <div data-design-toolbox className={tool !== "select" && tool !== "place" ? "sticky z-10 -mx-4 bg-[var(--wr-paper)] px-4 pb-1.5 pt-0 shadow-[0_8px_12px_-10px_rgba(43,36,25,0.35)]" : ""} style={tool !== "select" && tool !== "place" ? { top: stuck } : undefined}>
                   {toolBox}
                 </div>
               ) : null}

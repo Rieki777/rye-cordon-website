@@ -79,8 +79,8 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
   const mine = words.land ? "your" : "our";
 
   return (
-    <>
-    <Card as="section" aria-label="How whole is it?" className="flex flex-col gap-2">
+    <section aria-label="How whole is it?" className="flex flex-col gap-3">
+    <Card className="flex flex-col gap-2">
       <Fold id={gaugesId} open={open} onToggle={() => setOpen(!open)} title="How whole is it?" line={wholenessLine(gauges)} />
       {open ? (
         <div id={gaugesId} className="flex flex-col gap-3 border-t border-[var(--wr-line)] pt-3">
@@ -150,6 +150,6 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
         ) : null}
       </div>
     </Card>
-    </>
+    </section>
   );
 }

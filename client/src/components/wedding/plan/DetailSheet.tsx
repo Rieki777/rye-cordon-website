@@ -116,7 +116,12 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     read();
     window.addEventListener("scroll", ask, { passive: true });
     window.addEventListener("resize", ask);
+    // the pinned block above can grow (a question under the map, a tool's line): follow it
+    const box = anchor.current?.parentElement;
+    const ro = box && typeof ResizeObserver !== "undefined" ? new ResizeObserver(ask) : null;
+    if (box) ro?.observe(box);
     return () => {
+      ro?.disconnect();
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener("scroll", ask);
       window.removeEventListener("resize", ask);
