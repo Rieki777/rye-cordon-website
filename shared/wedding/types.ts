@@ -134,6 +134,17 @@ export const DEFAULT_GARDEN_STYLE: GardenStyle = "polyculture";
 export const gardenStyle = (item: { role: ItemRole; style?: GardenStyle }): GardenStyle | undefined =>
   item.role === "garden" ? (item.style ?? DEFAULT_GARDEN_STYLE) : undefined;
 
+/**
+ * The looks a house or building can have. We lean toward homes that seem grown
+ * from the land: ceramic domes, earth-sheltered houses, cob and bamboo. The
+ * familiar pitched-roof house is here too, for people whose home is one.
+ */
+export type BuildingLook = "ceramic-dome" | "earthship" | "cob-round" | "bamboo" | "dome-cluster" | "timber" | "pitched";
+export const BUILDING_LOOKS: BuildingLook[] = ["ceramic-dome", "earthship", "cob-round", "bamboo", "dome-cluster", "timber", "pitched"];
+export const DEFAULT_BUILDING_LOOK: BuildingLook = "ceramic-dome";
+export const buildingLook = (item: { role: ItemRole; look?: BuildingLook }): BuildingLook | undefined =>
+  item.role === "house" || item.role === "building" ? (item.look ?? DEFAULT_BUILDING_LOOK) : undefined;
+
 /** Where a plant is on its way to the land. The books tell of seedlings raised in pots at home before the land exists. */
 export type Growing = "seed" | "pot" | "ready" | "ground";
 
@@ -199,6 +210,11 @@ export interface Item {
   path?: Point[];
   /** which of the nine food forest layers a "layer-plant" belongs to */
   layer?: Layer;
+  /**
+   * How a house or building looks from above. Absent means the house style a
+   * design begins with: a rounded, ceramic, earth-sheltered home. See BUILDING_LOOKS.
+   */
+  look?: BuildingLook;
   /** the sides of a house or building that have windows that open, as compass directions */
   windows?: Compass[];
   /** where a plant is on its way to the land: a seed, in a pot at home, ready to go in, or in the ground */

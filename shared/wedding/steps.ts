@@ -44,6 +44,8 @@ export const itemIn = z.object({
   area: z.object({ w: z.number().min(0.5).max(LIMITS.landMaxM), h: z.number().min(0.5).max(LIMITS.landMaxM) }).optional(),
   /** creek, swale and path: the line, point by point */
   path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
+  /** how a house or building looks from above */
+  look: z.enum(["ceramic-dome", "earthship", "cob-round", "bamboo", "dome-cluster", "timber", "pitched"]).optional(),
   /** the sides of a house or building with windows that open */
   windows: z.array(z.enum(["N", "NE", "E", "SE", "S", "SW", "W", "NW"])).max(8).optional(),
   /** where a plant is on its way to the land */
