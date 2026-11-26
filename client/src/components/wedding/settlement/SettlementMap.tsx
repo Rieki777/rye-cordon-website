@@ -270,7 +270,8 @@ export function SettlementMap({ domains, common, onOpen, still, label }: Settlem
     );
   }
   return (
-    <div role="group" aria-label={label} className="[&_.wr-north]:hidden [&_.wr-scale]:hidden">
+    // on a wide screen a tall picture is kept within the window's height, in the middle
+    <div role="group" aria-label={label} className="mx-auto [&_.wr-north]:hidden [&_.wr-scale]:hidden" style={{ maxWidth: `min(100%, calc(74vh * ${(L.width / L.height).toFixed(3)}))` }}>
       <MapFrame land={{ widthM: L.width, depthM: L.height, upIs: "N" }} maxZoom={8}>
         {picture}
       </MapFrame>

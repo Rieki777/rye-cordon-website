@@ -7,11 +7,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Button, ButtonRow, Card, Check, Field, Notice, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Card, Field, Notice, TextArea } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { SETTLE_LIMITS, type SettleStep, type SettleView } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import { settleApi, type Asker, type Links } from "./api";
+import { LiveCheck } from "./LiveCheck";
 
 export const settleLink = (key: string) => `${typeof window === "undefined" ? "https://multiplayer.earth" : window.location.origin}/space/s#${key}`;
 
@@ -103,9 +104,9 @@ export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleVi
       <fieldset className="m-0 mt-6 border-0 p-0">
         <legend className="m-0 text-[1.15rem] font-medium">{SETTLE_COPY.commonTitle}</legend>
         <p className="wr-hint mt-1">{SETTLE_COPY.commonHint}</p>
-        <Check label="A common house" checked={common.house} disabled={busy} onChange={(e) => void act({ step: "common.set", house: e.target.checked })} />
-        <Check label="A school" checked={common.school} disabled={busy} onChange={(e) => void act({ step: "common.set", school: e.target.checked })} />
-        <Check label="A common grove" checked={common.grove} disabled={busy} onChange={(e) => void act({ step: "common.set", grove: e.target.checked })} />
+        <LiveCheck label="A common house" checked={common.house} disabled={busy} onSet={(on) => act({ step: "common.set", house: on })} />
+        <LiveCheck label="A school" checked={common.school} disabled={busy} onSet={(on) => act({ step: "common.set", school: on })} />
+        <LiveCheck label="A common grove" checked={common.grove} disabled={busy} onSet={(on) => act({ step: "common.set", grove: on })} />
       </fieldset>
 
       <div className="mt-6">
@@ -115,7 +116,7 @@ export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleVi
             <p className="m-0">{SETTLE_COPY.takenDown}</p>
           </Notice>
         ) : null}
-        <Check label={SETTLE_COPY.listOn} hint={SETTLE_COPY.listHint} checked={!!listed} disabled={busy} onChange={(e) => void act({ step: "listed.set", on: e.target.checked })} />
+        <LiveCheck label={SETTLE_COPY.listOn} hint={SETTLE_COPY.listHint} checked={!!listed} disabled={busy} onSet={(on) => act({ step: "listed.set", on })} />
         {listed ? (
           <div className="mt-1">
             <p className="m-0">{SETTLE_COPY.listedNow}</p>

@@ -11,6 +11,7 @@ import { Button, ButtonRow, Card, Check, Notice } from "@/components/wedding/kit
 import type { DomainLine, SettleStep, SettleView } from "@shared/wedding/settlement";
 import { sentWords, SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import { settleApi, type Asker } from "./api";
+import { LiveCheck } from "./LiveCheck";
 
 export function MyDomain({ view, me, who, busy, act, onView, onLeft }: { view: SettleView; me: DomainLine; who: Asker; busy: boolean; act: (s: SettleStep) => Promise<unknown>; onView: (v: SettleView) => void; onLeft: () => void }) {
   const [picture, setPicture] = useState(me.picture);
@@ -66,7 +67,7 @@ export function MyDomain({ view, me, who, busy, act, onView, onLeft }: { view: S
           )}
         </Notice>
       ) : null}
-      <Check className="mt-3" label={SETTLE_COPY.publicMap} hint={SETTLE_COPY.publicMapHint} checked={me.onPublicMap} disabled={busy} onChange={(e) => void act({ step: "publicMap.set", on: e.target.checked })} />
+      <LiveCheck className="mt-3" label={SETTLE_COPY.publicMap} hint={SETTLE_COPY.publicMapHint} checked={me.onPublicMap} disabled={busy} onSet={(on) => act({ step: "publicMap.set", on })} />
       <div className="mt-4">
         {leaving ? (
           <>
