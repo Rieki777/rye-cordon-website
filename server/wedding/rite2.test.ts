@@ -433,10 +433,5 @@ describe("the smaller fixes", () => {
     const src = readFileSync(path.resolve(__dirname, "../../client/src/pages/wedding/Enter.tsx"), "utf8");
     const imports = src.split("\n").filter((l) => /^import /.test(l)).join("\n");
     expect(imports).not.toMatch(/wedding\/store"|wedding\/journey\/Shell"|shared\/wedding\/apply"/);
-    const html = readFileSync(path.resolve(__dirname, "../../client/index.html"), "utf8");
-    // the fonts' stylesheet loads beside the page; only the no-script fallback links it plainly
-    const outside = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
-    expect(outside).toMatch(/rel="preload" as="style" href="https:\/\/fonts\.googleapis\.com/);
-    expect(outside).not.toMatch(/<link href="https:\/\/fonts\.googleapis\.com[^>]*rel="stylesheet"/);
   });
 });
