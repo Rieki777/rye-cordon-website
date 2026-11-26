@@ -108,7 +108,8 @@ export function layerGlyph(g: GlyphProps): ReactNode {
     if (!name && layer === 9) name = WET_WORDS.find(([re]) => re.test(words))?.[1] ?? "wet.lily";
     if (!name) name = anyOf(art, kind, paint);
     if (name && art.cut[name]) {
-      if (!later) return painted(art, name, cx, cy, { size: r * 2.3, ...mark });
+      // no two neighbors alike: each is turned its own way
+      if (!later) return painted(art, name, cx, cy, { size: r * 2.3, turn: Math.floor(rnd() * 4), ...mark });
       return (
         <g {...mark}>
           {painted(art, name, cx, cy, { size: r * 2.3, opacity: 0.55 })}

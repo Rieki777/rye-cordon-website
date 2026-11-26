@@ -58,6 +58,8 @@ export interface CrownProps {
   soft?: boolean;
   /** part of a larger painting (a tree inside a garden), not a plant of its own: leave off the plant's mark */
   plain?: boolean;
+  /** in print, one of a patch of very small plants: a single dot, so the patch is a stipple and not a scribble */
+  stipple?: boolean;
   /** a young tree standing alone: where there is a painting of a sapling on its disc of turned earth, use it */
   sapling?: boolean;
   /** one more mark drawn on top, inside the crown's own group */
@@ -129,6 +131,7 @@ export function crown(p: CrownProps, key?: string | number): ReactNode {
   const mark = p.plain ? {} : { className: "wr-mark", "data-layer": p.layer, "data-r": n2(r) };
 
   /* ---- ink: a loose scalloped outline, heavier on the shaded side ---- */
+  if (ink && p.stipple && size === 0) return <circle key={key} {...mark} cx={n2(cx)} cy={n2(cy)} r={n2(0.13 * u)} fill={INK} />;
   if (ink) {
     const fine = n2(Math.max(0.12 * u, Math.min(0.2 * u, r * 0.07)));
     const outline = conifer ? starPath(cx, cy, r * 1.02, rnd, [7, 9, 12, 14][level]) : leafyPath(cx, cy, r, rnd, lobes, level >= 3);

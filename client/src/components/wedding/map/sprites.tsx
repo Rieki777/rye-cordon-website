@@ -49,14 +49,48 @@ function loadPicture(file: string): Promise<HTMLImageElement> {
 /** Round things (crowns) are cut four ways, turned and mirrored, so a map never has to turn a picture as it draws. */
 const ROUND = new Set(["broad", "shrub", "conifer", "bare", "blossom", "gate", "loghive"]);
 /** Patches of garden and forest floor can lie any way round too. */
-const turnsEveryWay = (kind: string) => ROUND.has(kind) || kind.startsWith("poly-") || kind.startsWith("annual-") || kind.startsWith("floor-");
+const turnsEveryWay = (kind: string) => ROUND.has(kind) || kind === "cover" || kind === "herb" || kind.startsWith("poly-") || kind.startsWith("annual-") || kind.startsWith("floor-");
 export const TURNS = 4;
+
+/** A needle tree is a star: a quarter turn leaves it looking the same. So its copies are turned by odd angles instead. */
+const NEEDLE_TURNS = [0, 23, 47, 68];
+/** How much wider the square is that holds a picture turned by `deg` degrees. */
+/** Room round a needle tree for its shadow. */
+const NEEDLE_PAD = 1.1;
+const turnedGrow = (deg: number) => Math.abs(Math.cos((deg * Math.PI) / 180)) + Math.abs(Math.sin((deg * Math.PI) / 180));
 
 function cutOne(im: HTMLImageElement, s: Sprite, k: number, turn: number): Promise<string> {
   const [x, y, w, h] = s.r;
   const sw = Math.round(w * k);
   const sh = Math.round(h * k);
   const canvas = document.createElement("canvas");
+  if (s.k === "conifer") {
+    const deg = NEEDLE_TURNS[turn % NEEDLE_TURNS.length];
+    const side = Math.ceil(Math.max(sw, sh) * turnedGrow(deg) * NEEDLE_PAD);
+    // the tree alone first: turned, and warmed from blue-green toward the forest green of its neighbors, so a wood of them is never a field of dark stars
+    const tree = document.createElement("canvas");
+    tree.width = side;
+    tree.height = side;
+    const tc = tree.getContext("2d");
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext("2d");
+    if (!tc || !ctx) return Promise.reject(new Error("no canvas"));
+    tc.translate(side / 2, side / 2);
+    tc.rotate((deg * Math.PI) / 180);
+    tc.drawImage(im, x * k, y * k, w * k, h * k, -sw / 2, -sh / 2, sw, sh);
+    tc.setTransform(1, 0, 0, 1, 0, 0);
+    tc.globalCompositeOperation = "source-atop";
+    tc.fillStyle = "rgba(104, 146, 84, 0.34)";
+    tc.fillRect(0, 0, side, side);
+    // then laid down with the same soft shadow the leafy crowns cast
+    ctx.shadowColor = "rgba(46, 58, 34, 0.3)";
+    ctx.shadowBlur = side * 0.035;
+    ctx.shadowOffsetX = side * 0.028;
+    ctx.shadowOffsetY = side * 0.038;
+    ctx.drawImage(tree, 0, 0);
+    return packed(canvas);
+  }
   canvas.width = turn === 1 ? sh : sw;
   canvas.height = turn === 1 ? sw : sh;
   const pen = canvas.getContext("2d");
@@ -65,6 +99,10 @@ function cutOne(im: HTMLImageElement, s: Sprite, k: number, turn: number): Promi
   else if (turn === 2) pen.setTransform(-1, 0, 0, -1, sw, sh);
   else if (turn === 3) pen.setTransform(-1, 0, 0, 1, sw, 0);
   pen.drawImage(im, x * k, y * k, w * k, h * k, 0, 0, sw, sh);
+  return packed(canvas);
+}
+
+function packed(canvas: HTMLCanvasElement): Promise<string> {
   // WebP is packed off the main thread where the browser can; one that cannot falls back to PNG by itself. A little under full quality keeps each picture small.
   // The picture is handed on as a data address, not a blob address: a thousand crowns changing their picture
   // at once (a new season) is far quicker that way, because the browser has nothing to fetch.
@@ -291,7 +329,8 @@ export function painted(art: Art, name: string, cx: number, cy: number, { size, 
   const t = turn && turnsEveryWay(SPRITES[name].k) ? turn % TURNS : 0;
   const href = art.cut[t ? `${name}~${t}` : name];
   if (w === undefined || h === undefined) {
-    const side = size ?? 1;
+    // a needle tree turned by an odd angle sits in a wider square: it is drawn that much larger, so the tree itself keeps its size
+    const side = (size ?? 1) * (SPRITES[name].k === "conifer" ? turnedGrow(NEEDLE_TURNS[t]) * NEEDLE_PAD : 1);
     return <image key={key} href={href} x={n2(cx - side / 2)} y={n2(cy - side / 2)} width={n2(side)} height={n2(side)} {...rest} />;
   }
   return <image key={key} href={href} x={n2(cx - w / 2)} y={n2(cy - h / 2)} width={n2(w)} height={n2(h)} preserveAspectRatio="none" {...rest} />;

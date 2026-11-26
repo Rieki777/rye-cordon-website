@@ -338,6 +338,8 @@ export interface LabelSpot {
 }
 
 export interface Box {
+  /** whose box this is: a thing's own box never pushes its own name away */
+  id?: string;
   x0: number;
   y0: number;
   x1: number;
@@ -382,7 +384,7 @@ export function placeLabels(
     for (const c of cands) {
       const b = boxOf(c);
       const inside = b.y0 >= 0.2 && b.y1 <= bounds.d - 0.2;
-      if (inside && taken.every((t) => !hit(t, b))) {
+      if (inside && taken.every((t) => (t.id !== undefined && t.id === r.id) || !hit(t, b))) {
         pick = c;
         pickBox = b;
         found = true;
@@ -463,6 +465,13 @@ export interface KeyFacts {
   gardens: GardenStyle[];
   /** the looks of the plan's houses and buildings, as they are drawn */
   looks: BuildingLook[];
+  /** which of the plain marks are really on this map, so the key lists nothing that is not drawn */
+  has: { tree: boolean; row: boolean; grove: boolean; pond: boolean; places: boolean; pot: boolean };
+}
+
+/** The pot's small land: a few meters across, no line round it, a plant in a pot on it. It is drawn as a paved round, with no gate. */
+export function potLand(plan: Pick<Plan, "items" | "land">): boolean {
+  return Math.max(plan.land.widthM, plan.land.depthM) <= 8 && !(plan.land.boundary && plan.land.boundary.length >= 3) && plan.items.some((i) => i.size === "potted" || i.growing === "pot");
 }
 
 const KEY_PLACES: ItemRole[] = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"];
@@ -489,6 +498,14 @@ export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | n
     picture: !!ground && !!plan.land.image,
     gardens: GARDEN_STYLES.filter((g) => gardens.has(g)),
     looks: BUILDING_LOOKS.filter((l) => looks.has(l)),
+    has: {
+      tree: plan.items.some((i) => ROLE_KIND[i.role] === "plant" && !i.row && !i.area && !(i.role === "layer-plant" && (i.layer ?? 1) > 3)),
+      row: plan.items.some((i) => ROLE_KIND[i.role] === "plant" && !!i.row),
+      grove: plan.items.some((i) => ROLE_KIND[i.role] === "plant" && !!i.area && i.qty > 1),
+      pond: roles.has("pond"),
+      places: (["mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"] as ItemRole[]).some((r) => roles.has(r)),
+      pot: potLand(plan),
+    },
   };
 }
 
@@ -791,4 +808,82 @@ export function scaleNote(widthM: number, printedCm: number): string {
 export function bearing(to: string, upIs: string): number {
   const A: Record<string, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
   return (((A[to] ?? 0) - (A[upIs] ?? 0)) % 360 + 360) % 360;
+}
+
+/* ---------------- the living fence as one hedge ---------------- */
+
+/**
+ * Where the living fence runs, as one line or a few: along the land's edge,
+ * inside it by as far as the fence rows stand, wherever a fence row is near,
+ * with a way through at the gate. The map paints the hedge once along this,
+ * so on a small yard and on a hectare alike it is one soft band and never a
+ * chain of separate pieces. Null when the fence does not follow the edge.
+ */
+export function hedgeRuns(edge: Point[], rows: { a: Point; b: Point }[], gate: Point, u: number, least = 0, bridge = 0): Point[][] | null {
+  const n = edge.length;
+  if (n < 3 || !rows.length) return null;
+  // samples along every fence row
+  const samples: Point[] = [];
+  for (const r of rows) {
+    const k = Math.max(2, Math.ceil(Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y) / (1.2 * u)));
+    for (let i = 0; i <= k; i++) samples.push({ x: r.a.x + ((r.b.x - r.a.x) * i) / k, y: r.a.y + ((r.b.y - r.a.y) * i) / k });
+  }
+  // how far inside the line the fence stands: the middle of what the rows say
+  const far = samples.map((q) => nearestOn(edge, q).far).sort((x, y) => x - y);
+  const inset = far[Math.floor(far.length / 2)];
+  if (inset > 12 * u) return null;
+  let twice = 0;
+  for (let i = 0; i < n; i++) twice += edge[i].x * edge[(i + 1) % n].y - edge[(i + 1) % n].x * edge[i].y;
+  const turn = twice > 0 ? 1 : -1;
+  const ring = edge.map((q, i) => {
+    const a = edge[(i - 1 + n) % n];
+    const b = edge[(i + 1) % n];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    // the inward side of the line, whichever way round it was drawn
+    return { x: q.x - ((b.y - a.y) / len) * inset * turn, y: q.y + ((b.x - a.x) / len) * inset * turn };
+  });
+  const reach = inset * 0.5 + 3.2 * u;
+  const atGate = ring.map((q) => Math.hypot(q.x - gate.x, q.y - gate.y) <= 2.6 * u + inset);
+  const keep = ring.map((q, i) => !atGate[i] && samples.some((s2) => Math.hypot(s2.x - q.x, s2.y - q.y) < reach));
+  if (!keep.some(Boolean)) return null;
+  // a fence planted in stretches is still one hedge: a short way between two stretches is closed (never the way through at the gate)
+  if (bridge > 0 && keep.some((k) => !k)) {
+    const first = keep.indexOf(true);
+    const far = (i: number, j: number) => Math.hypot(ring[i].x - ring[j].x, ring[i].y - ring[j].y);
+    for (let step = 0; step < n; ) {
+      const at = (first + step) % n;
+      if (keep[at]) {
+        step++;
+        continue;
+      }
+      let m = 0;
+      let len = 0;
+      let open = false;
+      while (m < n && !keep[(at + m) % n]) {
+        open = open || atGate[(at + m) % n];
+        len += far((at + m - 1 + n) % n, (at + m) % n);
+        m++;
+      }
+      len += far((at + m - 1 + n) % n, (at + m) % n);
+      if (!open && len <= bridge) for (let k = 0; k < m; k++) keep[(at + k) % n] = true;
+      step += m;
+    }
+  }
+  // walk the ring from a place where the hedge is not, so no run is cut in two at the start
+  const start = keep.indexOf(false);
+  const runs: Point[][] = [];
+  if (start < 0) return [[...ring, ring[0], ring[1]]];
+  let cur: Point[] = [];
+  for (let k = 1; k <= n; k++) {
+    const i = (start + k) % n;
+    if (keep[i]) cur.push(ring[i]);
+    else if (cur.length) {
+      if (cur.length > 1) runs.push(cur);
+      cur = [];
+    }
+  }
+  if (cur.length > 1) runs.push(cur);
+  // a stretch too short to read as a hedge is left out (three clumps of leaf alone look like a boulder): its row keeps its own band
+  const long = runs.filter((r) => r.reduce((sum, q, i) => (i ? sum + Math.hypot(q.x - r[i - 1].x, q.y - r[i - 1].y) : 0), 0) >= least);
+  return long.length ? long : null;
 }

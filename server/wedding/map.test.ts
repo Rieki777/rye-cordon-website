@@ -13,7 +13,8 @@ import { thumbOf } from "../../shared/wedding/commons";
 import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { footOf, grownPoint, lookOf, minCrown, pickAt, planSpots, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
+import { footOf, grownPoint, hedgeRuns, keyFacts, lookOf, minCrown, pickAt, placeLabels, planSpots, potLand, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
+import { STARTERS } from "../../shared/wedding/starters";
 import { Callout, SPOT, wrapWords } from "../../client/src/components/wedding/map/overlays";
 import { ATLASES, SPRITES } from "../../client/src/components/wedding/map/atlas";
 import { designerItems, designerPlan, fixtureItems, fixturePlan } from "./map.fixture";
@@ -718,7 +719,11 @@ describe("curvy thinking", () => {
     const creek = { ...designerItems().find((i) => i.id === "creek1")!, path: [{ x: 5, y: 20 }, { x: 70, y: 24 }] };
     const html = render({}, { ...designer, items: [creek] });
     const water = html.match(/data-line="creek"[^>]*><path d="([^"]+)"/)![1];
-    const pts = [...water.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    // the water is drawn as curves now, never as straight pieces: every point of every curve is read
+    expect(water).toContain("Q");
+    expect(water).not.toContain("L");
+    const nums = (water.match(/-?[\d.]+/g) ?? []).map(Number);
+    const pts = nums.flatMap((v, k) => (k % 2 ? [] : [[v, nums[k + 1]]]));
     expect(pts.length).toBeGreaterThan(40);
     // a straight ribbon between the two points would keep within its own width of the line; this one strays further
     const off = pts.map(([x, y]) => Math.abs(y - (20 + ((x - 5) / 65) * 4)));
@@ -793,9 +798,15 @@ describe("the living fence as a hedge", () => {
   it("paints a row of shrubs as one flowing band with every shrub still on it, and lets trees stand out of it", () => {
     for (const ink of [false, true]) {
       const html = render({ ink }, { ...plan, items: [shrubs] });
-      expect(count(html, 'data-hedge="true"')).toBe(1);
+      // along the land's edge the band is the one hedge of the whole fence, painted once; the row itself draws only its shrubs
+      expect(count(html, 'class="wr-hedge-ring"')).toBe(1);
+      expect(html).not.toContain("data-hedge");
       expect(count(html, 'class="wr-mark"')).toBe(60);
       expect(render({ ink }, { ...plan, items: [trees] })).not.toContain("data-hedge");
+      // a row of shrubs set well inside the land is still one flowing band of its own
+      const inside = render({ ink }, { ...plan, items: [{ ...shrubs, at: { x: 30, y: 50 }, row: { x: 70, y: 52 } }] });
+      expect(count(inside, 'data-hedge="true"')).toBe(1);
+      expect(inside).not.toContain("wr-hedge-ring");
     }
     // the trees are drawn after the hedge, whatever order the plan holds them in
     const both = render({}, { ...plan, items: [trees, shrubs] });
@@ -1216,11 +1227,14 @@ describe("the second look review", () => {
   it("stands a potted tree on a small land in its pot, on a round of paving", () => {
     const tree = { ...designerItems().find((i) => i.id === "l2")!, at: { x: 2.5, y: 2.5 }, size: "potted" } as Item;
     const small = { ...plan, land: { ...plan.land, widthM: 5, depthM: 5, gate: { x: 2.5, y: 5 } }, items: [tree] };
-    expect(render({}, small)).toContain("wr-terrace");
+    expect(render({}, small)).toContain("wr-paving");
+    expect(render({}, small)).toContain("wr-pot");
     expect(render({}, small)).toContain("#b9643c");
-    expect(render({ ink: true }, small)).not.toContain("wr-terrace");
-    expect(render({}, { ...plan, items: [{ ...tree, at: { x: 50, y: 50 } }] })).not.toContain("wr-terrace");
-    expect(render({}, { ...small, items: [{ ...tree, size: "bare-root" } as Item] })).not.toContain("wr-terrace");
+    // the pot is drawn in print too, as two fine rings
+    expect(render({ ink: true }, small)).toContain("wr-pot");
+    expect(render({}, { ...plan, items: [{ ...tree, at: { x: 50, y: 50 } }] })).not.toContain("wr-pot");
+    expect(render({}, { ...small, items: [{ ...tree, size: "bare-root" } as Item] })).not.toContain("wr-pot");
+    expect(render({}, { ...small, items: [{ ...tree, size: "bare-root" } as Item] })).not.toContain("wr-paving");
   });
 
   it("tints the eve instead of washing it grey, and lights real mushrooms along the hedge and under the trees", () => {
@@ -1236,10 +1250,17 @@ describe("the second look review", () => {
   });
 
   it("draws the name card as warm paper with a forest button, and a claimed grove with a hand-drawn gold loop", () => {
-    const card = renderToStaticMarkup(h("svg", null, h(Callout, { x: 50, y: 50, clear: 3, lines: ["The pear by the pond"], size: 3, w: 100, d: 100, action: { label: "Open this gift", run: () => {} } } as never)));
+    const card = renderToStaticMarkup(h("svg", null, h(Callout, { x: 50, y: 50, clear: 3, lines: ["The pear by the pond"], size: 3, w: 100, d: 100, action: { label: "Open this gift", minH: 5, run: () => {} } } as never)));
     expect(card).toContain('fill="#fbf6ea"');
     expect(card).toContain('fill="#2f5236"');
     expect(card).toContain("--wr-serif");
+    // the button is the page's own secondary pill: outlined, in mono capitals
+    expect(card).toMatch(/<rect[^>]*fill="#fbf6ea" stroke="#2f5236"/);
+    // (set in capitals by the style, so the words themselves stay as they were written)
+    expect(card).toContain(">Open this gift</text>");
+    expect(card).toMatch(/text-transform:\s*uppercase/);
+    expect(card).toContain("--wr-mono");
+    expect(card).not.toContain("NaN");
     expect(card).not.toContain('fill="#FFFDF6" stroke');
     const claimedHtml = render({ claimed: { oaks: { label: "x", full: false } } });
     expect(claimedHtml).toContain('stroke="#c99a3b"');
@@ -1302,7 +1323,10 @@ describe("small pictures in the map's own hand", () => {
     const thumb = thumbOf({ land: designer.land, items: designer.items } as never);
     const p = planFromThumb(thumb);
     expect(p.land.widthM).toBe(80);
-    expect(p.items.length).toBe(thumb.marks.length + thumb.lines.length);
+    // a card made today carries the design itself; an older card has only its marks and lines
+    expect(p.items.length).toBe(thumb.items!.length);
+    const old = planFromThumb({ ...thumb, items: undefined });
+    expect(old.items.length).toBe(thumb.marks.length + thumb.lines.length);
     const html = renderToStaticMarkup(h(MapThumb, { thumb }));
     expect(html).toContain('class="wr-map"');
     expect(html).toContain('role="img"');
@@ -1335,5 +1359,140 @@ describe("small pictures in the map's own hand", () => {
     for (const k of ["sapling", "pot", "stones", "mound", "gate"]) expect(kinds, k).toContain(k);
     expect(SPRITES["mound.1"]).toBeDefined();
     expect(SPRITES["gate.0"].r[2]).toBeGreaterThan(SPRITES["gate.0"].r[3] * 1.5);
+  });
+});
+
+describe("the last look review", () => {
+  const organic = { ...plan, land: { ...plan.land, boundary: organicBoundary(100, 100, "test"), boundarySoft: true } };
+
+  it("carries what each thing is into a library card, so the card paints the design and not another land", () => {
+    // (the fixture's fence follows the land's own rectangle, so that is the land the card is made from)
+    const thumb = thumbOf({ land: plan.land, items: plan.items } as never);
+    expect(thumb.items!.length).toBe(plan.items.length);
+    expect(thumbOf({ land: organic.land, items: plan.items } as never).soft).toBe(true);
+    expect(planFromThumb(thumbOf({ land: organic.land, items: plan.items } as never)).land.boundarySoft).toBe(true);
+    // a row keeps its two ends, a grove its width and depth, and every thing its role
+    const row = thumb.items!.find((t) => t.r === "fence-tree")!;
+    expect(row.to).toBeDefined();
+    expect(row.q).toBeLessThanOrEqual(60);
+    expect(thumb.items!.find((t) => t.r === "great-tree" && t.a)).toBeDefined();
+    const p = planFromThumb(thumb);
+    expect(p.items.map((i) => i.role)).toEqual(plan.items.map((i) => i.role));
+    const html = renderToStaticMarkup(h(MapThumb, { thumb }));
+    // one home, as in the design, and the hedge as a hedge
+    expect(count(html, "data-look=")).toBe(count(render(), "data-look="));
+    expect(html).toContain("wr-hedge-ring");
+    expect(html).not.toContain("<text");
+    expect(html).not.toContain('role="button"');
+  });
+
+  it("stands every potted plant of the smallest starter in a pot, on paving, with no gate and no meadow", () => {
+    const pot = STARTERS.find((st) => st.id === "pot")!;
+    const land = { ...plan.land, widthM: pot.widthM, depthM: pot.depthM, gate: { x: pot.widthM / 2, y: pot.depthM }, boundary: undefined };
+    const items = pot.itemsFor(land as never).map((it, i) => ({ ...it, id: `p${i}`, touchedBy: "a", touchedAt: "" })) as unknown as Item[];
+    const small = { ...plan, land, items };
+    expect(potLand(small)).toBe(true);
+    const wide = render();
+    for (const ink of [false, true]) {
+      const html = render({ ink }, small);
+      expect(count(html, 'class="wr-pot"'), `ink ${ink}`).toBe(items.length);
+      expect(html).toContain("wr-paving");
+      // nothing of the gate's drawing is on the pot's land
+      expect(html.length).toBeLessThan(wide.length);
+    }
+    // the key lists the pot and nothing that is not drawn
+    const key = renderToStaticMarkup(h(MapKey, { plan: small } as never));
+    expect(key).toContain("A plant in its pot");
+    expect(key).not.toContain("The pond");
+    expect(key).not.toContain("living fence");
+    expect(keyFacts(small).has).toMatchObject({ pot: true, pond: false, row: false, grove: false });
+    // the same plants on a wide land are not a pot's land
+    expect(potLand({ ...plan, items })).toBe(false);
+    expect(keyFacts(plan).has).toMatchObject({ pot: false, pond: true, row: true, grove: true, tree: true });
+  });
+
+  it("finds where the hedge runs: along the edge where a fence row is, open at the gate, and not for a stub", () => {
+    const square = [0, 1, 2, 3].flatMap((k) => Array.from({ length: 25 }, (_, j) => [{ x: j * 4, y: 0 }, { x: 100, y: j * 4 }, { x: 100 - j * 4, y: 100 }, { x: 0, y: 100 - j * 4 }][k]));
+    const north = { a: { x: 4, y: 3 }, b: { x: 96, y: 3 } };
+    const runs = hedgeRuns(square, [north], { x: 50, y: 100 }, 1)!;
+    expect(runs).toHaveLength(1);
+    // it stands as far inside the line as the row does, and only along the north side
+    for (const q of runs[0]) expect(q.y).toBeLessThan(12);
+    expect(runs[0][Math.floor(runs[0].length / 2)].y).toBeCloseTo(3, 0);
+    // all four sides: one ring, open at the gate
+    const all = hedgeRuns(square, [north, { a: { x: 97, y: 4 }, b: { x: 97, y: 96 } }, { a: { x: 96, y: 97 }, b: { x: 4, y: 97 } }, { a: { x: 3, y: 96 }, b: { x: 3, y: 4 } }], { x: 50, y: 100 }, 1)!;
+    expect(all).toHaveLength(1);
+    for (const q of all[0]) expect(Math.hypot(q.x - 50, q.y - 100)).toBeGreaterThan(5);
+    expect(hedgeRuns(square, [], { x: 50, y: 100 }, 1)).toBeNull();
+    // a fence set far inside the land is no hedge along its edge, and a stretch too short to read is left out
+    expect(hedgeRuns(square, [{ a: { x: 30, y: 50 }, b: { x: 70, y: 50 } }], { x: 50, y: 100 }, 1)).toBeNull();
+    expect(hedgeRuns(square, [{ a: { x: 40, y: 3 }, b: { x: 48, y: 3 } }], { x: 50, y: 100 }, 1, 40)).toBeNull();
+    // a fence planted in stretches is one hedge: a short way between two stretches is closed, a long one is left open
+    const west = { a: { x: 4, y: 3 }, b: { x: 40, y: 3 } };
+    const east = (from: number) => ({ a: { x: from, y: 3 }, b: { x: 96, y: 3 } });
+    expect(hedgeRuns(square, [west, east(60)], { x: 50, y: 100 }, 1, 0, 0)).toHaveLength(2);
+    expect(hedgeRuns(square, [west, east(60)], { x: 50, y: 100 }, 1, 0, 14)).toHaveLength(1);
+    expect(hedgeRuns(square, [west, east(80)], { x: 50, y: 100 }, 1, 0, 14)).toHaveLength(2);
+    // and the way through at the gate is never closed
+    expect(hedgeRuns(square, [west, east(60)], { x: 50, y: 0 }, 1, 0, 30)).toHaveLength(2);
+  });
+
+  it("paints the living fence once along the whole edge, in color and in print, with every plant still drawn", () => {
+    const fence = fixtureItems().filter((i) => i.role === "fence-tree" || i.role === "fence-shrub");
+    const marks = fence.filter((i) => i.row).reduce((n, i) => n + plantPoints(i).length, 0);
+    for (const ink of [false, true]) {
+      const html = render({ ink }, { ...plan, items: fence });
+      expect(count(html, 'class="wr-hedge-ring"')).toBe(1);
+      expect(html).not.toContain("data-hedge");
+      expect(count(html, 'class="wr-mark"')).toBeGreaterThanOrEqual(marks);
+    }
+    // the band is leaf by the clump (closed shapes), never one ruled stroke
+    const ring = render({}, { ...plan, items: fence }).match(/class="wr-hedge-ring"[\s\S]*?<\/g>/)![0];
+    expect(count(ring, "Z")).toBeGreaterThan(100);
+    expect(ring).not.toContain("stroke-width");
+  });
+
+  it("draws a creek and a swale as flowing curves: no straight piece in the water, the moss or the earth", () => {
+    const html = render({}, designer);
+    for (const kind of ["creek", "swale"]) {
+      const g = html.match(new RegExp(`data-line="${kind}"[\\s\\S]*?</g>`))![0];
+      const bands = [...g.matchAll(/<path d="(M[^"]+Z)"/g)].map((m) => m[1]);
+      expect(bands.length, kind).toBeGreaterThan(3);
+      for (const d of bands) expect(d, kind).not.toMatch(/L/);
+    }
+    // the water's edge is a soft breath of blue, and the old hard edge color is gone
+    const creek = html.match(/data-line="creek"[\s\S]*?<\/g>/)![0];
+    expect(creek).toContain("#6f9fae");
+    expect(creek).not.toContain("#4f8798");
+  });
+
+  it("marks the family tree with one soft gold ring under its crown, and the property line with a fine bark dash", () => {
+    const html = render();
+    expect(count(html, 'class="wr-family"')).toBe(1);
+    const fam = html.match(/<circle class="wr-family"[^>]*>/)![0];
+    expect(fam).toContain('stroke="#c99a3b"');
+    expect(fam).toContain('fill-opacity="0.08"');
+    expect(render({ ink: true })).not.toContain("wr-family");
+    const line = render({}, organic).match(/<path[^>]*class="wr-property-line"[^>]*>/)![0];
+    expect(line).toContain('stroke-opacity="0.7"');
+    expect(render({}, organic)).not.toContain("#8a7a52");
+  });
+
+  it("never lets a place push its own name away, while another place still does", () => {
+    const req = [{ id: "house", text: "The house", x: 50, y: 50, clear: 4 }];
+    const own = placeLabels(req, 2, [{ id: "house", x0: 44, y0: 44, x1: 56, y1: 58 }], { w: 100, d: 100 }, { drop: true });
+    expect(own.get("house")!.y).toBeGreaterThan(50);
+    const pond = placeLabels(req, 2, [{ id: "pond", x0: 40, y0: 53, x1: 60, y1: 70 }], { w: 100, d: 100 }, { drop: true });
+    // the name moves off the pond: above the house, not below it
+    expect(pond.get("house")!.y).toBeLessThan(50);
+  });
+
+  it("thins a printed patch of very small plants to a light stipple", () => {
+    const patch = { ...designerItems().find((i) => i.id === "l2")!, id: "berries", layer: 5, plantId: "strawberry", at: { x: 50, y: 50 }, area: { w: 16, h: 12 }, qty: 400 } as Item;
+    const ink = render({ ink: true }, { ...plan, items: [patch] });
+    const color = render({}, { ...plan, items: [patch] });
+    expect(count(color, 'class="wr-mark"')).toBe(plantPoints(patch).length);
+    expect(count(ink, 'class="wr-mark"')).toBeLessThanOrEqual(80);
+    expect(count(ink, 'class="wr-mark"')).toBeGreaterThan(30);
   });
 });

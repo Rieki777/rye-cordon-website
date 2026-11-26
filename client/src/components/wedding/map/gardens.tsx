@@ -273,7 +273,9 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
 
   function rows(): ReactNode {
     // even straight beds sit in a plot with a soft, grown edge, never a ruled box
-    const edge = livingEdge(cx, cy, foot.rx * 1.01, foot.ry * 1.02, rnd, 16, 0.03, 0.3);
+    // (a small plot is a grown round of beds; a large one keeps more of its corners, so little of it is lost)
+    const full = Math.max(0.4, Math.min(0.74, 0.86 - Math.max(gw, gh) / (40 * u)));
+    const edge = livingEdge(cx, cy, foot.rx * (1 + full * 0.14), foot.ry * (1 + full * 0.14), rnd, 14, 0.03 + full * 0.07, full);
     const name = has(art, `rows.${season}.0`) ? `rows.${season}.0` : has(art, "garden.1") ? "garden.1" : null;
     if (!ink && art && name) {
       // the painting keeps its own proportions: a long garden is several of it, end to end
@@ -288,6 +290,7 @@ export const Garden = memo(function Garden({ item, foot, season, ink, w, d, art,
           <clipPath id={clip}>
             <path d={edge} />
           </clipPath>
+          <path d={edge} fill={winter ? "#cfc4a4" : "#8a6a48"} fillOpacity={0.5} stroke={winter ? "#b9ad8f" : "#7fa858"} strokeOpacity={0.5} strokeWidth={n2(0.7 * u)} strokeLinejoin="round" />
           <g clipPath={`url(#${clip})`}>{tiles}</g>
           {winter && !fromSeason && <path d={edge} fill="#efe9d6" fillOpacity={0.66} />}
           {season === "autumn" && !fromSeason && <path d={edge} fill="#c9a04a" fillOpacity={0.2} />}

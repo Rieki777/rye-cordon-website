@@ -82,6 +82,8 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
   const gardens = show.gardens ?? facts?.gardens ?? [DEFAULT_GARDEN_STYLE];
   const looks = show.looks ?? facts?.looks ?? [DEFAULT_BUILDING_LOOK];
   const { spots = true, claims = false, planted = false, later = false, pins = false } = show;
+  // a numbered spot is listed when asked for, or by default when there is no plan to read
+  const listSpots = show.spots ?? !facts?.has.pot;
   // the same paintings the map uses in summer, at their small size
   const art = useArt("summer", ink, 0);
   const env = { season: "summer" as const, ink, w: 100, d: 100, art };
@@ -137,6 +139,23 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
       ),
     },
   ];
+  // with a plan to read, the key lists only what is really drawn on its map
+  if (facts) {
+    const keep: Record<string, boolean> = { tree: facts.has.tree, row: facts.has.row, grove: facts.has.grove, pond: facts.has.pond, house: facts.has.places };
+    for (let i = rows.length - 1; i >= 0; i--) if (keep[rows[i].key] === false) rows.splice(i, 1);
+    if (facts.has.pot)
+      rows.push({
+        key: "pot",
+        text: "A plant in its pot",
+        icon: (
+          <Swatch>
+            <circle cx="12" cy="9" r="7.4" fill={ink ? "#ffffff" : "#b9643c"} stroke={ink ? INK : "#8a4a2b"} strokeWidth="1" />
+            <circle cx="12" cy="9" r="5.6" fill={ink ? "#ffffff" : "#4a3a2a"} stroke={ink ? INK : "none"} strokeWidth="0.6" />
+            {tree("pot", 12, 9, 3.6, "#5f8a42", { shrub: true })}
+          </Swatch>
+        ),
+      });
+  }
   for (const grown of gardens) {
     rows.push({
       key: `garden-${grown}`,
@@ -213,7 +232,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
         </Swatch>
       ),
     });
-  if (spots)
+  if (spots && listSpots)
     rows.push({
       key: "spots",
       text: "A numbered spot: the stake someone stands at",

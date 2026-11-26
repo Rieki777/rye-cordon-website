@@ -59,6 +59,42 @@ export function CrownIcon({ plantId, layer, size = 32, season = "summer", fill =
 
 /** A plan made from a library card's marks: enough for the map to paint the design small, in its own hand. */
 export function planFromThumb(thumb: Thumb): Plan {
+  const land = {
+    mode: "have",
+    widthM: thumb.w,
+    depthM: thumb.d,
+    hemisphere: "N",
+    climate: thumb.climate ?? "temperate",
+    upIs: "N",
+    gate: thumb.gate ? { x: thumb.gate[0], y: thumb.gate[1] } : { x: thumb.w / 2, y: thumb.d },
+    places: [],
+    boundary: thumb.boundary && thumb.boundary.length >= 3 ? thumb.boundary.map(([x, y]) => ({ x, y })) : undefined,
+  };
+  const shell = { v: 1, id: "thumb", kind: "land", createdAt: "", updatedAt: "", couple: { seats: { a: { word: "", joined: true }, b: { word: "", joined: false } } }, notes: [], elders: { suggestions: [] }, settings: { showNames: false, speakers: ["a"], crowning: "each", familyDay: "", holidays: false } };
+  if (thumb.items) {
+    // the card carries the design itself, small: each thing is painted as what it is
+    const items = thumb.items.map((t, i) => ({
+      // (named as the shared page names them, so each thing is painted from the same seed and comes out the same picture)
+      id: `p${i + 1}`,
+      role: t.r,
+      label: "",
+      qty: t.q ?? 1,
+      when: "day",
+      gift: { open: false },
+      touchedBy: "a",
+      touchedAt: "",
+      at: { x: t.x, y: t.y },
+      ...(t.p ? { plantId: t.p } : t.c ? { custom: { name: "", crownM: t.c, heightM: 1 } } : {}),
+      ...(t.l ? { layer: t.l } : {}),
+      ...(t.s ? { style: t.s } : {}),
+      ...(t.m ? { mix: t.m } : {}),
+      ...(t.z ? { growing: "pot" } : {}),
+      ...(t.to ? { row: { x: t.to[0], y: t.to[1] } } : {}),
+      ...(t.a ? { area: { w: t.a[0], h: t.a[1] } } : {}),
+      ...(t.path ? { path: t.path.map(([x, y]) => ({ x, y })) } : {}),
+    }));
+    return { ...shell, land: { ...land, boundarySoft: land.boundary && thumb.soft ? true : undefined }, items } as unknown as Plan;
+  }
   const mk = (id: string, role: string, x: number, y: number, over: Partial<Item>): Item => ({ id, role, label: "", qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "", at: { x, y }, ...over }) as Item;
   const items: Item[] = [];
   thumb.marks.forEach(([x, y, r, k], i) => {
@@ -92,5 +128,6 @@ export function planFromThumb(thumb: Thumb): Plan {
 export function MapThumb({ thumb, season = "summer" }: { thumb: Thumb; season?: Season }) {
   const plan = useMemo(() => planFromThumb(thumb), [thumb]);
   // the marks carry each plant at the size it was shared at, so the picture is drawn fully grown
-  return <LandMap plan={plan} season={season} years={150} callout={false} showGate={false} ground={null} label="" />;
+  // a card that carries the design itself is painted as its shared page first shows it, in summer at five years; an older card, from its marks, fully grown
+  return thumb.items ? <LandMap plan={plan} season={season} years={5} callout={false} showGate={!!thumb.gate} ground={null} label="" /> : <LandMap plan={plan} season={season} years={150} callout={false} showGate={false} ground={null} label="" />;
 }

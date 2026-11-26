@@ -373,7 +373,7 @@ for nm, spr, size in zip(["gazebo.0", "bath.0", "sleep.0", "henhouse.1", "goatsh
     homes.add(nm, fit(spr, size), nm.split(".")[0])
 ex = cut("extras", 4, 3, thin=6, grow=14)
 assert len(ex) == 12, len(ex)
-EX = [("mound.0", 200), ("mound.1", 200), ("gate.0", 216), ("gate.1", 216), ("pot.0", 120), ("pot.1", 132), ("sapling.0", 112), ("sapling.1", 112), ("sapling.2", 112), ("stones.0", 132), ("stones.1", 132), ("stones.2", 132)]
+EX = [("mound.0", 200), ("mound.1", 200), ("gate.0", 216), ("gate.1", 216), ("pot.0", 240), ("pot.1", 264), ("sapling.0", 112), ("sapling.1", 112), ("sapling.2", 112), ("stones.0", 132), ("stones.1", 132), ("stones.2", 132)]
 for (nm, size), spr in zip(EX, ex):
     homes.add(nm, fit(spr, size), nm.split(".")[0])
 homes.build(catalog)

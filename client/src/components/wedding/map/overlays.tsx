@@ -52,8 +52,12 @@ export function FootShape({ foot, pad = 0, corner, grown, ...rest }: { foot: Foo
 
 /** The outline of a grove or a patch as a hand would draw it round the plants: a loop that wavers, never a ruled box. */
 function handLoop(f: Foot, pad: number): string {
-  return grownEdge(f.cx, f.cy, f.rx + pad, f.ry + pad, rng(`loop:${f.id}`), 16, 0.035, 0.4);
+  // a loop drawn by hand round the group: it rounds the corners off, as the grove itself does, and wanders a little, so it is never a ruled box
+  const long = f.shape === "capsule";
+  return grownEdge(f.cx, f.cy, f.rx + pad, f.ry + pad * (long ? 1.25 : 1), rng(`loop:${f.id}`), long ? 18 : 13, long ? 0.05 : 0.075, long ? 0.6 : 0.78);
 }
+/** A row lies at its own angle: its loop is turned to lie along it. */
+const loopTurn = (f: Foot) => (f.angle ? `rotate(${n2(f.angle)} ${n2(f.cx)} ${n2(f.cy)})` : undefined);
 
 export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: Foot[]; claimed: Record<string, ClaimInfo>; u: number }) {
   // one warm light, shared by every claimed plant: bright at the heart, gone at the rim
@@ -68,11 +72,7 @@ export const GlowLayer = memo(function GlowLayer({ feet, claimed, u }: { feet: F
       const pad = Math.max(1 * u, f.crown * 0.5);
       out.push(
         <g key={f.id} fill={GOLD_LIGHT} stroke={RING_GOLD}>
-          {f.shape === "box" ? (
-            <path d={handLoop(f, pad)} fillOpacity={0.09 * k} strokeOpacity={0.7} strokeWidth={n2(0.42 * u * k)} strokeLinejoin="round" />
-          ) : (
-            <FootShape grown foot={f} pad={pad} fillOpacity={0.09 * k} strokeOpacity={0.7} strokeWidth={n2(0.42 * u * k)} strokeLinejoin="round" />
-          )}
+          <path d={handLoop(f, pad)} transform={loopTurn(f)} fillOpacity={0.09 * k} strokeOpacity={0.7} strokeWidth={n2(0.42 * u * k)} strokeLinejoin="round" />
         </g>,
       );
       continue;
@@ -102,14 +102,13 @@ export const RingLayer = memo(function RingLayer({ feet, claimed, u, ink }: { fe
     if (!c || (c.full && !c.mine)) continue;
     const pad = Math.max(0.9 * u, f.crown * 0.3);
     const stroke = ink ? INK : RING_GOLD;
-    if (!ink && f.shape === "box") {
+    if (!ink && (f.shape === "box" || f.shape === "capsule")) {
       // a grove or a patch with room still in it: a quiet hand-drawn loop of gold dashes, no cream casing
-      out.push(<path key={f.id} d={handLoop(f, pad)} fill="none" stroke={stroke} strokeOpacity={0.8} strokeWidth={n2((c.mine ? 0.5 : 0.3) * u)} strokeDasharray={c.full ? undefined : `${n2(1.1 * u)} ${n2(0.9 * u)}`} strokeLinecap="round" strokeLinejoin="round" />);
+      out.push(<path key={f.id} d={handLoop(f, pad)} transform={loopTurn(f)} fill="none" stroke={stroke} strokeOpacity={0.8} strokeWidth={n2((c.mine ? 0.5 : 0.3) * u)} strokeDasharray={c.full ? undefined : `${n2(1.1 * u)} ${n2(0.9 * u)}`} strokeLinecap="round" strokeLinejoin="round" />);
       continue;
     }
     out.push(
       <g key={f.id} fill="none">
-        {!ink && <FootShape grown foot={f} pad={pad} stroke={CREAM} strokeWidth={n2((c.mine ? 0.9 : 0.6) * u)} opacity={0.6} />}
         <FootShape
           foot={f}
           pad={pad}
@@ -302,8 +301,10 @@ export const PlantedLayer = memo(function PlantedLayer({ dots, r, u }: { dots: P
   );
 });
 
-export const HighlightLayer = memo(function HighlightLayer({ feet, ids, u, ink }: { feet: Foot[]; ids: string[]; u: number; ink: boolean }) {
+export const HighlightLayer = memo(function HighlightLayer({ feet, ids, u, ink, ringed }: { feet: Foot[]; ids: string[]; u: number; ink: boolean; ringed?: string[] }) {
   const set = new Set(ids);
+  // a thing that already wears a gold ring of its own (the family tree) is lit by the soft glow alone: one ring, never a target
+  const own = new Set(ringed ?? []);
   return (
     <g pointerEvents="none" fill="none">
       {feet
@@ -312,9 +313,9 @@ export const HighlightLayer = memo(function HighlightLayer({ feet, ids, u, ink }
           const pad = Math.max(1.5 * u, f.crown * 0.2);
           return (
             <g key={f.id} className="wr-highlight">
-              {!ink && <FootShape grown foot={f} pad={pad + 0.5 * u} fill="none" stroke={GOLD_LIGHT} strokeWidth={n2(2.6 * u)} strokeOpacity={0.3} />}
-              <FootShape grown foot={f} pad={pad} fill={ink ? "none" : GOLD_LIGHT} fillOpacity={0.12} stroke="#ffffff" strokeWidth={n2(1.5 * u)} strokeOpacity={0.9} />
-              <FootShape grown foot={f} pad={pad} stroke={ink ? INK : RING_GOLD} strokeWidth={n2((ink ? 0.7 : 0.6) * u)} />
+              {!ink && <FootShape grown foot={f} pad={pad + 0.5 * u} fill={GOLD_LIGHT} fillOpacity={0.12} stroke={GOLD_LIGHT} strokeWidth={n2(2.6 * u)} strokeOpacity={0.3} />}
+              {ink && <FootShape grown foot={f} pad={pad} fill="none" stroke="#ffffff" strokeWidth={n2(1.5 * u)} strokeOpacity={0.9} />}
+              {(ink || !own.has(f.id)) && <FootShape grown foot={f} pad={pad} stroke={ink ? INK : RING_GOLD} strokeOpacity={ink ? 1 : 0.85} strokeWidth={n2((ink ? 0.7 : 0.6) * u)} />}
             </g>
           );
         })}
@@ -437,12 +438,12 @@ export const DuskLayer = memo(function DuskLayer({ w, d, u, spots, glow = 1 }: {
       <defs>
         <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#3b3560" stopOpacity={0.46} />
-          <stop offset="0.5" stopColor="#5a3f72" stopOpacity={0.36} />
-          <stop offset="1" stopColor="#a8644e" stopOpacity={0.34} />
+          <stop offset="0.6" stopColor="#3b3560" stopOpacity={0.38} />
+          <stop offset="1" stopColor="#4a3f6a" stopOpacity={0.34} />
         </linearGradient>
         <radialGradient id={`${id}s`} cx="0" cy="0.8" r="0.95">
-          <stop offset="0" stopColor="#ffb46e" stopOpacity={0.42} />
-          <stop offset="0.5" stopColor="#ff9a6a" stopOpacity={0.14} />
+          <stop offset="0" stopColor="#ffb46e" stopOpacity={0.16} />
+          <stop offset="0.5" stopColor="#ff9a6a" stopOpacity={0.05} />
           <stop offset="1" stopColor="#ff9a6a" stopOpacity={0} />
         </radialGradient>
         <radialGradient id={`${id}l`}>
@@ -533,8 +534,9 @@ export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number;
   const step = size * 1.2;
   // the button sits under the words, a filled pill as tall as a fingertip
   const btnH = action ? Math.max(size * 1.9, action.minH) : 0;
-  const btnFont = Math.min(size * 0.9, btnH * 0.5);
-  const btnW = action ? action.label.length * btnFont * 0.56 + btnFont * 2 : 0;
+  // the same look as the page's own secondary button: mono capitals in an outlined pill
+  const btnFont = Math.min(size * 0.72, btnH * 0.4);
+  const btnW = action ? action.label.length * btnFont * 0.74 + btnFont * 2.6 : 0;
   const wide = Math.min(w - size, Math.max(btnW, ...lines.map((l, i) => l.length * size * (i ? 0.47 : 0.6))) + pad * 2);
   const tall = lines.length * step + pad * 1.4 + (action ? btnH + pad * 0.6 : 0);
   const above = y - clear - tall - size * 0.7 > 0;
@@ -583,8 +585,8 @@ export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number;
           }
         }}
       >
-        <rect x={n2(bx)} y={n2(by)} width={n2(Math.min(btnW, wide - pad * 2))} height={n2(btnH)} rx={n2(btnH / 2)} fill="#2f5236" />
-        <text x={n2(bx + Math.min(btnW, wide - pad * 2) / 2)} y={n2(by + btnH / 2 + btnFont * 0.35)} textAnchor="middle" style={SERIF} fontSize={n2(btnFont)} fontWeight={600} fill={PAPER}>
+        <rect x={n2(bx)} y={n2(by)} width={n2(Math.min(btnW, wide - pad * 2))} height={n2(btnH)} rx={n2(btnH / 2)} fill={PAPER} stroke="#2f5236" strokeWidth={n2(size * 0.09)} />
+        <text x={n2(bx + Math.min(btnW, wide - pad * 2) / 2)} y={n2(by + btnH / 2 + btnFont * 0.35)} textAnchor="middle" style={{ fontFamily: "var(--wr-mono, 'IBM Plex Mono', monospace)", letterSpacing: "0.1em", textTransform: "uppercase" }} fontSize={n2(btnFont)} fontWeight={500} fill="#2f5236">
           {action.label}
         </text>
       </g>

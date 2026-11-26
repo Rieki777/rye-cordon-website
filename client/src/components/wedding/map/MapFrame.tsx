@@ -211,14 +211,14 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       </div>
 
       <div className="wr-frame-bar">
-      <div className="wr-north" role="img" aria-label={lnd.upIs === "N" ? "North is at the top of the map" : `North arrow. The top of the map faces ${WORD[lnd.upIs]}`}>
+      <div className="wr-north" style={{ fontSize: 12.5 }} role="img" aria-label={lnd.upIs === "N" ? "North is at the top of the map" : `North arrow. The top of the map faces ${WORD[lnd.upIs]}`}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ transform: `rotate(${northTurn}deg)` }}>
           <path d="M12 2 L18 20 L12 16 L6 20 Z" fill="#2B2419" />
         </svg>
         <span aria-hidden="true">N</span>
       </div>
 
-      <div className="wr-scale" role="img" aria-label={`Scale bar: ${bar} meters`}>
+      <div className="wr-scale" style={{ fontSize: 12.5 }} role="img" aria-label={`Scale bar: ${bar} meters`}>
         <span className="wr-scale-bar" style={{ width: barPx }} aria-hidden="true" />
         <span aria-hidden="true">{bar} m</span>
       </div>

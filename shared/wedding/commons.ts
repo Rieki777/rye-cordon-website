@@ -677,6 +677,39 @@ export interface Thumb {
   /** x, y, radius in meters, and a code: 1 to 9 a plant of that layer, 10 water, 11 a building, 12 a garden or an area */
   marks: [number, number, number, number][];
   lines: { k: "creek" | "swale" | "path"; pts: [number, number][] }[];
+  /**
+   * The design itself, small: each thing with what it is, so a card paints a hedge as a hedge, a wood as a wood and
+   * only a house as a home. A row keeps its two ends, a grove or a garden its width and depth. Older cards lack it.
+   */
+  items?: ThumbItem[];
+  /** the line is a soft, dreamed shape */
+  soft?: boolean;
+  gate?: [number, number];
+  climate?: Climate;
+}
+
+/** One thing on a card: its role and place, and only as much more as the painting needs. */
+export interface ThumbItem {
+  r: ItemRole;
+  x: number;
+  y: number;
+  /** how many plants (left out for one) */
+  q?: number;
+  /** the far end of a row */
+  to?: [number, number];
+  /** width and depth of a grove, a patch, a garden or a pond */
+  a?: [number, number];
+  /** the library plant, for its colors and its size */
+  p?: string;
+  l?: Layer;
+  s?: GardenStyle;
+  /** a custom plant's crown, in meters */
+  c?: number;
+  path?: [number, number][];
+  /** the plants blended in a garden, by library id */
+  m?: string[];
+  /** it stands in a pot */
+  z?: 1;
 }
 
 const WATER: ItemRole[] = ["pond", "well", "tank", "greywater"];
@@ -686,6 +719,27 @@ export function thumbOf(d: PublicDesign): Thumb {
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const t: Thumb = { w: d.land.widthM, d: d.land.depthM, marks: [], lines: [] };
   if (d.land.boundary) t.boundary = d.land.boundary.map((p) => [r1(p.x), r1(p.y)]);
+  if (d.land.boundarySoft) t.soft = true;
+  if (d.land.gate) t.gate = [r1(d.land.gate.x), r1(d.land.gate.y)];
+  t.climate = d.land.climate;
+  // the design itself, small. A long row is drawn with fewer plants than it holds (a card is a few hundred pixels wide), never more than 220 things.
+  t.items = d.items.slice(0, 220).map((it) => {
+    const o: ThumbItem = { r: it.role, x: r1(it.at.x), y: r1(it.at.y) };
+    if (it.plantId) o.p = it.plantId;
+    else if (it.custom) o.c = r1(it.custom.crownM);
+    if (it.layer) o.l = it.layer;
+    if (it.style) o.s = it.style;
+    if (it.mix && it.mix.length) o.m = it.mix.slice(0, 16);
+    if (it.growing === "pot") o.z = 1;
+    if (it.area) o.a = [r1(it.area.w), r1(it.area.h)];
+    if (it.row) {
+      o.to = [r1(it.row.x), r1(it.row.y)];
+      const len = Math.hypot(it.row.x - it.at.x, it.row.y - it.at.y);
+      o.q = Math.max(2, Math.min(it.qty, Math.round(len / 1.6) + 1, 60));
+    } else if (it.qty > 1) o.q = Math.min(it.qty, it.area ? 160 : 12);
+    if (it.path) o.path = it.path.slice(0, 24).map((q) => [r1(q.x), r1(q.y)]);
+    return o;
+  });
   for (const it of d.items) {
     if (it.path && (it.role === "creek" || it.role === "swale" || it.role === "path")) {
       if (t.lines.length < 8) t.lines.push({ k: it.role, pts: it.path.slice(0, 24).map((p) => [r1(p.x), r1(p.y)]) });

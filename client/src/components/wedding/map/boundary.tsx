@@ -42,8 +42,6 @@ export const Boundary = memo(function Boundary({ corners, w, d, ink, soft, sugge
       )}
       <path className="wr-outside" d={outside} fillRule="evenodd" clipRule="evenodd" fill={ink ? `url(#${hatch})` : "#f6efdc"} fillOpacity={ink ? 1 : 0.62} stroke="none" />
       {ink && <path d={outside} fillRule="evenodd" fill="#ffffff" fillOpacity={0.35} stroke="none" />}
-      {!ink && <path d={line} fill="none" stroke="#8a7a52" strokeWidth={n2(2.2 * u)} strokeLinejoin="round" strokeOpacity={0.14} />}
-      {!ink && <path d={line} fill="none" stroke={CREAM} strokeWidth={n2((suggest ? 0.8 : 1.2) * u)} strokeLinejoin="round" strokeOpacity={0.75} />}
       {suggest && !ink && (
         <g className="wr-hedge-hint" fill="none" strokeLinejoin="round" strokeLinecap="round">
           {/* the living fence that could grow here: a soft band of leaf and the faint crowns of its shrubs */}
@@ -57,7 +55,8 @@ export const Boundary = memo(function Boundary({ corners, w, d, ink, soft, sugge
         d={line}
         fill="none"
         stroke={ink ? INK : BARK}
-        strokeWidth={n2((ink ? 0.45 : suggest ? 0.34 : 0.6) * u)}
+        strokeOpacity={ink ? 1 : 0.7}
+        strokeWidth={n2((ink ? 0.45 : 0.3) * u)}
         strokeDasharray={`${n2(2.2 * u)} ${n2(1.2 * u)}`}
         strokeLinejoin="round"
         strokeLinecap="round"

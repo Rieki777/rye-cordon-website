@@ -12,11 +12,11 @@ import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, pickAt, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { Boundary } from "./boundary";
 import { LineMarks } from "./lines";
-import { Ground, PlantMarks, type GroundPic } from "./plants";
+import { Ground, HedgeBand, PlantMarks, type GroundPic } from "./plants";
 import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
 import { useArt } from "./sprites";
 
@@ -160,6 +160,8 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   return { feet, byId, itemById, plantAreas, ground, rows, singles, symbols, zones, lines, order, paths };
 }
 
+/** A pond is drawn with reeds and moss past its water: this much wider than its own size. */
+const POND_EDGE = 1.18;
 const LINE_ORDER: string[] = ["path", "swale", "creek"];
 
 /** A signature of everything that decides where things stand, so the model is rebuilt only when it must be. */
@@ -238,6 +240,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   const model = useMemo(() => buildModel(shownItems, years, w, d), [sig]);
 
   /* overlays: stake numbers, names, planted dots */
+  // (a pond's reeds and moss reach a little past its water: names keep clear of them too)
   // on paper a number can be a little smaller than on a screen, and the drawing under it shows more
   const R = (L * (ink ? 0.018 : 0.021)) / zf;
   const font = (L * (ink ? 0.0225 : 0.026)) / zf;
@@ -317,7 +320,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
 
   /* the short name of each plant and place, set beside it where there is room */
   // never smaller than about 9.5 px on the glass, however small the map is on the screen
-  const labelSize = Math.max(nameSize * 0.56, 9.5 / ((px / w) * zq));
+  const labelSize = Math.max(nameSize * 0.56, 12.5 / ((px / w) * zq));
+  // a whole land on a phone names only its places; its plants are named from the first step closer
+  const small = seen && px < 560;
   const labels = useMemo(() => {
     if (!showLabels) return null;
     const reqs: (LabelRequest & { lines: string[] })[] = [];
@@ -337,22 +342,30 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         reqs.push({ id: it.id, text, lines, rows: lines.length, x: m.x, y: m.y, clear: 1.2 * u });
       } else {
         const single = f.shape === "circle" || f.shape === "ellipse";
-        reqs.push({ id: it.id, text, lines, rows: lines.length, x: f.cx, y: f.cy, clear: single ? Math.max(f.rx, f.ry) : f.ry });
+        reqs.push({ id: it.id, text, lines, rows: lines.length, x: f.cx, y: f.cy, clear: (single ? Math.max(f.rx, f.ry) : f.ry) * (it.role === "pond" ? POND_EDGE : 1) });
       }
     };
     // who is named first, and so wins the room: places and water, the family tree and the great trees, areas and lines.
     // The rest of the plants are named as the person zooms in: the larger crowns first, the rows and patches last.
     const great = (it: Item) => it.role === "family-tree" || it.role === "great-tree" || it.role === "child-tree" || (model.byId.get(it.id)?.crown ?? 0) >= 7 * u;
-    const first = [...model.symbols, ...model.ground, ...model.zones, ...model.singles.filter(great), ...model.lines];
+    const places = [...model.symbols, ...model.ground, ...model.zones];
+    const first = small && zq < 1.5 ? [...places, ...model.lines] : [...places, ...model.singles.filter(great), ...model.lines];
     const second = [...model.singles.filter((it) => !great(it) && (model.byId.get(it.id)?.crown ?? 0) >= 2.4 * u), ...model.plantAreas];
     const third = [...model.singles, ...model.rows];
     first.forEach(add);
-    if (zq >= 1.5 || model.order.length <= 40) second.forEach(add);
-    if (zq >= 3 || model.order.length <= 24) third.forEach(add);
+    if (zq >= 1.5 || (!small && model.order.length <= 40)) second.forEach(add);
+    if (zq >= 3 || (!small && model.order.length <= 24)) third.forEach(add);
+    // no name lies over another place: the pond with its reedy edge, a home, a garden
+    const taken: Box[] = places.flatMap((it) => {
+      const f = model.byId.get(it.id);
+      if (!f) return [];
+      const k = it.role === "pond" ? POND_EDGE : 1;
+      return [{ id: it.id, x0: f.cx - f.rx * k, y0: f.cy - f.ry * k, x1: f.cx + f.rx * k, y1: f.cy + f.ry * k }];
+    });
     // a name is written only where it covers nothing already written: one that would lie over a name that came before it is left out
-    const at = placeLabels(reqs, labelSize, overlay.blocks, { w, d }, { drop: true });
+    const at = placeLabels(reqs, labelSize, [...overlay.blocks, ...taken], { w, d }, { drop: true });
     return reqs.filter((r) => at.has(r.id)).map((r): Name => ({ id: r.id, text: r.lines[0], lines: r.lines, spot: at.get(r.id)!, mine: false }));
-  }, [showLabels, model, overlay.blocks, labelSize, w, d, u, plan.kind, zq]);
+  }, [showLabels, model, overlay.blocks, labelSize, w, d, u, plan.kind, zq, small]);
 
   // the picture under the map, only when there is both an address and a picture on the plan
   const img = plan.land.image;
@@ -489,8 +502,40 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // which way the pole lies and which way the land falls, as turns from the top of the map: an earthship banks its earth to the pole, a swale's mound sits downhill
   const pole = bearing(plan.land.hemisphere === "S" ? "S" : "N", plan.land.upIs);
   const fall = plan.land.slopeFaces ? bearing(plan.land.slopeFaces, plan.land.upIs) : null;
+  // the living fence is painted once, as one hedge along the land's edge, whatever the size of the land
+  const hedge = useMemo(() => {
+    // (a land with no line drawn round it is its own rectangle: the hedge follows that)
+    const frame = corners ?? [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: d }, { x: 0, y: d }];
+    const fence = model.rows.filter((it) => (it.role === "fence-shrub" || it.role === "fence-tree") && it.at && it.row);
+    if (!fence.length) return null;
+    const line = corners && plan.land.boundarySoft ? softPoints(corners, 6) : frame.flatMap((q, i) => { const z = frame[(i + 1) % frame.length]; const k = Math.max(4, Math.ceil(Math.hypot(z.x - q.x, z.y - q.y) / (2 * u))); return Array.from({ length: k }, (_, j) => ({ x: q.x + ((z.x - q.x) * j) / k, y: q.y + ((z.y - q.y) * j) / k })); });
+    const shrubs = fence.filter((it) => it.role === "fence-shrub").map((it) => model.byId.get(it.id)?.crown ?? 0).sort((x, y) => x - y);
+    const trees = fence.map((it) => model.byId.get(it.id)?.crown ?? 0).sort((x, y) => x - y);
+    const wide = shrubs.length ? Math.max(shrubs[Math.floor(shrubs.length / 2)] * 0.86, 1.5 * u) : Math.max(trees[Math.floor(trees.length / 2)] * 0.42, 1.5 * u);
+    const runs = hedgeRuns(line, fence.map((it) => ({ a: it.at!, b: it.row! })), gate, u, wide * 4, wide * 4.5);
+    if (!runs) return null;
+    // a fence row the hedge does not reach (one set well inside the land) keeps its own band
+    const ring = runs.flat();
+    const held = new Set(
+      fence
+        .filter((it) => {
+          let on = 0;
+          for (let k = 0; k <= 6; k++) {
+            const q = { x: it.at!.x + ((it.row!.x - it.at!.x) * k) / 6, y: it.at!.y + ((it.row!.y - it.at!.y) * k) / 6 };
+            if (ring.some((r) => Math.hypot(r.x - q.x, r.y - q.y) < wide + 3.5 * u)) on++;
+          }
+          return on >= 5;
+        })
+        .map((it) => it.id),
+    );
+    return { runs, wide, held };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, corners, plan.land.boundarySoft, gate.x, gate.y, u, w, d]);
   const env = { season, ink, w, d, art, dry, edge, pole, fall };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
+  // the pot's small land is a paved round: no meadow, no gate, no paths to walk
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const paved = useMemo(() => potLand(plan), [sig, w, d, corners]);
   // nothing is planted along the line yet: the boundary shows the faint shape of the hedge that could be
   const bareEdge = !model.rows.some((it) => it.role === "fence-tree" || it.role === "fence-shrub");
 
@@ -517,7 +562,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       }
     >
       {interactive && <SkipLink size={nameSize} onSkip={skip} />}
-      <Ground {...env} pic={pic} fade={!corners} />
+      <Ground {...env} pic={pic} fade={!corners} paved={paved} />
       {dusk && <DuskShadows feet={model.feet} u={u} />}
       {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} suggest={bareEdge} />}
       {model.zones.length > 0 && (
@@ -534,24 +579,25 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           ))}
         </g>
       )}
-      {model.paths.length > 0 && <Paths gate={gate} targets={model.paths} w={w} d={d} ink={ink} />}
+      {model.paths.length > 0 && !paved && <Paths gate={gate} targets={model.paths} w={w} d={d} ink={ink} />}
       {!ink && claimed && <GlowLayer feet={model.feet} claimed={claimed} u={u} />}
       <g className="wr-layer-areas">
         {model.plantAreas.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}
         {model.ground.map((it) =>
           it.role === "pond" ? <Pond key={it.id} item={it} foot={feetOf(it)} {...env} /> : <Garden key={it.id} item={it} foot={feetOf(it)} years={years} {...env} />,
         )}
       </g>
+      {hedge && <HedgeBand runs={hedge.runs} wide={hedge.wide} season={season} ink={ink} u={u} />}
       <g className="wr-layer-rows">
         {model.rows.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}
       </g>
       <g className="wr-layer-plants">
         {model.singles.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} />
+          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}
       </g>
       <g className="wr-layer-places">
@@ -559,11 +605,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           <PlaceSymbol key={it.id} item={it} foot={feetOf(it)} {...env} />
         ))}
       </g>
-      {props.showGate !== false && <Gate gate={gate} w={w} d={d} ink={ink} art={art} />}
+      {props.showGate !== false && !paved && <Gate gate={gate} w={w} d={d} ink={ink} art={art} />}
       {dusk && duskSpots && <DuskLayer w={w} d={d} u={u} spots={duskSpots} />}
       {claimed && <RingLayer feet={model.feet} claimed={claimed} u={u} ink={ink} />}
       {planted && planted.length > 0 && <PlantedLayer dots={overlay.dots} r={0.62 * u} u={u} />}
-      {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} />}
+      {highlight && highlight.length > 0 && <HighlightLayer feet={model.feet} ids={highlight} u={u} ink={ink} ringed={model.singles.filter((it) => it.role === "family-tree").map((it) => it.id)} />}
       {labels && labels.length > 0 && <NamesLayer names={labels} size={labelSize} ink={ink} />}
       {overlay.discs.length > 0 && <SpotsLayer discs={overlay.discs} r={R} font={font} u={u} ink={ink} dotR={Math.max(R * 0.3, 3 / ((px / w) * zq))} />}
       {overlay.names.length > 0 && <NamesLayer names={overlay.names} size={nameSize} ink={ink} />}
