@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Check, Notice, Select } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import { gardenWords } from "@shared/wedding/polyculture";
 import { GARDEN_STYLES, LIMITS, layerInfo, type Item, type Plan, type Years } from "@shared/wedding/types";
 import { polycultureFor, youngForestMix } from "@shared/wedding/polyculture";
@@ -46,7 +46,7 @@ export interface GardenPanelProps {
 }
 
 export default function GardenPanel({ item, plan, years }: GardenPanelProps) {
-  const { act } = useWedding();
+  const act = useDesignAct();
   const land = plan.land;
   const style = styleOf(item);
   const rows = useMemo(() => mixRows(item.mix, land), [item.mix, land]);

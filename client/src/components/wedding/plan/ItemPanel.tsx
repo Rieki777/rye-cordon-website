@@ -6,7 +6,7 @@
  * small `item.update`, so the other partner's changes are never overwritten.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { itemName, pathLength } from "@shared/wedding/geometry";
@@ -16,13 +16,15 @@ import { plantById, plantWord } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
-import { areaQty, autoLabel, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor } from "./helpers";
+import { areaQty, autoLabel, cap, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor } from "./helpers";
 import { useNow } from "./hooks";
 import { GROWING_SOURCE, GROWING_STEPS, sizeForGrowing, type Growing } from "./growing";
 import GardenPanel from "./GardenPanel";
 import WindowsField from "./Windows";
 import { ScentCard, type OnMarks } from "./SunPanel";
 import { hasWindowsRole, isRound, reshape, treeShadeLine } from "./nature";
+import HomeLook, { LOOK_WORDS } from "./HomeLook";
+import { useDesignAct } from "./undo";
 
 const SIZES = [
   { value: "bare-root", label: "Bare root" },
@@ -48,10 +50,15 @@ export interface ItemPanelProps {
   onGuild?: (item: Item) => void;
   /** a card in this panel marks its places on the map while it is open */
   onMarks?: OnMarks;
+  /** inside a sheet that already shows its name: no card around it and no title of its own */
+  bare?: boolean;
+  /** beside a wide map: the home looks in two columns */
+  wide?: boolean;
 }
 
-export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks }: ItemPanelProps) {
-  const { act, error } = useWedding();
+export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks, bare = false, wide = false }: ItemPanelProps) {
+  const { error } = useWedding();
+  const act = useDesignAct();
   const now = useNow(15000);
   const [confirm, setConfirm] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -162,8 +169,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   };
 
   return (
-    <Card tone="gold" as="section" aria-label="The selected item" className="flex flex-col gap-1">
-      <h2 className="wr-eyebrow m-0">Selected</h2>
+    <Frame bare={bare} label={cap(item.label)}>
+      {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
       <RequiredField label="What we call it" hint={words.nameHint} value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
       <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">
         {itemName(item, kindName)}
@@ -171,7 +178,6 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         {item.size ? `, ${SIZES.find((s) => s.value === item.size)?.label.toLowerCase()}` : ""}.
         {crown ? ` ${crown}` : ""}
       </p>
-      {shade ? <p className="m-0 mt-1 text-[15px] text-[var(--wr-river-deep)]">{shade}</p> : null}
       {shade ? <p className="m-0 mt-1 text-[15px] text-[var(--wr-river-deep)]">{shade}</p> : null}
       {fromLibrary(item) ? (
         <p className="m-0 mt-1 text-[13px] text-[var(--wr-soft)]">
@@ -183,11 +189,11 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         </p>
       ) : null}
       {copyable ? (
-        <div className="wr-btnrow mt-3">
-          <Button variant="outline" onClick={() => void duplicate()}>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <Button variant="outline" className="!px-2" onClick={() => void duplicate()}>
             Duplicate
           </Button>
-          <Button variant="outline" onClick={() => onStamp(item)}>
+          <Button variant="outline" className="!px-2" onClick={() => onStamp(item)}>
             Place more like this
           </Button>
         </div>
@@ -275,6 +281,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         hint={item.row ? `The row is ${r1(item.at && item.row ? lengthOf(item.at, item.row) : 0)} m long.` : undefined}
       />}
 
+      {hasWindowsRole(item) ? <HomeLook item={item} wide={wide} onPick={(look) => void act({ step: "item.update", id: item.id, patch: { look } }, lookSaid(item.label, look))} /> : null}
       {hasWindowsRole(item) && item.at ? (
         <>
           <div className="mt-3 flex flex-col gap-1">
@@ -333,7 +340,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
       <Check label="Guests can bring this" checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
       <Check
         label="Talk with us first"
-        hint="For animals, and anything that lasts a lifetime. A claim waits for your yes."
+        hint="For animals, and anything that lasts a lifetime. Anyone who offers to bring it waits for your yes."
         checked={!!item.gift.talkFirst}
         onChange={(e) => void patch({ gift: { ...item.gift, talkFirst: e.target.checked } })}
         className="mt-2"
@@ -416,6 +423,21 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           </Button>
         )}
       </div>
+    </Frame>
+  );
+}
+
+/** A card beside the map, or nothing at all inside a sheet that has its own frame. */
+function Frame({ bare, label, children }: { bare: boolean; label: string; children: ReactNode }) {
+  if (bare) return <div className="flex flex-col gap-1">{children}</div>;
+  return (
+    <Card tone="gold" as="section" aria-label={label} className="flex flex-col gap-1">
+      {children}
     </Card>
   );
+}
+
+/** "The house is now an earthship." */
+export function lookSaid(label: string, look: keyof typeof LOOK_WORDS): string {
+  return `${cap(label)} is now ${LOOK_WORDS[look].as}.`;
 }

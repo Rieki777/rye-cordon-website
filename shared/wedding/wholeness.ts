@@ -47,6 +47,21 @@ export interface Gauge {
   go?: GaugeGo;
   /** the gauge is full: value has reached target */
   whole: boolean;
+  /** what the ring shows: how full it is (0 to 1, never more) and its few characters ("6", "70%"), or nothing when it is full and a tick says so */
+  ring: { share: number; text: string };
+  /** the gauge read aloud in one plain phrase: "6 of 9 layers", "70 percent of the food grows like a forest" */
+  said: string;
+}
+
+type Raw = Omit<Gauge, "ring" | "said"> & { ring?: Gauge["ring"]; said?: string };
+
+/** The ring and the spoken line for a gauge that counts toward a soft target. A count past its target fills the ring and is said as it is. */
+function finish(g: Raw): Gauge {
+  const share = g.target > 0 ? Math.max(0, Math.min(1, g.value / g.target)) : 0;
+  const text = g.whole ? "" : g.value > 99 ? `${Math.round(share * 100)}%` : String(g.value);
+  const n = (x: number) => x.toLocaleString("en-US");
+  const said = g.value <= g.target ? `${n(g.value)} of ${n(g.target)} ${g.unit}` : `${n(g.value)} ${g.unit}, more than the ${n(g.target)} it asks for`;
+  return { ...g, ring: g.ring ?? { share, text }, said: g.said ?? said };
 }
 
 /** the season as running copy says it: American "fall" for the code's "autumn" */
@@ -91,7 +106,7 @@ export function wholeness(plan: Plan): Gauge[] {
   const counts = layerCounts(plan);
   const filled = LAYERS.filter((l) => counts[l.id] > 0);
   const empty = LAYERS.filter((l) => counts[l.id] === 0);
-  const layers: Gauge = (() => {
+  const layers: Raw = (() => {
     const value = filled.length;
     const whole = value === 9;
     // a gentle order to suggest: the small and quick layers first, the tall trees last
@@ -115,7 +130,7 @@ export function wholeness(plan: Plan): Gauge[] {
   })();
 
   /* ---- the harvest year ---- */
-  const harvest: Gauge = (() => {
+  const harvest: Raw = (() => {
     const by = harvestBySeason(plan);
     const fed = SEASONS.filter((s) => by[s].count > 0);
     const bare = SEASONS.filter((s) => by[s].count === 0);
@@ -148,7 +163,7 @@ export function wholeness(plan: Plan): Gauge[] {
   })();
 
   /* ---- grows like a forest ---- */
-  const forest: Gauge = (() => {
+  const forest: Raw = (() => {
     // food from perennials and mixed plantings, against food from single-crop rows. A planting counts for at most ten, so one grove does not drown the rest.
     let mixed = 0;
     let rows = 0;
@@ -188,23 +203,38 @@ export function wholeness(plan: Plan): Gauge[] {
     } else {
       next = "Nothing to add. Watch how it fills in.";
     }
-    return { id: "forest", title: "Grows like a forest", value: pct, target, unit: "percent of the food from perennials and mixed plantings", sentence, next, ...(go ? { go } : {}), whole };
+    return {
+      id: "forest",
+      title: "Grows like a forest",
+      value: pct,
+      target,
+      unit: "percent of the food from perennials and mixed plantings",
+      sentence,
+      next,
+      ...(go ? { go } : {}),
+      whole,
+      // a share is said as a share, with the hope (most of it) in words, never "70 of 70 percent"
+      ring: { share: pct / 100, text: whole ? "" : `${pct}%` },
+      said: total ? `${pct} percent of the food grows like a forest, and I hope for most of it` : "No food planted yet",
+    };
   })();
 
   /* ---- water ---- */
-  const water: Gauge = (() => {
+  const water: Raw = (() => {
     const holds = Array.from(WATER_HOLD).filter((r) => roles.has(r as never));
     const slows = Array.from(WATER_SLOW).filter((r) => roles.has(r as never));
     const value = (holds.length ? 1 : 0) + (slows.length ? 1 : 0);
     const asked = " Anything dug is something to ask a local builder or your council about.";
-    const word = (r: string) => (r === "well" ? "a spring or well" : `a ${r}`);
+    // each piece of water is named once, with what it does: a pond both holds and slows
+    const DOES: Record<string, string> = { pond: "a pond holds it and slows it", tank: "a tank holds it", well: "a spring or well holds it", creek: "a creek carries it", swale: "a swale slows it and lets it soak in" };
+    const doing = Array.from(new Set([...holds, ...slows])).map((r) => DOES[r] ?? `a ${r}`);
     let sentence: string;
     let next: string;
     if (value === 2) {
-      sentence = `Water is held (${list(holds.map(word))}) and slowed (${list(slows.map(word))}).`;
+      sentence = `Water is held and slowed here: ${list(doing)}.`;
       next = "Nothing to add. Watch where the rain runs after a storm.";
     } else if (value === 1) {
-      sentence = `Water is held (${list(holds.map(word))}), but nothing slows the rain across the land yet.`;
+      sentence = `Water is held here (${list(doing)}), but nothing slows the rain across the land yet.`;
       next = `A swale or a pond would slow it. A swale is a shallow ditch dug level along the slope, so the rain soaks in instead of running off.${asked}`;
     } else {
       sentence = "Nothing holds or slows water yet.";
@@ -215,16 +245,17 @@ export function wholeness(plan: Plan): Gauge[] {
       title: "Water",
       value,
       target: 2,
-      unit: "of holding and slowing water",
+      unit: "ways of caring for water",
       sentence,
       next,
       ...(value < 2 ? { go: { label: "Open water", group: "water" } } : {}),
       whole: value === 2,
+      said: value === 2 ? "Water is held and slowed" : value === 1 ? "Water is held, and not yet slowed" : "Nothing holds or slows water yet",
     };
   })();
 
   /* ---- soil builders ---- */
-  const soil: Gauge = (() => {
+  const soil: Raw = (() => {
     const total = count((i) => ROLE_KIND[i.role] === "plant");
     const helpers = count((i) => {
       const p = plantById(i.plantId);
@@ -238,11 +269,13 @@ export function wholeness(plan: Plan): Gauge[] {
     // a rule of thumb: one helper for every two or three fruit trees
     const target = Math.max(1, Math.ceil(fruit / 3));
     const whole = total > 0 && helpers >= target;
+    const n = (x: number) => x.toLocaleString("en-US");
+    const helped = helpers === 1 ? "1 plant feeds the soil or makes mulch" : `${n(helpers)} plants feed the soil or make mulch`;
     let sentence: string;
     if (!total) sentence = "Nothing is planted yet.";
-    else if (!helpers) sentence = `None of the ${total.toLocaleString("en-US")} plants feeds the soil or makes mulch yet.`;
-    else sentence = `${helpers.toLocaleString("en-US")} of the ${total.toLocaleString("en-US")} plants feed the soil or make mulch.`;
-    sentence += fruit ? ` As a rule of thumb, one helper for every two or three fruit trees, and there ${fruit === 1 ? "is" : "are"} ${num(fruit)} here.` : " As a rule of thumb, one helper for every two or three fruit trees.";
+    else if (!fruit) sentence = `${helpers ? `${cap(helped)}.` : "No plant here feeds the soil or makes mulch yet."} Once fruit trees go in, one helper for every two or three of them is a good rule of thumb.`;
+    else if (whole) sentence = `${cap(helped)}, plenty for the ${fruit === 1 ? "one fruit tree" : `${n(fruit)} fruit trees`} here. One helper for every two or three trees is a good rule of thumb.`;
+    else sentence = `The ${fruit === 1 ? "fruit tree here would like a helper" : `${n(fruit)} fruit trees here would like about ${n(target)} helpers`} that feed the soil or make mulch, one for every two or three trees. ${helpers ? `So far ${helped}.` : "There are none yet."}`;
     let next = "Nothing to add. The helpers will feed the soil over the seasons.";
     let go: GaugeGo | undefined;
     if (!whole) {
@@ -252,11 +285,22 @@ export function wholeness(plan: Plan): Gauge[] {
       next = both.length ? `Add a helper: ${names(both)}. A tree's guild, the small group of helper plants around it, is a quick way to do it.` : "Add a plant that feeds the soil or makes mulch.";
       if (both.length) go = { label: `Place a ${LAYERS[both[0].layer - 1].name.toLowerCase()}`, group: "forest", layer: both[0].layer };
     }
-    return { id: "soil", title: "Soil builders", value: helpers, target, unit: "soil helpers", sentence, next, ...(go ? { go } : {}), whole };
+    return {
+      id: "soil",
+      title: "Soil builders",
+      value: helpers,
+      target,
+      unit: "soil helpers",
+      sentence,
+      next,
+      ...(go ? { go } : {}),
+      whole,
+      said: !fruit ? `${n(helpers)} soil ${helpers === 1 ? "helper" : "helpers"}` : whole ? `${n(helpers)} soil ${helpers === 1 ? "helper" : "helpers"}, plenty for the fruit trees` : `${n(helpers)} soil ${helpers === 1 ? "helper" : "helpers"}, and about ${n(target)} would suit the fruit trees`,
+    };
   })();
 
   /* ---- bloom for the bees ---- */
-  const bloom: Gauge = (() => {
+  const bloom: Raw = (() => {
     const seasons = new Set<Season>();
     let callers = 0;
     for (const i of plants) {
@@ -288,7 +332,7 @@ export function wholeness(plan: Plan): Gauge[] {
   })();
 
   /* ---- homes for wild neighbors ---- */
-  const habitat: Gauge = (() => {
+  const habitat: Raw = (() => {
     const homes = count((i) => HOMES.has(i.role));
     const pond = roles.has("pond");
     const hedge = roles.has("fence-tree") || roles.has("fence-shrub");
@@ -313,7 +357,7 @@ export function wholeness(plan: Plan): Gauge[] {
   })();
 
   /* ---- shelter from the wind ---- */
-  const wind: Gauge = (() => {
+  const wind: Raw = (() => {
     // the cold season's wind is the one a windbreak is for: the open data's cooler months, else the land's own
     const from = coldWind(land)?.from;
     if (!from) {
@@ -326,6 +370,8 @@ export function wholeness(plan: Plan): Gauge[] {
         sentence: "I do not know which way the wind comes from yet.",
         next: "Say where the wind comes from in the land's details, and I can look for shelter on that side.",
         whole: false,
+        ring: { share: 0, text: "" },
+        said: "The wind's direction is not known yet",
       };
     }
     const v = compassVector(from, land.upIs);
@@ -367,7 +413,7 @@ export function wholeness(plan: Plan): Gauge[] {
     };
   })();
 
-  return [layers, harvest, forest, water, soil, bloom, habitat, wind];
+  return [layers, harvest, forest, water, soil, bloom, habitat, wind].map(finish);
 }
 
 /** The one line the panel shows while it is closed: "6 of 9 layers, food in 3 seasons". */

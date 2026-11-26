@@ -11,8 +11,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { useFold } from "./hooks";
 import { Button, Card } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import { plantById, plantWord } from "@shared/wedding/plants";
 import { keylineGuide } from "@shared/wedding/keyline";
 import { scentPlan, windShelter } from "@shared/wedding/scent";
@@ -37,7 +38,7 @@ function Fold({ title, line, open, onToggle, children, tone = "plain" }: { title
         <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]">
           <span className="min-w-0">
             <span className="wr-eyebrow block">{title}</span>
-            {line && !open ? <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">{line}</span> : null}
+            {line && !open ? <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]"><span className="sr-only">: </span>{line}</span> : null}
           </span>
           <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
@@ -162,8 +163,8 @@ export function SunCard({ land }: { land: Plan["land"] }) {
 /* ---------------- shelter from the cold wind ---------------- */
 
 export function WindbreakCard({ plan, onMarks, defaultOpen = false }: { plan: Plan; onMarks?: OnMarks; defaultOpen?: boolean }) {
-  const { act } = useWedding();
-  const [open, setOpen] = useState(defaultOpen);
+  const act = useDesignAct();
+  const [open, setOpen] = useFold("windbreak", plan.id, defaultOpen);
   const shelter = useMemo(() => windShelter(plan), [plan.land, plan.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const marks = useMemo<MapMarks | null>(() => {
     const lines = shelter.suggestions.flatMap((s) => (s.line && s.clearOfWinterSun ? [[s.line[0], s.line[s.line.length - 1]]] : []));
@@ -209,8 +210,8 @@ export function WindbreakCard({ plan, onMarks, defaultOpen = false }: { plan: Pl
 /* ---------------- scent on the breeze ---------------- */
 
 export function ScentCard({ plan, itemId, onMarks, defaultOpen = false }: { plan: Plan; itemId?: string; onMarks?: OnMarks; defaultOpen?: boolean }) {
-  const { act } = useWedding();
-  const [open, setOpen] = useState(defaultOpen);
+  const act = useDesignAct();
+  const [open, setOpen] = useFold(`scent-${itemId ?? "land"}`, plan.id, defaultOpen);
   const all = useMemo(() => scentPlan(plan), [plan.land, plan.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = itemId ? all.suggestions.filter((s) => s.itemId === itemId) : all.suggestions;
   // for one house with no windows of its own, say what to do, even when another house has some
@@ -260,8 +261,8 @@ export function ScentCard({ plan, itemId, onMarks, defaultOpen = false }: { plan
 /* ---------------- how the land lies ---------------- */
 
 export function KeylineCard({ plan, onMarks, defaultOpen = false }: { plan: Plan; onMarks?: OnMarks; defaultOpen?: boolean }) {
-  const { act } = useWedding();
-  const [open, setOpen] = useState(defaultOpen);
+  const act = useDesignAct();
+  const [open, setOpen] = useFold("keyline", plan.id, defaultOpen);
   const guide = useMemo(() => keylineGuide(plan.land), [plan.land]);
   const marks = useMemo<MapMarks | null>(() => {
     const dots = guide.pond ? [{ at: guide.pond.at, tone: "gold" as const }] : [];
@@ -307,7 +308,7 @@ export interface SunPanelProps {
 }
 
 export default function SunPanel({ plan, onMarks, show, defaultOpen = false, defaultCards = false }: SunPanelProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useFold("sun", plan.id, defaultOpen);
   const id = useId();
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -322,7 +323,7 @@ export default function SunPanel({ plan, onMarks, show, defaultOpen = false, def
         <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]">
           <span className="min-w-0">
             <span className="wr-eyebrow block">Sun, wind and water</span>
-            <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">Where the sun goes, the wind, and how the land lies</span>
+            <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]"><span className="sr-only">: </span>Where the sun goes, the wind, and how the land lies</span>
           </span>
           <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
         </button>

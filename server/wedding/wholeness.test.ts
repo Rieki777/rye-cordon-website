@@ -117,7 +117,9 @@ describe("the sample wedding", () => {
     const water = by(gauges, "water");
     expect(water.value).toBe(2);
     expect(water.whole).toBe(true);
-    expect(water.sentence).toMatch(/^Water is held \(.*pond.*\) and slowed \(.*swale.*\)\.$/);
+    expect(water.sentence).toMatch(/^Water is held and slowed here: .*pond.*swale.*\.$/);
+    // each piece of water is named once, even a pond that both holds and slows
+    expect(water.sentence.match(/pond/g)?.length).toBe(1);
     const homes = by(gauges, "habitat");
     expect(homes.value).toBe(3);
     expect(homes.sentence).toBe("Homes for wild neighbors: one made home, a pond and a living fence.");
@@ -138,7 +140,7 @@ describe("the sample wedding", () => {
   it("weighs soil helpers against fruit trees as a rule of thumb", () => {
     const g = by(gauges, "soil");
     expect(g.sentence).toMatch(/feed the soil or make mulch/);
-    expect(g.sentence).toMatch(/rule of thumb, one helper for every two or three fruit trees/);
+    expect(g.sentence).toMatch(/one (helper )?for every two or three/i);
     expect(g.target).toBeGreaterThan(1);
     expect(g.whole).toBe(g.value >= g.target);
   });
@@ -205,7 +207,7 @@ describe("water, soil, homes and wind, one at a time", () => {
   it("water: held but not slowed asks for a swale or a pond", () => {
     const g = by(wholeness(withLand(sample(), {}, [mk({ role: "tank", label: "the tank", area: { w: 3, h: 3 } })])), "water");
     expect(g.value).toBe(1);
-    expect(g.sentence).toBe("Water is held (a tank), but nothing slows the rain across the land yet.");
+    expect(g.sentence).toBe("Water is held here (a tank holds it), but nothing slows the rain across the land yet.");
     expect(g.next).toMatch(/swale or a pond/);
   });
 
@@ -420,5 +422,41 @@ describe("grows like a forest", () => {
       expect(g.value).toBeGreaterThanOrEqual(0);
       expect(g.value).toBeLessThanOrEqual(100);
     }
+  });
+});
+
+describe("the rings and the spoken lines read true", () => {
+  const plans: [string, Plan][] = [
+    ["the sample", sample()],
+    ["a plan built to be whole", wholePlan()],
+    ["an empty plan", withLand(sample(), {}, [])],
+    ["one pond", withLand(sample(), {}, [mk({ role: "pond", label: "the pond", area: { w: 6, h: 5 } })])],
+    ["many helpers and one fruit tree", withLand(sample(), { climate: "temperate", zone: 6 }, [mk({ role: "orchard", plantId: "apple", label: "apple", at: { x: 20, y: 20 } }), ...Array.from({ length: 41 }, (_, k) => mk({ role: "groundcover", plantId: "white-clover", label: "clover", at: { x: 5 + (k % 9) * 4, y: 40 + Math.floor(k / 9) * 4 } }))])],
+  ];
+  for (const [name, p] of plans) {
+    it(`never runs a ring past full, never says "X of Y percent", and never shows 99+ (${name})`, () => {
+      for (const g of wholeness(p)) {
+        expect(g.ring.share, g.id).toBeGreaterThanOrEqual(0);
+        expect(g.ring.share, g.id).toBeLessThanOrEqual(1);
+        expect(g.ring.text, g.id).not.toContain("99+");
+        expect(g.said, g.id).not.toMatch(/of \d+ percent/);
+        expect(g.said, g.id).not.toMatch(/\d+ of \d+ of /);
+        if (g.value > g.target) expect(g.said, g.id).not.toMatch(new RegExp(`^${g.value} of ${g.target}`));
+        if (g.whole) expect(g.ring.text, g.id).toBe("");
+      }
+    });
+  }
+  it("says a pond once, and a share as a share", () => {
+    const pond = by(wholeness(plans[3][1]), "water");
+    expect(pond.sentence).toBe("Water is held and slowed here: a pond holds it and slows it.");
+    expect(pond.said).toBe("Water is held and slowed");
+    const forest = by(wholeness(sample()), "forest");
+    expect(forest.said).toMatch(/^\d+ percent of the food grows like a forest/);
+  });
+  it("calls many soil helpers for one fruit tree plenty, not 41 of 1", () => {
+    const soil = by(wholeness(plans[4][1]), "soil");
+    expect(soil.whole).toBe(true);
+    expect(soil.sentence).toMatch(/plenty for the one fruit tree here/);
+    expect(soil.said).not.toMatch(/ of 1 /);
   });
 });

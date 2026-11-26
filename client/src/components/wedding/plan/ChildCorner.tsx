@@ -208,8 +208,69 @@ export default function ChildCorner({ plan, corner: first, onDone }: ChildCorner
           </button>
           <HoldToLeave label="I am done" onDone={onDone} />
         </div>
+        <GrownUpExit onDone={onDone} />
       </div>
     </dialog>
+  );
+}
+
+/* ---------------- the grown-up's way out, for a keyboard or a screen reader ---------------- */
+
+/** Two numbers to add, each from 6 to 9: easy for a grown-up, and not a sum a small child gets right by tapping at random. */
+export function exitSum(seed: number): { a: number; b: number } {
+  return { a: 6 + (Math.abs(seed) % 4), b: 6 + (Math.abs(Math.floor(seed / 4)) % 4) };
+}
+
+/** Whether what was typed is the sum, ignoring spaces. */
+export const exitAnswerOk = (typed: string, a: number, b: number) => typed.trim() !== "" && Number(typed.trim()) === a + b;
+
+/**
+ * "Grown-up exit": a second way out that needs no held press. It asks a
+ * small sum. A real button, a real label and a real field, so a keyboard and
+ * a screen reader can use it.
+ */
+export function GrownUpExit({ onDone, seed }: { onDone: () => void; seed?: number }) {
+  const [open, setOpen] = useState(false);
+  const [n] = useState(() => seed ?? Math.floor(Math.random() * 16));
+  const { a, b } = exitSum(n);
+  const [typed, setTyped] = useState("");
+  const [wrong, setWrong] = useState(false);
+  if (!open) {
+    return (
+      <div className="flex justify-center">
+        <button type="button" className="min-h-11 px-3 text-[15px] text-[var(--wr-soft)] underline underline-offset-4" onClick={() => setOpen(true)}>
+          Grown-up exit
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (exitAnswerOk(typed, a, b)) onDone();
+        else setWrong(true);
+      }}
+    >
+      <label htmlFor="grown-up-sum" className="text-[15px]">
+        For a grown-up: what is {a} plus {b}?
+      </label>
+      <input id="grown-up-sum" className="wr-input" inputMode="numeric" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} aria-describedby={wrong ? "grown-up-wrong" : undefined} />
+      {wrong ? (
+        <p id="grown-up-wrong" className="wr-error m-0" role="alert">
+          That is not it. Try once more.
+        </p>
+      ) : null}
+      <div className="wr-btnrow">
+        <button type="submit" className="wr-btn wr-btn-solid">
+          Give the map back
+        </button>
+        <button type="button" className="wr-btn wr-btn-quiet" onClick={() => setOpen(false)}>
+          Not now
+        </button>
+      </div>
+    </form>
   );
 }
 

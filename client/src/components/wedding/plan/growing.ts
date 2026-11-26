@@ -29,7 +29,7 @@ export const GROWING_STEPS: GrowingStep[] = [
 export const growingLabel = (g: Growing): string => GROWING_STEPS.find((s) => s.value === g)?.label ?? "";
 
 /** The line that cites the books where this idea comes from. */
-export const GROWING_SOURCE = "In the books, families raise cedars and oaks from seed in clay pots in their city apartments, so the trees are already a meter high when the land is theirs (Book 5, Who Are We?: Anastasia's Russia).";
+export const GROWING_SOURCE = "In the books, Anastasia pictures families who raise cedars and oaks from seed in clay pots in their city apartments, so the trees are already a meter high when the land is theirs (Book 5, Who Are We?: Anastasia's Russia).";
 
 /** What the plan keeps for a choice: a seed is a seed, a plant in a pot or ready to move is potted, and one in the ground says nothing new. */
 export function sizeForGrowing(g: Growing): PlantSize | undefined {

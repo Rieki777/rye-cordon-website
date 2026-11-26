@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Card, Check, Field, Segmented, Select } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import { itemName } from "@shared/wedding/geometry";
 import { plantsFor, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
@@ -51,7 +51,7 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "water2", title: "Springs, tanks and lines of water", roles: ["well", "tank", "greywater", "creek", "swale"] },
   { id: "soil", title: "Soil and waste", roles: ["compost", "blackwater"] },
   { id: "shelter", title: "Shelter and ways", roles: ["building", "zone", "path"] },
-  { id: "wild", title: "Wildlife", roles: ["habitat"] },
+  { id: "wild", title: "Wild neighbors", roles: ["habitat"] },
   { id: "gifts", title: "Gifts with no spot", roles: ["work", "material", "tool", "animal", "feast", "music", "craft"] },
 ];
 
@@ -196,7 +196,7 @@ type Shape = "one" | "row" | "area";
 type Where = "meters" | "near";
 
 function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void }) {
-  const { act } = useWedding();
+  const act = useDesignAct();
   const { land } = plan;
   const design = kindOf(plan);
   const groups = useMemo(() => paletteFor(land, design), [land, design]);
@@ -417,7 +417,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
 
         <div className="wr-btnrow mt-4">
           <Button type="submit" disabled={kind === "none"}>
-            Add to the plan
+            Add to the design
           </Button>
           <Button variant="quiet" onClick={() => setOpen(false)}>
             Cancel

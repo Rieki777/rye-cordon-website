@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { Button, Chip, Field, Select } from "@/components/wedding/kit";
 import type { ItemRole } from "@shared/wedding/types";
 import { type Choice, type DesignKind, type PaletteEntry, type PaletteGroup } from "./helpers";
+import Glyph from "./Glyph";
 
 const same = (a: Choice | null, b: Choice) => {
   if (!a || a.kind !== b.kind || a.role !== b.role) return false;
@@ -18,7 +19,6 @@ const same = (a: Choice | null, b: Choice) => {
   return a.kind === "place" || a.kind === "gift" || a.kind === "line";
 };
 
-const dot = (color: string) => <span aria-hidden className="inline-block h-4 w-4 flex-none rounded-full border border-black/25" style={{ background: color }} />;
 
 export interface PaletteProps {
   groups: PaletteGroup[];
@@ -39,15 +39,20 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
   // every design opens on the food forest: we lean toward food that grows like a forest
   const [tab, setTab] = useState((groups.find((g) => g.id === "forest") ?? groups[0])?.id ?? "");
   const [own, setOwn] = useState(false);
+  // the group a next step asked for glows for a moment, so it is plain where to look
+  const [lit, setLit] = useState<string | null>(null);
   // a next step from the gauges asks for a group: open its tab, or on a wide screen bring its heading into view
   useEffect(() => {
     if (!show || !groups.some((g) => g.id === show.id)) return;
     setTab(show.id);
+    setLit(show.id);
+    const t = window.setTimeout(() => setLit(null), 2200);
     if (layout === "column") {
       const h = document.getElementById(`pal-${show.id}`);
       h?.scrollIntoView({ block: "nearest" });
       h?.focus({ preventScroll: true });
     }
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show?.n]);
   const pick = (e: PaletteEntry) => (e.choice.kind === "gift" ? onGift(e.choice.role) : onChoose(e.choice));
@@ -83,7 +88,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
                 onClick={() => pick(e)}
                 className="flex min-h-[68px] w-[84px] flex-none flex-col items-center justify-start gap-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-1 py-2 text-center text-xs leading-tight text-[var(--wr-ink)] aria-pressed:border-[var(--wr-forest)] aria-pressed:bg-[var(--wr-sage)]"
               >
-                <span aria-hidden className="inline-block h-7 w-7 rounded-full border border-black/25" style={{ background: e.color }} />
+                <Glyph choice={e.choice} color={e.color} size={28} />
                 <span className="[overflow-wrap:anywhere]">{e.name}</span>
               </button>
             ))}
@@ -101,7 +106,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
     <section aria-labelledby="pal-head" className="flex flex-col gap-1">
       <h2 id="pal-head" className="sr-only">What to place</h2>
       {groups.map((g) => (
-        <div key={g.id} role="group" aria-labelledby={`pal-${g.id}`} className="flex flex-col">
+        <div key={g.id} role="group" aria-labelledby={`pal-${g.id}`} className={`flex flex-col rounded-lg transition-shadow ${lit === g.id ? "ring-2 ring-[var(--wr-gold)] ring-offset-2 ring-offset-[var(--wr-paper)]" : ""}`}>
           <h3 id={`pal-${g.id}`} tabIndex={-1} className="wr-eyebrow mb-1 mt-3 outline-offset-2 first:mt-0">
             {g.title}
           </h3>
@@ -113,7 +118,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
               onClick={() => pick(e)}
               className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1 text-left text-[15px] text-[var(--wr-ink)] hover:bg-[var(--wr-sage)] aria-pressed:bg-[var(--wr-sage)] aria-pressed:font-semibold [@media(pointer:coarse)]:min-h-11"
             >
-              {dot(e.color)}
+              <Glyph choice={e.choice} color={e.color} />
               <span className="min-w-0">
                 {e.name}
                 {e.hint ? <span className="block text-xs font-normal leading-snug text-[var(--wr-soft)]">{e.hint}</span> : null}
@@ -132,7 +137,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
 }
 
 function shortTitle(g: PaletteGroup): string {
-  const t: Record<string, string> = { family: "Family tree", great: "Great trees", fruit: "Fruit", fence: "Living fence", berries: "Berries", forest: "Food forest", water: "Water", soil: "Soil and waste", shelter: "Shelter and ways", wild: "Wildlife", gifts: "Gifts, no spot" };
+  const t: Record<string, string> = { family: "Family tree", great: "Great trees", fruit: "Fruit", fence: "Living fence", berries: "Berries", forest: "Food forest", water: "Water", soil: "Soil and waste", shelter: "Shelter and ways", wild: "Wild neighbors", gifts: "Gifts, no spot" };
   return t[g.id] ?? g.title;
 }
 

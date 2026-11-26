@@ -13,7 +13,7 @@ import { coldWind, windbreakPlants, type ScentSpot, type ShelterSuggestion } fro
 import type { KeylineGuide } from "@shared/wedding/keyline";
 import type { ItemIn } from "@shared/wedding/steps";
 import { COMPASS, type Compass, type Item, type Land, type Plan, type Point } from "@shared/wedding/types";
-import { layerPlantItem, placeItem, r1, rowItem } from "./helpers";
+import { layerPlantItem, placeItem, r1, rowItem, type GiftPlan } from "./helpers";
 
 export const SIDE_WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
@@ -56,7 +56,7 @@ const roleFor = (layer: number): "fence-tree" | "fence-shrub" => (layer <= 2 ? "
  * so the bow in the line cannot be kept: the row is the chord, and the plants
  * in it are the ones that grow up there.
  */
-export function windbreakItem(s: ShelterSuggestion, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function windbreakItem(s: ShelterSuggestion, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   if (!s.line || s.line.length < 2) return null;
   const plant = plantById(s.plantIds[0]);
   if (!plant) return null;
@@ -71,7 +71,7 @@ export function windbreakItem(s: ShelterSuggestion, plan: Pick<Plan, "items" | "
  * shrub close to the windward side of the house or garden it protects, across
  * the wind. Null when the spot would not sit on the land.
  */
-export function hedgeItem(s: ShelterSuggestion, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function hedgeItem(s: ShelterSuggestion, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const target = plan.items.find((i) => i.id === s.protects[0] && i.at);
   if (!target?.at) return null;
   const wind = coldWind(plan.land);
@@ -96,7 +96,7 @@ export function hedgeItem(s: ShelterSuggestion, plan: Pick<Plan, "items" | "land
 /* ---------------- keyline ---------------- */
 
 /** "Draw the first swale": the guide's own path, as a line */
-export function swaleItem(guide: KeylineGuide, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function swaleItem(guide: KeylineGuide, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   if (!guide.swale || guide.swale.path.length < 2) return null;
   const path = guide.swale.path;
   const exists = plan.items.some((i) => i.role === "swale");
@@ -104,7 +104,7 @@ export function swaleItem(guide: KeylineGuide, plan: Pick<Plan, "items" | "land"
 }
 
 /** "Place a pond where water gathers": the guide's own spot and size */
-export function pondItem(guide: KeylineGuide, plan: Pick<Plan, "items" | "land"> & Partial<Pick<Plan, "kind">>): ItemIn | null {
+export function pondItem(guide: KeylineGuide, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   if (!guide.pond) return null;
   return { ...placeItem("pond", guide.pond.at, plan), area: guide.pond.area };
 }

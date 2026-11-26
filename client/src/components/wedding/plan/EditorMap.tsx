@@ -121,11 +121,39 @@ function EditorMapBase(props: EditorMapProps) {
 
   /* ---------- the picture ---------- */
 
-  const interactive = tool === "select" || tool === "talk";
   const highlight = useMemo(() => (selectedId ? [selectedId] : []), [selectedId]);
 
+  // where the last tap went down, so a tap on a wide area while placing can still place at that spot
+  const wrap = useRef<HTMLDivElement>(null);
+  const lastDown = useRef<{ x: number; y: number } | null>(null);
+  const toolRef = useRef(tool);
+  toolRef.current = tool;
+  const itemTap = useCallback(
+    (id: string) => {
+      const t = toolRef.current;
+      if (t === "select" || t === "talk") return onItem(id);
+      const item = planRef.current.items.find((i) => i.id === id);
+      // an area, a row or a line is ground to place on; a lone tree, a plant or a place is a thing, and a tap on it selects it
+      // the land tools draw over everything: a tap on a tree while drawing a line is a point of the line
+      const drawing = t === "scale" || t === "boundary" || t === "line" || t === "walk" || t === "corner";
+      const ground = drawing || !!item && (!!item.area || !!item.row || !!item.path || item.role === "pond" || item.role === "garden" || item.role === "zone");
+      const svg = wrap.current?.querySelector("svg.wr-map") as SVGSVGElement | null;
+      if (ground && svg && lastDown.current) return onLand(clientToLand(svg, lastDown.current.x, lastDown.current.y));
+      onItem(id);
+    },
+    [onItem, onLand],
+  );
+
   return (
-    <div onKeyDown={onKeyDown} tabIndex={-1} className="wr-editor-map outline-none">
+    <div
+      ref={wrap}
+      onKeyDown={onKeyDown}
+      onPointerDownCapture={(e) => {
+        lastDown.current = { x: e.clientX, y: e.clientY };
+      }}
+      tabIndex={-1}
+      className="wr-editor-map outline-none"
+    >
       <MapFrame plan={shown}>
         <LandMap
           plan={shown}
@@ -133,7 +161,7 @@ function EditorMapBase(props: EditorMapProps) {
           years={years}
           highlight={highlight}
           pins={pins}
-          onItem={interactive ? onItem : undefined}
+          onItem={itemTap}
           onLand={onLand}
           label={label}
           ground={ground}

@@ -1,8 +1,10 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * "Your land": the picture under the map, the property line, and the name
- * people use for their region. It is one line on a phone until you open it
- * (open the first time, while the land has no picture and no line). The tools
+ * "Your land": the shape, the picture under the map and its scale, the
+ * property line, walking the land, and the name people use for their region.
+ * In the Land tab it is simply open (`flat`); elsewhere it is one line until
+ * you open it. After a picture changes the land's size, "Put my land back as
+ * it was" gives the size and line from before. The tools
  * it starts, setting the scale and drawing the line, work on the map and have
  * their buttons beside it; this panel only starts them.
  */
@@ -15,7 +17,8 @@ import { isPicture, shrinkPicture } from "@/components/wedding/picture";
 import { areaWords, landArea } from "@shared/wedding/geometry";
 import type { Plan } from "@shared/wedding/types";
 import { DraftField } from "./fields";
-import { sizeWords } from "./helpers";
+import { forgetLandBefore, landBackStep, readLandBefore, sizeWords, type LandBefore } from "./helpers";
+import { useDesignAct } from "./undo";
 import ShapePicker from "./ShapePicker";
 
 const ACCEPT = "image/jpeg,image/png,image/webp";
@@ -31,13 +34,29 @@ export interface LandPanelProps {
   onFadePreview: (fade: number | null) => void;
   /** clearing the line while it is being edited */
   onCleared: () => void;
+  /** shown open, with no fold of its own (the Land tab is the fold) */
+  flat?: boolean;
 }
 
-export default function LandPanel({ plan, running, wide, onStart, onFadePreview, onCleared }: LandPanelProps) {
-  const { act, setGround } = useWedding();
+export default function LandPanel({ plan, running, wide, onStart, onFadePreview, onCleared, flat = false }: LandPanelProps) {
+  const { setGround } = useWedding();
+  const act = useDesignAct();
   const land = plan.land;
   const image = land.image;
-  const [open, setOpen] = useState(() => wide || (!land.image && !land.boundary));
+  const [openRaw, setOpen] = useState(() => wide || (!land.image && !land.boundary));
+  const open = flat || openRaw;
+  // the size and line before a picture's scale changed them, kept in this browser
+  const [before, setBefore] = useState<LandBefore | null>(null);
+  useEffect(() => setBefore(readLandBefore(plan.id)), [plan.id, land.widthM, land.depthM, image?.id]);
+  const differs = !!before && (Math.round(before.widthM) !== Math.round(land.widthM) || Math.round(before.depthM) !== Math.round(land.depthM));
+  const putBack = async () => {
+    if (!before) return;
+    const r = await act(landBackStep(before), `Your land is ${sizeWords(before)} again, as it was.`);
+    if (r) {
+      forgetLandBefore(plan.id);
+      setBefore(null);
+    }
+  };
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
@@ -95,12 +114,26 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
       <h2 id="land-head" className="wr-eyebrow m-0">
         Your land
       </h2>
-      <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 text-left" aria-expanded={open} aria-controls="land-body" aria-labelledby="land-head land-sum" onClick={() => setOpen((v) => !v)}>
-        <span id="land-sum" className="min-w-0 text-[15px] text-[var(--wr-soft)]">
-          {summary}
-        </span>
-        <ChevronDown aria-hidden className={`h-5 w-5 flex-none transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
+      {flat ? (
+        <p className="m-0 text-[15px] text-[var(--wr-soft)]">{summary}</p>
+      ) : (
+        <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 text-left" aria-expanded={open} aria-controls="land-body" aria-labelledby="land-head land-sum" onClick={() => setOpen((v) => !v)}>
+          <span id="land-sum" className="min-w-0 text-[15px] text-[var(--wr-soft)]">
+            {summary}
+          </span>
+          <ChevronDown aria-hidden className={`h-5 w-5 flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+        </button>
+      )}
+      {differs && before ? (
+        <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-[var(--wr-gold)] bg-[var(--wr-gold-pale)] p-3">
+          <p className="m-0 text-[15px]">Before the picture set its size, your land was {sizeWords(before)}.</p>
+          <div>
+            <Button variant="outline" onClick={() => void putBack()}>
+              Put my land back as it was
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {open ? (
         <div id="land-body" className="mt-1 flex flex-col gap-4">
@@ -134,7 +167,7 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
                       <Button
                         onClick={async () => {
                           setAsking(false);
-                          await act({ step: "land.set", image: null });
+                          await act({ step: "land.set", image: null }, "Removed the picture. The land keeps its size.");
                         }}
                       >
                         Yes, remove it

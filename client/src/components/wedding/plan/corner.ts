@@ -9,10 +9,10 @@
  * kept beyond that one name.
  */
 
-import { dist } from "@shared/wedding/geometry";
+import { dist, onTheLand } from "@shared/wedding/geometry";
 import { plantsFor } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
-import type { Item, Land, Plan, Point } from "@shared/wedding/types";
+import type { Compass, Item, Land, Plan, Point } from "@shared/wedding/types";
 import { clipLabel, lineItem, placeArea } from "./helpers";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -68,6 +68,52 @@ export function keepCornerOn(at: Point, size: { w: number; h: number }, land: Pi
   const w = Math.min(size.w, land.widthM);
   const h = Math.min(size.h, land.depthM);
   return { x: r1(clampTo(at.x, w / 2, land.widthM - w / 2)), y: r1(clampTo(at.y, h / 2, land.depthM - h / 2)) };
+}
+
+const TURN: Record<Compass, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
+
+/** Which way on the map the sunny side lies: toward the equator, whichever way the map is turned. */
+export function sunnyWay(land: Pick<Land, "hemisphere" | "upIs">): Point {
+  const toward: Compass = land.hemisphere === "S" ? "N" : "S";
+  const a = ((TURN[toward] - TURN[land.upIs]) * Math.PI) / 180;
+  return { x: Math.sin(a), y: -Math.cos(a) };
+}
+
+/**
+ * A free spot for a new corner: inside the land's line, clear of the areas
+ * and things already there, and as near as it can be to the sunny side of the
+ * home, where a child is close to the grown-ups. With no home, it leans toward
+ * the sunny side of the middle.
+ */
+export function freeCornerSpot(plan: Pick<Plan, "items" | "land">): Point {
+  const land = plan.land;
+  const size = cornerSize(land);
+  const home = plan.items.find((i) => i.role === "house" && i.at)?.at ?? { x: land.widthM / 2, y: land.depthM / 2 };
+  const sun = sunnyWay(land);
+  const reach = size.h / 2 + 6;
+  const want = { x: home.x + sun.x * reach, y: home.y + sun.y * reach };
+  const boxes = plan.items
+    .filter((i) => i.at)
+    .map((i) => {
+      const w = i.area?.w ?? (i.role === "house" ? 10 : 2);
+      const h = i.area?.h ?? (i.role === "house" ? 10 : 2);
+      return { x0: i.at!.x - w / 2, y0: i.at!.y - h / 2, x1: i.at!.x + w / 2, y1: i.at!.y + h / 2 };
+    });
+  const step = Math.max(2, Math.min(size.w, size.h) / 2);
+  let best: { at: Point; score: number } | null = null;
+  for (let y = size.h / 2; y <= land.depthM - size.h / 2 + 0.01; y += step) {
+    for (let x = size.w / 2; x <= land.widthM - size.w / 2 + 0.01; x += step) {
+      const at = { x, y };
+      const r = { x0: x - size.w / 2, y0: y - size.h / 2, x1: x + size.w / 2, y1: y + size.h / 2 };
+      const corners = [at, { x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }];
+      if (!corners.every((p) => onTheLand(land, p))) continue;
+      const overlaps = boxes.filter((b) => b.x0 < r.x1 && b.x1 > r.x0 && b.y0 < r.y1 && b.y1 > r.y0).length;
+      const score = overlaps * 1000 + dist(at, want);
+      if (!best || score < best.score) best = { at, score };
+    }
+  }
+  const at = best?.at ?? want;
+  return keepCornerOn({ x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10 }, size, land);
 }
 
 /** The item for a new corner: a named area that carries the child's name. */

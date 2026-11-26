@@ -14,7 +14,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Notice, Sheet } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import { guildFor, guildItems, pickedCount, applyStamp, defaultPicks, stampOf, STRENGTH_NOTE, type Guild, type Picks } from "@shared/wedding/guilds";
 import { compassVector } from "@shared/wedding/land";
 import { plantById } from "@shared/wedding/plants";
@@ -147,7 +147,7 @@ export default function GuildSheet({ item, plan, open, onClose, onPlanted }: Gui
 }
 
 function Body({ item, plan, guild, onClose, onPlanted }: { item: Item; plan: Plan; guild: Guild; onClose: () => void; onPlanted: GuildSheetProps["onPlanted"] }) {
-  const { act } = useWedding();
+  const act = useDesignAct();
   const [begin] = useState(() => applyStamp(guild, readStamp(guild.plantId)));
   const [picks, setPicks] = useState<Picks>(begin.picks);
   const [fromStamp, setFromStamp] = useState(begin.used > 0);
@@ -246,7 +246,7 @@ function Body({ item, plan, guild, onClose, onPlanted }: { item: Item; plan: Pla
         })}
       </ol>
 
-      <p className="m-0 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from our own library of plants for now, chosen for your climate and zone. Wild native animals visit these plants too, and do real work while they are here.</p>
+      <p className="m-0 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from our own library of plants for now, chosen for your climate and zone. Wild native animals visit these plants too, for their own reasons.</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={!count} onClick={() => setSaved(writeStamp(guild.plantId, stampOf(guild, picks)) ? "kept" : "none")}>

@@ -10,14 +10,15 @@
 
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import { useFold } from "./hooks";
 import { Button, Card, Field, Notice } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import type { Plan } from "@shared/wedding/types";
-import { cleanChildName, cornerItem, cornerTreeItem, cornersOf, possessive, standingIn, treeOf } from "./corner";
+import { cleanChildName, cornerItem, freeCornerSpot, cornerTreeItem, cornersOf, possessive, standingIn, treeOf } from "./corner";
 
 /** Where the idea comes from, with book and chapter. Close paraphrase, not our own claim. */
 export const CORNER_SOURCE =
-  "In the books, each child has a tree of their own and grows up learning on the land by tending it, and the berry bushes among the great trees are for the children (Book 4, Co-Creation: The dialogue about the fence, and On the raising of children; Book 8 part 2, Rites of Love: The Vedruss birth). The books say a grown child later designs a domain of their own. A corner of their own is my way of holding that here.";
+  "In the books, each child has a tree of their own and grows up learning on the land by tending it, and the berry bushes among the great trees are for the children (Book 4, Co-Creation: The dialogue about the fence, and On the raising of children; Book 8 part 2, Rites of Love (the chapter on the birth)). The books say a grown child later designs a domain of their own. A corner of their own is my way of holding that here.";
 
 export const CORNER_NAME_HINT = "A first name or a pet name is enough. Everyone who can open this design will see it. I ask nothing else about a child.";
 
@@ -35,21 +36,21 @@ export interface CornerPanelProps {
 }
 
 export default function CornerPanel({ plan, onPickSpot, onHand, onSelect, onEdit, defaultOpen = false }: CornerPanelProps) {
-  const { act } = useWedding();
+  const act = useDesignAct();
   const corners = cornersOf(plan);
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useFold("corner", plan.id, defaultOpen);
   const [name, setName] = useState("");
   const [said, setSaid] = useState("");
   const clean = cleanChildName(name);
   const summary = corners.length ? `${corners.length} ${corners.length === 1 ? "corner" : "corners"}: ${corners.map((c) => c.childName).join(", ")}` : "A place of their own on the land";
 
   const addHere = async () => {
-    const item = cornerItem(clean, { x: plan.land.widthM / 2, y: plan.land.depthM / 2 }, plan.land);
+    const item = cornerItem(clean, freeCornerSpot(plan), plan.land);
     if (!item) return;
     const r = await act({ step: "item.add", item });
     if (r?.id) {
       setName("");
-      setSaid(`${possessive(clean)} corner is in the middle of the land. Move it where you like, from its details.`);
+      setSaid(`${possessive(clean)} corner is on the sunny side near the home, clear of what is there. Drag it on the map to move it.`);
       onSelect(r.id);
     }
   };
@@ -72,7 +73,7 @@ export default function CornerPanel({ plan, onPickSpot, onHand, onSelect, onEdit
         aria-expanded={open}
         aria-controls="corner-body"
         aria-labelledby="corner-head corner-sum"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(!open)}
       >
         <span id="corner-sum" className="min-w-0 text-[15px] text-[var(--wr-soft)]">
           {summary}

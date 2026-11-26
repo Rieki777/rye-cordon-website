@@ -294,16 +294,16 @@ describe("the palette", () => {
   it("offers water, soil and waste, shelter and ways, and wildlife", () => {
     const groups = paletteFor(plan().land);
     const names = (title: string) => groups.find((g) => g.title === title)?.entries.map((e) => e.name) ?? [];
-    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Greywater bed", "Creek", "Swale"]);
+    expect(names("Water")).toEqual(["Pond", "Spring or well", "Water tank", "Greywater reed bed", "Creek", "Swale"]);
     expect(names("Soil and waste")).toEqual(["Compost", "Compost toilet or septic"]);
     expect(names("Shelter and ways")).toEqual(expect.arrayContaining(["House", "Building", "Path", "A named area", "Garden"]));
-    expect(names("Wildlife")).toEqual(["A home for wildlife"]);
+    expect(names("Wild neighbors")).toEqual(["A home for wild neighbors"]);
     const entry = (n: string) => groups.flatMap((g) => g.entries).find((e) => e.name === n)!;
     expect(entry("Creek").choice).toEqual({ kind: "line", role: "creek" });
     expect(entry("Path").choice).toEqual({ kind: "line", role: "path" });
     expect(entry("Compost toilet or septic").choice).toEqual({ kind: "place", role: "blackwater" });
     expect(entry("A named area").choice).toEqual({ kind: "place", role: "zone" });
-    expect(entry("A home for wildlife").hint).toMatch(/whose home/);
+    expect(entry("A home for wild neighbors").hint).toMatch(/whose home/);
   });
 
   it("builds the new places with an area and no gift until the couple open one", () => {
@@ -314,7 +314,7 @@ describe("the palette", () => {
       expect(it.gift.open).toBe(false);
       expect(itemSchema.safeParse(it).success).toBe(true);
     }
-    expect(placeItem("habitat", { x: 1, y: 1 }, p).label).toBe("a home for wildlife");
+    expect(placeItem("habitat", { x: 1, y: 1 }, p).label).toBe("a home for wild neighbors");
   });
 
   it("suggests plants of a layer that suit the climate", () => {
@@ -544,7 +544,7 @@ describe("the design stage", () => {
     expect(t).toContain("Your bioregion or ecoregion, if you know it");
     expect(t).toContain("Names");
     for (const l of LAYERS) expect(t).toContain(l.name);
-    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wildlife", "Spring or well", "Greywater bed", "Compost toilet or septic", "Creek", "Swale", "A home for wildlife"]) expect(t).toContain(w);
+    for (const w of ["Food forest", "Soil and waste", "Shelter and ways", "Wild neighbors", "Spring or well", "Greywater reed bed", "Compost toilet or septic", "Creek", "Swale", "A home for wild neighbors"]) expect(t).toContain(w);
   });
 
   it("opens the item panel on a layer plant, with its layer and a way to copy it", () => {
@@ -716,12 +716,20 @@ describe("a land design's screens", () => {
     expect(html.indexOf("Food forest")).toBeLessThan(html.indexOf("Fruit"));
   });
 
-  it("starts a land design from the books' hectare without a wedding day", () => {
+  it("opens an empty land design on its map with one first step, and the books' layout one quiet tap away", () => {
+    // a land design chose bare land or a starter when it was made, so it is never asked again
     const t = tx(drawFor(h(DesignStage), landDocs("none")));
-    expect(t).toContain("Start from the layout in the books");
-    expect(t).toContain("Start with bare land");
+    expect(t).not.toContain("Start with bare land");
+    expect(t).toContain("Your first planting");
+    expect(t).toContain("Or start from the layout in the books");
     expect(t).not.toMatch(NO_WEDDING);
-    expect(t).toContain("a mound beside it");
+    // a wedding with nothing placed still chooses how to begin
+    const d = demoDocs();
+    d.plan.items = [];
+    d.circle.claims = [];
+    const w = tx(drawFor(h(DesignStage), d));
+    expect(w).toContain("Start from the layout in the books");
+    expect(w).toContain("Start with bare land");
   });
 
   it("opens the item panel on a tree, a plant and the mound with no gifts at all", () => {
@@ -798,7 +806,7 @@ describe("the layers control", () => {
       const m = html.match(new RegExp(`<button[^>]*aria-label="${name}"[^>]*>`));
       expect(m, name).not.toBeNull();
       expect(m![0]).toContain('aria-pressed="true"');
-      expect(m![0]).toContain("wr-seg-btn");
+      expect(m![0]).toContain("wr-layer-chip");
     }
     // the layers with no plants are not offered, and nothing is hidden, so there is no "Show all"
     expect(html).not.toContain("Show ground cover");
@@ -1073,7 +1081,7 @@ describe("Wild neighbors", () => {
   it("opens to a warm welcome, then cards with the work, the home, the needs and the care", () => {
     const html = sampleRender(h(NeighborsPanel, { plan: plan(), onPlace: () => {}, defaultOpen: true }));
     const t = tx(html);
-    expect(t).toContain("The animals who already belong to this place can do much of the work of our homestead.");
+    expect(t).toContain("The animals who already belong to this place have their own lives here. Owls hunt mice, bats hunt moths, frogs hunt slugs, and bees visit flowers. A home only makes room for them.");
     expect(t).toContain("This list is for our climate in general. Telling the place on the Place stage sharpens it");
     const first = neighborsFor(plan().land)[0];
     expect(t).toContain(first.name);
@@ -1113,7 +1121,7 @@ describe("Wild neighbors", () => {
   it("works for a land design and never says wedding there", () => {
     const d = landDocs();
     const t = tx(drawFor(h(NeighborsPanel, { plan: d.plan, onPlace: () => {}, defaultOpen: true }), d));
-    expect(t).toContain("the work of your homestead");
+    expect(t).toContain("have their own lives here");
     expect(t).toContain("This list is for your climate in general.");
     expect(t).not.toMatch(NO_WEDDING);
   });
@@ -1137,7 +1145,7 @@ describe("Wild neighbors", () => {
     expect(placed.label).toBe("An owl box");
     expect(homesIn({ items: [{ ...placed, id: "x" } as Item] }).has("barn-owl")).toBe(true);
     // the palette still offers a plain home for wildlife
-    expect(placeItem("habitat", { x: 20, y: 20 }, { ...plan(), items: [] }).label).toBe("a home for wildlife");
+    expect(placeItem("habitat", { x: 20, y: 20 }, { ...plan(), items: [] }).label).toBe("a home for wild neighbors");
     const frog = homeAction(NEIGHBORS.find((n) => n.id === "frogs")!);
     expect(frog.go).toEqual({ label: "Show me the pond", group: "water" });
     expect(frog.choice).toBeUndefined();
@@ -1248,7 +1256,7 @@ describe("a corner for a child", () => {
     expect(t).toContain("Draw the corner on the map");
     expect(t).toContain("Add it without the map");
     expect(t).toContain("Book 4, Co-Creation");
-    expect(t).toContain("Book 8 part 2, Rites of Love: The Vedruss birth");
+    expect(t).toContain("Book 8 part 2, Rites of Love (the chapter on the birth)");
     expect(t).not.toMatch(NO_WEDDING);
     // no age, no birthday, no photo
     expect(t).not.toMatch(/\bage\b|birthday|photo|how old/i);
@@ -2030,7 +2038,8 @@ describe("gardens that grow like a forest", () => {
     const empty = tx(drawFor(h(DesignStage), landDocs("none")));
     expect(empty).toContain("forest, a meadow or a savanna");
     expect(empty).toContain("a mixed garden that grows like a meadow");
-    expect(empty).not.toMatch(/\bbeds?\b/i);
+    // a reed bed for greywater and wine cap mushroom beds are not garden beds
+    expect(empty.replace(/reed bed|wine cap beds/gi, "")).not.toMatch(/\bbeds?\b/i);
     expect(empty).not.toMatch(NO_WEDDING);
     const d = landDocs();
     const order = tx(drawFor(h(Wholeness, { plan: d.plan, onGo: () => {}, defaultOrder: true }), d));
@@ -2384,7 +2393,7 @@ describe("curvy thinking in the tools", () => {
     const docs = skyDocs();
     const soft = softShapeStep(docs.plan.land, docs.plan.id);
     expect(soft).toMatchObject({ step: "land.set", boundarySoft: true });
-    expect((soft as { boundary: unknown[] }).boundary).toEqual(organicBoundary(100, 100, docs.plan.id));
+    expect((soft as { boundary: unknown[] }).boundary).toEqual(shapeStep(docs.plan.land, docs.plan.id, "coast").step === "land.set" ? (shapeStep(docs.plan.land, docs.plan.id, "coast") as { boundary: unknown[] }).boundary : null);
     const afterSoft = run(docs, stepSchema.parse(soft), PA).docs.plan.land;
     expect(afterSoft.boundarySoft).toBe(true);
     expect(afterSoft.boundary!.length).toBeGreaterThan(8);
@@ -2596,3 +2605,305 @@ describe("a land design never reads wedding in the new cards", () => {
 import { onTheLand as onTheLandOf } from "../../shared/wedding/geometry";
 import { plantById } from "../../shared/wedding/plants";
 import type { Compass } from "../../shared/wedding/types";
+
+import { PHONE_TABS, SIDE_TABS, rememberKeys } from "../../client/src/components/wedding/plan/StageTabs";
+import { readRemembered, writeRemembered, oneOf } from "../../client/src/components/wedding/plan/hooks";
+import { asItemIn, landBack, runUndo, saidFor, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
+import { PAST_LINE, PastLineAsk } from "../../client/src/components/wedding/plan/DesignStage";
+import HomeLook, { LOOK_WORDS } from "../../client/src/components/wedding/plan/HomeLook";
+import { lookSaid } from "../../client/src/components/wedding/plan/ItemPanel";
+import { GrownUpExit, exitAnswerOk, exitSum } from "../../client/src/components/wedding/plan/ChildCorner";
+import { freeCornerSpot } from "../../client/src/components/wedding/plan/corner";
+import { ownMatch } from "../../client/src/components/wedding/plan/WhatIsIt";
+import { pastTheLine, scaleStep, sizeWords as sizeWordsOf } from "../../client/src/components/wedding/plan/helpers";
+import { BUILDING_LOOKS, DEFAULT_BUILDING_LOOK } from "../../shared/wedding/types";
+
+/* ---------------- the stage, reorganized: tabs, undo, the line, the home's look ---------------- */
+
+describe("the design stage's tabs", () => {
+  it("puts a phone's map above one bar of four tabs, Plant open first, and every panel still in the page", () => {
+    const html = drawFor(h(DesignStage, { layout: "phone" }), landDocs());
+    const t = tx(html);
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('aria-label="The design"');
+    for (const name of ["Plant", "View", "Land", "Grow"]) expect(html).toMatch(new RegExp(`role="tab"[^>]*>${name}<`));
+    expect(html).toMatch(/role="tab" id="phone-tab-plant" aria-selected="true"/);
+    expect(html).toMatch(/id="phone-panel-view"[^>]*hidden/);
+    expect(html).not.toMatch(/id="phone-panel-plant"[^>]*hidden/);
+    // Plant holds the tools and the palette; View the season, the years with their unit, the names, the layers and the key
+    expect(t).toContain("Select");
+    expect(t).toContain("More tools");
+    expect(t).toContain("Food forest");
+    expect(t).toContain("Fall");
+    expect(t).not.toContain("Autumn");
+    expect(t).toContain("Now");
+    expect(html).toContain('aria-label="5 years"');
+    expect(t).toContain("The map key");
+    // Land and Grow hold everything they held before
+    for (const w of ["The shape of your land", "A picture under the map", "The property line", "Walk the land", "What the place is like", "How whole is it?", "Sun, wind and water", "Wild neighbors", "A corner for a child", "Quiet notes from the land", "Talking it over"]) expect(t, w).toContain(w);
+    // control names that make sense alone
+    expect(html).toContain('aria-label="Select a thing"');
+    expect(html).toContain('aria-label="More choices: undo, start over"');
+    expect(t).toContain("Start this design over");
+    expect(t).not.toContain("Day one");
+  });
+
+  it("gives a wide screen's right rail Details, Land and Grow, with Details first and nothing selected said plainly", () => {
+    const html = drawFor(h(DesignStage, { layout: "wide" }), landDocs());
+    expect(html).toContain('aria-label="Beside the map"');
+    for (const name of ["Details", "Land", "Grow"]) expect(html).toMatch(new RegExp(`role="tab"[^>]*>${name}<`));
+    expect(html).toMatch(/id="side-tab-details" aria-selected="true"/);
+    expect(html).toMatch(/id="side-panel-grow"[^>]*hidden/);
+    expect(tx(html)).toContain("Nothing chosen yet");
+    // the slim bar above the map holds the season, the years, the names and the layers popover
+    expect(html).toContain('aria-label="How the map looks"');
+    expect(tx(html)).toContain("Layers and key");
+  });
+
+  it("opens on the tab the test asks for, as a remembered tab would", () => {
+    const html = drawFor(h(DesignStage, { layout: "phone", startTab: "grow" }), landDocs());
+    expect(html).toMatch(/role="tab" id="phone-tab-grow" aria-selected="true"/);
+    expect(html).toMatch(/id="phone-panel-plant"[^>]*hidden/);
+  });
+
+  it("remembers the tab for the life of the browser tab, and lives on with no storage at all", () => {
+    const store = new Map<string, string>();
+    const g = globalThis as { window?: unknown };
+    const was = g.window;
+    g.window = { sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) } };
+    try {
+      writeRemembered(rememberKeys.phone("p1"), "land");
+      expect(readRemembered(rememberKeys.phone("p1"), oneOf(PHONE_TABS))).toBe("land");
+      writeRemembered(rememberKeys.side("p1"), "grow");
+      expect(readRemembered(rememberKeys.side("p1"), oneOf(SIDE_TABS))).toBe("grow");
+      // something that is not a tab is never trusted
+      store.set(rememberKeys.phone("p1"), JSON.stringify("nowhere"));
+      expect(readRemembered(rememberKeys.phone("p1"), oneOf(PHONE_TABS))).toBeNull();
+      writeRemembered(rememberKeys.phone("p1"), null);
+      expect(store.has(rememberKeys.phone("p1"))).toBe(false);
+    } finally {
+      g.window = was;
+    }
+    // no window, no storage: nothing throws, nothing is remembered
+    expect(readRemembered("x", oneOf(PHONE_TABS))).toBeNull();
+    expect(() => writeRemembered("x", "plant")).not.toThrow();
+  });
+});
+
+describe("one level of undo", () => {
+  const items = () => landDocs().plan.items;
+
+  it("takes back a placing by removing what is new", () => {
+    const before = items();
+    const added = { ...before[1], id: "new0001", label: "the new apple" } as Item;
+    const p = undoPlanFor(before, [...before, added]);
+    expect(p.added).toEqual(["new0001"]);
+    expect(p.removed).toEqual([]);
+    expect(p.changed).toEqual([]);
+  });
+
+  it("takes back a move by setting the old spot", () => {
+    const before = items();
+    const moved = before.map((i) => (i.id === "pear1" ? { ...i, at: { x: 44, y: 44 } } : i));
+    const p = undoPlanFor(before, moved);
+    expect(p.changed).toEqual([{ id: "pear1", patch: { at: { x: 30, y: 30 } } }]);
+  });
+
+  it("takes back a removing by adding it again and tying its small plants to it", async () => {
+    const before = items();
+    const after = before.filter((i) => i.id !== "pear1").map((i) => (i.companionOf === "pear1" ? { ...i, companionOf: undefined } : i));
+    const p = undoPlanFor(before, after);
+    expect(p.removed.map((i) => i.id)).toEqual(["pear1"]);
+    expect(p.changed).toEqual([]);
+    expect(p.ties).toEqual([{ id: "small1", to: "pear1", key: "companionOf" }]);
+    const sent: unknown[] = [];
+    const n = await runUndo(p, after, async (s) => {
+      sent.push(s);
+      return s.step === "item.add" ? { id: "back001" } : {};
+    });
+    expect(n).toBe(2);
+    expect(sent[0]).toMatchObject({ step: "item.add", item: { role: "orchard", label: "the pear by the pond", at: { x: 30, y: 30 } } });
+    expect((sent[0] as { item: Record<string, unknown> }).item.id).toBeUndefined();
+    expect(sent[1]).toEqual({ step: "item.update", id: "small1", patch: { companionOf: "back001" } });
+    expect(stepSchema.safeParse(sent[0]).success).toBe(true);
+  });
+
+  it("takes back a batch (a guild, a mix) in the same way, and a new home look by setting the old one", () => {
+    const before = items();
+    const ring = [1, 2, 3].map((k) => ({ ...before[3], id: `g${k}000000`, companionOf: "pear1" }) as Item);
+    expect(undoPlanFor(before, [...before, ...ring]).added).toHaveLength(3);
+    const house = { ...before[0], id: "house01", role: "house", label: "the house" } as Item;
+    const p = undoPlanFor([...before, house], [...before, { ...house, look: "earthship" }]);
+    expect(p.changed).toEqual([{ id: "house01", patch: { look: DEFAULT_BUILDING_LOOK } }]);
+  });
+
+  it("brings everything back after starting over, in one step that keeps each small plant tied to its tree", async () => {
+    const before = items();
+    const p = undoPlanFor(before, []);
+    const sent: { step: string; items?: { companionOf?: string }[] }[] = [];
+    await runUndo(p, [], async (s) => {
+      sent.push(s as never);
+      return {};
+    });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].step).toBe("item.addMany");
+    const small = sent[0].items!.find((i) => i.companionOf);
+    expect(small!.companionOf).toMatch(/^bk\d{3}$/);
+    expect(stepSchema.safeParse(sent[0]).success).toBe(true);
+  });
+
+  it("puts the land back after the scale, a new shape or a line, but has no undo for a removed picture", () => {
+    const land = landDocs().plan.land;
+    const back = landBack(land, { step: "land.set", widthM: 320, depthM: 240, image: { at: { x: 0, y: 0 }, mPerPx: 1, scaled: true } });
+    expect(back).toMatchObject({ step: "land.set", widthM: land.widthM, depthM: land.depthM });
+    const shape = landBack(land, { step: "land.set", boundary: [{ x: 1, y: 1 }, { x: 9, y: 1 }, { x: 5, y: 9 }], boundarySoft: true });
+    expect(shape).toMatchObject({ step: "land.set", boundary: land.boundary ?? null });
+    expect(landBack(land, { step: "land.set", image: null })).toBeNull();
+  });
+
+  it("says each change in my own plain words", () => {
+    const list = items();
+    expect(saidFor({ step: "item.remove", id: "pear1" }, list)).toBe("Removed the pear by the pond.");
+    expect(saidFor({ step: "item.update", id: "pear1", patch: { at: { x: 1, y: 1 } } }, list)).toBe("Moved the pear by the pond.");
+    expect(saidFor({ step: "item.add", item: asItemIn(list[1]) }, list)).toBe("Placed the pear by the pond.");
+    expect(saidFor({ step: "items.replace", items: [] }, list)).toBe("Started the design over.");
+  });
+});
+
+describe("placing past the line, and the scale", () => {
+  it("knows a spot past the land's line, and a land with no line has none to be past", () => {
+    const land = landDocs().plan.land;
+    expect(land.boundary).toBeTruthy();
+    expect(pastTheLine(land, { x: 0.5, y: 0.5 })).toBe(true);
+    expect(pastTheLine(land, { x: land.widthM / 2, y: land.depthM / 2 })).toBe(false);
+    expect(pastTheLine({ ...land, boundary: undefined }, { x: 0.5, y: 0.5 })).toBe(false);
+  });
+
+  it("asks before placing past the line, with one more tap and no alert", () => {
+    const html = renderToStaticMarkup(h(PastLineAsk, { onYes: () => {}, onNo: () => {} }));
+    expect(PAST_LINE).toBe("That spot is past your line. Place it anyway?");
+    expect(tx(html)).toContain(PAST_LINE);
+    expect(tx(html)).toContain("Place it anyway");
+    expect(tx(html)).toContain("Not there");
+    expect(html).not.toContain('role="alert"');
+    expect(html).not.toContain("<dialog");
+  });
+
+  it("grows an untouched shape with the picture's scale, leaves a drawn line that fits, and says so", () => {
+    const d = landDocs();
+    const land = { ...d.plan.land, ...(shapeStep(d.plan.land, d.plan.id, "coast") as { boundary: { x: number; y: number }[] }) };
+    const grown = scaleStep(land as never, d.plan.id, { mPerPx: 2, widthM: land.widthM * 2, depthM: land.depthM * 2 });
+    expect(grown.said).toMatch(/its shape grew with the picture/);
+    const b = (grown.step as { boundary: { x: number }[] }).boundary;
+    expect(Math.max(...b.map((p) => p.x))).toBeGreaterThan(land.widthM);
+    const drawn = { ...land, boundary: [{ x: 5, y: 5 }, { x: 30, y: 5 }, { x: 20, y: 30 }] };
+    const kept = scaleStep(drawn as never, d.plan.id, { mPerPx: 2, widthM: land.widthM * 2, depthM: land.depthM * 2 });
+    expect(kept.said).toMatch(/I left the line you drew where it was/);
+    expect((kept.step as { boundary?: unknown }).boundary).toBeUndefined();
+    expect(stepSchema.safeParse(kept.step).success).toBe(true);
+  });
+
+  it("says a size to the meter", () => {
+    expect(sizeWordsOf({ widthM: 159.5, depthM: 116.9 })).toBe("160 by 117 meters");
+  });
+});
+
+describe("what kind of home", () => {
+  const house = (over: Partial<Item> = {}) => ({ ...landDocs().plan.items[0], id: "house01", role: "house", label: "the house", at: { x: 40, y: 40 }, area: { w: 10, h: 9 }, plantId: undefined, ...over }) as Item;
+
+  it("offers every look, the ceramic dome first and chosen by default, each with a drawing and one warm line", () => {
+    const docs = landDocs();
+    const it0 = house();
+    docs.plan.items.push(it0);
+    const html = drawFor(h(ItemPanel, { item: it0, plan: docs.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} }), docs);
+    const t = tx(html);
+    expect(t).toContain("What kind of home?");
+    expect(BUILDING_LOOKS[0]).toBe("ceramic-dome");
+    for (const look of BUILDING_LOOKS) {
+      expect(t).toContain(LOOK_WORDS[look].name);
+      expect(t).toContain(LOOK_WORDS[look].line);
+      expect(html).toContain(`data-look="${look}"`);
+    }
+    expect(html).toMatch(/data-look="ceramic-dome" aria-pressed="true"/);
+    expect(html).toMatch(/data-look="earthship" aria-pressed="false"/);
+    expect(html.indexOf('data-look="ceramic-dome"')).toBeLessThan(html.indexOf('data-look="earthship"'));
+    // one title, the thing's own name, and no "Selected" eyebrow
+    expect(t).toContain("The house");
+    expect(t).not.toContain("Selected");
+  });
+
+  it("sends the chosen look, and says it in my words", () => {
+    const picked: string[] = [];
+    const el = HomeLook({ item: house({ look: "cob-round" }), onPick: (l) => picked.push(l) });
+    const btn = findElement(el as React.ReactNode, (e) => (e.props as { "data-look"?: string })["data-look"] === "earthship");
+    btn!.props.onClick!();
+    expect(picked).toEqual(["earthship"]);
+    expect(lookSaid("the house", "earthship")).toBe("The house is now an earthship.");
+    expect(lookSaid("the house", "timber")).toBe("The house is now a timber home.");
+    expect(HomeLook({ item: { id: "x", role: "orchard" }, onPick: () => {} })).toBeNull();
+  });
+});
+
+describe("the child's corner, a free spot and a grown-up's way out", () => {
+  it("puts a new corner clear of the mound and inside the line", () => {
+    const d = landDocs();
+    const at = freeCornerSpot(d.plan);
+    const mound = d.plan.items.find((i) => i.role === "mound")!;
+    const item = cornerItem("Mira", at, d.plan.land)!;
+    const inside = (p: { x: number; y: number }) => Math.abs(p.x - item.at!.x) <= item.area!.w / 2 && Math.abs(p.y - item.at!.y) <= item.area!.h / 2;
+    expect(inside(mound.at!)).toBe(false);
+    expect(pastTheLine(d.plan.land, at)).toBe(false);
+  });
+
+  it("offers a Grown-up exit that asks a small sum, by keyboard and screen reader", () => {
+    const html = renderToStaticMarkup(h(GrownUpExit, { onDone: () => {}, seed: 5 }));
+    expect(tx(html)).toContain("Grown-up exit");
+    expect(html).toContain("<button");
+    const { a, b } = exitSum(5);
+    expect(a).toBeGreaterThanOrEqual(6);
+    expect(b).toBeLessThanOrEqual(9);
+    expect(exitAnswerOk(String(a + b), a, b)).toBe(true);
+    expect(exitAnswerOk(" 3 ", a, b)).toBe(false);
+    expect(exitAnswerOk("", a, b)).toBe(false);
+  });
+});
+
+describe("naming what was placed", () => {
+  it("links a typed name that is exactly one of our plants", () => {
+    expect(ownMatch("Pear")?.id).toBe("pear");
+    expect(ownMatch("  pear ")?.id).toBe("pear");
+    expect(ownMatch("my grandmother's pear")).toBeNull();
+  });
+});
+
+import { giftFor, noGifts, withoutGifts } from "../../client/src/components/wedding/plan/helpers";
+
+describe("nothing is a gift in a land design with no planting day", () => {
+  const tree = { kind: "plant" as const, role: "orchard" as const, plantId: "apple" };
+  const build = (p: Plan) => [
+    singleItem(tree, { x: 20, y: 20 }, p)!,
+    rowItem(tree, { x: 10, y: 10 }, { x: 40, y: 10 }, p)!,
+    areaItem(tree, { x: 50, y: 50 }, p)!,
+    placeItem("garden", { x: 30, y: 30 }, p),
+    placeItem("pond", { x: 30, y: 60 }, p),
+    ...startLayout(p.land, p.kind === "land" ? "land" : "wedding"),
+  ];
+
+  it("builds every new thing with no gift and no note in a land design", () => {
+    const p = landDocs("none").plan;
+    expect(noGifts(p)).toBe(true);
+    for (const it of build(p)) expect(it.gift, it.label).toEqual({ open: false });
+  });
+
+  it("keeps the gifts in a wedding, and in a land design that has called a planting day", () => {
+    const wedding = plan();
+    expect(noGifts(wedding)).toBe(false);
+    expect(rowItem(tree, { x: 10, y: 10 }, { x: 40, y: 10 }, wedding)!.gift).toEqual({ open: true, note: "Any number is welcome. Each person gets their own stretch of the row." });
+    expect(areaItem(tree, { x: 50, y: 50 }, wedding)!.gift).toEqual({ open: true, note: "Any number is welcome." });
+    const called: Plan = { ...landDocs("none").plan, plantingDay: true };
+    expect(noGifts(called)).toBe(false);
+    expect(rowItem(tree, { x: 10, y: 10 }, { x: 40, y: 10 }, called)!.gift.open).toBe(true);
+    expect(giftFor(called, { open: true })).toEqual({ open: true });
+    expect(withoutGifts({ kind: "land" }, [{ gift: { open: true, note: "x" } }])).toEqual([{ gift: { open: false } }]);
+  });
+});

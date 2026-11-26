@@ -1,6 +1,6 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The Layers control under the map: one toggle for each food forest layer
+ * The Layers control: one toggle for each food forest layer
  * that the plan really has plants in, with how many. Turning one off hides
  * those plants from the map so you can see what is underneath. It is a way of
  * looking, kept in this browser tab only. It is never saved to the plan.
@@ -85,7 +85,7 @@ export default function LayerToggles({ layers, hidden, onToggle, onShowAll }: La
             <button
               key={l.id}
               type="button"
-              className="wr-seg-btn inline-flex items-center gap-2 !px-3"
+              className={`wr-layer-chip inline-flex min-h-11 items-center gap-2 rounded-full border-[1.5px] px-3 text-[15px] ${shown ? "border-[var(--wr-forest)] bg-[var(--wr-card)] text-[var(--wr-forest)]" : "border-dashed border-[var(--wr-line-strong)] bg-transparent text-[var(--wr-soft)]"}`}
               aria-pressed={shown}
               aria-label={toggleName(l)}
               onClick={() => onToggle(l.id, !shown)}

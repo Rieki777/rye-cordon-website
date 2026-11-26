@@ -7,12 +7,12 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import type { Item, Plan } from "@shared/wedding/types";
 import { plantMixStep, suggestedMix } from "./garden";
 
 export default function GrowsHere({ item, plan, onDone }: { item: Item; plan: Plan; onDone: () => void }) {
-  const { act } = useWedding();
+  const act = useDesignAct();
   const [busy, setBusy] = useState(false);
   const mix = useMemo(() => suggestedMix(plan.land, item), [plan.land, item]);
   const plant = async () => {

@@ -12,6 +12,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { useFold } from "./hooks";
 import { Button, Card } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { REALM_WORDS, homesIn, neighborsFor, realmOfLand, type Neighbor } from "@shared/wedding/neighbors";
@@ -51,7 +52,7 @@ export interface NeighborsPanelProps {
 }
 
 export default function NeighborsPanel({ plan, onPlace, defaultOpen = false, defaultAll = false }: NeighborsPanelProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useFold("neighbors", plan.id, defaultOpen);
   const [all, setAll] = useState(defaultAll);
   const [answer, setAnswer] = useState<SeenAnswer | null>(null);
   const bodyId = useId();
@@ -93,7 +94,7 @@ export default function NeighborsPanel({ plan, onPlace, defaultOpen = false, def
         <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(!open)} className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]">
           <span className="min-w-0">
             <span className="wr-eyebrow block">Wild neighbors</span>
-            <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">{neighborsLine(homes, fit.length - homes)}</span>
+            <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]"><span className="sr-only">: </span>{neighborsLine(homes, fit.length - homes)}</span>
           </span>
           <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
@@ -101,7 +102,7 @@ export default function NeighborsPanel({ plan, onPlace, defaultOpen = false, def
       {open ? (
         <div id={bodyId} className="flex flex-col gap-3 border-t border-[var(--wr-line)] pt-3">
           <p className="m-0 text-[15px]">
-            The animals who already belong to this place can do much of the work of {mine} homestead. Owls take mice, bats take mosquitoes, frogs take slugs, and bees carry pollen. I would rather welcome them with a home than work against them. Nothing here is kept, bred or fed by hand. These are wild neighbors, and they choose.
+            The animals who already belong to this place have their own lives here. Owls hunt mice, bats hunt moths, frogs hunt slugs, and bees visit flowers. A home only makes room for them. Nothing here is kept, bred or fed by hand. These are wild neighbors, and they choose.
           </p>
           {pin ? (
             <p className="m-0 text-[15px] text-[var(--wr-soft)]">
@@ -153,7 +154,7 @@ function NeighborCard({ n, has, near, onPlace }: { n: Neighbor; has: boolean; ne
         {near ? <span className="wr-chip">recorded near you</span> : null}
       </div>
       <p className="m-0 text-[15px]">
-        <span className="font-semibold">Its work: </span>
+        <span className="font-semibold">How it lives: </span>
         {n.job}
       </p>
       <p className="m-0 text-sm text-[var(--wr-soft)]">{STRENGTH_NOTE[n.strength]}</p>

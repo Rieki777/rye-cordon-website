@@ -40,11 +40,11 @@ function useMetersPerPx(ref: RefObject<SVGGElement | null>, landW: number): numb
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
 /** A numbered dot. */
-function Dot({ at, n, u, tone = "plain" }: { at: Point; n: number; u: number; tone?: "plain" | "gold" }) {
+function Dot({ at, n, u, tone = "plain", k = 1 }: { at: Point; n: number; u: number; tone?: "plain" | "gold"; k?: number }) {
   return (
     <g pointerEvents="none">
-      <circle cx={at.x} cy={at.y} r={11 * u} fill={tone === "gold" ? "#F2C94C" : GOLD} stroke={INK} strokeWidth={2 * u} />
-      <text x={at.x} y={at.y} fontSize={13 * u} fontWeight={700} fill={INK} textAnchor="middle" dominantBaseline="central" style={{ fontFamily: "system-ui, sans-serif" }}>
+      <circle cx={at.x} cy={at.y} r={11 * u * k} fill={tone === "gold" ? "#F2C94C" : GOLD} stroke={INK} strokeWidth={2 * u * k} />
+      <text x={at.x} y={at.y} fontSize={13 * u * k} fontWeight={700} fill={INK} textAnchor="middle" dominantBaseline="central" style={{ fontFamily: "system-ui, sans-serif" }}>
         {n}
       </text>
     </g>
@@ -172,6 +172,9 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
 
   const shown = preview ?? corners;
   const d = shown.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ") + " Z";
+  // on a large land seen whole, corners crowd together: their handles shrink so each can still be told apart and grabbed (zoom in for full size)
+  const sides = shown.map((a, i) => Math.hypot(shown[(i + 1) % shown.length].x - a.x, shown[(i + 1) % shown.length].y - a.y) / u);
+  const k = Math.max(0.55, Math.min(1, Math.min(...sides) / 52));
 
   const down = (e: ReactPointer<SVGGElement>, i: number) => {
     if (e.button !== 0) return;
@@ -234,7 +237,8 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
       {/* a plus in the middle of each side, when the side is long enough on screen to leave room for it */}
       {shown.map((a, i) => {
         const b = shown[(i + 1) % shown.length];
-        if (Math.hypot(b.x - a.x, b.y - a.y) / u < 88) return null;
+        // a side too short on screen for a plus between its two corners keeps "Add a corner after this one" under the map
+        if (Math.hypot(b.x - a.x, b.y - a.y) / u < 52 * k) return null;
         const m = sideMiddle(shown, i);
         const name = `plus-${i}`;
         return (
@@ -259,10 +263,10 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
               }
             }}
           >
-            <circle cx={m.x} cy={m.y} r={24 * u} fill="transparent" />
-            <circle cx={m.x} cy={m.y} r={9 * u} fill="#FFFDF6" stroke={INK} strokeWidth={1.5 * u} />
-            <path d={`M ${m.x - 4.5 * u} ${m.y} H ${m.x + 4.5 * u} M ${m.x} ${m.y - 4.5 * u} V ${m.y + 4.5 * u}`} stroke={INK} strokeWidth={1.8 * u} strokeLinecap="round" />
-            {focused === name ? <circle cx={m.x} cy={m.y} r={15 * u} fill="none" stroke={INK} strokeWidth={2 * u} /> : null}
+            <circle cx={m.x} cy={m.y} r={Math.min(24, Math.max(12, (sides[i] / 2 - 12 * k))) * u} fill="transparent" />
+            <circle cx={m.x} cy={m.y} r={9 * u * k} fill="#FFFDF6" stroke={INK} strokeWidth={1.5 * u * k} />
+            <path d={`M ${m.x - 4.5 * u * k} ${m.y} H ${m.x + 4.5 * u * k} M ${m.x} ${m.y - 4.5 * u * k} V ${m.y + 4.5 * u * k}`} stroke={INK} strokeWidth={1.8 * u * k} strokeLinecap="round" />
+            {focused === name ? <circle cx={m.x} cy={m.y} r={15 * u * k} fill="none" stroke={INK} strokeWidth={2 * u} /> : null}
           </g>
         );
       })}
@@ -289,9 +293,9 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
             onBlur={() => setFocused((f) => (f === name ? null : f))}
             onKeyDown={(e) => key(e, i)}
           >
-            <circle cx={c.x} cy={c.y} r={24 * u} fill="transparent" />
-            <Dot at={c} n={i + 1} u={u} tone={selected === i ? "gold" : "plain"} />
-            {focused === name || selected === i ? <circle cx={c.x} cy={c.y} r={16 * u} fill="none" stroke={INK} strokeWidth={2 * u} strokeDasharray={focused === name ? undefined : `${4 * u} ${3 * u}`} /> : null}
+            <circle cx={c.x} cy={c.y} r={24 * u * k} fill="transparent" />
+            <Dot at={c} n={i + 1} u={u} k={k} tone={selected === i ? "gold" : "plain"} />
+            {focused === name || selected === i ? <circle cx={c.x} cy={c.y} r={16 * u * k} fill="none" stroke={INK} strokeWidth={2 * u} strokeDasharray={focused === name ? undefined : `${4 * u} ${3 * u}`} /> : null}
           </g>
         );
       })}
@@ -339,6 +343,36 @@ export function AreaGhost({ at, w, h, landW }: { at: Point; w: number; h: number
       <path d={ovalPath(at, w, h)} fill={GOLD} fillOpacity={0.35} stroke="#FFFFFF" strokeWidth={5 * u} />
       <path d={ovalPath(at, w, h)} fill="none" stroke={INK} strokeWidth={2.5 * u} strokeDasharray={`${8 * u} ${6 * u}`} />
       <circle cx={at.x} cy={at.y} r={4 * u} fill={INK} stroke="#FFFFFF" strokeWidth={1.5 * u} />
+    </g>
+  );
+}
+
+/* ---------------- a short welcome for something just placed ---------------- */
+
+/** The welcome's keyframes, inside the map so nothing outside this file is needed. Under reduced motion the halo simply shows, still, until it goes. */
+const WELCOME_CSS = `
+@keyframes wr-welcome-grow { from { transform: scale(0.6); opacity: 0.2 } 45% { opacity: 1 } to { transform: scale(1); opacity: 1 } }
+@keyframes wr-welcome-fade { 0% { opacity: 0.95 } 60% { opacity: 0.8 } 100% { opacity: 0 } }
+.wr-welcome { transform-box: fill-box; transform-origin: center; animation: wr-welcome-grow 600ms ease-out both, wr-welcome-fade 1600ms ease-in 600ms both; }
+@media (prefers-reduced-motion: reduce) { .wr-welcome { animation: wr-welcome-fade 1800ms steps(1, end) both; } }
+`;
+
+/**
+ * A gold halo that grows in around something just placed, then fades. It is
+ * only a greeting: it never takes a tap, and the thing stays ringed as the
+ * selected one after it goes.
+ */
+export function Welcome({ at, r, landW }: { at: Point; r: number; landW: number }) {
+  const ref = useRef<SVGGElement>(null);
+  const u = useMetersPerPx(ref, landW);
+  const radius = Math.max(r * 1.25, 22 * u);
+  return (
+    <g ref={ref} pointerEvents="none" aria-hidden>
+      <style>{WELCOME_CSS}</style>
+      <g className="wr-welcome">
+        <circle cx={at.x} cy={at.y} r={radius} fill="#FFF4C9" fillOpacity={0.35} stroke="#B8741A" strokeWidth={4 * u} />
+        <circle cx={at.x} cy={at.y} r={radius + 5 * u} fill="none" stroke="#FFFDF6" strokeWidth={2 * u} strokeOpacity={0.9} />
+      </g>
     </g>
   );
 }

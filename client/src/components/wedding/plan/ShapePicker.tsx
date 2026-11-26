@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/wedding/kit";
-import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import { landOutline, shapeIsSoft, softPath, type LandShape } from "@shared/wedding/geometry";
 import type { Land, Plan, Point } from "@shared/wedding/types";
 import { BEGAN_AS, SHAPE_CARDS, kindOf, outlineSeed, pickPlan, readTries, shapeNow, shapeStep, wordsFor, writeTries, type ShapeTries } from "./helpers";
@@ -36,7 +36,7 @@ export function Outline({ line, soft, w, h, dashed }: { line: Point[]; soft: boo
 }
 
 export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps) {
-  const { act } = useWedding();
+  const act = useDesignAct();
   const words = wordsFor(kindOf(plan));
   const land = plan.land;
   const [tries, setTries] = useState<ShapeTries>({});

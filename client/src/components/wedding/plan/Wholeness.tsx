@@ -7,12 +7,13 @@
  * small fold, "Design in this order", Yeomans' scale of permanence. There is nothing to win here, and no red.
  */
 
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Check, ChevronDown, Circle } from "lucide-react";
 import { Button, Card } from "@/components/wedding/kit";
 import { ORDER_SOURCE, designOrder, wholeCount, wholeness, wholenessLine, type Gauge, type GaugeGo } from "@shared/wedding/wholeness";
 import type { Plan } from "@shared/wedding/types";
 import { kindOf, wordsFor } from "./helpers";
+import { useFold } from "./hooks";
 
 const ORDER_LEAN = "I lean toward food that grows like a forest, a meadow or a savanna: many kinds together, and few straight rows.";
 
@@ -20,14 +21,19 @@ const ORDER_LEAN = "I lean toward food that grows like a forest, a meadow or a s
 function Dial({ g }: { g: Gauge }) {
   const r = 18;
   const c = 2 * Math.PI * r;
-  const share = Math.max(0, Math.min(1, g.target ? g.value / g.target : 0));
+  // the ring never runs past full: a count beyond its soft target simply fills it, and a tick says it is whole
+  const share = Math.max(0, Math.min(1, g.ring.share));
   return (
     <svg viewBox="0 0 48 48" width={48} height={48} aria-hidden className="flex-none">
       <circle cx={24} cy={24} r={r} fill="none" stroke="var(--wr-line)" strokeWidth={6} />
-      <circle cx={24} cy={24} r={r} fill="none" stroke={g.whole ? "var(--wr-forest)" : "var(--wr-leaf)"} strokeWidth={6} strokeLinecap="round" strokeDasharray={`${c * share} ${c}`} transform="rotate(-90 24 24)" />
-      <text x={24} y={28} textAnchor="middle" fontSize={g.value > 99 ? 10 : 13} fontWeight={600} fill="var(--wr-ink)">
-        {g.value > 99 ? "99+" : g.value}
-      </text>
+      {share > 0 ? <circle cx={24} cy={24} r={r} fill="none" stroke={g.whole ? "var(--wr-forest)" : "var(--wr-leaf)"} strokeWidth={6} strokeLinecap="round" strokeDasharray={`${c * share} ${c}`} transform="rotate(-90 24 24)" /> : null}
+      {g.whole ? (
+        <path d="M16 24.5 L21.5 30 L32 19" fill="none" stroke="var(--wr-forest)" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+      ) : (
+        <text x={24} y={28} textAnchor="middle" fontSize={g.ring.text.length > 3 ? 10 : 13} fontWeight={600} fill="var(--wr-ink)">
+          {g.ring.text}
+        </text>
+      )}
     </svg>
   );
 }
@@ -38,7 +44,12 @@ function Fold({ id, open, onToggle, title, line }: { id: string; open: boolean; 
       <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle} className="flex min-h-11 w-full items-center justify-between gap-3 bg-transparent p-0 text-left text-[var(--wr-ink)]">
         <span className="min-w-0">
           <span className="wr-eyebrow block">{title}</span>
-          {line ? <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">{line}</span> : null}
+          {line ? (
+            <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]">
+              <span className="sr-only">: </span>
+              {line}
+            </span>
+          ) : null}
         </span>
         <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -56,8 +67,9 @@ export interface WholenessProps {
 }
 
 export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrder = false }: WholenessProps) {
-  const [open, setOpen] = useState(defaultOpen);
-  const [order, setOrder] = useState(defaultOrder);
+  // which folds were open is remembered for this browser tab
+  const [open, setOpen] = useFold("whole", plan.id, defaultOpen);
+  const [order, setOrder] = useFold("order", plan.id, defaultOrder);
   const gaugesId = useId();
   const orderId = useId();
   const words = wordsFor(kindOf(plan));
@@ -82,9 +94,7 @@ export default function Wholeness({ plan, onGo, defaultOpen = false, defaultOrde
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <h3 className="m-0 text-base font-semibold">
                     {g.title}
-                    <span className="sr-only">
-                      , {g.value} of {g.target} {g.unit}
-                    </span>
+                    <span className="sr-only">, {g.said}</span>
                   </h3>
                   <p className="m-0 text-[15px]">{g.sentence}</p>
                   <p className="m-0 text-[15px] text-[var(--wr-river-deep)]">

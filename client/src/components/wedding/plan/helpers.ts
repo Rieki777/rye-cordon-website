@@ -5,7 +5,7 @@
  * tests can reach all of it.
  */
 
-import { crownAt, dist, landOutline, onTheLand, organicBoundary, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
+import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { forLandDesign, booksLayout, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
@@ -97,7 +97,8 @@ export function notesFor(plan: Plan): LandNote[] {
 /** The books' hectare as a starting point. In a land design its mound is just a mound. */
 export function startLayout(land: Land, kind?: DesignKind): ItemIn[] {
   const items = booksLayout(land);
-  return kind === "land" ? forLandDesign(items) : items;
+  // a land design starts with no planting day, so nothing in its layout is a gift
+  return kind === "land" ? withoutGifts({ kind: "land" }, forLandDesign(items)) : items;
 }
 
 function countsFor(c: { day: number; later: number }, first: string, later: string): string {
@@ -422,7 +423,7 @@ export const ROLE_TITLE: Record<string, string> = {
   water: "Water",
   soil: "Soil and waste",
   shelter: "Shelter and ways",
-  wild: "Wildlife",
+  wild: "Wild neighbors",
   gifts: "Gifts with no spot",
 };
 
@@ -442,10 +443,10 @@ export function roleLabel(role: ItemRole, kind?: DesignKind): string {
     "layer-plant": "Food forest plant",
     well: "Spring or well",
     tank: "Water tank",
-    greywater: "Greywater bed",
+    greywater: "Greywater reed bed",
     blackwater: "Compost toilet or septic",
     compost: "Compost",
-    habitat: "A home for wildlife",
+    habitat: "A home for wild neighbors",
     building: "Building",
     zone: "A named area",
     creek: "Creek",
@@ -563,7 +564,7 @@ const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   building: { open: false },
   zone: { open: false },
 };
-const PLACE_BASE: Partial<Record<ItemRole, string>> = { habitat: "a home for wildlife", zone: "a named area", building: "a building" };
+const PLACE_BASE: Partial<Record<ItemRole, string>> = { habitat: "a home for wild neighbors", zone: "a named area", building: "a building" };
 
 /** The room a new place takes, scaled down on a small plot. */
 export function placeArea(role: ItemRole, land: Pick<Land, "widthM" | "depthM">): { w: number; h: number } {
@@ -591,7 +592,23 @@ export function areaDefault(role: ItemRole, land: Pick<Land, "widthM" | "depthM"
   return { w: r1(wide), h: r1(deep) };
 }
 
-export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+/** What a builder needs to know about the design to decide whether a new thing is offered as a gift. */
+export type GiftPlan = Partial<Pick<Plan, "kind" | "plantingDay">>;
+
+/** True when nothing here is a gift: a land design that has not called a planting day has no one to bring anything. */
+export const noGifts = (plan: GiftPlan) => plan.kind === "land" && !plan.plantingDay;
+
+/** The gift settings a new thing starts with: as the builder says in a wedding or once a planting day is called, and never a gift otherwise. */
+export function giftFor(plan: GiftPlan, gift: ItemIn["gift"]): ItemIn["gift"] {
+  return noGifts(plan) ? { open: false } : gift;
+}
+
+/** Every item in a step that adds things, with no gift where there can be none. */
+export function withoutGifts<T extends { gift: ItemIn["gift"] }>(plan: GiftPlan, items: T[]): T[] {
+  return noGifts(plan) ? items.map((i) => ({ ...i, gift: { open: false } })) : items;
+}
+
+export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   return {
@@ -602,11 +619,11 @@ export function singleItem(choice: Extract<Choice, { kind: "plant" | "custom" }>
     qty: 1,
     when: "day",
     size: sizeFor(info),
-    gift: { open: true },
+    gift: giftFor(plan, { open: true }),
   };
 }
 
-export function childItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, name: string, at: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function childItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, name: string, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   const n = name.trim();
@@ -619,11 +636,11 @@ export function childItem(choice: Extract<Choice, { kind: "plant" | "custom" }>,
     when: "day",
     size: sizeFor(info),
     ...(n ? { childName: n } : {}),
-    gift: { open: true },
+    gift: giftFor(plan, { open: true }),
   };
 }
 
-export function rowItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, a: Point, b: Point, plan: Pick<Plan, "items" | "land">): ItemIn | null {
+export function rowItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, a: Point, b: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   return {
@@ -635,11 +652,11 @@ export function rowItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, a
     qty: rowQty(lengthOf(a, b), info.spacingM),
     when: "day",
     size: sizeFor(info),
-    gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." },
+    gift: giftFor(plan, { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." }),
   };
 }
 
-export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land">, size?: { w: number; h: number }): ItemIn | null {
+export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan, size?: { w: number; h: number }): ItemIn | null {
   const info = plantInfo(choice.kind === "plant" ? { plantId: choice.plantId } : { custom: choice.custom });
   if (!info) return null;
   const area = size ?? areaDefault(choice.role, plan.land);
@@ -652,12 +669,12 @@ export function areaItem(choice: Extract<Choice, { kind: "plant" | "custom" }>, 
     qty: areaQty(area.w, area.h, info.spacingM),
     when: "day",
     size: sizeFor(info),
-    gift: { open: true, note: "Any number is welcome." },
+    gift: giftFor(plan, { open: true, note: "Any number is welcome." }),
   };
 }
 
 /** A place (pond, house, garden...) at a point. */
-export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land"> & Partial<Pick<Plan, "kind">>, label?: string): ItemIn {
+export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan, label?: string): ItemIn {
   const word = roleLabel(role, kindOf(plan)).toLowerCase();
   const exists = plan.items.some((i) => i.role === role);
   const named = PLACE_BASE[role];
@@ -669,7 +686,7 @@ export function placeItem(role: ItemRole, at: Point, plan: Pick<Plan, "items" | 
     area: placeArea(role, plan.land),
     qty: 1,
     when: "day",
-    gift: PLACE_GIFT[role] ?? { open: true },
+    gift: giftFor(plan, PLACE_GIFT[role] ?? { open: true }),
     // a new garden is a mixed polyculture, the way food grows like a forest
     ...(role === "garden" ? { style: DEFAULT_GARDEN_STYLE } : {}),
   };
@@ -913,7 +930,14 @@ export function startRectangle(land: Pick<Land, "widthM" | "depthM">): Point[] {
 }
 
 /** "Start from a soft shape": a flowing, oblong outline for this land's size, kept as a dreamed line that draws as one curve. */
-export const softShapeStep = (land: Pick<Land, "widthM" | "depthM">, seed: string): Step => ({ step: "land.set", boundary: organicBoundary(land.widthM, land.depthM, seed), boundarySoft: true });
+export const softShapeStep = (land: Pick<Land, "widthM" | "depthM"> & { gate?: Point }, seed: string): Step => {
+  // the same shape a new design begins with: the wandering coast, drawn from this design's own seed
+  const r = reshape(land, landSeed(seed), BEGAN_AS);
+  return { step: "land.set", boundary: r.boundary, boundarySoft: true, gate: r.gate };
+};
+
+/** True when a spot is outside the land's own line (a land with no line has none to be past). */
+export const pastTheLine = (land: Pick<Land, "widthM" | "depthM" | "boundary">, p: Point): boolean => !!land.boundary && !onTheLand(land, p);
 
 /** A line tapped corner by corner is a traced one: it keeps its true corners, so no flag is sent. */
 export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", boundary: corners });
@@ -998,7 +1022,7 @@ export function pickPlan(plan: Pick<Plan, "id" | "items" | "land">, shape: LandS
 
 /** "100 by 100 meters", without the long tails a scaled picture leaves. */
 export function sizeWords(land: Pick<Land, "widthM" | "depthM">): string {
-  return `${r1(land.widthM)} by ${r1(land.depthM)} meters`;
+  return `${Math.round(land.widthM)} by ${Math.round(land.depthM)} meters`;
 }
 
 /** The point halfway along a line: where its grip sits. */
@@ -1029,4 +1053,76 @@ export function homeAction(n: Pick<Neighbor, "via" | "homeLabel">): { choice: Ch
   if (n.via === "pond") return { group: "water", go: { label: "Show me the pond", group: "water" } };
   if (n.via === "hedgerow") return { group: "fence", go: { label: "Show me the living fence", group: "fence" } };
   return { group: "wild", choice: { kind: "place", role: "habitat", label: n.homeLabel } };
+}
+
+/* ---------------- setting the scale, and the land as it was ---------------- */
+
+const clampIn = (p: Point, w: number, d: number): Point => ({ x: r1(Math.min(w, Math.max(0, p.x))), y: r1(Math.min(d, Math.max(0, p.y))) });
+
+/**
+ * The one step that sets a picture's scale, and what it says. The land takes
+ * the picture's size. A line that is still one of the shapes to pick from
+ * grows with it, so it keeps its place over the picture. A line the person
+ * drew stays where it is when it still fits, and is stretched to fit when it
+ * does not, and either way it is said plainly.
+ */
+export function scaleStep(land: Land, planId: string, r: Pick<ScaleResult, "mPerPx" | "widthM" | "depthM">): { step: Step; said: string } {
+  const base = { step: "land.set" as const, widthM: r.widthM, depthM: r.depthM, image: { at: { x: 0, y: 0 }, mPerPx: r.mPerPx, scaled: true } };
+  const size = sizeWords(r);
+  const now = land.boundary ? shapeNow(land, planId) : null;
+  if (land.boundary && now) {
+    const s = shapeStep({ widthM: r.widthM, depthM: r.depthM, gate: { x: (land.gate.x * r.widthM) / land.widthM, y: (land.gate.y * r.depthM) / land.depthM } }, planId, now.shape, now.n);
+    if (s.step === "land.set") return { step: { ...base, boundary: s.boundary, boundarySoft: s.boundarySoft, gate: s.gate }, said: `The scale is set. Your land is now ${size}, and its shape grew with the picture.` };
+  }
+  if (land.boundary) {
+    const fits = land.boundary.every((p) => p.x <= r.widthM && p.y <= r.depthM);
+    if (fits) return { step: { ...base, ...(land.gate ? { gate: clampIn(land.gate, r.widthM, r.depthM) } : {}) }, said: `The scale is set. Your land is now ${size}. I left the line you drew where it was, so move its corners onto the picture if they no longer sit right.` };
+    const kx = r.widthM / land.widthM;
+    const ky = r.depthM / land.depthM;
+    const boundary = land.boundary.map((p) => clampIn({ x: p.x * kx, y: p.y * ky }, r.widthM, r.depthM));
+    const gate = land.gate ? clampIn({ x: land.gate.x * kx, y: land.gate.y * ky }, r.widthM, r.depthM) : undefined;
+    return {
+      step: { ...base, boundary, ...(land.boundarySoft ? { boundarySoft: true } : {}), ...(gate ? { gate } : {}) },
+      said: `The scale is set. Your land is now ${size}. The line you drew did not fit, so I stretched it with the land. Check its corners against the picture.`,
+    };
+  }
+  return { step: { ...base, ...(land.gate ? { gate: clampIn(land.gate, r.widthM, r.depthM) } : {}) }, said: `The scale is set. Your land is now ${size}.` };
+}
+
+/** The land as it was before a picture changed its size: kept in this browser, so it can be put back after the picture goes. */
+export interface LandBefore {
+  widthM: number;
+  depthM: number;
+  boundary?: Point[];
+  boundarySoft?: boolean;
+  gate?: Point;
+}
+const beforeKey = (planId: string) => `wr-land-before:${planId}`;
+export function rememberLandBefore(planId: string, land: Land): void {
+  try {
+    if (window.localStorage.getItem(beforeKey(planId))) return; // the first size is the one worth keeping
+    const keep: LandBefore = { widthM: land.widthM, depthM: land.depthM, boundary: land.boundary, boundarySoft: land.boundarySoft, gate: land.gate };
+    window.localStorage.setItem(beforeKey(planId), JSON.stringify(keep));
+  } catch {
+    /* no storage: the way back is only the undo */
+  }
+}
+export function readLandBefore(planId: string): LandBefore | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(beforeKey(planId)) ?? "null") as LandBefore | null;
+    return v && typeof v.widthM === "number" && typeof v.depthM === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+export function forgetLandBefore(planId: string): void {
+  try {
+    window.localStorage.removeItem(beforeKey(planId));
+  } catch {
+    /* nothing to forget */
+  }
+}
+/** The step that puts the land back to the size and line it had before. */
+export function landBackStep(b: LandBefore): Step {
+  return { step: "land.set", widthM: b.widthM, depthM: b.depthM, boundary: b.boundary ?? null, ...(b.boundary && b.boundarySoft ? { boundarySoft: true } : {}), ...(b.gate ? { gate: b.gate } : {}) };
 }

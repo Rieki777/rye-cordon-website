@@ -3,16 +3,31 @@
  * "What is it?" A food forest plant is placed by its layer first and named
  * right after. Tapping a suggestion sets the plant and its name in one step.
  * Typing looks the name up in the open plant library (Permapeople.org), so
- * thousands of plants are one tap away. Typing your own and saving sets only
- * the name, so a plant no library has heard of is welcome.
+ * thousands of plants are one tap away. Typing a name and saving links the
+ * plant when the name is exactly one of ours, or exactly the library's first
+ * answer; any other name is kept as it is, so a plant no library has heard
+ * of is welcome. The save button sits right under the field, so a long list
+ * of answers never pushes it out of reach.
  */
 
 import { useEffect, useState } from "react";
 import { Button, Field } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
+import { useDesignAct } from "./undo";
 import type { LibraryPlant } from "@shared/wedding/library";
 import { layerInfo, type Item, type Land } from "@shared/wedding/types";
+import { PLANTS, plantWord } from "@shared/wedding/plants";
 import { clipLabel, libraryPatch, plantsForLayerHere } from "./helpers";
+
+const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+/** A plant of our own library whose name is exactly what was typed, or none. */
+export function ownMatch(typed: string): { id: string; name: string } | null {
+  const t = plain(typed);
+  if (!t) return null;
+  const p = PLANTS.find((x) => plain(x.name) === t || plain(plantWord(x)) === t);
+  return p ? { id: p.id, name: p.name } : null;
+}
 
 export interface WhatIsItProps {
   item: Item;
@@ -21,7 +36,8 @@ export interface WhatIsItProps {
 }
 
 export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
-  const { act, library } = useWedding();
+  const { library } = useWedding();
+  const act = useDesignAct();
   const [text, setText] = useState("");
   const [found, setFound] = useState<{ q: string; plants: LibraryPlant[]; credit: string } | null>(null);
   const layer = layerInfo(item.layer);
@@ -57,6 +73,11 @@ export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
   const own = async () => {
     const label = clipLabel(q);
     if (!label) return;
+    // an exact name is linked to its plant, so the map and the guilds know it
+    const mine = ownMatch(q);
+    if (mine) return choose(mine.id, mine.name);
+    const first = found && found.q === q ? found.plants[0] : undefined;
+    if (first && plain(first.name) === plain(q)) return chooseFromLibrary(first);
     const r = await act({ step: "item.update", id: item.id, patch: { label } });
     if (r) onDone();
   };
@@ -83,10 +104,18 @@ export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
         }}
       >
         <Field label="Or type its name" hint="I will look it up in the open plant library. A plant of your own is welcome too." value={text} maxLength={120} autoComplete="off" onChange={(e) => setText(e.target.value)} />
+        <div className="wr-btnrow">
+          <Button type="submit" disabled={!q}>
+            Save its name
+          </Button>
+          <Button variant="quiet" onClick={onDone}>
+            Name it later
+          </Button>
+        </div>
         {found && found.q === q ? (
           <div aria-live="polite" className="flex flex-col gap-2">
             {found.plants.length ? (
-              <div role="group" aria-label="From the open plant library" className="flex flex-wrap gap-2">
+              <div role="group" aria-label="From the open plant library" className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
                 {found.plants.map((p) => (
                   <button key={p.id} type="button" className="wr-seg-btn text-left" onClick={() => void chooseFromLibrary(p)}>
                     {p.name}
@@ -107,14 +136,6 @@ export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
             ) : null}
           </div>
         ) : null}
-        <div className="wr-btnrow">
-          <Button type="submit" disabled={!q}>
-            Save its name
-          </Button>
-          <Button variant="quiet" onClick={onDone}>
-            Name it later
-          </Button>
-        </div>
       </form>
     </div>
   );
