@@ -56,10 +56,17 @@ export function sameItem(a: Item, b: Item): boolean {
       a.layer === b.layer &&
       a.label === b.label &&
       a.size === b.size &&
+      // a home's look and a garden's style are the picture itself: a change must repaint at once
+      a.look === b.look &&
+      a.style === b.style &&
+      a.growing === b.growing &&
+      sameList(a.mix, b.mix) &&
+      sameList(a.windows, b.windows) &&
       samePath(a.path, b.path))
   );
 }
 
+const sameList = (a?: readonly unknown[], b?: readonly unknown[]) => a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]));
 const samePath = (a: Item["path"], b: Item["path"]) => a === b || (!!a && !!b && a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y));
 
 /** A picture laid under the ground, in meters. */
