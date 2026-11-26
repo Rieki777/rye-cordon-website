@@ -23,14 +23,17 @@ import { RULING_TAG } from "@shared/wedding/ruling";
 import { CrownIcon, MapThumb } from "@/components/wedding/map";
 import { LAYERS, type Climate, type Item, type Land, type Layer } from "@shared/wedding/types";
 import { listDesigns, type DesignList } from "./commonsApi";
+import { SettlementsTab } from "@/components/wedding/settlement/LibraryTab";
 import "@/styles/wedding.css";
 
-type Tab = "designs" | "plants" | "guilds" | "wild";
+type Tab = "designs" | "plants" | "guilds" | "wild" | "settlements";
 const TABS: { id: Tab; label: string }[] = [
   { id: "designs", label: "Designs" },
   { id: "plants", label: "Plants" },
   { id: "guilds", label: "Guilds" },
   { id: "wild", label: "Wild neighbors" },
+  // lane SETTLE: settlements their keepers chose to list
+  { id: "settlements", label: "Settlements" },
 ];
 
 const CLIMATES: { value: Climate; label: string }[] = [
@@ -512,7 +515,7 @@ export default function Library() {
           ))}
         </div>
         <div role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`} tabIndex={0} className="outline-none">
-          {tab === "designs" ? <Designs /> : tab === "plants" ? <Plants /> : tab === "guilds" ? <Guilds /> : <Wild />}
+          {tab === "designs" ? <Designs /> : tab === "plants" ? <Plants /> : tab === "guilds" ? <Guilds /> : tab === "settlements" ? <SettlementsTab /> : <Wild />}
         </div>
       </div>
     </div>

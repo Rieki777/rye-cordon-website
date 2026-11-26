@@ -23,6 +23,7 @@ import { useStage } from "@/components/wedding/nav";
 import { ForWhom } from "@/components/wedding/ring/KinSection";
 import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { LandLoveStory } from "@/components/wedding/love/LandLoveStory";
+import SettlementCard from "@/components/wedding/settlement/SettlementCard";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
@@ -485,6 +486,8 @@ export default function SettingsStage() {
       </Card>
 
       <ShareCard />
+      {/* lane SETTLE: begin, open or join a settlement of many domains */}
+      <SettlementCard />
 
       {!sample ? (
         <Card className="mt-4">

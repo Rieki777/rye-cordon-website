@@ -309,3 +309,26 @@ export const RULING_PANEL: CanonPanel = {
   ],
   source: [CHILD_SOURCES.ruling],
 };
+
+/*
+ * A settlement of many domains (lane SETTLE): the common clearing, the
+ * common house and school, the work party for a neighbor's unfinished land,
+ * and the open day. Told as the books tell it. Left out on purpose: what the
+ * domains cost and who paid for what, the trade at the open day, and every
+ * health claim in the same chapters.
+ */
+export const SETTLEMENT_PANEL: CanonPanel = {
+  paraphrase: [
+    "The books tell of family domains, each about a hectare, gathered side by side into settlements. Between them lies a common clearing, where the families of every domain meet on the holidays, with music and dancing in the evening.",
+    "In the books' telling of the first settlements, the families raise together what they share: among other things a school and a common house.",
+    "The books tell the story of Svetlana, who had worked her domain alone for years and could not finish it, and on her family's holiday no one came. Then a friend from her school days arrived with thirty-two others, tools and a camp kitchen, and in two days they raised her house, widened her pond and planted her trees, a great cedar among them.",
+    "In the same story, the people of the settlement decide to hold an open day, inviting the region and its neighbors to come and see the domains, with a concert and a round table.",
+    "The books say love opens out from one's own hectare to the neighbors' hectares and the common clearing, and from there to the whole Earth.",
+  ],
+  source: [
+    "Book 1, Anastasia: My Family Day",
+    "Book 1, Anastasia: The story of Svetlana and Ivan",
+    "Book 4, Co-Creation: Take back your motherland, the full teaching",
+    "Book 5, Who Are We? (the chapter where she shows him the country of the future)",
+  ],
+};

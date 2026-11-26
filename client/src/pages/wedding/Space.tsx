@@ -14,6 +14,7 @@ import { ArrowRight } from "lucide-react";
 import { Button, ButtonRow, Eyebrow } from "@/components/wedding/kit";
 import { SPACE } from "@shared/wedding/copy";
 import { OnThisDevice } from "@/components/wedding/journey/OnThisDevice";
+import SettlementOnSpace from "@/components/wedding/settlement/SpaceSection";
 import "@/styles/wedding.css";
 
 const card =
@@ -117,6 +118,9 @@ export default function Space() {
             </Button>
           </ButtonRow>
         </section>
+
+        {/* lane SETTLE: a settlement of many domains */}
+        <SettlementOnSpace />
 
         <section aria-labelledby="space-today" className={`mt-12 grid gap-8 ${SPACE.coming.length > 0 ? "sm:grid-cols-2" : ""}`}>
           <div>

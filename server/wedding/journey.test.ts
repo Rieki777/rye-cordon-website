@@ -648,11 +648,11 @@ describe("the library link on the home page", () => {
 });
 
 describe("the public pages of the commons", () => {
-  it("draws the library: one h1, four tabs, and the designs tab first", () => {
+  it("draws the library: one h1, five tabs, and the designs tab first", () => {
     const html = renderToStaticMarkup(h(Router, { ssrPath: "/space/library" } as never, h(Library)));
     expect(count(html, /<h1[ >]/g)).toBe(1);
-    for (const t of ["Designs", "Plants", "Guilds", "Wild neighbors"]) expect(html).toContain(`>${t}<`);
-    expect(count(html, /role="tab"/g)).toBe(4);
+    for (const t of ["Designs", "Plants", "Guilds", "Wild neighbors", "Settlements"]) expect(html).toContain(`>${t}<`);
+    expect(count(html, /role="tab"/g)).toBe(5);
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Designs/);
     expect(html).toContain("Search by title or ecoregion");
   });

@@ -26,6 +26,10 @@ const BookReader = lazy(() => import("./pages/BookReader"));
 const Space = lazy(() => import("./pages/wedding/Space"));
 const Library = lazy(() => import("./pages/wedding/Library"));
 const SharedDesign = lazy(() => import("./pages/wedding/SharedDesign"));
+// a settlement of many domains: begin one, a private one, a listed one
+const SettlementNew = lazy(() => import("./pages/wedding/SettlementNew"));
+const Settlement = lazy(() => import("./pages/wedding/Settlement"));
+const SettlementPublic = lazy(() => import("./pages/wedding/SettlementPublic"));
 const WeddingDoor = lazy(() => import("./pages/wedding/Door"));
 const WeddingSample = lazy(() => import("./pages/wedding/Sample"));
 const WeddingNew = lazy(() => import("./pages/wedding/New"));
@@ -46,6 +50,9 @@ function Router() {
         <Route path="/space" component={Space} />
         <Route path="/space/library" component={Library} />
         <Route path="/space/d/:id" component={SharedDesign} />
+        <Route path="/space/settlement/new" component={SettlementNew} />
+        <Route path="/space/s" component={Settlement} />
+        <Route path="/space/s/:id" component={SettlementPublic} />
         <Route path="/games/wedding" component={WeddingDoor} />
         <Route path="/games/wedding/sample/:stage?/:id?" component={WeddingSample} />
         <Route path="/w" component={WeddingEnter} />

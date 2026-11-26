@@ -1,0 +1,48 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The settlements section on /space (lane SETTLE): what a settlement is, the ones this phone holds, and where to begin one.
+ */
+
+import { useEffect, useState } from "react";
+import { Button, ButtonRow } from "@/components/wedding/kit";
+import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
+import { settlementsHere, type SettlementHere } from "./memory";
+
+/* ---------------- /space ---------------- */
+
+export function SettlementOnSpace() {
+  const [here, setHere] = useState<SettlementHere[]>([]);
+  useEffect(() => setHere(settlementsHere()), []);
+  return (
+    <section aria-labelledby="space-settle" className="mt-8 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
+      <h2 id="space-settle" className="m-0 text-[1.2rem] font-medium">
+        {SETTLE_COPY.spaceTitle}
+      </h2>
+      <p className="mt-1 text-[1rem] text-[var(--wr-soft)]">{SETTLE_COPY.spaceLead}</p>
+      {here.length ? (
+        <>
+          <h3 className="wr-label mt-3">{SETTLE_COPY.yourSettlements}</h3>
+          <ul className="m-0 mt-1 flex list-none flex-col gap-2 p-0">
+            {here.map((h) => (
+              <li key={h.id}>
+                <Button variant="outline" sentence href={`/space/s?id=${encodeURIComponent(h.id)}&s=${encodeURIComponent(h.ssid)}`}>
+                  {h.name}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <ButtonRow className="mt-3">
+        <Button href="/space/settlement/new" variant="outline">
+          {SETTLE_COPY.newTitle}
+        </Button>
+        <Button href="/space/library?tab=settlements" variant="quiet">
+          Listed settlements
+        </Button>
+      </ButtonRow>
+    </section>
+  );
+}
+
+export default SettlementOnSpace;
