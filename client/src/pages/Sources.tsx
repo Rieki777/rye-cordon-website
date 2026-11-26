@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
+import Clearing from "@/components/living/Clearing";
 import { SOURCES } from "@/data/facts";
 
 export default function Sources() {
@@ -57,6 +58,7 @@ export default function Sources() {
               </Link>
             </div>
           </section>
+          <Clearing />
         </div>
       </div>
     </>

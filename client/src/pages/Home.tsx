@@ -11,10 +11,9 @@ import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
-import { FieldGuide } from "@/components/living/LivingGround";
 import SacredSeed from "@/components/living/SacredSeed";
 import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
-import { forestSummary } from "@/components/living/forestStore";
+import { forestSummary, forestTally } from "@/components/living/forestStore";
 import { zeppelin } from "@/data/zeppelins";
 import { FACTS } from "@/data/facts";
 import { LITE } from "@/lib/lite";
@@ -583,7 +582,8 @@ function TrailScore() {
   const [boot] = useState(() => forestSummary());
   const [plants, setPlants] = useState({ n: boot.n, layers: boot.layers });
   const [ships, setShips] = useState(boot.ships.length);
-  const [village, setVillage] = useState(boot.village);
+  // buildings in every garden, not only this one
+  const [village, setVillage] = useState(() => forestTally().buildings);
   const [films, setFilms] = useState(0);
   const [xp, setXp] = useState<{ a: number; b: number; role: string | null } | null>(null);
   const [shared, setShared] = useState<{ plants: number; travelers: number } | null>(null);
@@ -901,7 +901,6 @@ export default function Home() {
   return (
     <>
       <ScrollPainting painting="coastal" />
-      <FieldGuide />
       <div className="mpe">
         <TrailIndex stops={STOPS} />
         <div className="ex-wrap">

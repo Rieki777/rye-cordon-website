@@ -7,15 +7,19 @@
  * fixed backdrop, while the page scrolls over it.
  * Phones get the small file through <picture>, and the painting never
  * competes with the page's own content for bandwidth (fetchPriority low).
+ * Every painting carries its own living ground: the meadows on it are open to
+ * plant and build on, and each painting keeps its own garden.
  */
 
 import { useEffect, useRef } from "react";
-import { publishPaint } from "@/components/living/forest";
+import { PAINT_V, publishPaint } from "@/components/living/forest";
+import { FieldGuide } from "@/components/living/LivingGround";
+import { gardenFor } from "@shared/gardens";
+import { useLocation } from "wouter";
+
+export { PAINT_V };
 
 export type PaintingId = "golden" | "coastal" | "cascadia";
-
-/** bump when the paintings change, so cached copies (7 days) are not shown */
-export const PAINT_V = "city1";
 
 const ALT: Record<PaintingId, string> = {
   golden: "",
@@ -23,8 +27,17 @@ const ALT: Record<PaintingId, string> = {
   cascadia: "",
 };
 
-export default function ScrollPainting({ painting }: { painting: PaintingId }) {
+export default function ScrollPainting({
+  painting,
+  garden = true,
+}: {
+  painting: PaintingId;
+  garden?: boolean;
+}) {
   const imgRef = useRef<HTMLImageElement>(null);
+  // every painted page is its own garden
+  const [path] = useLocation();
+  const gardenId = gardenFor(path);
 
   useEffect(() => {
     const img = imgRef.current;
@@ -41,7 +54,13 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
       ih = img.offsetHeight;
       iw = img.offsetWidth;
       const travel = Math.max(0, ih - window.innerHeight);
-      const scrollable = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      // the painting reaches its roots as the footer arrives, so the soil
+      // shows in the open strip above the footer instead of behind it
+      const foot = document.querySelector<HTMLElement>("footer");
+      const end = foot
+        ? foot.getBoundingClientRect().top + window.scrollY - window.innerHeight
+        : document.documentElement.scrollHeight - window.innerHeight;
+      const scrollable = Math.max(1, end);
       if (reduce) {
         // no parallax: the painting holds still, like a fixed backdrop
         target = 0;
@@ -104,19 +123,29 @@ export default function ScrollPainting({ painting }: { painting: PaintingId }) {
   }, [painting]);
 
   return (
-    <div className="fj-painting" aria-hidden="true">
-      <picture>
-        {/* phones: same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
-        <source media="(max-width: 767px)" type="image/avif" srcSet={`/images/paintings/${painting}-mobile.avif?v=${PAINT_V}`} />
-        <source media="(max-width: 767px)" srcSet={`/images/paintings/${painting}-mobile.webp?v=${PAINT_V}`} />
-        <img
-          ref={imgRef}
-          src={`/images/paintings/${painting}-full.webp?v=${PAINT_V}`}
-          alt={ALT[painting]}
-          decoding="async"
-          fetchPriority="low"
-        />
-      </picture>
-    </div>
+    <>
+      <div className="fj-painting" aria-hidden="true">
+        <picture>
+          {/* phones: same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
+          <source
+            media="(max-width: 767px)"
+            type="image/avif"
+            srcSet={`/images/paintings/${painting}-mobile.avif?v=${PAINT_V}`}
+          />
+          <source
+            media="(max-width: 767px)"
+            srcSet={`/images/paintings/${painting}-mobile.webp?v=${PAINT_V}`}
+          />
+          <img
+            ref={imgRef}
+            src={`/images/paintings/${painting}-full.webp?v=${PAINT_V}`}
+            alt={ALT[painting]}
+            decoding="async"
+            fetchPriority="low"
+          />
+        </picture>
+      </div>
+      {garden && <FieldGuide key={gardenId} painting={painting} garden={gardenId} />}
+    </>
   );
 }

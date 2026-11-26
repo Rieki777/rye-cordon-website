@@ -1023,6 +1023,9 @@ html.mpe-night body { background: transparent; }
 /* over plantable land the cursor becomes a seed */
 html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%239a4a26' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
 
+/* over the soil: a spore, for growing mycelium */
+html.lg-soil body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%233b2a1a' fill-opacity='.7' stroke='%23f6ce80' stroke-width='1.2'/%3E%3Ccircle cx='14' cy='14' r='3' fill='%23ffe7aa'/%3E%3Cpath d='M14 11V5M14 17v6M11 14H5M17 14h6' stroke='%23f6ce80' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E") 14 14, crosshair; }
+
 /* the seed fills in as the forest grows */
 .seed-lit { transform-box: fill-box; transform-origin: center; animation: seed-lit .9s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes seed-lit { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
@@ -1187,15 +1190,15 @@ html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://ww
 
 /* the brand: a living globe and the wordmark */
 .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-.brand-mark { flex: none; overflow: visible; filter: drop-shadow(2px 3px 0 rgba(201,184,143,.85)); transition: transform .6s cubic-bezier(.2,1.4,.4,1); }
-a:hover .brand-mark, a:focus-visible .brand-mark { transform: rotate(-8deg) scale(1.06); }
+.brand-mark { flex: none; display: block; border-radius: 50%; filter: drop-shadow(0 2px 3px rgba(58,47,107,.28)); transition: transform .5s cubic-bezier(.2,1.4,.4,1); }
+a:hover .brand-mark, a:focus-visible .brand-mark { transform: scale(1.07); }
 .brand-sprout { transform-box: fill-box; transform-origin: 50% 100%; animation: brand-sway 5s ease-in-out infinite; }
 @keyframes brand-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 .brand-words { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
 .brand-name { font: 600 1.45rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #24261d; white-space: nowrap; }
 .brand-name em { font-style: italic; font-weight: 500; color: #44702f; }
 .brand-tag { margin-top: 4px; font: 500 .56rem/1 'IBM Plex Mono', monospace; letter-spacing: .16em; text-transform: uppercase; color: #7a5230; white-space: nowrap; }
-@media (max-width: 420px) { .brand-name { font-size: 1.2rem; } .brand-tag { display: none; } .brand-mark { width: 36px; height: 36px; } }
+@media (max-width: 420px) { .brand-name { font-size: 1.2rem; } .brand-tag { display: none; } .brand-mark { width: 38px; height: 38px; } }
 @media (prefers-reduced-motion: reduce) { .brand-sprout { animation: none; } .brand-mark { transition: none; } }
 
 /* reel: loading skeleton, the closing card, a share toast, reachable footer */
@@ -1272,6 +1275,23 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 @keyframes ex-tap { 0%, 100% { transform: scale(1); } 15% { transform: scale(.82); } 30% { transform: scale(1); } }
 @keyframes ex-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ex-plant-hint i, .ex-plant-hint i::after { animation: none; } }
+/* a clearing between the cards on a phone, open land to plant in; wider
+   screens have land beside the cards, so it folds away there */
+/* the underground strip above the footer: only where a painting is behind the page */
+.lg-underground { display: none; }
+html:has(.fj-painting) .lg-underground { display: flex; align-items: flex-end; justify-content: center; height: clamp(220px, 34svh, 340px); padding-bottom: 18px; }
+.lg-soil-hint { display: none; }
+html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 auto; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #fbe7b4; background: rgba(36,24,12,.86); padding: 10px 16px 9px; border-radius: 14px; }
+.lg-soil-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #f6ce80; background: rgba(59,42,26,.55); position: relative; animation: ex-tap 1.8s ease-out infinite; }
+.lg-soil-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ffe7aa; animation: ex-ring 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .lg-soil-hint i, .lg-soil-hint i::after { animation: none; } }
+.lg-clearing { display: none; }
+@media (max-width: 859px) {
+  .lg-clearing { display: flex; align-items: center; justify-content: center; height: 38svh; min-height: 220px; }
+  html:not(.lg-planted) .lg-clearing .ex-plant-hint { margin: 0 auto; }
+}
+/* the reel's phone feed fills the screen, so its captions keep the corner */
+@media (max-width: 767px) { html:has(.reel-wrap) .lg-guide { display: none; } }
 
 /* the expedition scoreboard: the quote, then three plain rows */
 .xp-score { border: 1.5px solid var(--ink); border-radius: 10px; background: #fbf7ec; padding: 18px 18px 8px; box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
@@ -1466,14 +1486,15 @@ html { scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; }
    (claude/builder) New rules for this feature live in this block only.
    ========================================================================== */
 
-/* see my forest: the cards step aside right where you are, no scrolling */
-html.lg-seeing .ex-wrap > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
-html.lg-building .ex-wrap > *, html.lg-building .ex-index, html.lg-building #base-camp > * { opacity: .05 !important; transition: opacity .6s ease; pointer-events: none; }
+/* see my forest: the cards step aside right where you are, no scrolling.
+   .lg-cards marks the card column on pages laid out without .ex-wrap */
+html.lg-seeing .ex-wrap > *, html.lg-seeing .lg-cards > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
+html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building .ex-index, html.lg-building #base-camp > * { opacity: .05 !important; transition: opacity .6s ease; pointer-events: none; }
 /* while building, the cards stay faintly visible so you can see where the land is open */
-html.lg-building .ex-wrap > *, html.lg-building #base-camp > * { opacity: .16 !important; }
-#base-camp > * { transition: opacity .6s ease; }
+html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building #base-camp > * { opacity: .16 !important; }
+#base-camp > *, .lg-cards > * { transition: opacity .6s ease; }
 /* for the moment a tap is checked, the faded cards still count as cards */
-html.lg-hittest .ex-wrap > *, html.lg-hittest .ex-index, html.lg-hittest #base-camp > * { pointer-events: auto !important; }
+html.lg-hittest .ex-wrap > *, html.lg-hittest .lg-cards > *, html.lg-hittest .ex-index, html.lg-hittest #base-camp > * { pointer-events: auto !important; }
 html.lg-building body { cursor: crosshair; }
 
 .lg-see, .lg-build, .lg-hut-pop { background: rgba(248,242,227,.98); border: 1.5px solid #24261d; color: #24261d; }
@@ -1517,8 +1538,8 @@ html.lg-building body { cursor: crosshair; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.lg-seeing .ex-wrap > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
-  html.lg-building .ex-wrap > *, html.lg-building .ex-index, html.lg-building #base-camp > *, .ex-wrap > *, #base-camp > * { transition: none !important; }
+  html.lg-seeing .ex-wrap > *, html.lg-seeing .lg-cards > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
+  html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building .ex-index, html.lg-building #base-camp > *, .ex-wrap > *, .lg-cards > *, #base-camp > * { transition: none !important; }
   .lg-see, .lg-build, .lg-hut-pop { animation: none; }
   .lg-tile { transition: none; }
   .lg-tile:hover { transform: none; }

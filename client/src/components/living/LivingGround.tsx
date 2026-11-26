@@ -16,10 +16,11 @@
 import { useEffect, useRef, useState } from "react";
 import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
 import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
-import { clearForest, forestSummary, loadForest, saveForest } from "./forestStore";
+import { clearForest, forestSummary, forestTally, loadForest, saveForest } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, setForestLayers, setForestSound } from "./forestSound";
 import { LITE } from "@/lib/lite";
+import { FUNGI, buildNet, drawNets, drawSpore, netBusy, type Fungus, type Net } from "./mycelium";
 
 type Live = {
   id: number;
@@ -48,6 +49,7 @@ const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionf
 const SKY = 0.17;
 const isGround = (u: number, v: number, narrow = false) => v > (narrow ? 0.235 : 0.255) || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
 const SKY_END = 0.235; // airships fly above this line
+const CONTROLS = "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[contenteditable]";
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep-screen";
 
@@ -69,6 +71,8 @@ export type ForestApi = {
   closeHut: () => void;
 };
 export type ForestMode = "normal" | "see" | "build";
+/** grown = a network grew between two taps; spore = the first tap waits for its second */
+export type FungusNews = { ids: string[]; latest: Fungus | null; isNew: boolean; did: "spore" | "grown" | "restored" | "cleared" | "same-spot" };
 export type VillageNews = { n: number; b: Building | null; did: "placed" | "removed" | "restored" | "cleared" | "miss-pick" | "miss-land" };
 
 const backOut = (t: number) => {
@@ -82,16 +86,22 @@ export default function LivingGround({
   onShip,
   onVillage,
   onPickHut,
+  onFungus,
   apiRef,
   painting = "coastal",
+  garden = "home",
 }: {
   onFound: (ids: string[], latest: Plant | null, isNew: boolean, quiet?: boolean) => void;
   onShip: (ids: string[], latest: Ship | null, isNew: boolean, quiet?: boolean) => void;
   onVillage: (news: VillageNews) => void;
   onPickHut: (pick: HutPick | null) => void;
+  /** the mycelium: a spore waiting, a network grown */
+  onFungus?: (news: FungusNews) => void;
   apiRef: React.MutableRefObject<ForestApi | null>;
   /** which scroll painting is behind the page; its zone mask says what a tap does */
   painting?: string;
+  /** which page's garden this is: where it's saved, and whose trail it draws */
+  garden?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const skyRef = useRef<HTMLDivElement>(null);
@@ -104,6 +114,8 @@ export default function LivingGround({
   villageRef.current = onVillage;
   const pickRef = useRef(onPickHut);
   pickRef.current = onPickHut;
+  const fungusRef = useRef(onFungus);
+  fungusRef.current = onFungus;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -144,6 +156,12 @@ export default function LivingGround({
     let hutSel = 0; // the building whose remove button is showing
     const aliveHuts = () => village.filter((h) => !h.dying).length;
 
+    // the mycelium you grow by hand: tap the soil twice
+    const nets: Net[] = [];
+    const fungiFound = new Set<string>();
+    let spore: { u: number; v: number; born: number } | null = null;
+    const SPORE_WAIT = 20000;
+
     // sleeping spores in the soil: they only show near the pointer
     const spores: Array<[number, number]> = [];
     while (spores.length < 70) {
@@ -169,14 +187,15 @@ export default function LivingGround({
       } catch {
         /* storage blocked: counted as a returning traveler */
       }
-      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first }), keepalive: true })
+      fetch("/api/trail", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plants: batch, first, p: garden }), keepalive: true })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => d && window.dispatchEvent(new CustomEvent("trail:stats", { detail: { plants: d.plants, travelers: d.travelers } })))
         .catch(() => {});
       if (outbox.length) sendT = window.setTimeout(sendTrail, 4000);
     };
     const loadOthers = () => {
-      fetch("/api/trail")
+      // the home page asks plainly, so its cached answer is shared with older pages
+      fetch(garden === "home" ? "/api/trail" : `/api/trail?p=${garden}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { plants: number; travelers: number; recent: Array<{ id: string; u: number; v: number }> } | null) => {
           if (!d) return;
@@ -238,7 +257,11 @@ export default function LivingGround({
         found: Array.from(found),
         ships: Array.from(shipsFound),
         village: village.filter((h) => !h.dying).map((h) => ({ id: h.b.id, u: r5(h.u), v: r5(h.v), s: r5(h.size) })),
-      });
+        nets: nets
+          .filter((n) => !n.dying)
+          .map((n) => ({ k: n.f.id, a: [r5(n.a[0]), r5(n.a[1])] as [number, number], b: [r5(n.b[0]), r5(n.b[1])] as [number, number], s: n.seed })),
+        fungi: Array.from(fungiFound),
+      }, garden);
     };
     const persist = () => {
       clearTimeout(saveT);
@@ -314,7 +337,8 @@ export default function LivingGround({
         const t = document.elementFromPoint(x, y);
         return isLand(t, x, y) ? "plant" : isSky(t, x, y) ? "ship" : "none";
       },
-      stats: () => ({ plants: plants.length + held.length, ships: launches }),
+      stats: () => ({ plants: plants.length + held.length, ships: launches, nets: nets.filter((n) => !n.dying).length, spore: !!spore }),
+      soil: (x: number, y: number) => isSoil(document.elementFromPoint(x, y), x, y),
     };
 
     const resize = () => {
@@ -331,12 +355,82 @@ export default function LivingGround({
       kick();
     };
 
+    // a card, a panel or anything else with its own paper over the painting
+    // hides the land under it, so a tap there is never a planting. Every page
+    // names its cards differently, so this reads the paint, not the class.
+    // Cached per element: hovering asks on every move.
+    const paper = new WeakMap<Element, boolean>();
+    const onPaper = (el: Element): boolean => {
+      const known = paper.get(el);
+      if (known !== undefined) return known;
+      let hit = false;
+      if (el !== document.body && el !== document.documentElement) {
+        const cs = getComputedStyle(el);
+        const ch = cs.backgroundColor.match(/[\d.]+/g);
+        const alpha = ch && ch.length >= 3 ? (ch.length > 3 ? Number(ch[3]) : 1) : 0;
+        hit = alpha >= 0.35 || cs.backgroundImage !== "none";
+        if (!hit && el.parentElement) hit = onPaper(el.parentElement);
+      }
+      paper.set(el, hit);
+      return hit;
+    };
+
     // plants grow only on open meadow: never in the sky, the water or the roots
     const isLand = (target: EventTarget | null, x: number, y: number) => {
       if (!(target instanceof Element)) return false;
-      if (target.closest(SKIP)) return false;
+      if (target.closest(SKIP) || onPaper(target)) return false;
       if (y <= 70) return false; // not under the header
       return zoneAt(x, y) === "meadow";
+    };
+
+    // the soil under the meadows: two taps here grow a network between them
+    const isSoil = (target: EventTarget | null, x: number, y: number) => {
+      if (!(target instanceof Element)) return false;
+      if (target.closest(SKIP) || onPaper(target)) return false;
+      if (y <= 70) return false;
+      return zoneAt(x, y) === "soil";
+    };
+    const soilWorld = (u: number, v: number) => {
+      const z = zoneAtWorld(u, v);
+      return z === "soil" || z === "water";
+    };
+    let fungusBag: Fungus[] = [];
+    const nextFungus = () => {
+      // the ones you haven't found come first, so the first three are all different
+      const fresh = FUNGI.filter((f) => !fungiFound.has(f.id));
+      if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];
+      if (!fungusBag.length) fungusBag = FUNGI.slice().sort(() => Math.random() - 0.5);
+      return fungusBag.pop()!;
+    };
+    const soilTap = (x: number, y: number) => {
+      const now = performance.now();
+      const [u, v] = toWorld(x, y);
+      if (!spore || now - spore.born > SPORE_WAIT) {
+        spore = { u, v, born: now };
+        fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "spore" });
+        if (e_touch) navigator.vibrate?.(6);
+        kick();
+        return;
+      }
+      if (Math.hypot(sx(spore.u) - x, sy(spore.v) - y) < 28) {
+        fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "same-spot" });
+        return;
+      }
+      const f = nextFungus();
+      const seed = Math.floor(Math.random() * 4294967295);
+      const net = buildNet(f, [spore.u, spore.v], [u, v], seed, pw(), ph(), soilWorld, now);
+      net.pulses.push(now + 2200);
+      nets.push(net);
+      spore = null;
+      const alive = nets.filter((n) => !n.dying);
+      if (alive.length > 24) alive.slice(0, alive.length - 24).forEach((n) => (n.dying = now));
+      const isNew = !fungiFound.has(f.id);
+      fungiFound.add(f.id);
+      if (e_touch) navigator.vibrate?.(10);
+      persist();
+      document.documentElement.classList.add("lg-netted");
+      fungusRef.current?.({ ids: Array.from(fungiFound), latest: f, isNew, did: "grown" });
+      kick();
     };
 
     // ---------- the sky fleet (DOM + CSS, so floating costs no JS) ----------
@@ -350,7 +444,7 @@ export default function LivingGround({
     let skyArmed = false;
     const isSky = (target: Element | null, x: number, y: number) => {
       if (!target) return false;
-      if (target.closest(SKIP)) return false;
+      if (target.closest(SKIP) || onPaper(target)) return false;
       // wherever the painted sky shows, at any depth of the page
       return y > 70 && zoneAt(x, y) === "sky";
     };
@@ -636,6 +730,8 @@ export default function LivingGround({
     const busy = (now: number) =>
       plants.some((q) => now - q.born < 1300 || q.dying || Math.abs(q.sway) > 0.002 || Math.abs(q.swayV) > 0.0005 || (q.label && now - q.born < 3600)) ||
       hyphae.some((h) => now - h.born < 1300 || h.pulses.length) ||
+      nets.some((n) => netBusy(n, now)) ||
+      (spore !== null && now - spore.born < SPORE_WAIT) ||
       village.some((h) => now - h.born < 1000 || h.dying || (h.label && now - h.born < 3600)) ||
       motes.length > 0 ||
       ripples.length > 0 ||
@@ -785,6 +881,11 @@ export default function LivingGround({
           ctx.globalAlpha = 1;
         }
       }
+
+      // the networks you grew, and a spore waiting for its partner
+      if (nets.length) drawNets(ctx, nets, now, sx, sy, top, bottom, k, reduce);
+      if (spore && now - spore.born < SPORE_WAIT) drawSpore(ctx, sx(spore.u), sy(spore.v), now, spore.born);
+      else spore = null;
 
       // seed-of-life ripples on the ground
       for (let i = ripples.length - 1; i >= 0; i--) {
@@ -1045,6 +1146,7 @@ export default function LivingGround({
       ptr.y = e.clientY;
       ptr.last = now;
       const over = mode === "normal" && isLand(e.target, e.clientX, e.clientY);
+      document.documentElement.classList.toggle("lg-soil", mode === "normal" && !over && isSoil(e.target, e.clientX, e.clientY));
       if (over !== ptr.over) document.documentElement.classList.toggle("lg-plantable", over && hover);
       ptr.over = over;
       shipTravel += Math.abs(dx);
@@ -1075,6 +1177,8 @@ export default function LivingGround({
         spawn(e.clientX, e.clientY);
       } else if (e.pointerType === "mouse" && e.button === 0 && isSky(e.target as Element, e.clientX, e.clientY)) {
         launch(e.clientX, e.clientY);
+      } else if (e.pointerType === "mouse" && e.button === 0 && isSoil(e.target, e.clientX, e.clientY)) {
+        soilTap(e.clientX, e.clientY);
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -1084,6 +1188,10 @@ export default function LivingGround({
       }
       ptr.down = false;
       if (e.pointerType === "mouse") return;
+      // a phone snaps a tap onto whatever is near the finger (a card's picture
+      // beside a thin strip of land, say). What counts is what's under the
+      // finger, unless the tap really went to a link or a button.
+      const hit = e.target instanceof Element && e.target.closest(CONTROLS) ? e.target : document.elementFromPoint(e.clientX, e.clientY);
       // a tap that stops a fling is not a planting
       if (performance.now() - lastScrollT < 320) return;
       // the tap that brings the cards back is not a planting either
@@ -1092,18 +1200,22 @@ export default function LivingGround({
       if (mode === "build") {
         if (moved < 12 && performance.now() - ptr.st < 600) {
           e_touch = true;
-          buildTap(e.target, e.clientX, e.clientY);
+          buildTap(hit, e.clientX, e.clientY);
           e_touch = false;
         }
         return;
       }
-      if (moved < 12 && performance.now() - ptr.st < 500 && isLand(e.target, e.clientX, e.clientY)) {
+      if (moved < 12 && performance.now() - ptr.st < 500 && isLand(hit, e.clientX, e.clientY)) {
         e_touch = true;
         spawn(e.clientX, e.clientY);
         e_touch = false;
-      } else if (moved < 12 && performance.now() - ptr.st < 500 && isSky(e.target as Element, e.clientX, e.clientY)) {
+      } else if (moved < 12 && performance.now() - ptr.st < 500 && isSky(hit as Element | null, e.clientX, e.clientY)) {
         e_touch = true;
         launch(e.clientX, e.clientY);
+        e_touch = false;
+      } else if (moved < 12 && performance.now() - ptr.st < 500 && isSoil(hit, e.clientX, e.clientY)) {
+        e_touch = true;
+        soilTap(e.clientX, e.clientY);
         e_touch = false;
       }
     };
@@ -1143,6 +1255,9 @@ export default function LivingGround({
           });
           const h = vis[Math.floor(Math.random() * vis.length)];
           if (h && h.pulses.length < 2) h.pulses.push(now);
+          const nv = nets.filter((n) => !n.dying && sy(n.vMax) > -50 && sy(n.vMin) < H + 50);
+          const nn = nv[Math.floor(Math.random() * nv.length)];
+          if (nn && nn.pulses.length < 2 && Math.random() < 0.5) nn.pulses.push(now);
         }
       }
       kick();
@@ -1160,7 +1275,7 @@ export default function LivingGround({
     let floatT = 0;
     let restoreT2 = 0;
     const restore = () => {
-      const s = loadForest();
+      const s = loadForest(garden);
       const old = performance.now() - 60000; // long since grown: no bounce, no ripple
       const drawn = W < 760 ? 34 : 72;
       held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
@@ -1196,6 +1311,16 @@ export default function LivingGround({
         if (at && b) village.push({ key: ++seq, b, u: at[0], v: at[1], size: sb.s, born: old, dying: 0, label: false });
       }
       s.ships.forEach((id) => shipsFound.add(id));
+      s.fungi.forEach((id) => fungiFound.add(id));
+      // the networks grow back from their seeds, already grown, wherever the soil still is
+      for (const sn of s.nets) {
+        const f = FUNGI.find((x) => x.id === sn.k);
+        if (f && zoneAtWorld(sn.a[0], sn.a[1]) === "soil" && zoneAtWorld(sn.b[0], sn.b[1]) === "soil") {
+          nets.push(buildNet(f, sn.a, sn.b, sn.s, pw(), ph(), soilWorld, old));
+        }
+      }
+      document.documentElement.classList.toggle("lg-netted", nets.length > 0);
+      fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "restored" });
       // tell the field guide and base camp, without a toast or a chime
       foundRef.current(Array.from(found), null, false, true);
       shipRef.current(Array.from(shipsFound), null, false, true);
@@ -1296,6 +1421,11 @@ export default function LivingGround({
         const now = performance.now();
         plants.forEach((q) => (q.dying = q.dying || now));
         village.forEach((h) => (h.dying = h.dying || now));
+        // the networks go back to the soil too; the fungi you found stay in the field guide
+        nets.forEach((n) => (n.dying = n.dying || now));
+        spore = null;
+        document.documentElement.classList.remove("lg-netted");
+        fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "cleared" });
         if (hutSel) pickHut(null);
         found.clear();
         bag = [];
@@ -1373,6 +1503,7 @@ export default function LivingGround({
           window.setTimeout(() => root.classList.remove("lg-lookout"), 3600);
         }
         hyphae.forEach((h, i) => h.pulses.push(now + i * 60, now + 900 + i * 60));
+        nets.forEach((n, i) => n.pulses.push(now + i * 90));
         plants.forEach((q) => ripples.push({ u: q.u, v: q.v, born: now + Math.random() * 600, s: q.size }));
         kick();
       },
@@ -1403,12 +1534,12 @@ export default function LivingGround({
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", onVis);
       offPaint();
-      document.documentElement.classList.remove("lg-plantable");
+      document.documentElement.classList.remove("lg-plantable", "lg-soil", "lg-netted");
       apiRef.current = null;
       alive = false;
       delete (window as unknown as { __lg?: object }).__lg;
     };
-  }, [apiRef, painting]);
+  }, [apiRef, painting, garden]);
 
   return (
     <>
@@ -1421,10 +1552,13 @@ export default function LivingGround({
 }
 
 /* The field guide: a small chip that counts what you've grown. */
-export function FieldGuide() {
+export function FieldGuide({ painting = "coastal", garden = "home" }: { painting?: string; garden?: string }) {
   const api = useRef<ForestApi | null>(null);
   // what you grew last time, so the chip is right from the first paint
-  const [boot] = useState(() => forestSummary());
+  const [boot] = useState(() => forestSummary(loadForest(garden)));
+  // every other page's garden, so the guide counts the whole forest
+  const [elsewhere] = useState(() => forestTally(garden));
+  const [here, setHere] = useState(() => loadForest(garden).plants.length);
   const [found, setFound] = useState<string[]>(boot.ids);
   const [films, setFilms] = useState<string[]>([]);
   const [sound, setSound] = useState(false);
@@ -1439,7 +1573,14 @@ export function FieldGuide() {
     setForestLayers(found.map((id) => PLANTS.find((p) => p.id === id)!.layer));
   }, [found]);
   const [ships, setShips] = useState<string[]>(boot.ships);
+  const [fungi, setFungi] = useState<string[]>(boot.fungi);
+  const [nets, setNets] = useState(boot.nets);
+  const [wiped, setWiped] = useState(false);
   const [open, setOpen] = useState(false);
+  // what's growing in this garden, read fresh whenever the guide opens
+  useEffect(() => {
+    if (open) setHere(loadForest(garden).plants.length);
+  }, [open, garden]);
   // see = the cards step aside; build = the village builder is open
   const [view, setView] = useState<ForestMode>("normal");
   const [seeHere, setSeeHere] = useState(0);
@@ -1604,12 +1745,34 @@ export function FieldGuide() {
     else if (isNew && ids.length <= 2) say(`${latest.name}: ${latest.note}.`, 3800);
   };
 
+  const onFungus = ({ ids, latest, isNew, did }: FungusNews) => {
+    setFungi(ids);
+    if (did === "restored") return;
+    if (did === "cleared") {
+      setNets(0);
+      setWiped(true);
+      return;
+    }
+    setHint(false);
+    if (did === "spore") {
+      setHeard("A spore wakes in the soil. Tap another spot in the soil to grow a network.");
+      return say("A spore wakes. Tap another spot in the soil, and the mycelium grows between them.", 4200);
+    }
+    if (did === "same-spot") return say("Tap a second spot a little farther away in the soil.", 2600);
+    if (!latest) return;
+    setNets((x) => x + 1);
+    setHeard(`${latest.name} grew between your two spores. ${ids.length} of 3 networks found.`);
+    if (isNew && ids.length === FUNGI.length) say(`${latest.name}. All three networks: the underground is talking.`, 5200);
+    else if (isNew) say(`${latest.name}: ${latest.note}.`, 4600);
+  };
+
   // ---------- the village ----------
   const tapWord = touch ? "tap" : "click";
   const onVillage = ({ n, b, did }: VillageNews) => {
     setVillage(n);
     if (did === "placed" || did === "removed" || did === "restored" || did === "cleared") {
-      window.dispatchEvent(new CustomEvent("village:change", { detail: { n } }));
+      // base camp counts every garden's buildings
+      window.dispatchEvent(new CustomEvent("village:change", { detail: { n: (did === "cleared" ? 0 : elsewhere.buildings) + n } }));
     }
     const word = n === 1 ? "building" : "buildings";
     if (did === "placed" && b) setBuildMsg(`Placed ${b.a} ${b.name.toLowerCase()}. ${n} ${word}.`);
@@ -1740,12 +1903,19 @@ export function FieldGuide() {
 
   const n = found.length;
   const layerCount = new Set(found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
+  // the whole forest: this garden live, every other garden as it was saved
+  const cleared = n === 0 && village === 0;
+  const allPlants = (cleared ? 0 : elsewhere.plants) + here;
+  const allBuildings = (cleared ? 0 : elsewhere.buildings) + village;
+  const allGardens = (cleared ? 0 : elsewhere.gardens) + (here || village || nets ? 1 : 0);
+  const allNets = (cleared || wiped ? 0 : elsewhere.networks) + nets;
+  const plural = (k: number, one: string, many: string) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   // the builder is open from the start; the chip waits for your first planting so it isn't noise
   const showBuildChip = n > 0 || village > 0;
 
   return (
     <>
-      <LivingGround onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} apiRef={api} />
+      <LivingGround painting={painting} garden={garden} onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} onFungus={onFungus} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
       <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
         {showBuildChip && view === "normal" && !open && (
@@ -1792,10 +1962,17 @@ export function FieldGuide() {
             <p className="text-[0.88rem] leading-snug mt-1.5 mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
               A food forest grows in nine layers, from tall trees down to the fungi. Find all 27 plants.
             </p>
+            {allGardens > 0 && (
+              <p className="text-[0.84rem] leading-snug mb-3" style={{ color: "rgba(36,38,29,.8)" }}>
+                Every painted page is its own garden, and this guide counts them all as one forest:{" "}
+                {plural(allPlants, "plant", "plants")}, {plural(allBuildings, "building", "buildings")}
+                {allNets ? ` and ${plural(allNets, "network", "networks")}` : ""} in {plural(allGardens, "garden", "gardens")}.
+              </p>
+            )}
             {trail && trail.plants > 0 && (
               <p className="lg-trail text-[0.84rem] leading-snug mb-3">
                 The faint plants are other travelers'. {trail.travelers > 1 ? `${trail.travelers.toLocaleString("en-US")} travelers have` : "Travelers have"} planted{" "}
-                {trail.plants.toLocaleString("en-US")} here so far.
+                {trail.plants.toLocaleString("en-US")} across the site so far.
               </p>
             )}
             {LITE && (
@@ -1822,9 +1999,20 @@ export function FieldGuide() {
               </span>
             </div>
             <div className="lg-sky-row">
-              <span className="lg-layer-name">
-                Village · {village} {village === 1 ? "building" : "buildings"}
+              <span className="lg-layer-name">Underground · {fungi.length} of 3 networks</span>
+              <span className="lg-ships">
+                {FUNGI.map((f) => (
+                  <span key={f.id} className={fungi.includes(f.id) ? "lg-slot is-found" : "lg-slot"} title={fungi.includes(f.id) ? f.name : "not found yet"}>
+                    {fungi.includes(f.id) ? f.name : <><span aria-hidden="true">?</span><span className="sr-only">not found yet</span></>}
+                  </span>
+                ))}
               </span>
+              <span className="text-[0.8rem] leading-snug" style={{ color: "rgba(36,38,29,.75)" }}>
+                {fungi.length >= 3 ? "All three. Keep linking spots in the soil, and the networks pulse as you scroll." : `${touch ? "Tap" : "Click"} two spots in the soil at the bottom of the page, and a network grows between them.`}
+              </span>
+            </div>
+            <div className="lg-sky-row">
+              <span className="lg-layer-name">Village · {plural(allBuildings, "building", "buildings")}</span>
               <span className="text-[0.8rem] leading-snug" style={{ color: "rgba(36,38,29,.75)" }}>
                 {village ? "Your village is growing. See your forest to add more." : "See your forest, then build a village on the open land."}
               </span>
@@ -1889,7 +2077,7 @@ export function FieldGuide() {
                   api.current?.clear();
                   plantBtn.current?.focus();
                 }}
-                disabled={n === 0 && village === 0}
+                disabled={n === 0 && village === 0 && nets === 0}
               >
                 Return it to the soil
               </button>
@@ -1924,7 +2112,7 @@ export function FieldGuide() {
           <div className="lg-build-head">
             <div className="min-w-0">
               <p className="lg-layer-name" style={{ color: "#4b6b3a" }}>
-                Village builder · {village} {village === 1 ? "building" : "buildings"}
+                Village builder · {allBuildings > village ? `${village} here, ${allBuildings} in all` : plural(village, "building", "buildings")}
               </p>
               <p id="lg-build-title" className="mpe-display lg-build-title">
                 Build the village with me
