@@ -8,7 +8,8 @@
  * these panels and nowhere else on the site.
  * Left out on purpose: the animal breeding stories, any talk of resemblance
  * or skin color, the chapter's advice about hospitals and what to refuse, the
- * placenta, and every claim about how children develop. A test checks this.
+ * placenta, every claim about how children develop, and the claim that a past
+ * union shapes children born later. A test checks this.
  * No em-dashes.
  */
 
@@ -73,8 +74,8 @@ export const PANELS: Record<AddonId, CanonPanel> = {
   },
   "forty-days": {
     paraphrase: [
-      "In the books, Anastasia teaches that a past union leaves an imprint on a person, and that the imprint reaches the children born later. She says the old peoples had a rite for clearing it, held by a wise elder, and that the full rite is asleep now.",
-      "For today's reader she gives a practice anyone can do. She tells it first for a woman with earlier partners, and says a man can do the same.",
+      "In the books, Anastasia teaches that a past union leaves an imprint on a person. She says the old peoples had a rite for clearing it, held by a wise elder, and that the full rite is asleep now.",
+      "For today's reader she gives a practice anyone can do, a woman or a man, whatever their past.",
       "For forty days, spend time in silence and reflection. Each morning and each evening, picture each past love leaving and walking away. Ask their forgiveness for any harm done in those unions, and forgive yourself for any harm you did.",
       "On the fortieth day, wash in spring water, or river water if there is no spring, and put on clothes you have not worn before. Anastasia says that from that day a person may consider the imprint cleared. She calls this less complete than the full rite, and the most a person can do today.",
       "This is the books' teaching, told as the books tell it. It is not my claim, and it is not offered as science.",

@@ -93,7 +93,7 @@ describe("the rite's words", () => {
   it("keeps the animal stories and the rest out of the forty days", () => {
     const forty = [...under(ALL, /^copy\.ADDONS\.forty-days\./), ...under(ALL, /^canon\.PANELS\.forty-days/)];
     expect(forty.length).toBeGreaterThan(5);
-    expect(hits(forty, ["zebra", "mare", "breed", "pigeon", "skin", "dark", "white", "resembl", "virgin", "telegony"])).toEqual([]);
+    expect(hits(forty, ["zebra", "mare", "breed", "pigeon", "skin", "dark", "white", "resembl", "virgin", "telegony", "children born", "later children", "earlier partners"])).toEqual([]);
   });
 
   it("keeps hospital advice, medical claims and the placenta out of the birth and conception", () => {
