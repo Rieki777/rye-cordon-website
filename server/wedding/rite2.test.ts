@@ -28,7 +28,6 @@ import { CircleClosed, CIRCLE_CLOSED } from "../../client/src/components/wedding
 import { addedLine } from "../../client/src/components/wedding/ring/helpers";
 import { rowStart, yearOfDay, yearRow } from "../../client/src/components/wedding/ring/photos";
 import { countWords } from "../../client/src/components/wedding/day/logic";
-import { ON_SPOT, SPEECH_PACE_MS } from "../../client/src/components/wedding/day/GuestDay";
 import { GUEST_LINK } from "../../client/src/components/wedding/circle/VisitingStage";
 import { applyStep, newDocs } from "../../shared/wedding/apply";
 import { stagesFor } from "../../shared/wedding/stages";
@@ -419,10 +418,6 @@ describe("the smaller fixes", () => {
     expect(GUEST_LINK.closeYes).toContain("for good");
   });
 
-  it("says on the speech screen that a household is on its spot, and asks for news often while the speech is read", () => {
-    expect(ON_SPOT.title).toBe("You are on your spot");
-    expect(SPEECH_PACE_MS).toBeLessThan(2500);
-  });
 
   it("calls the books' panel What the books say", () => {
     const src = readFileSync(path.resolve(__dirname, "../../client/src/components/wedding/kit/CanonPanel.tsx"), "utf8");

@@ -7,7 +7,6 @@
 import { describe, expect, it } from "vitest";
 import { laterPlanting } from "../../client/src/components/wedding/circle/GiftPage";
 import { firstPlantingClosed, openFirstWords } from "../../client/src/components/wedding/circle/Registry";
-import { plantedWords } from "../../client/src/components/wedding/day/GuestDay";
 import { stakeName } from "../../client/src/components/wedding/day/logic";
 import { placeHolds, removeWords } from "../../client/src/components/wedding/journey/PlaceStage";
 import { holdsDrag } from "../../client/src/components/wedding/map/MapFrame";
@@ -52,12 +51,6 @@ describe("when a thing comes, in words that fit it", () => {
     }
     expect(wordsFor("together").firstThing).not.toMatch(/wedding/i);
     expect(wordsFor("land").firstThing).not.toMatch(/wedding/i);
-  });
-  it("a song is here, a hive is in its place, and only a plant is in the ground", () => {
-    expect(plantedWords({ role: "orchard", at: { x: 1, y: 1 } }).ask).toBe("It is in the ground");
-    expect(plantedWords({ role: "music" }).ask).toBe("It is here");
-    expect(plantedWords({ role: "hives", at: { x: 1, y: 1 } }).ask).toBe("It is in its place");
-    expect(plantedWords({ role: "feast" }).done).not.toMatch(/ground/);
   });
   it("a plant kept for a later round is not told to come at dawn", () => {
     expect(laterPlanting({ when: "later", round: "First anniversary", role: "fence-shrub", gift: { open: true } })).toBe(true);

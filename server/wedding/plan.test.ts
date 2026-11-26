@@ -1707,7 +1707,7 @@ describe("walking the land in the design stage", () => {
     const tying = tx(renderToStaticMarkup(h(WalkControls, { walk: api({ ...live, tie: { pairs: [], waiting: null } }), land, chosen: null, onPut: () => {}, onDone: () => {} })));
     expect(tying).toContain("Spot 1 of 2.");
     expect(tying).toContain("I am standing here");
-    expect(tying).toContain("on this phone only, for this design. It is not saved into the design.");
+    expect(tying).toContain("on this phone, for this design. It goes into the design only if you choose to let people see their own dot, in Share locations.");
     const second = tx(renderToStaticMarkup(h(WalkControls, { walk: api({ ...live, tie: { pairs: [{ reading: live.reading, map: { x: 1, y: 1 } }], waiting: null } }), land, chosen: null, onPut: () => {}, onDone: () => {} })));
     expect(second).toContain("Spot 2 of 2.");
     expect(second).toContain("at least 20 meters from the first");
