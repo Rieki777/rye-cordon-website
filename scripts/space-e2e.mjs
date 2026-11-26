@@ -38,7 +38,7 @@
  */
 
 import {
-  BASE, beginReady, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
+  BASE, beginReady, closeShare, fromMapFit, KNOWN_FIT, keepLink, openShare, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
 } from "./e2e-kit.mjs";
 
@@ -87,6 +87,8 @@ async function beginLand(page, { name, nameA, starter }) {
   await press(page, page.getByRole("button", { name: /^Begin my design/ }));
   await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(page);
+  // a new design's first screen carries "This is your private link": only "I have kept it" closes it
+  must(await keepLink(page, 15000), "the first screen of a new design does not show the private link card");
   return sidOf(page);
 }
 
@@ -615,12 +617,33 @@ async function hectare() {
     await mapSvg(pg).waitFor();
     await pg.locator("[data-planting-call]").waitFor({ state: "attached" }); // the tabs' panels are drawn: the next check brings one forward
   });
-  await check("call a planting day: five more parts open, and nothing in them says wedding", pg, async () => {
+  const SEE_NOTE = "A line I wrote before anyone was asked in.";
+  await check("call a planting day: What your people will see comes first, with a switch per note (Just for me); then five more parts open, and nothing in them says wedding", pg, async () => {
+    // a note written before anyone is asked in, for the step to list (sent as the notes sheet sends it)
+    const wrote = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "journal.add", text: SEE_NOTE, private: false }, headers: { "X-Wedding": sid } });
+    must(wrote.ok(), `the note could not be written (status ${wrote.status()})`);
     await showTabOf(pg, pg.locator("[data-planting-call]"));
     const card = pg.locator("[data-planting-call]");
     await card.waitFor();
     must((await card.getAttribute("data-planting-call")) === "open", "the planting day is already called");
     await press(pg, card.getByRole("button", { name: "Call a planting day", exact: true }));
+    const see = pg.locator("[data-see-first]");
+    await see.getByRole("heading", { name: "What your people will see" }).waitFor();
+    must(!(await viewOf(ctx, sid)).plan.plantingDay, "the planting day was called before the step was read");
+    const note = see.locator("[data-see-note]").filter({ hasText: SEE_NOTE });
+    await note.waitFor();
+    const justMe = note.getByRole("checkbox", { name: "Just for me" });
+    must(!(await justMe.isChecked()), "a note written for the circle starts as just for me");
+    await scan(pg, "hectare what your people will see");
+    // Not yet puts the step away and calls nothing; then the note is kept just for me and the day is called from the step
+    await press(pg, see.getByRole("button", { name: "Not yet", exact: true }));
+    await see.waitFor({ state: "detached" });
+    must(!(await viewOf(ctx, sid)).plan.plantingDay, "Not yet called the planting day");
+    await press(pg, card.getByRole("button", { name: "Call a planting day", exact: true }));
+    await see.waitFor();
+    await press(pg, justMe); // the box follows the kept note a moment later, so it is clicked, not checked
+    await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.text === SEE_NOTE && j.private), 8000, "the note to be kept just for me");
+    await press(pg, see.getByRole("button", { name: "Call a planting day", exact: true }));
     await until(async () => (await viewOf(ctx, sid)).plan.plantingDay === true, 8000, "the planting day to be kept");
     await card.locator("[data-planting-call=called]").or(pg.locator("[data-planting-call=called]")).waitFor();
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
@@ -666,65 +689,142 @@ async function hectare() {
     await until(async () => /Rosa Mensah/.test(await card.innerText()), 20000, `Rosa Mensah on "${claimed}"`);
     await scan(pg, "hectare circle");
   });
-  await check("the planting day reader: no wedding words, the household is told Your turn, and the land is planted", pg, async () => {
+  let claimedItem = null;
+  await check("the planting day's page for the partners is calm, says no wedding word, and Share locations lists the household once, with its one thing", pg, async () => {
+    await pg.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(BASE).origin }).catch(() => {});
     await goStage(pg, "day");
     await pg.getByLabel("The day", { exact: true }).fill("2027-05-14");
     const before = await mainText(pg);
-    must(!/wedding|bride|groom|beloved|speech/i.test(before), `the planting day says: ${before.match(/.{20}(wedding|bride|groom|beloved|speech).{20}/is)?.[0]}`);
-    await scan(pg, "hectare planting day setup");
-    await press(pg, pg.getByRole("button", { name: "Begin the naming", exact: true }));
-    const region = pg.getByRole("region", { name: "The naming" });
-    await region.waitFor();
-    must(!/wedding|bride|groom|beloved|speech/i.test(await text(pg)), "the reader says a wedding word");
-    await scan(pg, "hectare planting day reader");
-    // the household's phone, on the day page
-    await goStage(hh.page, "day");
-    await goStage(pg, "day");
-    await pg.getByRole("region", { name: "The naming" }).waitFor({ timeout: 10000 });
-    const label = pg.locator("p", { hasText: /(reads|You read) · \d+ of \d+/ }).first();
-    for (let i = 0; i < 200; i++) {
-      if ((await text(pg)).includes("Rosa Mensah is walking to spot")) break;
-      const was = await label.innerText();
-      if (/Now we plant/.test(await text(pg))) throw new Error("the reader finished without reaching the household's plant");
-      await press(pg, pg.getByRole("button", { name: /^Next( plant)?$/ }));
-      await until(async () => (await label.innerText()) !== was, 6000, "the reader to move on");
-    }
-    await hh.page.getByRole("heading", { name: /^Your turn/ }).waitFor({ timeout: 8000 });
-    must(!/wedding|bride|groom/i.test(await text(hh.page)), "the household's phone says a wedding word");
-    await scan(hh.page, "hectare household your turn");
-    for (let i = 0; i < 200; i++) {
-      const b = pg.getByRole("button", { name: "Now we plant", exact: true });
-      if (await b.count()) break;
-      const was = await label.innerText();
-      await press(pg, pg.getByRole("button", { name: /^Next( plant)?$/ }));
-      await until(async () => (await label.innerText()) !== was, 6000, "the reader to move on");
-    }
-    await press(pg, pg.getByRole("button", { name: "Now we plant", exact: true }));
-    await pg.getByRole("heading", { name: /Plant|plant/ }).first().waitFor();
-    must(!/wedding|bride|groom|beloved/i.test(await text(pg)), "the planting says a wedding word");
-    await press(pg, pg.getByRole("button", { name: "Mark everything planted" }));
-    await until(async () => /\bPlanted\b/.test(await text(pg)) && !/\bNot yet\b/.test(await text(pg)), 10000, "everything marked planted");
-    await press(pg, pg.getByRole("button", { name: "The land is planted" }));
-    await pg.getByRole("heading", { name: "The land is planted" }).waitFor();
-    await scan(pg, "hectare the land is planted");
+    must(!/wedding|bride|groom|beloved|\bspeech\b/i.test(before), `the planting day says: ${before.match(/.{20}(wedding|bride|groom|beloved|\bspeech\b).{20}/is)?.[0]}`);
+    for (const h of ["When and where", "What the day holds", "Share locations", "After the day"]) await pg.getByRole("heading", { name: h, exact: true }).waitFor({ timeout: 5000 });
+    await pg.locator("summary", { hasText: "The order of the naming" }).waitFor();
+    must(/Everyone plants at once\./.test(await pg.locator("[data-day-holds]").innerText()), "What the day holds does not end with everyone planting at once");
+    for (const gone of ["Begin the naming", "Now we plant", "Mark everything planted", "The land is planted", "Your turn"]) must(!before.includes(gone), `the planting day's page still says "${gone}"`);
+    await scan(pg, "hectare planting day page");
+    const sheet = await openShare(pg);
+    const rows = sheet.locator("[data-person]");
+    await rows.first().waitFor();
+    const mine = rows.filter({ hasText: HOUSEHOLD });
+    must((await mine.count()) === 1 && (await rows.count()) === 1, `Share locations lists ${await rows.count()} people, the household ${await mine.count()} times`);
+    must(/\b1 thing\b/.test(await mine.innerText()), `the household that chose one plant says "${(await mine.innerText()).replace(/\s+/g, " ")}"`);
+    await press(pg, mine.getByRole("button", { name: "Copy their link", exact: true }));
+    await waitText(pg, "Copied. Paste it into a message.", 4000);
+    const copied = await pg.evaluate(() => navigator.clipboard.readText());
+    must(new RegExp(`/w\\?to=day#${hh.link.split("#")[1]}`).test(copied), `the copied link is "${copied}"`);
+    await scan(pg, "hectare share locations");
+    await closeShare(pg);
+    claimedItem = (await items()).find((i) => i.label === claimed);
   });
-  await check("a remembrance tree placed from Remembering those who have gone shows a household nothing of it (the API view, not only the page)", pg, async () => {
+  await check("the household's own page: ?to=day opens Where your things go with its one spot numbered, the gate named, the walk in landmark words then meters, and no wedding word", pg, async () => {
+    await hh.page.goto(hh.link.replace("/w#", "/w?to=day#"));
+    await hh.page.waitForURL(/\/w\/[^/]+\/day/, { timeout: 15000 });
+    await ready(hh.page);
+    await hh.page.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    const rows = hh.page.locator("[data-where-row]");
+    await rows.first().waitFor();
+    must((await rows.count()) === 1, `the household chose one plant and its page lists ${await rows.count()}`);
+    must(/Spot \d+/.test(await rows.first().innerText()), `the row does not say Spot N: "${(await rows.first().innerText()).slice(0, 80)}"`);
+    must((await rows.first().locator("[data-walk]").count()) === 1 && /\d+ m\b/.test(await rows.first().locator("[data-meters]").innerText()), "the row has no walk in words and then in meters");
+    must((await hh.page.locator("[data-my-spot]").count()) === 1 && (await hh.page.locator("[data-gate-name]").count()) >= 1, "the spot or the gate is not drawn on the map");
+    must(!/wedding|bride|groom|beloved|speech/i.test(await mainText(hh.page)), "the household's page says a wedding word");
+    must((await hh.page.getByRole("switch", { name: "Show where I am" }).count()) === 0 && (await hh.page.locator("a[data-maps-link]").count()) === 0, "Show where I am or Open in Google Maps is offered before the land's fit is kept");
+    await scan(hh.page, "hectare household where your things go");
+  });
+  await check("the dot: the switch Let people see their own dot on the map keeps the fit, and the household then has Show where I am (a made-up location) and Open in Google Maps with the right latitude and longitude", pg, async () => {
+    await goStage(pg, "day");
+    let sheet = await openShare(pg);
+    const sw = sheet.getByRole("switch", { name: "Let people see their own dot on the map" });
+    must(!(await sw.isChecked()), "the switch is on before anything was kept");
+    await press(pg, sw);
+    await sheet.getByText(/tie the map to the land first/).waitFor();
+    must(await sheet.getByRole("link", { name: "Open Walk the land", exact: true }).isVisible(), "no way to Walk the land from the switch");
+    must(!(await land()).fit, "turning the switch toward on kept a fit that was never tied");
+    // a fit tied in Walk the land would be kept by the button under the switch: the step it sends is sent directly, with a known fit
+    const kept = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "land.fit", fit: KNOWN_FIT }, headers: { "X-Wedding": sid } });
+    must(kept.ok(), `land.fit answered ${kept.status()}: ${(await kept.text()).slice(0, 120)}`);
+    must((await land()).fit?.lat0 === KNOWN_FIT.lat0, "the design does not hold the fit that was sent");
+    await closeShare(pg);
+    await goStage(pg, "day");
+    sheet = await openShare(pg);
+    await sheet.getByRole("switch", { name: "People can see their own dot" }).waitFor({ timeout: 8000 });
+    await closeShare(pg);
+    // the household, with a made-up place a few meters from its spot
+    const spot = claimedItem?.at;
+    must(spot, "the household's plant has no spot");
+    const here = fromMapFit(KNOWN_FIT, { x: spot.x + 3, y: spot.y + 2 });
+    await hh.ctx.grantPermissions(["geolocation"], { origin: new URL(BASE).origin });
+    await hh.ctx.setGeolocation({ latitude: here.lat, longitude: here.lon, accuracy: 6 });
+    await hh.page.goto(hh.link.replace("/w#", "/w?to=day#"));
+    await hh.page.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    must((await hh.page.locator("[data-my-dot]").count()) === 0, "a dot is drawn before Show where I am is on");
+    const show = hh.page.getByRole("switch", { name: "Show where I am" });
+    await show.waitFor({ timeout: 15000 });
+    await press(hh.page, show);
+    await hh.page.locator("[data-my-dot]").waitFor({ timeout: 15000 });
+    must(/sure to about \d+ meters?/.test(await mainText(hh.page)), "the page does not say how sure the phone is");
+    await hh.page.locator("[data-toward]").first().waitFor({ timeout: 8000 });
+    const link = hh.page.locator(`a[data-maps-link="${claimedItem.id}"]`);
+    must((await link.innerText()).trim() === "Open in Google Maps", "no Open in Google Maps on the spot");
+    const want = fromMapFit(KNOWN_FIT, spot);
+    const m = (await link.getAttribute("href")).match(/query=(-?[\d.]+),(-?[\d.]+)/);
+    must(m && Number(m[1]).toFixed(4) === want.lat.toFixed(4) && Number(m[2]).toFixed(4) === want.lon.toFixed(4), `the Google Maps link says ${m?.[0]}, not ${want.lat.toFixed(4)},${want.lon.toFixed(4)}`);
+    must((await link.getAttribute("target")) === "_blank" && /noopener/.test((await link.getAttribute("rel")) ?? ""), "the Google Maps link opens in this tab or without noopener");
+    await scan(hh.page, "hectare household with the dot");
+  });
+  await check("after the day: the partners close it, and on the living map Mark everything from the day as planted, then unticking one leaves exactly that one unplanted", pg, async () => {
+    await goStage(pg, "day");
+    await press(pg, pg.getByRole("button", { name: "Close the day", exact: true }));
+    await waitText(pg, "The day is closed.", 6000);
+    await scan(pg, "hectare the day is closed");
+    await press(pg, pg.getByRole("link", { name: "Mark what was planted", exact: true }));
+    await pg.waitForURL(/\/living/);
+    await ready(pg);
+    const mark = pg.locator("[data-mark-planted]");
+    await mark.waitFor();
+    await press(pg, mark.getByRole("button", { name: "Mark everything from the day as planted", exact: true }));
+    await until(async () => /Everything from the day is marked as planted\./.test(await mark.innerText()), 8000, "everything marked as planted");
+    const list = mark.locator("details").first();
+    if ((await list.getAttribute("open")) === null) await press(pg, list.locator("summary"));
+    const ticks = list.locator("ul").first().locator("[data-mark]");
+    const total = await ticks.count();
+    must(total >= 2, `the list to untick holds ${total} plants`);
+    await press(pg, ticks.first());
+    await until(async () => new RegExp(`^${total - 1} of ${total} plants are marked as planted\\.`, "m").test(await mark.innerText()), 8000, `${total - 1} of ${total} plants marked`);
+    const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
+    must(states.filter((s) => s === "false").length === 1 && states[0] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
+    await scan(pg, "hectare what went in the ground");
+  });
+  const REMEMBERED = "Odalys Fennimore";
+  const REMEMBERED_WORDS = "She grafted the first pear on this hill.";
+  await check("a tree in remembrance stands in the grove: its name and words stay with the partners, and a household's view carries no mark, no name and no words (the gathering's own title is readable by design)", pg, async () => {
     await goStage(pg, "living");
     await press(pg, pg.getByRole("button", { name: /^Remembering those who have gone/ }));
+    must((await pg.getByRole("link", { name: "Place a remembrance tree", exact: true }).count()) === 1, "the quiet link Place a remembrance tree is gone");
     const before = await items();
-    await press(pg, pg.getByRole("link", { name: "Place a remembrance tree", exact: true }));
-    await pg.getByText(/A tree is chosen\. Tap the map/).first().waitFor();
-    const at = freeSpot(await land(), before);
-    await tapAt(pg, at.x, at.y);
+    await press(pg, pg.locator("[data-open-flow=remember]").first());
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "A tree in remembrance" }).waitFor();
+    await dlg.getByLabel("Their name", { exact: true }).fill(REMEMBERED);
+    await dlg.getByLabel("A few words, if you like").fill(REMEMBERED_WORDS);
+    await press(pg, dlg.getByRole("button", { name: "Stand the tree", exact: true }));
+    await dlg.getByText("The remembrance tree stands in the design.").waitFor();
     const tree = await until(async () => (await items()).find((i) => i.remembrance && !before.some((b) => b.id === i.id)), 8000, "the remembrance tree to be kept");
+    const g = (await items()).find((i) => i.role === "zone" && i.grove);
+    must(Math.abs(tree.at.x - g.at.x) <= g.area.w / 2 + 0.5 && Math.abs(tree.at.y - g.at.y) <= g.area.h / 2 + 0.5, `the tree stands at ${tree.at.x},${tree.at.y}, outside the grove at ${g.at.x},${g.at.y}`);
+    // the gathering the circle can be asked to
+    await dlg.getByLabel("Day", { exact: true }).fill("2027-06-12");
+    await press(pg, dlg.getByRole("button", { name: "Add the gathering", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).circle.gatherings.some((x) => x.title === "A tree in remembrance"), 8000, "the gathering to be on the calendar");
+    await press(pg, dlg.getByRole("button", { name: "Done", exact: true }));
     const mine = JSON.stringify(await viewOf(ctx, sid));
-    must(mine.includes('"remembrance":true'), "the designer's own view does not know it is a remembrance tree");
+    must(mine.includes('"remembrance":true') && mine.includes(REMEMBERED), "the designer's own view does not know the remembrance tree and its name");
     const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": hh.sid } })).text();
-    must(!/remembrance/i.test(theirs), `the household's view mentions remembrance: ${theirs.match(/.{30}remembrance.{30}/is)?.[0]}`);
-    const seen = JSON.parse(theirs).plan.items.find((i) => i.id === tree.id);
-    must(seen, "the household's view lacks the tree altogether: it should be there as an ordinary tree");
+    for (const secret of [REMEMBERED, "Fennimore", REMEMBERED_WORDS, '"remembrance":true']) must(!theirs.includes(secret), `the household's view carries "${secret}"`);
+    const seen = JSON.parse(theirs);
+    must(seen.plan.items.find((i) => i.id === tree.id), "the household's view lacks the tree altogether: it should be there as an ordinary tree");
+    must(seen.circle.gatherings.some((x) => x.title === "A tree in remembrance"), "the household cannot read the gathering (it is readable by design)");
     await goStage(hh.page, "circle");
-    must(!/remembrance/i.test(await hh.page.content()), "the household's page source mentions remembrance");
+    must(!/Fennimore|first pear on this hill/.test(await hh.page.content()), "the household's page source holds the remembered person's name or words");
   });
 
   /* ---- the living map: the year, the days after, kin, who the land is for, what is considered ---- */
@@ -732,6 +832,66 @@ async function hectare() {
   const CHILD_NOTE = "A ribbon on the windowsill, kept for the first welcome.";
   const KIN = "Nneka Okafor";
   const FOR_WHOM = "This land is for the children of our children, and for the bees.";
+  /* ---- the family grove ---- */
+  const CHILD_TREE = "Linnea";
+  const NAMES_OWN = "Bram and Isolde";
+  const NAMES_KIDS = "Matthias, Ottilie";
+  const COT_NOTE = "Beside the south window, out of the draught.";
+  const groveOf = async () => (await items()).find((i) => i.role === "zone" && i.grove);
+  const inGroveBox = (g, p) => Math.abs(p.x - g.at.x) <= g.area.w / 2 + 0.5 && Math.abs(p.y - g.at.y) <= g.area.h / 2 + 0.5;
+  await check("the family grove: a named place around the family tree on the hectare starter's map and in the List, and a card on Living on it", pg, async () => {
+    const g = await groveOf();
+    must(g && /family grove/i.test(g.label), `the hectare starter holds no family grove: ${JSON.stringify((await items()).filter((i) => i.role === "zone").map((i) => i.label))}`);
+    const tree = (await items()).find((i) => i.role === "family-tree");
+    must(tree && inGroveBox(g, tree.at), "the family tree does not stand in the grove");
+    await goStage(pg, "design");
+    await mapSvg(pg).locator(`[data-hit="${g.id}"]`).waitFor({ state: "attached" });
+    await showListOf(pg);
+    await pg.getByRole("button", { name: /^Edit the family grove/ }).waitFor();
+    await goStage(pg, "living");
+    const card = pg.locator("[data-grove-link]");
+    await card.getByRole("heading", { name: "The family grove" }).waitFor();
+    await card.getByRole("link", { name: "Open the family grove", exact: true }).waitFor();
+    for (const b of ["A tree for a birth", "A tree in remembrance"]) await card.getByRole("button", { name: b, exact: true }).waitFor();
+    await scan(pg, "hectare living on it, the family grove card");
+  });
+  await check("A tree for a birth stands a tree in the family grove, and offers its gathering", pg, async () => {
+    await goStage(pg, "living");
+    const before = await items();
+    await press(pg, pg.locator("[data-grove-link]").getByRole("button", { name: "A tree for a birth", exact: true }));
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "A tree for a birth" }).waitFor();
+    await dlg.getByLabel(/^The child's name, if there is one yet/).fill(CHILD_TREE);
+    await scan(pg, "hectare a tree for a birth");
+    await press(pg, dlg.getByRole("button", { name: "Stand the tree", exact: true }));
+    await dlg.getByText("The tree stands in the design.").waitFor();
+    const tree = await until(async () => (await items()).find((i) => i.childName === CHILD_TREE && !before.some((b) => b.id === i.id)), 8000, "the child's tree to be kept");
+    must(inGroveBox(await groveOf(), tree.at), `the tree stands at ${tree.at.x},${tree.at.y}, outside the family grove`);
+    await dlg.getByLabel("Day", { exact: true }).fill("2027-07-03");
+    await press(pg, dlg.getByRole("button", { name: "Add the gathering", exact: true }));
+    await until(async () => (await viewOf(ctx, sid)).circle.gatherings.some((x) => x.title === `A tree for ${CHILD_TREE}`), 8000, "the birth gathering to be on the calendar");
+    await press(pg, dlg.getByRole("button", { name: "Done", exact: true }));
+    await dlg.waitFor({ state: "hidden" });
+  });
+  await check("the names written at the family tree are kept as a private note, and are in no household's view and no page a household reads", pg, async () => {
+    const tree = (await items()).find((i) => i.role === "family-tree");
+    await pg.goto(`${BASE}/w/${sid}/living/${tree.id}`);
+    await ready(pg);
+    const card = pg.locator("[data-names-written]");
+    await card.getByRole("heading", { name: "Write the names down, if you wish" }).waitFor();
+    await card.getByLabel("My own name", { exact: true }).fill(NAMES_OWN);
+    await card.getByLabel("The names of the children I hope for", { exact: true }).fill(NAMES_KIDS);
+    await press(pg, card.getByRole("button", { name: "Keep the names here", exact: true }));
+    await waitText(pg, "Kept with the family tree. Only you see them.", 6000);
+    const note = await until(async () => (await viewOf(ctx, sid)).after.journal.find((j) => j.itemId === tree.id && j.text.includes(NAMES_OWN)), 8000, "the names to be kept");
+    must(note.private === true, "the names are not kept as a private note");
+    const theirs = await raw(hh.ctx, hh.sid);
+    for (const secret of [NAMES_OWN, "Isolde", NAMES_KIDS, "Ottilie"]) must(!theirs.includes(secret), `"${secret}" is in the household's view`);
+    await hh.page.goto(`${BASE}/w/${hh.sid}/living/${tree.id}${new URL(hh.link).hash}`).catch(() => {});
+    await goStage(hh.page, "circle");
+    must(!/Isolde|Ottilie/.test(await hh.page.content()), "a page the household reads holds the names");
+    await scan(pg, "hectare the family tree's page");
+  });
   await check("the living map of a planting day: its map, its trees, and not one word of wedding", pg, async () => {
     await goStage(pg, "living");
     await waitText(pg, "in the ground", 15000, "#main-content");
@@ -750,18 +910,20 @@ async function hectare() {
     must(/\b20\d\d\b/.test(await next.innerText()) && /(in \d+ days?|today|tomorrow)/i.test(await next.innerText()), `the next holiday has no date: ${await next.innerText()}`);
     must(/The year's wheel/i.test(await mainText(pg)), "no wheel of the year");
     await scan(pg, "hectare the year");
+    // the grove's own gatherings (a birth, a remembrance) are on the calendar already: the holiday is one more
+    const had = (await viewOf(ctx, sid)).circle.gatherings.length;
     await press(pg, pg.getByRole("button", { name: `Call a gathering for this: ${name}`, exact: true }));
     const sheet = pg.getByRole("dialog");
     await sheet.getByLabel("What is happening", { exact: true }).waitFor();
     must((await sheet.getByLabel("What is happening", { exact: true }).inputValue()).length > 3, "the gathering is not prefilled with the holiday");
     await press(pg, sheet.getByRole("button", { name: "Add to the calendar", exact: true }));
-    await until(async () => (await viewOf(ctx, sid)).circle.gatherings.some((g) => /./.test(g.title)), 8000, "the gathering on the calendar");
+    await until(async () => (await viewOf(ctx, sid)).circle.gatherings.length === had + 1, 8000, "the gathering on the calendar");
     await waitText(pg, "is on the calendar.", 6000);
     const view = await viewOf(ctx, sid);
-    must(view.circle.gatherings.length === 1, `${view.circle.gatherings.length} gatherings`);
+    must(view.circle.gatherings.length === had + 1, `${view.circle.gatherings.length} gatherings, not ${had + 1}`);
     // the household sees the gathering too (a gathering is for the circle)
     const theirs = await viewOf(hh.ctx, hh.sid);
-    must(theirs.circle.gatherings.length === 1, "the household does not see the gathering");
+    must(theirs.circle.gatherings.length === had + 1, "the household does not see the gathering");
   });
   await check("the days after: cards open, Ripe now lists plants, and one line to someone I love is kept privately", pg, async () => {
     const days = pg.locator("section[aria-labelledby=days-after]");
@@ -808,6 +970,30 @@ async function hectare() {
     await until(async () => (await viewOf(ctx, sid)).after.journal.some((j) => j.text.includes(CHILD_NOTE)), 8000, "the child note kept");
     await scan(pg, "hectare welcoming a child");
   });
+  await check("a pin for the cot: Mark the spot on the map is placed by a tap, kept with the note, and absent from a household's view", pg, async () => {
+    // the child cards are on (the check before turned them on)
+    await press(pg, pg.getByRole("button", { name: /^The child's welcome places/ }));
+    const form = pg.locator("[data-card=welcome-places]");
+    await form.waitFor();
+    await press(pg, form.getByRole("button", { name: "Mark the spot on the map", exact: true }));
+    const dlg = pg.getByRole("dialog");
+    await dlg.getByRole("heading", { name: "Where the cot will stand" }).waitFor();
+    const map = dlg.locator("[data-spot-map] svg").first();
+    await map.waitFor();
+    const box = await map.boundingBox();
+    await pg.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await press(pg, dlg.getByRole("button", { name: "Done", exact: true }));
+    await dlg.waitFor({ state: "hidden" });
+    await form.getByText("Marked on the map").first().waitFor({ timeout: 4000 });
+    await form.getByLabel("What I picture there", { exact: true }).fill(COT_NOTE);
+    await press(pg, form.getByRole("button", { name: /^Keep a note, just for (me|the two of us)$/ }));
+    const pinned = await until(async () => (await viewOf(ctx, sid)).after.journal.find((j) => j.text.includes(COT_NOTE) && j.at), 8000, "the note to be kept with its pin");
+    must(pinned.private === true, "the cot's note is not kept private");
+    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": hh.sid } })).text();
+    must(!theirs.includes(COT_NOTE) && !theirs.includes("Where the cot will stand"), "the household's view carries the cot's note");
+    must(JSON.parse(theirs).after.journal.every((j) => !j.at), "a household is sent a pin's place on the map");
+    await scan(pg, "hectare the cot's pin");
+  });
   await check("a thing to consider: Remembering those who have gone says to check local law, and keeps with our design", pg, async () => {
     const fold = pg.getByRole("button", { name: /^Remembering those who have gone/ });
     await fold.scrollIntoViewIfNeeded();
@@ -826,12 +1012,15 @@ async function hectare() {
     await press(pg, pg.getByRole("button", { name: /^Notes for the whole land/ }));
     const sheet = pg.getByRole("dialog");
     await sheet.getByLabel("Add a note", { exact: true }).fill("The field the week before we planted.");
+    // a note written by one person designing alone starts as just for me
+    must(await sheet.locator("form").getByRole("checkbox", { name: "Just for me" }).isChecked(), "a note written alone does not start as just for me");
     const jpeg = await makeJpeg(pg, 900, 600, 100);
     await sheet.locator("input[data-photo-library]").setInputFiles({ name: "field.jpg", mimeType: "image/jpeg", buffer: jpeg });
     await sheet.getByRole("img", { name: "The photo you chose" }).waitFor({ timeout: 15000 });
     await press(pg, sheet.getByRole("button", { name: "Add the note", exact: true }));
     const note = await until(async () => (await viewOf(ctx, sid)).after.journal.find((j) => j.photo), 8000, "the note with its photo");
     landPhoto = note.photo;
+    must(note.private === true, "a note written alone and left as it started is not kept just for me");
     must(landPhoto.id && landPhoto.w > 0, `the photo is ${JSON.stringify(landPhoto)}`);
     must(landPhoto.w <= 1600 && landPhoto.h <= 1600, `the photo is ${landPhoto.w} by ${landPhoto.h}, not made small`);
     const r = await ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { "X-Wedding": sid } });
@@ -898,6 +1087,9 @@ async function hectare() {
 
   /* ---- print: the plant list, the cards with names, and the keepsake book with a section ticked and unticked ---- */
   await check("print: the pack of a planting day has no wedding words, names the household, and the keepsake book ticks and unticks a section", pg, async () => {
+    // notes written alone are just for me, and a private note stays out of the book: one note for the circle gives the book its journal
+    const shared = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "journal.add", text: "The pear flowered early this year.", private: false }, headers: { "X-Wedding": sid } });
+    must(shared.ok(), `a note for the circle could not be written (status ${shared.status()})`);
     await goStage(pg, "print");
     await pg.locator(".wp-part").first().waitFor();
     must(!/wedding/i.test(await mainText(pg)), "the print stage says wedding");
@@ -956,7 +1148,7 @@ async function hectare() {
     const api = await apiRes.text();
     const index = await (await lib.ctx.request.get(`${BASE}/api/space/designs`)).text();
     for (const [where, body] of [["the page", html], ["the API answer", api], ["the library's answer", index]]) {
-      for (const secret of ["Asha", "Mensah", "Rosa", "Okafor", "Nneka", "quince", "ribbon", "under the cedar", "children of our children", "Wren"]) must(!body.includes(secret), `"${secret}" is in ${where}`);
+      for (const secret of ["Asha", "Mensah", "Rosa", "Okafor", "Nneka", "quince", "ribbon", "under the cedar", "children of our children", "Wren", "Linnea", "Odalys", "Fennimore", "first pear", "Isolde", "Ottilie", "Bram and", "south window", "lat0", "lon0", "\"fit\""]) must(!body.includes(secret), `"${secret}" is in ${where}`);
     }
     must(/Start my own from this design/i.test(await text(p)), "no way to start from this design");
     await scan(p, "stranger shared design");
@@ -1023,6 +1215,34 @@ async function hectare() {
   });
 
   /* ---- what stays private, through the API: a household's, an elder's and a guest's view ---- */
+  await check("turning the switch off removes the fit: the design no longer holds where the land is, and the household's view and page lose it", pg, async () => {
+    must((await land()).fit?.lat0 === KNOWN_FIT.lat0, "the fit was not kept up to here");
+    await goStage(pg, "day");
+    const sheet = await openShare(pg);
+    await press(pg, sheet.getByRole("switch", { name: "People can see their own dot" }));
+    await sheet.getByText("Removed. The design no longer holds where the land is.").waitFor({ timeout: 8000 });
+    await until(async () => !(await land()).fit, 8000, "the fit to be taken away");
+    const theirs = await raw(hh.ctx, hh.sid);
+    must(!theirs.includes('"lat0"') && !theirs.includes('"lon0"') && !(await viewOf(hh.ctx, hh.sid)).plan.land.fit, "the household's view still carries the fit");
+    await closeShare(pg);
+    await hh.page.goto(hh.link.replace("/w#", "/w?to=day#"));
+    await hh.page.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
+    await hh.page.locator("[data-where-row]").first().waitFor();
+    must((await hh.page.getByRole("switch", { name: "Show where I am" }).count()) === 0 && (await hh.page.locator("a[data-maps-link]").count()) === 0, "the household's page still offers the dot or Google Maps");
+  });
+  await check("Download everything is a zip: the file starts with PK and is more than a few hundred bytes, a household cannot ask for it, and the Settings button gives a .zip", pg, async () => {
+    const r = await ctx.request.get(`${BASE}/api/w/download`, { headers: { "X-Wedding": sid } });
+    must(r.ok(), `GET /api/w/download answered ${r.status()}`);
+    const body = await r.body();
+    must(body.subarray(0, 2).toString("latin1") === "PK", `the download starts with "${body.subarray(0, 4).toString("latin1")}", not PK`);
+    must(body.length > 600, `the download is only ${body.length} bytes`);
+    must(/zip/i.test(r.headers()["content-type"] ?? "") || /\.zip/i.test(r.headers()["content-disposition"] ?? ""), `the download is typed "${r.headers()["content-type"]}"`);
+    const theirs = await hh.ctx.request.get(`${BASE}/api/w/download`, { headers: { "X-Wedding": hh.sid } });
+    must(theirs.status() >= 400 && theirs.status() < 500, `a household's download answered ${theirs.status()}`);
+    await goStage(pg, "settings");
+    const [file] = await Promise.all([pg.waitForEvent("download", { timeout: 15000 }), press(pg, pg.getByRole("button", { name: "Download everything", exact: true }))]);
+    must(/\.zip$/i.test(file.suggestedFilename()), `the button gives "${file.suggestedFilename()}"`);
+  });
   await check("privacy: a private line, a child note, the kin and a private photo are in no household's or elder's view, and no open link opens them", pg, async () => {
     const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
     must(links.elder, "a land design has no elder link");
@@ -1046,7 +1266,7 @@ async function hectare() {
       }
     }
     for (const [who, body] of views) {
-      for (const secret of [PRIVATE_LINE, CHILD_NOTE, KIN, "my grandmother's mother", "A private picture", "Hold my hand"]) must(!body.includes(secret), `"${secret}" is in ${who}'s view`);
+      for (const secret of [PRIVATE_LINE, CHILD_NOTE, KIN, "my grandmother's mother", "A private picture", "Hold my hand", "Isolde", "Ottilie", "south window", "Fennimore", "first pear", "before anyone was asked in", "the week before we planted"]) must(!body.includes(secret), `"${secret}" is in ${who}'s view`);
       must(!/"couple"[^}]*"howWeMet"/.test(body) && !body.includes('"vows"'), `${who}'s view carries Our words or how we met`);
       must(!body.includes('"kin"') || !/Okafor/.test(body), `${who}'s view carries the kin`);
     }
@@ -1375,6 +1595,11 @@ async function yard() {
     const card = pg.locator("[data-planting-call]");
     await card.scrollIntoViewIfNeeded();
     await press(pg, card.getByRole("button", { name: "Call a planting day", exact: true }));
+    // by touch, the step that says what the people asked will see comes first, and its own button calls the day
+    const see = pg.locator("[data-see-first]");
+    await see.getByRole("heading", { name: "What your people will see" }).waitFor();
+    await scan(pg, "yard what your people will see");
+    await press(pg, see.getByRole("button", { name: "Call a planting day", exact: true }));
     await until(async () => (await viewOf(ctx, sid)).plan.plantingDay === true, 8000, "the planting day to be called");
     await goStage(pg, "living");
     await press(pg, pg.getByRole("button", { name: /^Notes for the whole land/ }));

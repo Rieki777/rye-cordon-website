@@ -248,6 +248,10 @@ export async function addHousehold(page, name, praise, first) {
   const field = page.getByLabel("Household", { exact: true });
   await field.or(add).first().waitFor();
   if (!(await field.count())) await press(page, add);
+  // a wedding's first household is asked in after "What your people will see": go on from it
+  const goOn = page.getByRole("button", { name: "Go on to the first household", exact: true });
+  await field.or(goOn).first().waitFor();
+  if (await goOn.count()) await press(page, goOn);
   await page.getByLabel("Household", { exact: true }).fill(name);
   await page.getByLabel(/^What (we|I) admire in what you grow, make or tend$/).fill(praise);
   await press(page, page.getByRole("button", { name: "Save this household" }));
@@ -258,17 +262,52 @@ export async function addHousehold(page, name, praise, first) {
   return (await mainText(page)).match(LINK_RE)[0];
 }
 
-/** Step the reader forward until `needle` shows on it. */
-export async function readerTo(page, needle) {
-  const label = page.locator("p", { hasText: /speaks · \d+ of \d+/ }).first();
-  for (let i = 0; i < 120; i++) {
-    if ((await text(page)).includes(needle)) return;
-    const before = await label.innerText();
-    await press(page, page.getByRole("button", { name: /^Next( plant)?$/ }));
-    await until(async () => (await label.innerText()) !== before, 6000, "the reader to move on");
-  }
-  throw new Error(`the reader never reached "${needle}"`);
+/**
+ * A new design's first screen carries "This is your private link", which only "I have kept it" closes.
+ * Close it when it is there (it comes a moment after the page: `wait` is how long to look for it).
+ * Returns whether there was a card to close.
+ */
+export async function keepLink(page, wait = 3000) {
+  const card = page.locator("[data-first-link]");
+  const seen = await card.first().waitFor({ timeout: wait }).then(() => true, () => false);
+  if (!seen) return false;
+  await press(page, card.getByRole("button", { name: "I have kept it", exact: true }));
+  await card.first().waitFor({ state: "detached", timeout: 5000 });
+  return true;
 }
+
+/** The Share locations sheet of the partners' day page: open it, and return the sheet. */
+export async function openShare(page) {
+  await press(page, page.getByRole("button", { name: "Share locations", exact: true }));
+  const sheet = page.locator("[data-share-locations]");
+  await sheet.waitFor();
+  return sheet;
+}
+
+/** Put the Share locations sheet away. */
+export async function closeShare(page) {
+  const dlg = page.getByRole("dialog");
+  if (await dlg.count()) await press(page, dlg.getByRole("button", { name: /^Close/ }).first());
+  await page.locator("[data-share-locations]").waitFor({ state: "hidden" });
+}
+
+/** Where a spot of the map stands on the earth, for a fit as the app keeps it (the same sums as shared/wedding/walk.ts fromMap). */
+export function fromMapFit(fit, m) {
+  const EARTH_M = 6371008.8;
+  const RAD = Math.PI / 180;
+  const dx = (m.x - fit.mx) / fit.k;
+  const dy = (m.y - fit.my) / fit.k;
+  const c = Math.cos(fit.theta);
+  const s = Math.sin(fit.theta);
+  const zx = c * dx + s * dy;
+  const zy = -s * dx + c * dy;
+  const lat = fit.lat0 + -zy / EARTH_M / RAD;
+  const mid = ((fit.lat0 + lat) / 2) * RAD;
+  return { lat, lon: fit.lon0 + zx / (EARTH_M * Math.cos(mid)) / RAD };
+}
+
+/** A fit for the sums above: the map in true meters, north up, tied near Lisbon. */
+export const KNOWN_FIT = { v: 1, lat0: 38.7, lon0: -9.1, mx: 10, my: 90, k: 1, theta: 0, sepM: 60, accM: 4 };
 
 /**
  * Open a gift from the circle: read its link and load it in full, like goStage.
