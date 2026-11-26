@@ -15,6 +15,7 @@ import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { circleOpen } from "../../shared/wedding/stages";
+import { stripHidden } from "../../shared/wedding/text";
 import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sha256hex, sidOf, type KeyKind } from "./keys";
 import { addressOf, createLimiter, type Bucket } from "./limits";
@@ -95,11 +96,11 @@ class HttpError extends Error {
 
 const GIVING = new Set(["claim.add", "offer.add", "rhyme.add"]);
 
-const nameField = z.string().trim().max(LIMITS.name).optional();
+const nameField = z.string().overwrite(stripHidden).trim().max(LIMITS.name).optional();
 const createSchema = z.object({
   a: z.object({ word: z.enum(["God", "Goddess"]), name: nameField }),
   b: z.object({ word: z.enum(["God", "Goddess"]), name: nameField }),
-  ownWords: z.string().trim().max(LIMITS.words).optional(),
+  ownWords: z.string().overwrite(stripHidden).trim().max(LIMITS.words).optional(),
   kind: z.enum(["wedding", "land"]).optional(),
   together: z.boolean().optional(),
   name: nameField,
@@ -350,13 +351,14 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       // ceiling. A browser that already holds this link's cookie is counted as itself. Keys that open
       // nothing are what guessing looks like, so those have a budget of their own per address.
       const ip = addressOf(req);
-      if (limiter.full("openMiss", ip)) return fail(res, "slow-down");
       if (limiter.over("openAddr", ip)) return fail(res, "slow-down");
       const held = await heldSession(req, sidOf(key));
       if (held && limiter.over("open", `${held.wid}|${held.gid}`)) return fail(res, "slow-down");
+      // a real key always opens, whatever else came from this address: only the misses are held back
       const miss = () => {
+        const tooMany = limiter.full("openMiss", ip);
         limiter.count("openMiss", ip);
-        fail(res, "not-found");
+        fail(res, tooMany ? "slow-down" : "not-found");
       };
       const rec = await repo.keyRecord(key);
       if (!rec) return miss();
@@ -483,7 +485,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       // gifts and rhymes: counted for each person, with the address as a backstop far above one person's share
       if (GIVING.has(step.step) && (limiter.over("give", person) || limiter.over("giveAddr", addressOf(req)))) return fail(res, "slow-down");
       // the design's own budget holds the circle back, never the partners, and counts only steps that applied
-      if (!partner && limiter.full("steps", sess.wid)) return fail(res, "slow-down");
+      // counted for each address, so one source that has the open link cannot stop a circle gathered somewhere else
+      const circleBudget = `${sess.wid}|${addressOf(req)}`;
+      if (!partner && limiter.full("steps", circleBudget)) return fail(res, "slow-down");
       // a note may carry only a photo this very browser sent to this design
       if (step.step === "journal.add" && step.photo && !(await photos.sentBy(sess.wid, step.photo.id, sess.gid))) return fail(res, "not-found");
 
@@ -498,7 +502,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         return { docs: a.docs, touched: a.touched, result: a };
       });
       if (!out) throw new HttpError("closed");
-      if (!partner) limiter.count("steps", sess.wid);
+      if (!partner) limiter.count("steps", circleBudget);
       const applied = out.result;
       // a step that took the picture away, or swapped it, leaves the old bytes behind: delete them
       if (pictureBefore && !applied.deleteNow && out.docs.plan.land.image?.id !== pictureBefore) {

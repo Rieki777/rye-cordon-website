@@ -1211,3 +1211,20 @@ describe("C7. every text a step carries loses its control and direction characte
     expect(cleanText(`${family} garden`, 80)).toBe(`${family} garden`);
   });
 });
+
+describe("pass 3: a signature frees only the signers' own names", () => {
+  it("still finds the remembered name, a vow and who the land is for when they are typed as the signature", async () => {
+    const { privateStrings } = await import("../../shared/wedding/commons");
+    const { newDocs } = await import("../../shared/wedding/apply");
+    const docs = newDocs("w1", { a: { word: "Goddess", name: "Sarah" }, b: { word: "God", name: "John" } }, { now: "2026-11-25T00:00:00.000Z", id: () => "x1" } as never);
+    docs.plan.settings.forWhom = "for little Peregrine";
+    docs.plan.couple.howWeMet = "we met at the Lindqvist bakery";
+    const kinds = (sig: string) => privateStrings(docs, sig).map((p) => p.text);
+    // the signers' own names are freed
+    expect(kinds("Sarah and John")).not.toContain("sarah");
+    expect(kinds("Sarah and John")).not.toContain("john");
+    // nothing else is
+    expect(kinds("for Peregrine").join("|")).toMatch(/peregrine/);
+    expect(kinds("Lindqvist bakery").join("|")).toMatch(/lindqvist/);
+  });
+});

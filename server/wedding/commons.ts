@@ -50,6 +50,7 @@ import {
 import { TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "../../shared/wedding/copy";
 import { LIMITS, type Actor, type After, type Climate, type Docs, type Journal } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
+import { stripHidden } from "../../shared/wedding/text";
 import { ENV } from "../_core/env";
 import { cleanImage } from "./imagefile";
 import { liveKeys } from "./keys";
@@ -120,13 +121,13 @@ export interface CommonsDeps {
 const shareSchema = z.union([
   z.object({ off: z.literal(true) }),
   z.object({
-    title: z.string().trim().min(COMMONS_LIMITS.titleMin).max(COMMONS_LIMITS.title),
-    about: z.string().trim().max(COMMONS_LIMITS.about).optional(),
-    by: z.string().trim().max(COMMONS_LIMITS.by).optional(),
+    title: z.string().overwrite(stripHidden).trim().min(COMMONS_LIMITS.titleMin).max(COMMONS_LIMITS.title),
+    about: z.string().overwrite(stripHidden).trim().max(COMMONS_LIMITS.about).optional(),
+    by: z.string().overwrite(stripHidden).trim().max(COMMONS_LIMITS.by).optional(),
     picture: z.boolean().optional(),
   }),
 ]);
-const reportSchema = z.object({ reason: z.string().trim().min(1).max(COMMONS_LIMITS.report) });
+const reportSchema = z.object({ reason: z.string().overwrite(stripHidden).trim().min(1).max(COMMONS_LIMITS.report) });
 
 export interface Commons {
   /** take a public copy, its picture and its index line away */

@@ -477,17 +477,20 @@ export interface PrivateString {
   typed?: boolean;
 }
 
-/** Every private string of a design, with a note of what it is. The signature the couple chose frees the names it holds. */
+/** Every private string of a design, with a note of what it is. The signature the couple chose frees their own names, and nothing else. */
 export function privateStrings(src: Source, signature = ""): PrivateString[] {
   const out: PrivateString[] = [];
   const seen = new Set<string>();
+  const freed = new Set<string>();
   const sig = norm(signature);
-  // a signature the couple chose frees whatever it holds
-  const free = (name: string) => !!sig && (sig === name || stands(sig, name));
+  // a signature frees only the signers' own names: never the name of someone remembered, a vow, or anyone else's name
+  const free = (name: string, what: string) => what === "a partner's name" && !!sig && (sig === name || stands(sig, name));
   const add = (raw: unknown, what: string, min = 3, typed = false) => {
     if (typeof raw !== "string") return;
     const t = norm(raw);
-    if (t.length < min || seen.has(t) || free(t)) return;
+    if (t.length < min || seen.has(t) || freed.has(t)) return;
+    // a signer's own name stays free wherever else it is written (their journal line, their own gift)
+    if (free(t, what)) return void freed.add(t);
     seen.add(t);
     out.push({ text: t, shown: raw.trim(), what, ...(typed ? { typed: true } : {}) });
   };
