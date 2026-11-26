@@ -135,10 +135,14 @@ describe("a settlement, as a record", () => {
   });
 
   it("a common gathering needs a title, and the gatherings are capped", () => {
-    let { doc, ids } = withDomains("Hazel");
+    // lane SEC3: one domain keeps at most gatheringsPerDomain, so the settlement's own cap is reached by several
+    const per = SETTLE_LIMITS.gatheringsPerDomain;
+    const names = Array.from({ length: Math.ceil(SETTLE_LIMITS.gatherings / per) + 1 }, (_, i) => `Domain ${i}`);
+    let { doc, ids } = withDomains(...names);
     expect(() => go(doc, { step: "gathering.add", kind: "common", date: "2027-05-01" }, dom(ids[0]))).toThrow("bad");
-    for (let i = 0; i < SETTLE_LIMITS.gatherings; i++) doc = go(doc, { step: "gathering.add", kind: "common", date: "2027-05-01", title: `Supper ${i}` }, dom(ids[0])).doc;
-    expect(() => go(doc, { step: "gathering.add", kind: "common", date: "2027-05-01", title: "One more" }, dom(ids[0]))).toThrow("full");
+    for (let i = 0; i < SETTLE_LIMITS.gatherings; i++) doc = go(doc, { step: "gathering.add", kind: "common", date: "2027-05-01", title: `Supper ${i}` }, dom(ids[Math.floor(i / per)])).doc;
+    // the last domain has called none, and still the settlement is full
+    expect(() => go(doc, { step: "gathering.add", kind: "common", date: "2027-05-01", title: "One more" }, dom(ids[ids.length - 1]))).toThrow("full");
     expect(() => settleStepSchema.parse({ step: "gathering.add", kind: "common", date: "2027-13-01", title: "x" })).toThrow();
     expect(() => settleStepSchema.parse({ step: "gathering.add", kind: "common", date: "2027-01-01", time: "25:00", title: "x" })).toThrow();
   });

@@ -30,13 +30,14 @@
  * build a copy, at the request of that design's own partners.
  */
 
+import { AsyncLocalStorage } from "async_hooks";
 import { createHmac } from "crypto";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { jwtVerify, SignJWT } from "jose";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { ApplyCtx } from "../../shared/wedding/apply";
-import { leaks, publicCopy, thumbOf, type PublicDesign, type Thumb } from "../../shared/wedding/commons";
+import { leaks, privateInWords, publicCopy, thumbOf, type PublicDesign, type Thumb } from "../../shared/wedding/commons";
 import { landArea } from "../../shared/wedding/geometry";
 import {
   applySettleStep,
@@ -204,6 +205,12 @@ const PLACEHOLDER_TITLE = "A domain";
 export interface SettleHandle {
   /** everything kept for one settlement, for tests */
   load(id: string): Promise<Settlement | null>;
+  /**
+   * lane SEC3: a design that is gone (deleted, its three days up, or switched
+   * off by Rye) leaves every settlement it joined, at once: its domain, its
+   * copy, its picture and the gatherings that were its own.
+   */
+  forgetDesign(wid: string): Promise<void>;
 }
 
 export function mountSettlements(d: SettleDeps): SettleHandle {
@@ -222,9 +229,13 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
 
   /* ---- one writer at a time, by name ---- */
   const lanes = new Map<string, Promise<unknown>>();
+  // lane SEC3: which lanes the running work already holds, so a design found gone while one is held never waits on itself
+  const held = new AsyncLocalStorage<ReadonlySet<string>>();
   function serial<T>(lane: string, fn: () => Promise<T>): Promise<T> {
     const prev = lanes.get(lane) ?? Promise.resolve();
-    const next = prev.then(fn, fn);
+    const inner = new Set([...Array.from(held.getStore() ?? []), lane]);
+    const run = () => held.run(inner, fn);
+    const next = prev.then(run, run);
     const tail = next.catch(() => undefined);
     lanes.set(lane, tail);
     void tail.then(() => {
@@ -314,6 +325,40 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
     await dropCopy(id, dm.id);
     await markDesign(dm.wid, id, false);
   }
+
+  /* ---- lane SEC3: a design that is gone leaves every settlement at once ---- */
+  async function leaveOne(id: string, wid: string) {
+    let gone: DomainRec | undefined;
+    try {
+      await change(id, (cur) => {
+        const dm = cur.domains.find((x) => x.wid === wid);
+        if (!dm) return { doc: null, result: null };
+        gone = dm;
+        return { doc: applySettleStep(cur, { step: "domain.remove", id: dm.id }, { keeper: true, invited: false }, ctx()).doc, result: null };
+      });
+    } catch (e) {
+      // a settlement that closed meanwhile has nothing left to take out
+      if (!(e instanceof Refused && e.code === "not-found")) throw e;
+    }
+    if (gone) await dropCopy(id, gone.id);
+  }
+  async function forgetDesign(wid: string) {
+    const ids = (await readJson<{ ids: string[] }>(byDesignKey(wid)))?.ids ?? [];
+    const now: string[] = [];
+    const later: string[] = [];
+    // a settlement whose lane this very work holds (a design found due while one of its steps was asked) is done right after
+    for (const id of ids) (held.getStore()?.has(`s:${id}`) ? later : now).push(id);
+    for (const id of now) await leaveOne(id, wid);
+    if (later.length) {
+      const job = (async () => {
+        for (const id of later) await leaveOne(id, wid);
+      })().catch((e: unknown) => console.warn("[Settlement] could not take a gone design out:", e instanceof Error ? e.message : "unknown"));
+      d.pending.add(job);
+      void job.finally(() => d.pending.delete(job));
+    }
+    await serial(`d:${wid}`, () => store.del(byDesignKey(wid)));
+  }
+  repo.onRemoved = forgetDesign;
 
   /* ---- who is asking ---- */
   async function settleSession(req: Request): Promise<SettleSession | null> {
@@ -539,6 +584,14 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
       const first = await whoFor(req, before);
       if (!first.who.keeper && !first.who.domainId) return fail(res, anyone(first.who) ? "not-allowed" : "not-found");
       if (over("do", `${id}|${req.get("x-settlement") ?? ""}|${first.design?.wid ?? ""}`)) return fail(res, "slow-down");
+      // lane SEC3: a gathering's words reach every domain: nothing private from the caller's own design may stand in them
+      if (step.step === "gathering.add" && first.design) {
+        const found = privateInWords([step.title ?? "", step.where ?? "", step.note ?? "", step.bring ?? ""], first.design.docs);
+        if (found.length) {
+          res.status(422).json({ error: "private", found });
+          return;
+        }
+      }
       const out = await change(id, async (doc) => {
         // asked again inside the lane: a keeper's link may have been replaced, a domain removed
         const { who } = await whoFor(req, doc);
@@ -552,12 +605,22 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
         await store.del(settleKeyPath(settleKey(id, "invite", a.doc.gens.invite - 1)));
         await store.put(settleKeyPath(settleKey(id, "invite", a.doc.gens.invite)), JSON.stringify({ s: id, kind: "invite", gen: a.doc.gens.invite }));
       }
+      // lane SEC3: a new keepers' link: the old one and every session it opened stop at once; this browser moves to the new one
+      let newSsid: string | undefined;
+      if (step.step === "keeper.renew") {
+        await store.del(settleKeyPath(settleKey(id, "keeper", a.doc.gens.keeper - 1)));
+        await store.put(settleKeyPath(settleKey(id, "keeper", a.doc.gens.keeper)), JSON.stringify({ s: id, kind: "keeper", gen: a.doc.gens.keeper }));
+        newSsid = await startSession(req, res, id, "keeper", a.doc.gens.keeper);
+      }
       if (a.listing === "on" || (a.doc.listed && step.step === "rename")) await indexOn(a.doc);
       if (a.listing === "off") await indexOff(id);
+      // the new keepers' cookie is set on this answer, not yet on this request: it is this keeper's all the same
       const after = await whoFor(req, a.doc);
+      if (newSsid) after.who = { ...after.who, keeper: true };
       const body: Record<string, unknown> = { view: await viewOf(a.doc, after.who) };
       if (a.id) body.id = a.id;
-      if (step.step === "invite.renew") body.links = links(a.doc);
+      if (step.step === "invite.renew" || step.step === "keeper.renew") body.links = links(a.doc);
+      if (newSsid) body.ssid = newSsid;
       res.json(body);
     }),
   );
@@ -578,6 +641,12 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
       if (first.who.domainId) return fail(res, "taken");
       const goesBy = clean(p.data.goesBy, SETTLE_LIMITS.goesBy);
       if (!nameOk(goesBy, SETTLE_LIMITS.goesByMin)) return fail(res, "bad");
+      // lane SEC3: the name a domain goes by reaches every domain: nothing private from its own design may stand in it
+      const privateName = privateInWords([goesBy], design.docs);
+      if (privateName.length) {
+        res.status(422).json({ error: "private", found: privateName });
+        return;
+      }
       if (over("join", design.wid)) return fail(res, "slow-down");
       if (doc0.domains.length >= SETTLE_LIMITS.domains) return fail(res, "full");
       const did = nanoid(10);
@@ -847,5 +916,5 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
   pub.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => send(res, 400, "bad"));
   d.app.use("/api/space/settlements", pub);
 
-  return { load };
+  return { load, forgetDesign };
 }

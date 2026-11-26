@@ -40,6 +40,8 @@ export class WeddingRepo {
   private emailQueue: Promise<unknown> = Promise.resolve();
   /** the commons sets this: a shared design takes its public copy with it when it is deleted, whichever way it goes */
   onGone?: (shared: Shared) => Promise<void>;
+  /** lane SEC3: the settlements set this: a design that is deleted leaves every settlement it joined, whichever way it goes */
+  onRemoved?: (wid: string) => Promise<void>;
 
   constructor(
     private store: WeddingStore,
@@ -237,6 +239,8 @@ export class WeddingRepo {
     this.cache.delete(wid);
     // the public copy goes first: if it cannot be removed, nothing else is, and the delete is tried again
     if (docs?.plan.shared && this.onGone) await this.onGone(docs.plan.shared);
+    // lane SEC3: and its copies in settlements, the same way: if they cannot be removed, nothing else is
+    if (this.onRemoved) await this.onRemoved(wid);
     if (docs) {
       for (const key of Array.from(liveKeys(docs).keys())) await this.store.del(keyPath(key));
       await this.syncEmails(wid, docs, undefined);

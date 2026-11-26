@@ -184,13 +184,21 @@ export function Gatherings({ view, busy, act, designBase, today = todayYmd() }: 
   const coming = all.filter((g) => g.date >= today);
   const past = all.filter((g) => g.date < today).reverse();
   const member = !!view.who.domainId;
+  // lane SEC3: one domain keeps at most so many gatherings, so it can never fill the settlement for the others
+  const mineCount = all.filter((g) => g.by === view.who.domainId).length;
+  const atCap = member && mineCount >= SETTLE_LIMITS.gatheringsPerDomain;
   return (
     <section aria-labelledby="st-gather" className="mt-10">
       <h2 id="st-gather" className="m-0 text-[1.4rem] font-medium">
         {SETTLE_COPY.gatherTitle}
       </h2>
       <p className="wr-hint mt-1">{SETTLE_COPY.gatherLead}</p>
-      {member ? (
+      {atCap ? (
+        <p className="wr-hint mt-3" data-gather-cap>
+          {SETTLE_COPY.gatherCap}
+        </p>
+      ) : null}
+      {member && !atCap ? (
         <ButtonRow className="mt-3">
           <Button variant={calling === "work-party" ? "solid" : "outline"} aria-expanded={calling === "work-party"} onClick={() => setCalling((c) => (c === "work-party" ? "" : "work-party"))}>
             {SETTLE_COPY.callWorkParty}
@@ -200,12 +208,12 @@ export function Gatherings({ view, busy, act, designBase, today = todayYmd() }: 
           </Button>
         </ButtonRow>
       ) : null}
-      {calling === "work-party" ? (
+      {calling === "work-party" && !atCap ? (
         <Card className="mt-3">
           <CallForm kind="work-party" view={view} busy={busy} act={act} onDone={() => setCalling("")} />
         </Card>
       ) : null}
-      {calling === "common" ? (
+      {calling === "common" && !atCap ? (
         <Card className="mt-3">
           <GatheringForm
             busy={busy}

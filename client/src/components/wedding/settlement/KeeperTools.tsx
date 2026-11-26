@@ -7,16 +7,18 @@
  */
 
 import { useEffect, useState } from "react";
+import { useLocation } from "wouter";
 import { Button, ButtonRow, Card, Field, Notice, TextArea } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { SETTLE_LIMITS, type SettleStep, type SettleView } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import { settleApi, type Asker, type Links } from "./api";
 import { LiveCheck } from "./LiveCheck";
+import { rememberSettlement } from "./memory";
 
 export const settleLink = (key: string) => `${typeof window === "undefined" ? "https://multiplayer.earth" : window.location.origin}/space/s#${key}`;
 
-type Act = (step: SettleStep) => Promise<{ view: SettleView; links?: Links } | null>;
+type Act = (step: SettleStep) => Promise<{ view: SettleView; links?: Links; ssid?: string } | null>;
 
 export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleView; who: Asker; busy: boolean; act: Act; onClosed: () => void }) {
   const [links, setLinks] = useState<Links | null>(null);
@@ -27,6 +29,26 @@ export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleVi
   const [closing, setClosing] = useState("");
   const [closeTrouble, setCloseTrouble] = useState(false);
   const [renewed, setRenewed] = useState(false);
+  // lane SEC3: a new keepers' link, asked first, the way a design's own link is replaced
+  const [keeperAsk, setKeeperAsk] = useState(false);
+  const [keeperRenewed, setKeeperRenewed] = useState(false);
+  const [, navigate] = useLocation();
+
+  async function renewKeeper() {
+    const r = await act({ step: "keeper.renew" });
+    setKeeperAsk(false);
+    if (!r?.links) return;
+    setLinks(r.links);
+    setKeeperRenewed(true);
+    if (r.ssid) {
+      // this phone moves to the new link: remembered here, and in the address, so the next look asks with it
+      rememberSettlement({ ssid: r.ssid, id: view.id, name: view.name, kind: "keeper" });
+      const p = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+      p.set("id", view.id);
+      p.set("s", r.ssid);
+      navigate(`/space/s?${p.toString()}`, { replace: true });
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -52,7 +74,32 @@ export function KeeperTools({ view, who, busy, act, onClosed }: { view: SettleVi
 
       {links ? (
         <>
-          <LinkBox title={SETTLE_COPY.keeperLink} note={SETTLE_COPY.keeperNote} url={settleLink(links.keeper)} />
+          <LinkBox
+            title={SETTLE_COPY.keeperLink}
+            note={SETTLE_COPY.keeperNote}
+            url={settleLink(links.keeper)}
+            extra={
+              <Button variant="quiet" disabled={busy} aria-expanded={keeperAsk} onClick={() => setKeeperAsk((v) => !v)}>
+                {SETTLE_COPY.newKeeper}
+              </Button>
+            }
+          />
+          {keeperAsk ? (
+            <Notice tone="ask" title={SETTLE_COPY.newKeeper}>
+              <p className="m-0">{SETTLE_COPY.newKeeperConfirm}</p>
+              <ButtonRow className="mt-2">
+                <Button disabled={busy} onClick={() => void renewKeeper()}>
+                  {SETTLE_COPY.newKeeperYes}
+                </Button>
+                <Button variant="quiet" onClick={() => setKeeperAsk(false)}>
+                  {SETTLE_COPY.newKeeperKeep}
+                </Button>
+              </ButtonRow>
+            </Notice>
+          ) : null}
+          <p className="wr-hint mt-1" role="status" data-keeper-renewed={keeperRenewed ? "" : undefined}>
+            {keeperRenewed ? SETTLE_COPY.newKeeperDone : ""}
+          </p>
           <LinkBox
             title={SETTLE_COPY.inviteLink}
             note={SETTLE_COPY.inviteNote}

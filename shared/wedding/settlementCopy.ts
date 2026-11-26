@@ -123,6 +123,14 @@ export const SETTLE_COPY = {
   takenDown: "I took this settlement out of the shared library after a report. You can list it again, and I will look again if it is reported.",
   newInvite: "Make a new invitation link",
   newInviteHint: "The old one stops working at once. Domains that have joined stay.",
+  /* lane SEC3: a new keepers' link */
+  newKeeper: "Make a new keepers' link",
+  newKeeperConfirm: "The old keepers' link stops working at once, on every phone that opened it. This phone moves to the new one. Anyone who keeps the settlement with you will need the new link.",
+  newKeeperYes: "Make the new link",
+  newKeeperKeep: "Keep the old one",
+  newKeeperDone: "A new keepers' link is made. The old one no longer opens anything. Keep this one somewhere safe.",
+  /* lane SEC3: how many gatherings one domain may keep */
+  gatherCap: "Each domain can keep up to 12 gatherings here at once. Take away a past one to call another.",
   removeDomain: "Remove this domain",
   removeConfirm: "Remove it? Its copy is taken out at once. Its design is not touched.",
   close: "Close the settlement",

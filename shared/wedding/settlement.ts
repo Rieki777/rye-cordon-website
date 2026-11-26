@@ -45,6 +45,8 @@ export const SETTLE_LIMITS = {
   domains: 30,
   /** gatherings kept in one settlement, past ones included */
   gatherings: 60,
+  /** lane SEC3: gatherings one domain may keep there at once, past ones included, so no domain fills the settlement */
+  gatheringsPerDomain: 12,
   title: 80,
   where: 80,
   bring: 300,
@@ -183,6 +185,8 @@ export const settleStepSchema = z.discriminatedUnion("step", [
   z.object({ step: z.literal("common.set"), house: z.boolean().optional(), school: z.boolean().optional(), grove: z.boolean().optional() }),
   z.object({ step: z.literal("listed.set"), on: z.boolean() }),
   z.object({ step: z.literal("invite.renew") }),
+  // lane SEC3: a new keepers' link; the old one stops at once
+  z.object({ step: z.literal("keeper.renew") }),
   z.object({ step: z.literal("domain.remove"), id: id10 }),
   z.object({
     step: z.literal("gathering.add"),
@@ -213,7 +217,7 @@ export class SettleError extends Error {
 }
 
 /** Steps only a keeper may take. */
-export const KEEPER_STEPS = new Set<SettleStep["step"]>(["rename", "common.set", "listed.set", "invite.renew", "domain.remove"]);
+export const KEEPER_STEPS = new Set<SettleStep["step"]>(["rename", "common.set", "listed.set", "invite.renew", "domain.remove", "keeper.renew"]);
 /** Steps only a joined domain may take. */
 export const DOMAIN_STEPS = new Set<SettleStep["step"]>(["gathering.add", "gathering.answer", "gathering.link", "publicMap.set", "leave"]);
 
@@ -287,6 +291,8 @@ export function applySettleStep(doc: Settlement, step: SettleStep, who: SettleWh
     }
     case "invite.renew":
       return { doc: bump({ ...doc, gens: { ...doc.gens, invite: doc.gens.invite + 1 } }) };
+    case "keeper.renew":
+      return { doc: bump({ ...doc, gens: { ...doc.gens, keeper: doc.gens.keeper + 1 } }) };
     case "domain.remove": {
       const gone = doc.domains.find((d) => d.id === step.id);
       if (!gone) throw new SettleError("not-found");
@@ -298,6 +304,7 @@ export function applySettleStep(doc: Settlement, step: SettleStep, who: SettleWh
       return { doc: bump({ ...doc, domains: doc.domains.map((d) => (d.id === me!.id ? { ...d, onPublicMap: step.on } : d)) }) };
     case "gathering.add": {
       if (doc.gatherings.length >= SETTLE_LIMITS.gatherings) throw new SettleError("full");
+      if (doc.gatherings.filter((x) => x.by === me!.id).length >= SETTLE_LIMITS.gatheringsPerDomain) throw new SettleError("full");
       const g: SettleGathering = { id: ctx.id(), kind: step.kind, date: step.date, title: "", coming: {}, by: me!.id, createdAt: ctx.now };
       if (step.time) g.time = step.time;
       const title = clean(step.title, SETTLE_LIMITS.title);
