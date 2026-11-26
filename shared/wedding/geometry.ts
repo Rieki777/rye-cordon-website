@@ -302,6 +302,7 @@ export function areaWords(m2: number): string {
   if (m2 < 2000) return `${Math.round(m2)} m²`;
   const ha = m2 / 10000;
   const ac = m2 / 4046.86;
-  const r = (n: number) => (n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
+  // two decimals under ten, so 0.95 and 1.05 hectares do not both read as "1 hectare"
+  const r = (n: number) => (n < 10 ? Math.round(n * 100) / 100 : Math.round(n));
   return `${r(ha)} ${r(ha) === 1 ? "hectare" : "hectares"} (${r(ac)} ${r(ac) === 1 ? "acre" : "acres"})`;
 }

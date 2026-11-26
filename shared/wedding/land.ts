@@ -722,8 +722,9 @@ export function forLandDesign(items: ItemIn[]): ItemIn[] {
     .filter((i) => !(i.role === "craft" && i.label === "the crown"))
     .map((i) => {
       const label = i.role === "mound" ? "the mound" : i.role === "feast" ? "the feast" : i.label;
-      const note = i.gift.note?.replace("before the wedding", "before the planting day");
-      return { ...i, label, gift: { ...i.gift, open: false, ...(note ? { note } : {}) } };
+      // a later planting is named by its season, never by an anniversary, and carries no note for a circle that does not exist yet
+      const round = i.round === "First anniversary" ? "A year on" : i.round;
+      return { ...i, label, ...(round ? { round } : {}), gift: { open: false } };
     });
 }
 
