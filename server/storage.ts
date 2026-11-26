@@ -24,13 +24,28 @@ function getClient(): S3Client {
   return _client;
 }
 
+/**
+ * The bucket key a /storage/ path asks for, or null when it is not one this
+ * site serves: outside multiplayer/, a traversal, or a malformed escape like
+ * %zz (decoding that throws, and a throw in an async handler would take the
+ * whole server down).
+ */
+export function storageKey(raw: string): string | null {
+  let key: string;
+  try {
+    key = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  return key.startsWith("multiplayer/") && !key.includes("..") ? key : null;
+}
+
 export function registerStorageRoutes(app: Express) {
   app.get(/^\/storage\/(.+)$/, async (req: Request, res: Response) => {
-    const raw = req.params[0] ?? "";
-    const key = decodeURIComponent(raw);
+    const key = storageKey(req.params[0] ?? "");
 
     // Only serve this site's own prefix, and never traversal keys.
-    if (!key.startsWith("multiplayer/") || key.includes("..")) {
+    if (!key) {
       res.status(404).send("Not found");
       return;
     }
