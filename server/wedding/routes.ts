@@ -25,6 +25,7 @@ import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { mountCommons } from "./commons";
 import { mountPhotos, photoIds } from "./photos";
 import { mountDownload } from "./download";
+import { mountSettlements, type SettleOptions } from "./settlement";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
 import {
@@ -734,6 +735,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     fail,
     over: (wid) => limiter.over("neighbors", wid),
   });
+
+  /* ---- settlements of many domains (lane SETTLE): their own routes, /api/w/settle and /api/space/settlements, mounted before the commons' catch-all ---- */
+  mountSettlements({ app, repo, store, mailer, now, ctx: ctxNow, auth, pending, ...(opts as { settle?: SettleOptions }).settle });
 
   /* ---- the commons: share a design with everyone, and the public library under /api/space ---- */
   const commons = mountCommons({
