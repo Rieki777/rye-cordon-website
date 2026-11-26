@@ -203,6 +203,23 @@ describe("a person designing alone", () => {
   });
 });
 
+describe("a nudge that points at a part of Living on it (lane FINAL2)", () => {
+  it("names the section to bring into view, so the tap never does nothing", () => {
+    const want: Record<string, string> = { kin: "kin-title", "for-whom": "forwhom", journal: "live-journal", years: "live-years" };
+    let seen = 0;
+    for (const d of [landDesign("bare"), landDesign("hectare"), halfGrown()]) {
+      for (const day of ["2026-11-26", "2027-02-10", "2027-05-01", "2027-08-15"]) {
+        for (const n of todayNudges(view(d), day)) {
+          if (!(n.kind in want)) continue;
+          seen++;
+          expect(n.go).toMatchObject({ stage: "living", anchor: want[n.kind] });
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+});
+
 describe("the season, in every climate", () => {
   const DATES = ["2026-01-15", "2026-04-20", "2026-07-15", "2026-10-15"];
   for (const climate of CLIMATES) {

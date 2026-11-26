@@ -479,20 +479,28 @@ export default function Library() {
     if (!r) return;
     setEdges({ left: r.scrollLeft > 2, right: r.scrollLeft + r.clientWidth < r.scrollWidth - 2 });
   }, []);
-  useEffect(() => {
+  const placeTabs = useCallback(() => {
     const r = row.current;
     const el = refs.current[tab];
-    if (r && el) {
-      const pad = 32;
-      if (el.offsetLeft - pad < r.scrollLeft) r.scrollLeft = Math.max(0, el.offsetLeft - pad);
-      else if (el.offsetLeft + el.offsetWidth + pad > r.scrollLeft + r.clientWidth) r.scrollLeft = el.offsetLeft + el.offsetWidth + pad - r.clientWidth;
+    if (r && el && r.scrollWidth > r.clientWidth + 2) {
+      // the first tab left in view begins whole, never cut mid-word: the chosen one, or a whole tab before it
+      const least = el.offsetLeft + el.offsetWidth + 32 - r.clientWidth;
+      const whole = Object.values(refs.current).find((t) => !!t && t.offsetLeft >= least);
+      r.scrollLeft = el.offsetLeft - 8 < r.scrollLeft || least <= 0 ? Math.max(0, Math.min(el.offsetLeft - 8, r.scrollLeft)) : whole && whole.offsetLeft <= el.offsetLeft ? whole.offsetLeft : least;
     }
     readEdges();
   }, [tab, readEdges]);
   useEffect(() => {
-    window.addEventListener("resize", readEdges);
-    return () => window.removeEventListener("resize", readEdges);
-  }, [readEdges]);
+    placeTabs();
+    // the web fonts can widen the tabs a moment later: place them again once they are in
+    let alive = true;
+    void document.fonts?.ready.then(() => alive && placeTabs());
+    window.addEventListener("resize", placeTabs);
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", placeTabs);
+    };
+  }, [placeTabs]);
 
   const onKey = (e: KeyboardEvent, i: number) => {
     const to = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
@@ -538,7 +546,7 @@ export default function Library() {
             </button>
           ))}
         </div>
-        {edges.left ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] left-0 top-0 w-8 bg-gradient-to-r from-[var(--wr-paper)] to-transparent" /> : null}
+        {edges.left ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] left-0 top-0 w-12 bg-gradient-to-r from-[var(--wr-paper)] from-40% to-transparent" /> : null}
         {edges.right ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] right-0 top-0 w-8 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
         </div>
         <div role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`} tabIndex={0} className="outline-none">
