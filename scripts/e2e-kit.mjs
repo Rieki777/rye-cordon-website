@@ -145,7 +145,7 @@ export const PHONE = { ...devices["iPhone 13"], reducedMotion: "reduce" };
 
 export const opened = [];
 export async function person(opts, tag) {
-  const ctx = await browser.newContext(opts);
+  const ctx = await browser.newContext({ bypassCSP: true, ...opts });
   ctx.setDefaultTimeout(10000);
   const page = await ctx.newPage();
   const errors = [];

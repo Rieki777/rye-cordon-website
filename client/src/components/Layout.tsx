@@ -485,7 +485,7 @@ export default function Layout({ children }: LayoutProps) {
             whileTap={{ scale: 0.9 }}
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
-              night ? "bg-[#24261d] text-[#f8f2e3] hover:bg-[#7a5230]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
+              night ? "bg-[#24261d] text-[#f8f2e3] border-[1.5px] border-[#e2b457] shadow-[0_0_0_3px_rgba(248,242,227,0.25)] hover:bg-[#7a5230]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
             }`}
             aria-label="Back to top"
           >

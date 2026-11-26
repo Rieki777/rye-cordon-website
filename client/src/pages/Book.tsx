@@ -23,6 +23,7 @@ import GlassCard from "@/components/GlassCard";
 import NeighborGoodMap from "@/components/NeighborGoodMap";
 import { editions, readingMinutes } from "@/data/books";
 import { trpc } from "@/lib/trpc";
+import { bookSrcSet } from "@/lib/bookImage";
 
 const ASSETS = "/storage/multiplayer/legacy";
 const BG = "/images/bg/book.webp";
@@ -104,7 +105,7 @@ function DownloadGate() {
         The whole book is free to read right here, no email needed. If you want
         the PDFs to keep or print, drop your address and they are yours.
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <div className="relative flex-1">
           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
           <input
@@ -188,6 +189,8 @@ export default function Book() {
                   <div className="relative">
                     <img
                       src={edition.cover}
+                      srcSet={bookSrcSet(edition.cover)}
+                      sizes="(max-width: 767px) 92vw, 420px"
                       alt={edition.title}
                       className={`w-full h-48 md:h-56 object-cover ${
                         readable ? "" : "grayscale-[35%] opacity-80"

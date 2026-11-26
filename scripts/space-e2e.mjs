@@ -885,7 +885,7 @@ async function hectare() {
     must(mine.status() === 200, `the partner cannot read the private photo (${mine.status()})`);
     const theirs = await hh.ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": hh.sid } });
     must(theirs.status() === 404, `a household reads a private note's photo (${theirs.status()})`);
-    const none = await (await browser.newContext()).request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": sid } });
+    const none = await (await browser.newContext({ bypassCSP: true })).request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": sid } });
     must(none.status() >= 400, `no session reads the photo (${none.status()})`);
     const seen = JSON.stringify((await viewOf(hh.ctx, hh.sid)).after);
     must(!seen.includes(id) && !seen.includes("A private picture"), "the household's view carries the private note");
@@ -1039,7 +1039,7 @@ async function hectare() {
     if (on.ok()) {
       const key = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).guest;
       if (key) {
-        const guest = await browser.newContext();
+        const guest = await browser.newContext({ bypassCSP: true });
         opened_(guest);
         const o = await guest.request.post(`${BASE}/api/w/open`, { data: { key } });
         if (o.ok()) views.push(["a guest", await raw(guest, (await o.json()).sid)]);
