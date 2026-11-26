@@ -15,6 +15,19 @@ import { eveList, plantCounts, plantingWindow } from "@shared/wedding/land";
 import { seasonOn } from "@shared/wedding/year";
 import { countSentence, dayWords } from "./helpers";
 
+/**
+ * The season the eve is painted in: by the month, the way gardeners count it
+ * (March is spring in the north), so an early spring planting shows its first
+ * green instead of bare winter limbs.
+ */
+export function eveSeason(ymd: string, hemisphere: "N" | "S"): "spring" | "summer" | "autumn" | "winter" {
+  const m = Number(ymd.slice(5, 7));
+  if (!(m >= 1 && m <= 12)) return seasonOn(ymd, hemisphere);
+  const north = (["winter", "winter", "spring", "spring", "spring", "summer", "summer", "summer", "autumn", "autumn", "autumn", "winter"] as const)[m - 1];
+  if (hemisphere === "N") return north;
+  return ({ winter: "summer", spring: "autumn", summer: "winter", autumn: "spring" } as const)[north];
+}
+
 export default function EveStage() {
   const { view } = useWedding();
   if (view.role !== "partner") return <Page title="This page is for the couple" lead="The eve is planned by the two partners." />;
@@ -44,7 +57,7 @@ function Eve() {
           <MapFrame plan={view.plan}>
             <LandMap
               plan={view.plan}
-              season={view.day.date ? seasonOn(view.day.date, view.plan.land.hemisphere) : "spring"}
+              season={view.day.date ? eveSeason(view.day.date, view.plan.land.hemisphere) : "spring"}
               years={0}
               mood="dusk"
               label="The land from above on the evening before, with lanterns lit at the house and the mound and fireflies over the meadow."
