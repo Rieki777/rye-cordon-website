@@ -37,7 +37,7 @@
  */
 
 import {
-  ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
+  noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
 } from "./e2e-kit.mjs";
@@ -792,6 +792,11 @@ async function weddingX() {
     await goStage(h1, "day");
     await h1.waitForTimeout(350);
     await axeScan(h1, "X household /day", 1280);
+  });
+  await check("no Refused to execute on the day page, Where your things go, the love story with its chart", pa, async () => {
+    noCspRefusal(pa, "the partners' pages");
+    noCspRefusal(h1, "the household's pages");
+    noCspRefusal(h2, "the household's pages");
   });
   await check("axe: X elder /elders", pe, async () => {
     await pe.reload();

@@ -38,7 +38,7 @@
  */
 
 import {
-  BASE, beginReady, closeShare, fromMapFit, KNOWN_FIT, keepLink, openShare, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
+  noCspRefusal, BASE, beginReady, closeShare, fromMapFit, KNOWN_FIT, keepLink, openShare, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
 } from "./e2e-kit.mjs";
 
@@ -1229,6 +1229,10 @@ async function hectare() {
     await hh.page.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
     await hh.page.locator("[data-where-row]").first().waitFor();
     must((await hh.page.getByRole("switch", { name: "Show where I am" }).count()) === 0 && (await hh.page.locator("a[data-maps-link]").count()) === 0, "the household's page still offers the dot or Google Maps");
+  });
+  await check("no Refused to execute on the day page, Where your things go, the dot, the grove's page and the family tree's page", pg, async () => {
+    noCspRefusal(pg, "the partners' pages");
+    noCspRefusal(hh.page, "the household's pages");
   });
   await check("Download everything is a zip: the file starts with PK and is more than a few hundred bytes, a household cannot ask for it, and the Settings button gives a .zip", pg, async () => {
     const r = await ctx.request.get(`${BASE}/api/w/download`, { headers: { "X-Wedding": sid } });

@@ -43,6 +43,7 @@ const ROUTES = [
 
 const browser = await chromium.launch();
 const failures = [];
+const watch = (page, label) => page.on("console", (m) => { if (/Refused to execute/i.test(m.text())) failures.push(`${label}: the console says ${m.text().slice(0, 160)}`); });
 const pages = { routes: 0, flows: 0 };
 
 /** Run axe on the page as it is now and note what is serious or critical. */
@@ -71,9 +72,9 @@ async function step(label, fn) {
 }
 
 /** A newly begun design's Begin button rests for its first seconds, and a form sent sooner is taken for a bot's. */
-const begin = async (page, name) => {
+const begin = async (page, name, click = true) => {
   await page.waitForFunction((src) => [...document.querySelectorAll("button")].some((b) => new RegExp(src).test((b.textContent ?? "").trim()) && !b.disabled), name, { timeout: 30000 });
-  await page.getByRole("button", { name: new RegExp(name) }).click();
+  if (click) await page.getByRole("button", { name: new RegExp(name) }).click();
 };
 const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 
@@ -84,8 +85,9 @@ const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 async function hectare(width) {
   const phone = width < 1024;
   const at = (s) => `${width}px ${s}`;
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", bypassCSP: true });
   const page = await ctx.newPage();
+  watch(page, `${width}px`);
   let sid = null;
   const ok = await step(at("/design (a new hectare)"), async () => {
     await page.goto(`${BASE}/w/new?way=land`, { waitUntil: "load", timeout: 60000 });
@@ -148,8 +150,9 @@ async function hectare(width) {
   });
   if (key) {
     await step(at("a household's /day, Where your things go (nothing chosen yet)"), async () => {
-      const hctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+      const hctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", bypassCSP: true });
       const hp = await hctx.newPage();
+  watch(hp, `${width}px`);
       await hp.goto(`${BASE}/w?to=day#${key}`, { waitUntil: "load", timeout: 60000 });
       await hp.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor({ timeout: 20000 });
       await hp.waitForTimeout(1200);
@@ -190,12 +193,13 @@ async function hectare(width) {
 /** A wedding: the partners' day page and Share locations, and the love story with a Human Design and Gene Keys chart showing. */
 async function wedding(width) {
   const at = (s) => `${width}px ${s}`;
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", bypassCSP: true });
   const page = await ctx.newPage();
+  watch(page, `${width}px`);
   let sid = null;
   const ok = await step(at("a new wedding"), async () => {
     await page.goto(`${BASE}/w/new?way=wedding`, { waitUntil: "load", timeout: 60000 });
-    await begin(page, "^Begin, and invite");
+    await begin(page, "^Begin, and invite", false);
     await page.getByRole("group", { name: "You are" }).getByRole("button", { name: "God", exact: true }).click();
     await page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: "Goddess", exact: true }).click();
     await page.getByLabel("Your name, if you like").fill("Asha");
@@ -242,8 +246,9 @@ async function wedding(width) {
 }
 
 async function atWidth(width) {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce", bypassCSP: true });
   const page = await ctx.newPage();
+  watch(page, `${width}px`);
   for (const route of ROUTES) {
     await page.goto(BASE + route, { waitUntil: "load", timeout: 60000 });
     await page.waitForTimeout(2000); // let entrance animations finish

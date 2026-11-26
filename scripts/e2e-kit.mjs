@@ -89,6 +89,11 @@ export async function until(fn, ms, what) {
   }
 }
 
+/** The pages this person has visited logged no "Refused to execute" console error. */
+export function noCspRefusal(page, where) {
+  must(!page.__csp.length, `${where}: the console says ${page.__csp[0]}`);
+}
+
 export const text = (page) => page.locator("body").innerText();
 export const mainText = (page) => page.locator("#main-content").innerText();
 
@@ -140,12 +145,12 @@ export async function axeScan(page, label, width) {
 /* ------------------------------------------------------------ the browser */
 
 export const browser = await chromium.launch();
-export const DESK = { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" };
-export const PHONE = { ...devices["iPhone 13"], reducedMotion: "reduce" };
+export const DESK = { bypassCSP: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" };
+export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: "reduce" };
 
 export const opened = [];
 export async function person(opts, tag) {
-  const ctx = await browser.newContext({ bypassCSP: true, ...opts });
+  const ctx = await browser.newContext({ ...opts, bypassCSP: true });
   ctx.setDefaultTimeout(10000);
   const page = await ctx.newPage();
   const errors = [];
@@ -163,6 +168,9 @@ export async function person(opts, tag) {
     page.__net.push(`${((Date.now() - t0) / 1000).toFixed(1)}s ${r.request().method()} ${r.url().replace(BASE, "")} ${r.status()} ${(r.request().postData() ?? "").slice(0, 60)}`);
     if (page.__net.length > 14) page.__net.shift();
   });
+  // a Content-Security-Policy refusal is a real break in the app, even with bypassCSP on the context (which only lets axe run)
+  page.__csp = [];
+  page.on("console", (m) => { if (/Refused to execute/i.test(m.text())) page.__csp.push(m.text().slice(0, 200)); });
   page.__tag = tag;
   page.__phone = !!opts.isMobile;
   opened.push(ctx);
