@@ -21,17 +21,19 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
-import { defaultGate } from "@shared/wedding/land";
+import { defaultGate, organicLand, reshape } from "@shared/wedding/land";
+import { onTheLand, shapeIsSoft } from "@shared/wedding/geometry";
+import { landSeed, outlineSeed, readTries, shapeNow } from "@/components/wedding/plan/helpers";
 import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin, SLOPE_CAUTION, SLOPE_INVITE, slopeWords } from "@shared/wedding/place";
 import { sunHere, type SunHere } from "@shared/wedding/sun";
-import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type Place, type PlaceFacts } from "@shared/wedding/types";
+import { COMPASS, LIMITS, type Climate, type Compass, type Land, type LandMode, type Place, type PlaceFacts, type Point } from "@shared/wedding/types";
 
 /* ---------------- courting the land, and walking it before it is drawn ---------------- */
 
 /** How the books tell the finding of a place. Close paraphrase, with book and chapter. */
 export const courtingCanon = (isLand: boolean): CanonData => ({
   paraphrase: [
-    "In the books, two people who want to make a Space of Love do not pick a place from a map. They walk the land around their two villages and wait to see which hectare calls to them. When they find one they sit there together, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land as much as each other.",
+    "In the books, two people who want to make a Space of Love walk the land around their two villages and wait to see which hectare calls to them. When they find one they sit there together, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land as much as each other.",
     "In the telling of one couple, they walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, looked at each other, and knew.",
     "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
   ],
@@ -283,12 +285,19 @@ const MODES: { value: LandMode; label: string }[] = [
   { value: "dream", label: "Our dream place" },
 ];
 
-const SIZES = [
-  { value: "hectare", label: "One hectare", sub: "100 by 100 m. The books' ideal", w: 100, d: 100 },
-  { value: "half", label: "Half a hectare", sub: "70 by 70 m", w: 70, d: 70 },
-  { value: "garden", label: "A large garden", sub: "30 by 40 m", w: 30, d: 40 },
-  { value: "yard", label: "A backyard", sub: "10 by 15 m", w: 10, d: 15 },
+/** Sizes are said as room, not as a box: each makes a land of that many square meters, with a soft line. */
+const SIZE_PRESETS = [
+  { value: "hectare", label: "About a hectare", area: 10000, ideal: true },
+  { value: "half", label: "Half a hectare", area: 5000, ideal: false },
+  { value: "garden", label: "A large garden", area: 1200, ideal: false },
+  { value: "yard", label: "A backyard", area: 150, ideal: false },
 ] as const;
+const SIZE_ASPECT = 150 / 110;
+const sizeFrame = (area: number, seed: string) => {
+  const o = organicLand(seed, area, SIZE_ASPECT);
+  return { w: o.widthM, d: o.depthM };
+};
+const r1 = (n: number) => Math.round(n * 10) / 10;
 
 const CLIMATES: { value: Climate; label: string; line: string }[] = [
   { value: "cold", label: "Cold", line: "Long winters and short summers, with deep frost." },
@@ -815,7 +824,10 @@ export default function PlaceStage() {
   const land = view.plan.land;
   const hasDesign = view.plan.items.length > 0;
 
-  const preset = SIZES.find((s) => s.w === land.widthM && s.d === land.depthM)?.value;
+  const seed = landSeed(view.plan.id);
+  const sizes = SIZE_PRESETS.map((z) => ({ ...z, ...sizeFrame(z.area, seed) }));
+  const preset = sizes.find((z) => Math.abs(z.w - land.widthM) < 0.06 && Math.abs(z.d - land.depthM) < 0.06)?.value;
+  const [sizeSaid, setSizeSaid] = useState("");
   const [ownOpen, setOwnOpen] = useState(false);
   const own = ownOpen || !preset;
   const [w, setW] = useState(String(land.widthM));
@@ -825,10 +837,62 @@ export default function PlaceStage() {
   const [newName, setNewName] = useState("");
   const [fresh, setFresh] = useState(0);
 
+  /**
+   * One land.set carries the new frame together with a line and a gate that
+   * fit it, so the server never sees a line left outside the frame. A shape
+   * the person chose keeps its kind of shape; a line they drew or traced is
+   * stretched with the frame and kept.
+   */
   const setSize = async (nw: number, nd: number) => {
-    const next = { ...land, widthM: nw, depthM: nd };
-    await act({ step: "land.set", widthM: nw, depthM: nd, gate: defaultGate(next) });
+    const old = land;
+    const sx = nw / old.widthM;
+    const sy = nd / old.depthM;
+    const known = shapeNow(old, view.plan.id, readTries(view.plan.id));
+    // a soft line is a dreamed shape, which stretches and stays itself; a line with true corners is theirs
+    const scaleGate = { x: old.gate.x * sx, y: old.gate.y * sy };
+    let boundary: Point[];
+    let soft: boolean;
+    let gate: Point;
+    const traced = !!old.boundary && !known && !old.boundarySoft;
+    if (old.boundary && !known) {
+      boundary = old.boundary.map((q) => ({ x: r1(q.x * sx), y: r1(q.y * sy) }));
+      soft = !!old.boundarySoft;
+      gate = { x: r1(scaleGate.x), y: r1(scaleGate.y) };
+    } else {
+      const shape = known?.shape ?? "coast";
+      const r = reshape({ widthM: nw, depthM: nd, gate: scaleGate }, outlineSeed(view.plan.id, known?.n ?? 0), shape);
+      boundary = r.boundary ?? [];
+      soft = shapeIsSoft(shape);
+      gate = r.gate;
+    }
+    const r = await act({ step: "land.set", widthM: nw, depthM: nd, boundary, boundarySoft: soft, gate });
     setPending(null);
+    if (!r) {
+      setSizeSaid("");
+      return;
+    }
+    let said = traced ? "The land is resized, and the line you drew was kept and stretched to fit." : "The land is resized, and it keeps its shape.";
+    // a small design grows with the land, so nothing is left in a corner
+    const growing = nw > old.widthM || nd > old.depthM;
+    const things = view.plan.items.filter((it) => it.at || it.row || it.path);
+    if (growing && things.length > 0 && things.length <= 40) {
+      const frame = { widthM: nw, depthM: nd, boundary };
+      const fit = (q: Point): Point => {
+        const m = { x: r1(q.x * sx), y: r1(q.y * sy) };
+        return onTheLand(frame, m) ? m : q;
+      };
+      for (const it of things) {
+        await act({
+          step: "item.update",
+          id: it.id,
+          patch: { ...(it.at ? { at: fit(it.at) } : {}), ...(it.row ? { row: fit(it.row) } : {}), ...(it.path ? { path: it.path.map(fit) } : {}) },
+        });
+      }
+      said += " What stood on it moved outward with it.";
+    } else if (growing && things.length > 40) {
+      said += " Your plants stayed where they are.";
+    }
+    setSizeSaid(said);
   };
   // shrinking land that already has a design moves plants inward, so ask first
   const askSize = (nw: number, nd: number) => {
@@ -980,8 +1044,8 @@ export default function PlaceStage() {
           <Segmented
             label="Size"
             options={[
-              ...SIZES.map((s) => ({ value: s.value as string, label: s.label, sub: s.sub })),
-              { value: "own", label: "Our own size", sub: `${Math.round(land.widthM)} by ${Math.round(land.depthM)} m` },
+              ...sizes.map((z) => ({ value: z.value as string, label: z.label, sub: `About ${Math.round(z.w)} by ${Math.round(z.d)} m${z.ideal ? ". The books' ideal" : ""}` })),
+              { value: "own", label: isLand ? "My own size" : "Our own size", sub: `${Math.round(land.widthM)} by ${Math.round(land.depthM)} m` },
             ]}
             value={own ? "own" : preset}
             onChange={(v) => {
@@ -993,8 +1057,8 @@ export default function PlaceStage() {
               }
               setOwnOpen(false);
               setPending(null);
-              const s = SIZES.find((x) => x.value === v)!;
-              askSize(s.w, s.d);
+              const z = sizes.find((x) => x.value === v)!;
+              askSize(z.w, z.d);
             }}
           />
           {own ? (
@@ -1015,10 +1079,13 @@ export default function PlaceStage() {
               </ButtonRow>
             </div>
           ) : null}
+          <p className="wr-hint mt-2" role="status" aria-live="polite">
+            {sizeSaid}
+          </p>
           {pending ? (
             <Notice tone="ask" title="Smaller land">
               <p className="m-0">
-                You already have a design. On {pending.w} by {pending.d} meters, plants that fall outside move inward to stay on the land. Nothing is lost, but some may now stand close together.
+                You already have a design. On this smaller land, plants that fall outside move inward to stay on it. Nothing is lost, but some may now stand close together.
               </p>
               <ButtonRow className="mt-2">
                 <Button onClick={() => void setSize(pending.w, pending.d)}>Make it smaller</Button>

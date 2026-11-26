@@ -28,6 +28,9 @@ import { LIMITS, type Climate, type Links, type Word } from "@shared/wedding/typ
 import { getDesign } from "./commonsApi";
 import "@/styles/wedding.css";
 
+/** Said truthfully: the smallest map is five meters across, so a pot gets a small corner of it. */
+const SIZE_SAYS: Partial<Record<StarterId, string>> = { pot: "A small corner, on the smallest map I draw" };
+
 const WORDS = [
   { value: "Goddess" as Word, label: "Goddess" },
   { value: "God" as Word, label: "God" },
@@ -377,7 +380,7 @@ function NewInner() {
               Starting from {shared.design.title}, a design shared by {shared.design.by ? shared.design.by : "someone in the library"}.
             </p>
             <p className="wr-hint mt-1">
-              You get its land and its plants as a copy of your own, with nothing offered as a gift. Change anything you like. It stays private to you.
+              You get its land and its plants as a copy of your own. Change anything you like. It stays private to you.
             </p>
           </Card>
         ) : null}
@@ -413,7 +416,7 @@ function NewInner() {
                       />
                       <span>
                         <span className="block text-[1.1rem] font-semibold leading-snug">{st.name}</span>
-                        <span className="block text-[0.95rem] text-[var(--wr-soft)]">{st.size}</span>
+                        <span className="block text-[0.95rem] text-[var(--wr-soft)]">{SIZE_SAYS[st.id] ?? st.size}</span>
                       </span>
                     </span>
                     <span className="block text-[1rem] leading-snug">{st.line}</span>

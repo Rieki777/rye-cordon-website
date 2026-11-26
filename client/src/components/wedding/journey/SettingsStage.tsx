@@ -335,9 +335,12 @@ export default function SettingsStage() {
       )}
 
       {alone ? (
-        <div className="mt-4">
-          <WhoIHopeToMeet />
-        </div>
+        <details className="mt-4 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
+          <summary className="flex min-h-[44px] cursor-pointer items-center text-[1rem] font-medium">If I would like to say who I hope to meet</summary>
+          <div className="mt-2">
+            <WhoIHopeToMeet />
+          </div>
+        </details>
       ) : null}
 
       {isLand ? null : (

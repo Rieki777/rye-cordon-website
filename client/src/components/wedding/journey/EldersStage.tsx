@@ -26,7 +26,7 @@ const ABOUT: Item["role"][] = ["family-tree", "great-tree", "child-tree", "orcha
 
 const aboutOptions = (plan: Plan) =>
   plan.items
-    .filter((i) => i.at && (ROLE_KIND[i.role] === "place" || ABOUT.includes(i.role)))
+    .filter((i) => i.at)
     .map((i) => {
       const n = itemName(i);
       return { value: i.id, label: i.label && i.label.toLowerCase() !== n.toLowerCase() ? `${n}: ${i.label}` : n };
@@ -154,7 +154,7 @@ function ElderFace() {
                 await send(chosen.at, chosen.id);
               }}
             >
-              <Select label="Leave a thought about" hint={options.length ? undefined : "The plan has no places or trees yet. Tap the map to leave a thought on the land."} value={about} onChange={(e) => setAbout(e.target.value)}>
+              <Select label="Leave a thought about" hint={options.length ? undefined : "Nothing is placed on the land yet. Tap the map to leave a thought on the land."} value={about} onChange={(e) => setAbout(e.target.value)}>
                 <option value="">Choose one</option>
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -163,14 +163,14 @@ function ElderFace() {
                 ))}
               </Select>
               <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.name} autoComplete="name" />
-              <TextArea label="Your thought" value={text} onChange={(e) => setText(e.target.value)} maxLength={LIMITS.note} rows={4} />
+              <TextArea label="Your thought" value={text} onChange={(e) => { setText(e.target.value); setThanks(false); }} maxLength={LIMITS.note} rows={4} />
               <ButtonRow className="mt-3">
                 <Button type="submit" disabled={!chosen?.at || !name.trim() || !text.trim()} aria-describedby="elder-need">
                   Leave this with them
                 </Button>
               </ButtonRow>
               <p className="wr-hint mt-2" id="elder-need" role="status">
-                {!chosen?.at ? "Choose a place or a tree above, or tap the map." : !name.trim() ? "Add your name to leave this." : !text.trim() ? "Write a few words to leave this." : ""}
+                {thanks ? "Left with them. Thank you." : !chosen?.at ? "Choose a place or a tree above, or tap the map." : !name.trim() ? "Add your name to leave this." : !text.trim() ? "Write a few words to leave this." : ""}
               </p>
             </form>
           </Card>
@@ -360,7 +360,11 @@ function CoupleFace() {
                       {s.decided !== "accepted" ? (
                         <Button onClick={() => void act({ step: "suggestion.decide", id: s.id, accept: true })}>Take it up</Button>
                       ) : null}
-                      {s.decided !== "declined" ? (
+                      {s.decided === "accepted" ? (
+                        <Button variant="quiet" onClick={() => void act({ step: "suggestion.decide", id: s.id, accept: false })}>
+                          Set this down after all
+                        </Button>
+                      ) : s.decided !== "declined" ? (
                         <Button variant="outline" onClick={() => void act({ step: "suggestion.decide", id: s.id, accept: false })}>
                           Thank them, not now
                         </Button>

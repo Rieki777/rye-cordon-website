@@ -46,20 +46,39 @@ const WATER = "#5c9aab";
 const BUILT = "#8a6b43";
 const AREA = "#b9a77f";
 
+/** A closed line drawn as one soft curve through the midpoints of its sides. */
+function softLoop(pts: [number, number][]): string {
+  const n = pts.length;
+  if (n < 3) return "";
+  const mid = (a: [number, number], b: [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const start = mid(pts[n - 1], pts[0]);
+  let d = `M${start[0]},${start[1]}`;
+  for (let i = 0; i < n; i++) {
+    const m = mid(pts[i], pts[(i + 1) % n]);
+    d += `Q${pts[i][0]},${pts[i][1]} ${m[0]},${m[1]}`;
+  }
+  return d + "Z";
+}
+
 export function Thumbnail({ thumb }: { thumb: Thumb | null }) {
   if (!thumb) return <div aria-hidden className="h-full w-full bg-[var(--wr-sage)]" />;
   const min = Math.max(thumb.w, thumb.d) * 0.012;
-  const outline = thumb.boundary ? thumb.boundary.map(([x, y]) => `${x},${y}`).join(" ") : null;
+  const path = thumb.boundary ? softLoop(thumb.boundary) : `M0,0H${thumb.w}V${thumb.d}H0Z`;
   return (
-    <svg viewBox={`0 0 ${thumb.w} ${thumb.d}`} preserveAspectRatio="xMidYMid meet" aria-hidden focusable="false" className="block h-full w-full" style={{ background: "#E4EDD6" }}>
-      {outline ? <polygon points={outline} fill="#f1f4e4" stroke={AREA} strokeWidth={min * 0.6} /> : <rect x={0} y={0} width={thumb.w} height={thumb.d} fill="#f1f4e4" stroke={AREA} strokeWidth={min * 0.6} />}
+    <svg viewBox={`0 0 ${thumb.w} ${thumb.d}`} preserveAspectRatio="xMidYMid meet" aria-hidden focusable="false" className="block h-full w-full" style={{ background: "#dfe8c0" }}>
+      <path d={path} fill="#e9f0cf" stroke="#9aa86a" strokeWidth={min * 1.6} strokeLinejoin="round" />
       {thumb.lines.map((l, i) => (
-        <polyline key={i} points={l.pts.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke={l.k === "creek" ? WATER : l.k === "swale" ? "#2f8a84" : "#d9c08b"} strokeWidth={min * (l.k === "creek" ? 1.2 : 0.8)} strokeLinecap="round" strokeLinejoin="round" />
+        <polyline key={i} points={l.pts.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke={l.k === "creek" ? WATER : l.k === "swale" ? "#2f8a84" : "#d9c08b"} strokeWidth={min * (l.k === "creek" ? 1.4 : 0.9)} strokeLinecap="round" strokeLinejoin="round" />
       ))}
       {thumb.marks.map(([x, y, r, k], i) => {
-        const rr = Math.max(r, min);
+        const rr = Math.max(r, min * 1.1);
         const fill = k <= 9 ? LAYER_LEAF[k as Layer] : k === 10 ? WATER : k === 11 ? BUILT : AREA;
-        return <circle key={i} cx={x} cy={y} r={rr} fill={fill} fillOpacity={k === 12 ? 0.45 : 0.85} />;
+        return (
+          <g key={i}>
+            {k <= 9 ? <circle cx={x + rr * 0.18} cy={y + rr * 0.22} r={rr} fill="#2b2419" fillOpacity={0.13} /> : null}
+            <circle cx={x} cy={y} r={rr} fill={fill} fillOpacity={k === 12 ? 0.45 : 0.88} stroke={k <= 9 ? "#fbf6ea" : "none"} strokeOpacity={0.55} strokeWidth={min * 0.35} />
+          </g>
+        );
       })}
     </svg>
   );
@@ -401,7 +420,7 @@ function Wild() {
   return (
     <div>
       <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
-        Who can live beside you, the job each one does on a homestead, and the home each one needs. Owls for mice, bats for mosquitoes, frogs for slugs. They come and go as they please. Nothing here is about keeping or handling an animal, and nothing is a promise of a result.
+        Who can live beside you, how each one lives, and the home each one needs. They come and go as they please. Nothing here is about keeping or handling an animal, and nothing is a promise of a result.
       </p>
       <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">These are written from ordinary natural history, and shared under {NEIGHBOR_LICENSE}.</p>
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">

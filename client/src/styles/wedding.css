@@ -915,7 +915,7 @@ textarea.wr-input {
 .wr-shell {
   box-sizing: border-box;
   min-height: 100vh;
-  padding: 64px 0 56px;
+  padding: 64px 0 104px;
   background: #fbf6ea;
   color: var(--wr-ink);
 }

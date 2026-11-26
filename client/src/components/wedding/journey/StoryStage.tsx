@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Button, ButtonRow, CanonPanel, Card, Check, Field, Notice, Page, Segmented, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
+import { welcomeKey } from "@/components/wedding/journey/welcome";
 import { useStage } from "@/components/wedding/nav";
 import { WhoIHopeToMeetBody } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
@@ -101,9 +102,6 @@ const WORDS = [
 ];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function welcomeKey(planId: string) {
-  return `wr-welcomed-${planId}`;
-}
 
 export default function StoryStage() {
   const { view, act, sample, links } = useWedding();

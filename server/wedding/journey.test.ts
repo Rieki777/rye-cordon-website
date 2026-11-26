@@ -147,7 +147,7 @@ describe("the story stage", () => {
 describe("the place stage", () => {
   const html = stage(h(PlaceStage), "place");
   it("lists the hectare as the books' ideal", () => {
-    expect(html).toContain("One hectare");
+    expect(html).toContain("About a hectare");
     expect(html).toContain("The books&#x27; ideal");
   });
   it("has the four ways in, the place log and the land's facts", () => {
@@ -253,7 +253,9 @@ describe("Space of Love, the app's home", () => {
     expect(html).toMatch(/href="\/w"/);
     expect(html).toMatch(/href="\/games\/wedding\/sample"/);
     expect(html).toContain("What is here today");
-    expect(html).toContain("What is coming");
+    // everything promised is here now, so nothing is listed as coming
+    expect(SPACE.coming.length).toBe(0);
+    expect(html).not.toContain("What is coming");
     expect(html).toContain("Plant guilds");
     expect(html).toContain("wild neighbors");
     expect(html).toContain("shared library");
@@ -896,7 +898,8 @@ describe("the new page offers the starters and a shared design", () => {
     expect(html.indexOf("What do you call this land?")).toBeLessThan(html.indexOf("Where shall we begin?"));
     for (const s of STARTERS) {
       expect(html).toContain(s.name);
-      expect(html).toContain(s.size);
+      // the pot's card says plainly that the smallest map is five meters across
+      expect(html).toContain(s.id === "pot" ? "A small corner, on the smallest map I draw" : s.size);
     }
     expect(count(html, /type="radio"/g)).toBe(5);
     expect(html).toContain("even in a pot on a balcony");

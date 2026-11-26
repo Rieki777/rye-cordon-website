@@ -12,7 +12,8 @@ import { useLocation } from "wouter";
 import EnterHelp from "@/components/wedding/journey/EnterHelp";
 import { Fallback } from "@/components/wedding/journey/Shell";
 import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/store";
-import { homeStage } from "@shared/wedding/stages";
+import { landingStage } from "@/components/wedding/journey/welcome";
+import { preloadStage } from "./registry";
 import "@/styles/wedding.css";
 
 export default function Enter() {
@@ -27,6 +28,8 @@ export default function Enter() {
       return;
     }
     let alive = true;
+    // the design is where nearly everyone lands: fetch it while the key is being traded
+    preloadStage("design");
     void weddingApi.open(how).then((r) => {
       if (!alive) return;
       if (!r.ok) {
@@ -35,7 +38,9 @@ export default function Enter() {
       }
       const { sid, view } = r.data;
       firstViews.set(sid, view);
-      const to = `/w/${sid}/${homeStage(view.role)}`;
+      const stage = landingStage(view);
+      preloadStage(stage);
+      const to = `/w/${sid}/${stage}`;
       // partners get a clean address; guests and elders keep their key after the #
       navigate(view.role === "partner" ? to : `${to}${hash}`, { replace: true });
     });

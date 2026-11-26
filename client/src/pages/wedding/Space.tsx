@@ -109,7 +109,7 @@ export default function Space() {
           </ButtonRow>
         </section>
 
-        <section aria-labelledby="space-today" className="mt-12 grid gap-8 sm:grid-cols-2">
+        <section aria-labelledby="space-today" className={`mt-12 grid gap-8 ${SPACE.coming.length > 0 ? "sm:grid-cols-2" : ""}`}>
           <div>
             <h2 id="space-today" className="m-0 text-[1.3rem] font-medium">
               {SPACE.todayTitle}
@@ -120,18 +120,20 @@ export default function Space() {
               ))}
             </ul>
           </div>
-          <div>
-            <h2 id="space-coming" className="m-0 text-[1.3rem] font-medium">
-              {SPACE.comingTitle}
-            </h2>
-            <ul className="mb-0 mt-3 list-disc space-y-2 pl-5 text-[1rem]">
-              {SPACE.coming.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-          </div>
+          {SPACE.coming.length > 0 ? (
+            <div>
+              <h2 id="space-coming" className="m-0 text-[1.3rem] font-medium">
+                {SPACE.comingTitle}
+              </h2>
+              <ul className="mb-0 mt-3 list-disc space-y-2 pl-5 text-[1rem]">
+                {SPACE.coming.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
-        <p className="mt-4 text-[0.98rem] text-[var(--wr-soft)]">{SPACE.comingNote}</p>
+        {SPACE.coming.length > 0 ? <p className="mt-4 text-[0.98rem] text-[var(--wr-soft)]">{SPACE.comingNote}</p> : null}
 
         <p className="mt-10 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4 text-[1rem] text-[var(--wr-soft)]">{SPACE.privacy}</p>
 

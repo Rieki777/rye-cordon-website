@@ -33,7 +33,7 @@ export function SignInForm() {
     <form onSubmit={send} className="mt-2" noValidate>
       <Field
         label="Your email"
-        hint="Use the one you gave when you began. We will send a link that works once, for half an hour."
+        hint="If you began this design and gave an email, use it here. I will send a link that works once, for half an hour."
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -63,7 +63,7 @@ export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
       >
         {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
         <h2 className="mt-8 text-[1.3rem] font-medium">Lost your link?</h2>
-        <p className="mt-2 text-[var(--wr-soft)]">If you gave an email when you began, we can send you a new way in. Only the people who designed it can use this.</p>
+        <p className="mt-2 text-[var(--wr-soft)]">If you began a design and gave an email, I can send you a new way in. If someone sent you the link, ask them for a new one.</p>
         <SignInForm />
         <h2 className="mt-10 text-[1.3rem] font-medium">New here?</h2>
         <ButtonRow className="mt-3">

@@ -18,9 +18,11 @@ export interface StageNavProps {
   className?: string;
   /** what a screen reader calls the row; "Stages of the rite" when none is given */
   label?: string;
+  /** called when a person reaches for a stage (hover, focus or touch), so its code can be fetched ahead of the tap */
+  onIntent?: (id: StageId) => void;
 }
 
-export function StageNav({ stages, current, base, className, label = "Stages of the rite" }: StageNavProps) {
+export function StageNav({ stages, current, base, className, label = "Stages of the rite", onIntent }: StageNavProps) {
   const list = useRef<HTMLOListElement>(null);
   const root = base.replace(/\/+$/, "");
   const [more, setMore] = useState({ left: false, right: false });
@@ -51,7 +53,14 @@ export function StageNav({ stages, current, base, className, label = "Stages of 
       <ol ref={list} className={cx("wr-stagenav")} onScroll={measure}>
         {stages.map((s) => (
           <li key={s.id}>
-            <Link href={`${root}/${s.id}`} className="wr-stage-link" aria-current={s.id === current ? "page" : undefined}>
+            <Link
+              href={`${root}/${s.id}`}
+              className="wr-stage-link"
+              aria-current={s.id === current ? "page" : undefined}
+              onPointerEnter={() => onIntent?.(s.id)}
+              onFocus={() => onIntent?.(s.id)}
+              onTouchStart={() => onIntent?.(s.id)}
+            >
               {s.title}
             </Link>
           </li>

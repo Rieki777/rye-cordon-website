@@ -19,6 +19,7 @@ import { SignInForm } from "@/components/wedding/journey/EnterHelp";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
 import { homeStage, stagesFor } from "@shared/wedding/stages";
+import { preloadStage } from "@/pages/wedding/registry";
 import { GONE, LAND_COPY } from "@shared/wedding/copy";
 import { designTitle, who } from "@shared/wedding/terms";
 
@@ -60,7 +61,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <>
             <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
             <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
-            <StageNav stages={stages} current={stage} base={base} label={land ? "Parts of this design" : "Stages of the rite"} />
+            <StageNav stages={stages} current={stage} base={base} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
           </>
         )}
       </header>
@@ -178,7 +179,7 @@ export function Fallback({ status }: { status: FallbackStatus }) {
   } else if (status === "closed") {
     body = (
       <Page title="This page has closed" lead={TROUBLE.closed}>
-        <p className="mt-2 text-[var(--wr-soft)]">{GONE.closedBody}</p>
+        <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again, on this phone. If it was replaced, ask the person who sent it to you for a new one. If you began this design and gave an email, I can send you a new way in.</p>
         <SignInForm />
         <ButtonRow className="mt-6">
           <Button href="/space" variant="outline">
