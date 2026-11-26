@@ -207,7 +207,9 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
       if (!ok) return fail(res, "not-found");
       const got = await store.getBytes(photoKey(sess.wid, id));
       if (!got) return fail(res, "not-found");
-      res.set("Cache-Control", "private, max-age=31536000, immutable");
+      // lane SEC3: asked again on every look (an unchanged photo costs a 304), so a photo made "just for me" stops at once
+      res.set("Cache-Control", "private, no-cache");
+      res.set("ETag", `"p-${id}"`);
       res.set("X-Content-Type-Options", "nosniff");
       res.type(got.contentType).send(Buffer.from(got.body));
     }),

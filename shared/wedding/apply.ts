@@ -1072,8 +1072,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
       if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);
+      // lane SEC3: a land design keeps a partner's notes to itself until the person says otherwise (an explicit false);
+      // a wedding's notes are shared unless asked, as before
+      const keep = isPartner && (step.private ?? docs.plan.kind === "land");
       // lane GROVE: a pin belongs only on a partner's private note
-      if (step.at && (!isPartner || !step.private)) throw new StepError(isPartner ? "bad" : "not-allowed", "a pin is for a private note");
+      if (step.at && (!isPartner || !keep)) throw new StepError(isPartner ? "bad" : "not-allowed", "a pin is for a private note");
       id = ctx.id();
       if (isPartner) {
         const s = seat();
@@ -1085,9 +1088,9 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           seat: s,
           text: step.text,
           createdAt: ctx.now,
-          ...(step.private ? { private: true } : {}),
+          ...(keep ? { private: true } : {}),
           ...(step.photo ? { photo: { ...step.photo } } : {}),
-          ...(step.at && step.private ? { at: point(step.at) } : {}),
+          ...(step.at && keep ? { at: point(step.at) } : {}),
         });
       } else {
         // only a partner keeps a note to themselves; say so rather than dropping it without a word
@@ -1131,7 +1134,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "journal.private": {
       const note = docs.after.journal.find((j) => j.id === step.id);
       if (!note) throw new StepError("not-found", "journal");
-      if (note.by !== "partner" || !note.seat) throw new StepError("not-allowed", "only a partner's own note");
+      // lane SEC3: only the partner who wrote it, never the other one
+      if (note.by !== "partner" || !note.seat || note.seat !== seat()) throw new StepError("not-allowed", "only a partner's own note");
       const a = mut("after");
       const j = a.journal.find((x) => x.id === step.id)!;
       if (step.private) j.private = true;

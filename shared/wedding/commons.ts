@@ -190,8 +190,8 @@ const PLANT_WORDS: Set<string> = new Set(
  */
 export const isPlantWord = (name: string): boolean => PLANT_WORDS.has(name.trim().toLowerCase());
 
-/** A child's name in a label becomes "a child": children are never named in public. */
-function blurChild(label: string, names: string[]): string {
+/** A child's name in a label becomes "a child": children are never named in public (nor to an elder, lane SEC3). */
+export function blurChild(label: string, names: string[]): string {
   let out = label;
   for (const raw of names) {
     const n = raw.trim();
@@ -562,7 +562,16 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     add(love.daysWords, "how we met");
     for (const h of Object.values(love.hands ?? {})) add(h, "how we met");
     // a birth town is a common word (Orange, Victoria) and is never copied anyway; the date is looked for
-    for (const b of Object.values(love.birth ?? {})) if (b) add(b.date, "a birth date", 8);
+    for (const b of Object.values(love.birth ?? {})) {
+      if (!b) continue;
+      add(b.date, "a birth date", 8);
+      // lane SEC3: and as people write it: "November 2, 1993", "2 Nov 1993", "11/02/1993", "2.11.1993"
+      for (const f of dateForms(b.date)) add(f, "a birth date", 8);
+      // the town only where the couple types words of their own (a title, a few words), where it would be theirs to give
+      add(b.place, "a birth town", 4, true);
+    }
+    // lane SEC3: the day they met, and the three days, written out
+    for (const t of [love.metOn, love.daysFrom, love.daysTo]) for (const f of dateForms(t)) add(f, "how we met", 8);
   }
   add(plan.settings.forWhom, "who the land is for");
   for (const p of plan.land.places) {
@@ -641,6 +650,57 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
   add(plan.id, "the design's id", 8);
   if (plan.land.image?.id) add(plan.land.image.id, "the picture's id", 8);
   return out;
+}
+
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const nth = (d: number) => (d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th");
+
+/** lane SEC3: the usual ways to write one full date (YYYY-MM-DD), normalized as `norm` would; nothing for a looser date. */
+export function dateForms(raw: unknown): string[] {
+  const m = typeof raw === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim()) : null;
+  if (!m) return [];
+  const [y, mm, dd] = [m[1], m[2], m[3]];
+  const mo = Number(mm);
+  const d = Number(dd);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return [];
+  const long = MONTHS[mo - 1];
+  const out = new Set<string>();
+  for (const name of [long, long.slice(0, 3)]) {
+    for (const day of [String(d), `${d}${nth(d)}`]) {
+      out.add(`${name} ${day}, ${y}`);
+      out.add(`${name} ${day} ${y}`);
+      out.add(`${day} ${name} ${y}`);
+      out.add(`${day} of ${name} ${y}`);
+    }
+  }
+  for (const sep of ["/", ".", "-"]) {
+    for (const [a, b] of [[String(mo), String(d)], [mm, dd]]) {
+      out.add(`${a}${sep}${b}${sep}${y}`);
+      out.add(`${b}${sep}${a}${sep}${y}`);
+    }
+  }
+  return Array.from(out);
+}
+
+/**
+ * lane SEC3: the private strings of a design that stand in words its people
+ * type for somewhere other than the design (a settlement: the name a domain
+ * goes by, a gathering's words). The same list the library's share is
+ * checked against, and any email. The partners' own names are theirs to give
+ * their neighbors, so those alone pass. Empty means clean.
+ */
+export function privateInWords(words: string[], docs: Source): string[] {
+  const text = words.filter((w) => typeof w === "string").join("\n");
+  const hay = norm(text);
+  if (!hay) return [];
+  const squashed = squash(hay);
+  const found: string[] = [];
+  for (const p of privateStrings(docs)) {
+    if (p.what === "a partner's name") continue;
+    if (stands(hay, p.text) || stands(squashed, p.text)) found.push(p.shown);
+  }
+  for (const m of text.match(EMAIL) ?? []) found.push(m);
+  return Array.from(new Set(found));
 }
 
 /**

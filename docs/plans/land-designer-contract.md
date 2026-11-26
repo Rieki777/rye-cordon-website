@@ -34,7 +34,7 @@ New in the model:
 ## The HTTP contract for the picture (lane S builds it, the store already calls it)
 
 - `POST /api/w/image?w=<px>&h=<px>`: partners only. The body is the raw picture, `Content-Type: image/jpeg`, `image/png` or `image/webp`, at most `LIMITS.imageBytes`. The header `X-Wedding: <sid>` is required as on every call. `w` and `h` are whole numbers from 16 to `LIMITS.imagePx`. The server checks the first bytes really are that kind of picture, stores it, deletes the picture it replaces, applies `withLandImage`, and answers `{ view }` for this actor. Errors use the usual shape `{ error }`: `not-allowed`, `bad`, `slow-down`, `resting`, `closed`.
-- `GET /api/w/image/:id`: any session of this wedding, and only for the id that is `plan.land.image.id` right now. Answers the bytes with their content type, `Cache-Control: private, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff`. Anything else is 404.
+- `GET /api/w/image/:id`: any session of this wedding, and only for the id that is `plan.land.image.id` right now. Answers the bytes with their content type, `Cache-Control: private, no-cache` with an ETag (a revalidation costs a 304; a removed picture answers 404 on the next look), `X-Content-Type-Options: nosniff`. Anything else is 404.
 - When a step leaves the plan without the picture (`land.set` with `image: null`), the stored picture is deleted.
 - `POST /api/w` (create) also takes `kind` (`"wedding" | "land"`) and `name`, and passes them to `newDocs`.
 

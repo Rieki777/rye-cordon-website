@@ -92,6 +92,12 @@ export function setSessionCookie(req: Request, res: Response, sid: string, token
   });
 }
 
+/** lane SEC3: this browser's cookie for one page, gone ("Forget on this device"). The same attributes it was set with. */
+export function clearSessionCookie(req: Request, res: Response, sid: string) {
+  const https = req.protocol === "https" || String(req.headers["x-forwarded-proto"] ?? "").includes("https");
+  res.clearCookie(cookieName(sid), { httpOnly: true, sameSite: "lax", secure: ENV.isProduction || https, path: "/api/w" });
+}
+
 /** The session this browser holds for a link, if its cookie is valid. Used to keep a guest's id steady. */
 export async function heldSession(req: Request, sid: string): Promise<Session | null> {
   if (!isSid(sid)) return null;

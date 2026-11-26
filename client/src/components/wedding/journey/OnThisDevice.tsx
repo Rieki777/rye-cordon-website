@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { Button, ButtonRow } from "@/components/wedding/kit";
-import { deviceDesigns, forgetDesign, type DeviceDesign, type DeviceKind } from "./linkMemory";
+import { deviceDesigns, forgetDesign, signOutHere, type DeviceDesign, type DeviceKind } from "./linkMemory";
 
 export const DEVICE_COPY = {
   title: "Your designs on this device",
@@ -20,7 +20,10 @@ export const DEVICE_COPY = {
   warn: "The list lives only in this browser. Anyone who uses this browser can open these designs, so on a shared or family computer, forget yours when you are done.",
   open: "Open",
   forget: "Forget on this device",
-  forgot: "Forgotten on this device. The design itself is untouched: its private link still opens it.",
+  // lane SEC3: forgetting also ends this browser's session, so its history no longer opens the design
+  forgot: "Forgotten on this device, and this browser is signed out of it, so going back in its history no longer opens it. The design itself is untouched: its private link still opens it.",
+  forgetting: "Forgetting it on this device.",
+  forgotOffline: "Forgotten on this device. I could not reach the server to sign this browser out of it, so going back in this browser's history may still open it: try again when you are online, or clear this site's data.",
   forgetAll: "Forget them all on this device",
   kind: { land: "A land design", wedding: "A wedding", together: "A Space of Love" } satisfies Record<DeviceKind, string>,
   opened: "Last opened",
@@ -38,11 +41,13 @@ export function OnThisDevice({ className, level = 2 }: { className?: string; lev
   const [said, setSaid] = useState("");
   useEffect(() => setList(deviceDesigns()), []);
 
-  const forget = (d: DeviceDesign | "all") => {
-    if (d === "all") for (const x of list ?? []) forgetDesign(x.id, x.seat);
-    else forgetDesign(d.id, d.seat);
+  const forget = async (d: DeviceDesign | "all") => {
+    const gone = d === "all" ? (list ?? []) : [d];
+    for (const x of gone) forgetDesign(x.id, x.seat);
     setList(deviceDesigns());
-    setSaid(DEVICE_COPY.forgot);
+    setSaid(DEVICE_COPY.forgetting);
+    const ok = await signOutHere(gone.map((x) => x.sid));
+    setSaid(ok ? DEVICE_COPY.forgot : DEVICE_COPY.forgotOffline);
   };
 
   if (!list || (!list.length && !said)) return null;

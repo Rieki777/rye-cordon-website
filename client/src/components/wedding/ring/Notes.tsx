@@ -101,7 +101,8 @@ export function NoteForm({ itemId, guest, id }: { itemId?: string; guest: boolea
       ...(itemId ? { itemId } : {}),
       ...(guest ? { name: name.trim() } : {}),
       ...(photo ? { photo } : {}),
-      ...(!guest && kept ? { private: true } : {}),
+      // lane SEC3: said both ways, since a land design keeps a note to itself unless told otherwise
+      ...(!guest ? { private: kept } : {}),
     });
     if (done) {
       setText("");

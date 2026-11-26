@@ -190,6 +190,22 @@ export function forgetDesign(id: string, seat?: "a" | "b", store: Store | null =
   writeAll(readAll(store).filter((d) => !(d.id === id && (!seat || d.seat === seat))), store);
 }
 
+/**
+ * lane SEC3: end this browser's sessions for these pages. The server clears
+ * their cookies, so a design forgotten here no longer opens from the
+ * browser's history. True when the server said so.
+ */
+export async function signOutHere(sids: string[]): Promise<boolean> {
+  const list = Array.from(new Set(sids.filter((s) => /^[A-Za-z0-9_-]{10}$/.test(s))));
+  if (!list.length) return true;
+  try {
+    const res = await fetch("/api/w/leave", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sids: list }) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Forget whatever was remembered under this page address (a design that is gone). */
 export function forgetBySid(sid: string, store: Store | null = storage()) {
   if (!sid) return;
