@@ -17,6 +17,12 @@ const ANGLE: Record<Compass, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, S
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 const NICE = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500];
 
+/** Is this touch on something that is dragged by hand (marked `data-wr-drag`)? Then the page must not scroll under it. */
+export function holdsDrag(target: unknown): boolean {
+  const el = target as { closest?: (sel: string) => unknown } | null;
+  return !!el && typeof el.closest === "function" && !!el.closest("[data-wr-drag]");
+}
+
 export interface MapFrameProps {
   /** the land's width in meters and which compass direction is at the top (and its depth and property line, where the zoom buttons look) */
   land?: FrameLand;
@@ -88,6 +94,19 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     ro.observe(el);
     return () => ro.disconnect();
   }, [clamp, commit]);
+
+  // A finger on a drag handle (a thing's grip, a corner of the property line) must move the thing, never scroll the page.
+  // The handles are drawn inside the SVG, where browsers do not honor `touch-action`, so the frame's own `pan-y` wins
+  // and the drag is cancelled after a few pixels. Saying no to the touch at its start keeps the pointer events coming.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onTouch = (e: TouchEvent) => {
+      if (holdsDrag(e.target)) e.preventDefault();
+    };
+    el.addEventListener("touchstart", onTouch, { passive: false });
+    return () => el.removeEventListener("touchstart", onTouch);
+  }, []);
 
   // a wheel listener that can say no to the page scrolling
   useEffect(() => {

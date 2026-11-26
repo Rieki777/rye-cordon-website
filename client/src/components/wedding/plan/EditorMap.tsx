@@ -331,6 +331,7 @@ function MoveHandle({
     <g
       ref={ref}
       className="wr-move-handle"
+      data-wr-drag=""
       data-dragging={dragging ? "" : undefined}
       style={{ touchAction: "none", cursor: dragging ? "grabbing" : "grab" }}
       onPointerDown={down}

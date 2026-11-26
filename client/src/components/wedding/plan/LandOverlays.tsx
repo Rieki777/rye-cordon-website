@@ -282,6 +282,7 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
             tabIndex={0}
             aria-label={`Corner ${i + 1} of ${shown.length} of the property line, ${r1(c.x)} meters from the left and ${r1(c.y)} from the top. Press the arrow keys to move it.`}
             aria-pressed={selected === i}
+            data-wr-drag=""
             style={{ cursor: "grab", outline: "none", touchAction: "none" }}
             onPointerDown={(e) => down(e, i)}
             onPointerMove={move}
