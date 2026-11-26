@@ -74,6 +74,8 @@ import DetailSheet, { type SheetHeight } from "./DetailSheet";
 import { PHONE_TABS, SIDE_TABS, TabBar, TabPanels, usePhoneTab, useSideTab, type PhoneTab, type SideTab } from "./StageTabs";
 import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
+import { useRulingTags } from "./ruling";
+import AroundHome from "./AroundHome";
 import { DesignActContext, UNDOABLE, isEmptyPlan, landBack, runUndo, saidFor, undoPlanFor, type DesignAct, type UndoPlan } from "./undo";
 import {
   addPoint,
@@ -349,6 +351,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [naming, setNaming] = useState<string | null>(null);
   const [fade, setFade] = useState<number | null>(null);
   const [labels, setLabels] = useState(false);
+  const [rulingOn, setRulingOn] = useRulingTags(plan.kind);
   const [hiddenSaved, setHiddenSaved] = useHiddenLayers(plan.id);
   const mapTop = useRef<HTMLDivElement>(null);
   const paletteTop = useRef<HTMLDivElement>(null);
@@ -740,9 +743,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     async (c: Choice, at: Point, p: Plan): Promise<boolean> => {
       if (c.kind === "gift" || c.kind === "line") return false;
       if (c.kind === "layer") {
-        const item = layerPlantItem(c.layer, at);
+        const named = c.plantId ? plantById(c.plantId) : undefined;
+        const item = named ? { ...layerPlantItem(c.layer, at, named.name), plantId: named.id } : layerPlantItem(c.layer, at);
         const r = await addItem(item);
-        if (r?.id) {
+        if (r?.id && named) setSaid(`Placed ${named.name.toLowerCase()}. Tap the land again for another, or press Done.`);
+        else if (r?.id) {
           // "What is it?" asks once for a run of the same layer; the next ones wait to be named in their details
           if (asked.current !== c.layer) {
             asked.current = c.layer;
@@ -1479,6 +1484,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     <div className="flex flex-col gap-3">
       <MemoWholeness plan={slow} onGo={onGo} />
       <MemoSun plan={slow} onMarks={setMarks} show={sunShow} />
+      <AroundHome plan={slow} />
       <MemoNeighbors plan={slow} onPlace={onPlaceHome} />
       <MemoCorner plan={slow} onPickSpot={onPickCorner} onHand={setHandTo} onSelect={selectQuietly} onEdit={onOpenDetails} />
       <MemoLandNotes notes={notes} counts={counts} kind={design} onSelect={onOpenDetails} onGrowAnnuals={onGrowAnnuals} />
@@ -1603,6 +1609,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     yearsLabel: words.years,
     labels,
     onLabels: setLabels,
+    ruling: rulingOn,
+    onRuling: setRulingOn,
     layers,
     hidden: hideLayers,
     onToggle: onToggleLayer,
@@ -1615,7 +1623,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   if (wide) {
     const palette = (
       <div ref={paletteTop}>
-        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="column" kind={design} show={showGroup} />
+        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="column" kind={design} show={showGroup} ruling={rulingOn} land={plan.land} />
       </div>
     );
     // the rails stay under the site's bar while the page moves, each with its own scroll and a soft fade at its foot
@@ -1686,7 +1694,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       {toolPicker}
       {tool === "select" ? <p className="m-0 text-sm text-[var(--wr-soft)]">{hint}</p> : null}
       <div ref={paletteTop} className="scroll-mt-20">
-        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="strip" kind={design} show={showGroup} />
+        <MemoPalette groups={groups} choice={choice} onChoose={onChoose} onGift={onGift} layout="strip" kind={design} show={showGroup} ruling={rulingOn} land={plan.land} />
       </div>
     </div>
   );

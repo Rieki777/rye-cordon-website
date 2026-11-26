@@ -18,6 +18,7 @@ import type { LibraryPlant } from "@shared/wedding/library";
 import { layerInfo, type Item, type Land } from "@shared/wedding/types";
 import { PLANTS, layerHint, plantWord } from "@shared/wedding/plants";
 import { clipLabel, libraryPatch, plantsForLayerHere } from "./helpers";
+import { PlantRulingChip, useRulingTags } from "./ruling";
 
 const plain = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -36,7 +37,8 @@ export interface WhatIsItProps {
 }
 
 export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
-  const { library } = useWedding();
+  const { library, view } = useWedding();
+  const [rulingOn] = useRulingTags(view.plan.kind);
   const act = useDesignAct();
   const [text, setText] = useState("");
   const [found, setFound] = useState<{ q: string; plants: LibraryPlant[]; credit: string } | null>(null);
@@ -92,6 +94,7 @@ export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
           {suggestions.map((p) => (
             <button key={p.id} type="button" className="wr-seg-btn" onClick={() => void choose(p.id, p.name)}>
               {p.name}
+              <PlantRulingChip plantId={p.id} on={rulingOn} className="ml-1.5" />
             </button>
           ))}
         </div>

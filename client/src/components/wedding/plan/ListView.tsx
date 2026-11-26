@@ -37,6 +37,7 @@ import { cornersOf, isCorner, possessive, standingIn } from "./corner";
 import { growingAtHome, growingLabel } from "./growing";
 import { groupByLayer, mixRows, styleOf } from "./garden";
 import { gardenWords } from "@shared/wedding/polyculture";
+import { PlantRulingChip, useRulingTags } from "./ruling";
 
 const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "family", title: "The family tree", roles: ["family-tree"] },
@@ -92,6 +93,7 @@ export interface ListViewProps {
 export default function ListView({ plan, claims, selectedId, onEdit }: ListViewProps) {
   const kind = kindOf(plan);
   const words = wordsFor(kind);
+  const [rulingOn] = useRulingTags(plan.kind);
   const [homeOnly, setHomeOnly] = useState(false);
   // a homestead has no gifts: its list has no gift group and no gift status
   const groups = listGroups(words.land, words.smallGroup);
@@ -108,7 +110,10 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
     <li key={it.id}>
       <Card tone={it.id === selectedId ? "selected" : "plain"} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 !p-3">
         <div className="min-w-0 flex-1">
-          <p className="m-0 font-semibold">{it.label}</p>
+          <p className="m-0 font-semibold">
+            {it.label}
+            <PlantRulingChip plantId={ROLE_KIND[it.role] === "plant" ? it.plantId : undefined} on={rulingOn} className="ml-2 font-normal" />
+          </p>
           <p className="m-0 text-[15px] text-[var(--wr-soft)]">
             {kindWords(it, kind)}
             {isLine(it.role) || it.role === "garden" ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}

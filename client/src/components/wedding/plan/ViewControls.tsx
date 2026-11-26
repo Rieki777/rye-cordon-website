@@ -11,6 +11,7 @@ import { ChevronDown, Layers } from "lucide-react";
 import { Button, Check } from "@/components/wedding/kit";
 import { MapKey } from "@/components/wedding/map";
 import type { Layer, Plan, Season, Years } from "@shared/wedding/types";
+import { RULING_TAG } from "@shared/wedding/ruling";
 import LayerToggles, { type LayerToggleInfo } from "./LayerToggles";
 
 export const SEASONS: { value: Season; label: string }[] = [
@@ -39,6 +40,9 @@ export interface ViewControlsProps {
   yearsLabel: string;
   labels: boolean;
   onLabels: (on: boolean) => void;
+  /** the books' ruling tag on plants: shown or not, and the way to change it */
+  ruling?: boolean;
+  onRuling?: (on: boolean) => void;
   layers: LayerToggleInfo[];
   hidden: Layer[];
   onToggle: (layer: Layer, show: boolean) => void;
@@ -80,6 +84,7 @@ function Row<T extends string | number>({ label, options, value, onChange, unit,
 
 export default function ViewControls(p: ViewControlsProps) {
   const key = <MapKey plan={p.plan} ground={p.ground} />;
+  const rulingCheck = p.onRuling ? <Check label={RULING_TAG.toggle} hint={RULING_TAG.toggleHint} checked={!!p.ruling} onChange={(e) => p.onRuling?.(e.target.checked)} /> : null;
   if (p.look === "panel") {
     return (
       <section aria-labelledby="view-head" className="flex flex-col gap-4">
@@ -89,6 +94,7 @@ export default function ViewControls(p: ViewControlsProps) {
         <Row label="Season" options={SEASONS} value={p.season} onChange={p.onSeason} />
         <Row label={p.yearsLabel} options={YEARS} value={p.years} onChange={p.onYears} unit="years" />
         <Check label="Names" hint="Write each plant's name beside it on the map." checked={p.labels} onChange={(e) => p.onLabels(e.target.checked)} />
+        {rulingCheck}
         <LayerToggles layers={p.layers} hidden={p.hidden} onToggle={p.onToggle} onShowAll={p.onShowAll} />
         <section aria-labelledby="key-head" className="flex flex-col gap-2">
           <h3 id="key-head" className="wr-label m-0">
@@ -108,6 +114,7 @@ export default function ViewControls(p: ViewControlsProps) {
       {/* a short word on the button keeps the bar to one row; its name for a screen reader stays whole */}
       <Popover label={p.hidden.length ? `Key, ${p.hidden.length} hidden` : "Key"} ariaLabel={p.hidden.length ? `Layers and key, ${p.hidden.length} hidden` : "Layers and key"}>
         <div className="flex flex-col gap-3">
+          {rulingCheck}
           <LayerToggles layers={p.layers} hidden={p.hidden} onToggle={p.onToggle} onShowAll={p.onShowAll} />
           <div className="flex flex-col gap-2">
             <p className="wr-label m-0">The map key</p>

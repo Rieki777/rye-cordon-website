@@ -391,7 +391,8 @@ export type Choice =
   /** a place on the land; `label` is what to call it on the map, for a home made for one wild neighbor */
   | { kind: "place"; role: ItemRole; label?: string }
   /** a food forest layer: the plant is named after it is placed */
-  | { kind: "layer"; role: "layer-plant"; layer: Layer }
+  /** `plantId`: a plant the "By ruling body" filter offers, placed already named */
+  | { kind: "layer"; role: "layer-plant"; layer: Layer; plantId?: string }
   /** a creek, swale or path: drawn point by point */
   | { kind: "line"; role: ItemRole }
   | { kind: "gift"; role: ItemRole };
@@ -545,7 +546,7 @@ const LINE_HINT: Partial<Record<ItemRole, string>> = {
 };
 
 export function choiceName(c: Choice, kind?: DesignKind): string {
-  if (c.kind === "layer") return layerInfo(c.layer)?.name ?? "food forest plant";
+  if (c.kind === "layer") return (c.plantId && plantById(c.plantId)?.name) || layerInfo(c.layer)?.name || "food forest plant";
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
   if (c.kind === "place" && c.label) return c.label;

@@ -17,7 +17,9 @@ import { areaWords } from "@shared/wedding/geometry";
 import { guildFor, STRENGTH_NOTE } from "@shared/wedding/guilds";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
 import { NEIGHBOR_LICENSE, NEIGHBORS, REALM_WORDS, REALMS, type Neighbor, type NeighborGroup, type Realm } from "@shared/wedding/neighbors";
-import { PLANTS, plantById, type Plant, type PlantJob } from "@shared/wedding/plants";
+import { PLANTS, plantById, type Plant, type PlantJob, type RulingId } from "@shared/wedding/plants";
+import { RulingChip, RulingFilter, useRulingTagsInLibrary } from "@/components/wedding/plan/ruling";
+import { RULING_TAG } from "@shared/wedding/ruling";
 import { CrownIcon, MapThumb } from "@/components/wedding/map";
 import { LAYERS, type Climate, type Item, type Land, type Layer } from "@shared/wedding/types";
 import { listDesigns, type DesignList } from "./commonsApi";
@@ -224,7 +226,7 @@ const JOB_WORD: Record<PlantJob, string> = {
 /** The seasons as the page says them: fall, never autumn. */
 const SEASON_WORD: Record<string, string> = { autumn: "fall" };
 
-function PlantRow({ p }: { p: Plant }) {
+function PlantRow({ p, tags }: { p: Plant; tags: boolean }) {
   const layer = LAYERS.find((l) => l.id === p.layer);
   return (
     <li className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
@@ -252,6 +254,7 @@ function PlantRow({ p }: { p: Plant }) {
         ))}
         {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.map((s) => SEASON_WORD[s] ?? s).join(", ")}`}</Chip> : null}
         {p.keeps ? <Chip tone="forest">Keeps through winter</Chip> : null}
+        {tags && p.ruling ? <RulingChip id={p.ruling} /> : null}
       </div>
     </li>
   );
@@ -260,9 +263,11 @@ function PlantRow({ p }: { p: Plant }) {
 function Plants() {
   const [layer, setLayer] = useState<"" | `${Layer}`>("");
   const [climate, setClimate] = useState<Climate | "">("");
+  const [body, setBody] = useState<RulingId | null>(null);
+  const tags = useRulingTagsInLibrary();
   const list = useMemo(
-    () => PLANTS.filter((p) => (!layer || p.layer === Number(layer)) && (!climate || p.climates.includes(climate))).sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name)),
-    [layer, climate],
+    () => PLANTS.filter((p) => (!layer || p.layer === Number(layer)) && (!climate || p.climates.includes(climate)) && (!body || p.ruling === body)).sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name)),
+    [layer, climate, body],
   );
   return (
     <div>
@@ -276,12 +281,17 @@ function Plants() {
         <Select label="Layer" value={layer} onChange={(e) => setLayer(e.target.value as "" | `${Layer}`)} options={[{ value: "", label: "Every layer" }, ...LAYERS.map((l) => ({ value: String(l.id), label: l.name }))]} />
         <Select label="Climate" value={climate} onChange={(e) => setClimate(e.target.value as Climate | "")} options={[{ value: "", label: "Any climate" }, ...CLIMATES]} />
       </div>
+      <div className="mt-4 flex flex-col gap-2">
+        <p className="wr-label m-0">{RULING_TAG.filter}</p>
+        <p className="m-0 text-[0.95rem] text-[var(--wr-soft)]">{RULING_TAG.filterHint}</p>
+        <RulingFilter value={body} onChange={setBody} />
+      </div>
       <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
         {list.length} {list.length === 1 ? "plant" : "plants"}
       </h2>
       <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2" aria-label="Plants in the library">
         {list.map((p) => (
-          <PlantRow key={p.id} p={p} />
+          <PlantRow key={p.id} p={p} tags={tags} />
         ))}
       </ul>
     </div>

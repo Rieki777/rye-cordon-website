@@ -8,14 +8,32 @@
 
 import { useEffect, useState } from "react";
 import { Button, Chip, Field, Select } from "@/components/wedding/kit";
-import type { ItemRole } from "@shared/wedding/types";
+import { LAYERS, type ItemRole, type Land } from "@shared/wedding/types";
 import { type Choice, type DesignKind, type PaletteEntry, type PaletteGroup } from "./helpers";
 import Glyph from "./Glyph";
+import { PlantRulingChip, RulingFilter } from "./ruling";
+import { PLANTS, plantById, suitsHere, type RulingId } from "@shared/wedding/plants";
+import { RULING_TAG, rulingLabel, rulingName } from "@shared/wedding/ruling";
+
+/** The ruling body of a palette choice that is one of our plants the books name. */
+/**
+ * "By ruling body": one group of the plants the books name for that body (the
+ * ones that suit this land, or all of them when the land is not known), each
+ * placed already named as a plant of its own layer.
+ */
+export function ruledGroups(body: RulingId, all: PaletteGroup[], land?: Land): PaletteGroup[] {
+  const colors = new Map(all.flatMap((g) => g.entries).flatMap((e) => (e.choice.kind === "layer" ? [[e.choice.layer, e.color] as const] : [])));
+  const entries: PaletteEntry[] = PLANTS.filter((p) => p.ruling === body && (!land || suitsHere(p, land)))
+    .sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name))
+    .map((p) => ({ key: `ruled:${p.id}`, name: p.name, color: colors.get(p.layer) ?? "#7a9a5a", hint: LAYERS.find((l) => l.id === p.layer)?.name, choice: { kind: "layer", role: "layer-plant", layer: p.layer, plantId: p.id } as Choice }));
+  return entries.length ? [{ id: `ruled-${body}`, title: rulingLabel(body), entries }] : [];
+}
+const plantIdOf = (c: Choice) => (c.kind === "plant" || c.kind === "layer" ? c.plantId : undefined);
 
 const same = (a: Choice | null, b: Choice) => {
   if (!a || a.kind !== b.kind || a.role !== b.role) return false;
   if (a.kind === "plant" && b.kind === "plant") return a.plantId === b.plantId;
-  if (a.kind === "layer" && b.kind === "layer") return a.layer === b.layer;
+  if (a.kind === "layer" && b.kind === "layer") return a.layer === b.layer && a.plantId === b.plantId;
   return a.kind === "place" || a.kind === "gift" || a.kind === "line";
 };
 
@@ -33,12 +51,20 @@ export interface PaletteProps {
   kind?: DesignKind;
   /** a next step asked for this group: open it (a tab on a phone) and bring it into view. `n` changes on every ask. */
   show?: { id: string; n: number } | null;
+  /** show the books' ruling tag on the plants it names (a choice in the View controls) */
+  ruling?: boolean;
+  /** the land: "By ruling body" offers the plants of a body that suit it */
+  land?: Land;
 }
 
-export default function Palette({ groups, choice, onChoose, onGift, layout, show }: PaletteProps) {
+export default function Palette({ groups: allGroups, choice, onChoose, onGift, layout, show, ruling = false, land }: PaletteProps) {
   // every design opens on the food forest: we lean toward food that grows like a forest
-  const [tab, setTab] = useState((groups.find((g) => g.id === "forest") ?? groups[0])?.id ?? "");
+  const [tab, setTab] = useState((allGroups.find((g) => g.id === "forest") ?? allGroups[0])?.id ?? "");
   const [own, setOwn] = useState(false);
+  // "By ruling body": only the plants the books name for one body
+  const [body, setBody] = useState<RulingId | null>(null);
+  const [filtering, setFiltering] = useState(false);
+  const groups = body ? ruledGroups(body, allGroups, land) : allGroups;
   // the group a next step asked for glows for a moment, so it is plain where to look
   const [lit, setLit] = useState<string | null>(null);
   // a next step from the gauges asks for a group: open its tab, or on a wide screen bring its heading into view
@@ -63,6 +89,20 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
       Your own plant
     </Button>
   );
+  const filter = (
+    <div className="flex flex-col gap-2">
+      <Button variant="quiet" className="w-full !justify-start" aria-expanded={filtering} onClick={() => setFiltering((v) => !v)}>
+        {body ? `By ruling body: ${rulingName(body)}` : RULING_TAG.filter}
+      </Button>
+      {filtering ? (
+        <>
+          <p className="m-0 text-sm text-[var(--wr-soft)]">{RULING_TAG.filterHint}</p>
+          <RulingFilter value={body} onChange={setBody} />
+        </>
+      ) : null}
+      {body && !groups.length ? <p className="m-0 text-sm text-[var(--wr-soft)]">{RULING_TAG.none}</p> : null}
+    </div>
+  );
   const line = <p className="m-0 text-sm text-[var(--wr-soft)]">Chosen for your climate. Add your own plant any time.</p>;
   const chosenHint = groups.flatMap((g) => g.entries).find((e) => e.hint && same(choice, e.choice))?.hint;
 
@@ -71,6 +111,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
     return (
       <section aria-labelledby="pal-head" className="flex flex-col gap-2">
         <h2 id="pal-head" className="sr-only">What to place</h2>
+        {filter}
         <div className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 pb-1 [scrollbar-width:thin]" role="group" aria-label="Kinds of things to place">
           {groups.map((g) => (
             <Chip key={g.id} onClick={() => setTab(g.id)} pressed={tab === g.id} className="flex-none min-h-11!">
@@ -92,6 +133,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
               >
                 <Glyph choice={e.choice} color={e.color} size={36} painted />
                 <span className="[overflow-wrap:anywhere]">{e.name}</span>
+                <PlantRulingChip plantId={plantIdOf(e.choice)} on={ruling} className="!px-1.5" />
               </button>
             ))}
           </div>
@@ -110,6 +152,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
   return (
     <section aria-labelledby="pal-head" className="flex flex-col gap-1">
       <h2 id="pal-head" className="sr-only">What to place</h2>
+      {filter}
       {groups.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`pal-${g.id}`} className={`flex flex-col rounded-lg transition-shadow ${lit === g.id ? "ring-2 ring-[var(--wr-gold)] ring-offset-2 ring-offset-[var(--wr-paper)]" : ""}`}>
           <h3 id={`pal-${g.id}`} tabIndex={-1} className="wr-eyebrow mb-1 mt-3 outline-offset-2 first:mt-0">
@@ -126,6 +169,7 @@ export default function Palette({ groups, choice, onChoose, onGift, layout, show
               <Glyph choice={e.choice} color={e.color} size={28} painted />
               <span className="min-w-0">
                 {e.name}
+                <PlantRulingChip plantId={plantIdOf(e.choice)} on={ruling} className="ml-2" />
                 {e.hint ? <span className="block text-xs font-normal leading-snug text-[var(--wr-soft)]">{e.hint}</span> : null}
               </span>
             </button>
