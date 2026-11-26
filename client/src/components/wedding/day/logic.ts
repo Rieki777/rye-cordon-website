@@ -108,9 +108,14 @@ export const careLine = (item: Item) => plantById(item.plantId)?.care ?? "";
 /** The short word for a stake label: "cedar", "pear", "pond". */
 export function stakeName(item: Item, kind?: Plan["kind"]): string {
   const plant = plantById(item.plantId);
-  if (plant) return plantShort(plant);
+  if (plant) {
+    const short = plantShort(plant);
+    // "strawberry tree" cut to "tree" says nothing on a stake: a name that ends in the kind of thing it is keeps its whole name
+    return STAKE_KIND_WORDS.has(short) ? plant.name.toLowerCase() : short;
+  }
   return scrub(itemName(item, kind)).toLowerCase();
 }
+const STAKE_KIND_WORDS = new Set(["tree", "bush", "plant", "vine", "grass", "mushroom", "flower", "berry", "fruit", "nut", "root", "weed"]);
 
 /** The stretch of a row a bringer plants, in words, or "" when the item is not a row. */
 export function stretchText(item: Item, claims: ClaimLike[], claimId: string): string {

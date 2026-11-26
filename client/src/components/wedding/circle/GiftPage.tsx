@@ -11,12 +11,12 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { isFirstNight, seedKind } from "@shared/wedding/dayWords";
+import { isCare, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
 import { SpotDisc } from "./GuestCircle";
-import { FirstNightLine } from "./BooksGifts";
+import { FirstNightLine, RoundDate } from "./BooksGifts";
 import { bringWords, cap, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
 import { SeedNote } from "./ui";
 import { AskFirst, FindIt, Plain, Stepper, useRememberedName, useTry } from "./ui";
@@ -119,7 +119,7 @@ export default function GiftPage({ id }: { id: string }) {
         <section aria-labelledby="held-h" className="mt-6">
           <Card tone="selected">
             <h2 id="held-h" className="m-0 text-xl font-semibold">
-              You are bringing this
+              {held.every((c) => c.pending) ? "You have asked to bring this" : "You are bringing this"}
             </h2>
             <ul className="m-0 mt-2 flex list-none flex-col gap-4 p-0">
               {held.map((c) => (
@@ -219,6 +219,9 @@ function SmallRow({ item }: { item: Item }) {
 
 /* ---------------- a claim that is mine ---------------- */
 
+/** A plant kept for a later round (the fence's second planting, a guild's helpers): it has no place in the first morning. */
+export const laterPlanting = (item: Pick<Item, "when" | "round" | "role" | "gift">): boolean => item.when === "later" && !isCare(item) && !item.gift.date && ROLE_KIND[item.role] === "plant";
+
 function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
   const { view, claims, spots, w } = useCircleData();
   const { run, busy, why } = useTry();
@@ -232,6 +235,11 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
           {w.bring.asked}
           {spot !== undefined ? ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.` : ""}
         </p>
+      ) : laterPlanting(item) ? (
+        <>
+          <p className="m-0 mt-1">This one waits for a later planting day ({roundName(item)}), so it is not for the first morning.</p>
+          <RoundDate round={roundName(item)} />
+        </>
       ) : (
         <p className="m-0 mt-1">
           {spot !== undefined ? `${cap(w.dawn)} you will stand on spot ${spot}, holding it.` : `${cap(w.dawn)}, bring it to the gate.`}

@@ -128,6 +128,7 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
             Add to the wall
           </Button>
         </ButtonRow>
+        {text.trim() && !name.trim() ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">Add your name above, and the button opens.</p> : null}
         {error ? <p className="wr-error mt-2">{TROUBLE[error]}</p> : null}
       </form>
     </section>
@@ -213,7 +214,7 @@ function Games({ partner, land, onPlan }: { partner: boolean; land: boolean; onP
       <h2 id="fest-games" className={sectionHead}>
         {g0.title}
       </h2>
-      <p className="m-0 mb-4">{unwed(view.plan, g0.lead)}</p>
+      <p className="m-0 mb-4">{unwed(view.plan, partner ? g0.lead : g0.lead.replace(/ (Plan|Hold) any of them as a gathering[^.]*\.$/, ""))}</p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {GAMES.items.map((g) => (
           <li key={g.id}>
