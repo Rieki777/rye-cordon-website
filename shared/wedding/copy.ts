@@ -477,7 +477,7 @@ export const KINFOLK = {
   onDay: "Remembered on My Family Day",
   forWhom: {
     title: "Who this land is for",
-    lead: "In the books, Anastasia says the most a parent can give a child is a small motherland: a piece of land that is theirs. She asks that it be said to them plainly. Say who this land is for, in your own words. Everyone you share this design with can read it.",
+    lead: "In the books, Anastasia says the most a parent can give a child is a small motherland: a piece of land that is theirs. She asks that it be said to them plainly. Say who this land is for, in your own words. Only the people designing this land read it here.",
     label: "This land is for",
     save: "Save",
     clear: "Take it out",

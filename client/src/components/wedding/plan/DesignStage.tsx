@@ -1573,7 +1573,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
                 </div>
               ) : null}
             </DetailSheet>
-            <div ref={content} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain pb-24 pt-2">
+            <div ref={content} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-y-contain pb-24 pt-2 [&>*]:shrink-0">
               {startOverAsk}
               {toolBox}
               <TabPanels tabs={PHONE_TABS} value={phoneTab} idBase="phone" panels={{ plant: plantPanel, view: <MemoView {...viewProps} look="panel" />, land: landPanel, grow: growPanel }} />
