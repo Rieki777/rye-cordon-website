@@ -40,7 +40,10 @@ import {
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
+  refuseLiveWrites,
 } from "./e2e-kit.mjs";
+
+refuseLiveWrites();
 
 /* ---------------------------------------------------------------- headers */
 

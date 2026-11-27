@@ -21,6 +21,27 @@ const { chromium, devices } = require("playwright");
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 export const BASE = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
+
+/**
+ * These scripts make real designs, share some to the public library and list a settlement. Against a server of
+ * your own that is the point. Against the live site it leaves test designs where people can see them, so a script
+ * that writes refuses any address that is not this computer unless E2E_WRITE=1 says it is meant.
+ */
+export function refuseLiveWrites() {
+  let host = "";
+  try {
+    host = new URL(BASE).hostname;
+  } catch {
+    /* an address that is no address fails on its own below */
+  }
+  const local = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1" || host.endsWith(".localhost");
+  if (local || process.env.E2E_WRITE === "1") return;
+  console.error(`
+${SCRIPT} makes and shares real designs, so it does not run against ${BASE}.
+Run it against a server on this computer, or set E2E_WRITE=1 if you mean it and will clean up after.
+`);
+  process.exit(2);
+}
 // one folder per script, so running both in a row keeps the first one's screenshots
 const SCRIPT = (process.argv[1] ?? "e2e").split(/[\\/]/).pop().replace(/\.mjs$/, "");
 export const SHOTS = fileURLToPath(new URL(`../e2e-failures/${SCRIPT}/`, import.meta.url));
@@ -152,6 +173,8 @@ export const opened = [];
 export async function person(opts, tag) {
   const ctx = await browser.newContext({ ...opts, bypassCSP: true });
   ctx.setDefaultTimeout(10000);
+  // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
+  ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   const errors = [];
   page.on("console", (m) => {

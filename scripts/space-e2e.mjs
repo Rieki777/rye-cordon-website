@@ -42,7 +42,10 @@
 import {
   noCspRefusal, BASE, beginReady, closeShare, fromMapFit, KNOWN_FIT, keepLink, openShare, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
+  refuseLiveWrites,
 } from "./e2e-kit.mjs";
+
+refuseLiveWrites();
 
 const ONLY = (process.env.E2E_ONLY ?? "").split(",").filter(Boolean);
 const on = (name) => !ONLY.length || ONLY.includes(name);
