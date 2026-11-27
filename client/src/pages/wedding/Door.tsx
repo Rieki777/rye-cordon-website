@@ -14,7 +14,7 @@ import "@/styles/wedding.css";
 
 export default function Door() {
   return (
-    <div className="wr min-h-screen pt-24 md:pt-28">
+    <div className="wr wr-door min-h-screen pt-24 md:pt-28">
       <div className="mx-auto w-full max-w-[44rem] px-4 pb-16">
         <picture>
           <source srcSet="/images/paintings/golden-mobile.avif" type="image/avif" />
