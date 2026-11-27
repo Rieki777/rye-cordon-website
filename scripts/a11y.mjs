@@ -23,6 +23,10 @@ const { chromium } = require("playwright");
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const BASE = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
+// The hectare and wedding flows make real designs, and a settlement listed in the
+// public library. They run only against a local server (as in CI), never against
+// the live site, unless A11Y_WRITE=1 says so on purpose.
+const WRITES = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE) || process.env.A11Y_WRITE === "1";
 const ROUTES = [
   "/", "/games", "/roles", "/work-with-me", "/speaking", "/reel", "/journey", "/blog",
   "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/no-such-page",
@@ -362,6 +366,7 @@ async function atWidth(width) {
     await scan(page, `${width}px /games/wedding/sample/day, Share locations open`);
   });
   await ctx.close();
+  if (!WRITES) return;
   await hectare(width);
   await wedding(width);
 }
@@ -371,5 +376,9 @@ await browser.close();
 if (failures.length) {
   console.error(`Accessibility: ${failures.length} serious or critical issue groups\n` + failures.join("\n"));
   process.exit(1);
+}
+if (!WRITES) {
+  console.log(`Accessibility: ${ROUTES.length} pages at 2 widths and the sample's Share locations sheet, no serious or critical issues. (The hectare and wedding flows make real designs, so they ran only against a local server; this address was not local.)`);
+  process.exit(0);
 }
 console.log(`Accessibility: ${ROUTES.length} pages at 2 widths, the sample's Share locations sheet, and at each width a hectare (the private link card, each tab of the design stage, what your people will see, a household's Where your things go with nothing chosen, the Today card with a nudge, resting and on the rest day, the partners' day page and Share locations, Living on it and the family grove's page, a settlement's begin form and its two links, its keeper page with the map, the invitation, the library's Settlements tab, and a household's Where your things go with a choice made and at 568 by 320 with the map not pinned) and a wedding (the partners' day page and Share locations, the love story with a chart): ${pages.flows} flow screens, no serious or critical issues.`);
