@@ -199,9 +199,13 @@ export default function LivingGround({
         .catch(() => {});
       if (outbox.length) sendT = window.setTimeout(sendTrail, 4000);
     };
+    // leaving the page cancels the trail request cleanly (Safari otherwise logs it as an error)
+    const trailAbort = new AbortController();
+    const stopTrail = () => trailAbort.abort();
+    window.addEventListener("pagehide", stopTrail);
     const loadOthers = () => {
       // the home page asks plainly, so its cached answer is shared with older pages
-      fetch(garden === "home" ? "/api/trail" : `/api/trail?p=${garden}`)
+      fetch(garden === "home" ? "/api/trail" : `/api/trail?p=${garden}`, { signal: trailAbort.signal })
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { plants: number; travelers: number; recent: Array<{ id: string; u: number; v: number }> } | null) => {
           if (!d) return;
@@ -1550,6 +1554,8 @@ export default function LivingGround({
 
     return () => {
       clearTimeout(othersT);
+      trailAbort.abort();
+      window.removeEventListener("pagehide", stopTrail);
       clearTimeout(sendT);
       flushTrail();
       window.removeEventListener("pagehide", flushTrail);
