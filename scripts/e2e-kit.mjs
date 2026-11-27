@@ -173,6 +173,8 @@ export const opened = [];
 export async function person(opts, tag) {
   const ctx = await browser.newContext({ ...opts, bypassCSP: true });
   ctx.setDefaultTimeout(10000);
+  // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
+  ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   const errors = [];
   page.on("console", (m) => {
