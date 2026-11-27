@@ -1127,8 +1127,9 @@ textarea.wr-input {
 
 }
 
-/* on a phone with very large text a pill can't hold its label on one line; there
-   (and only there) it wraps instead of running off the screen. Desktop is unchanged. */
+/* the two front doors (/space and /games/wedding) carry the longest pill labels; on a
+   phone with very large text one can't hold its label on a line, so there (and only
+   there) it wraps instead of running off the screen. The design stage is untouched. */
 @media (max-width: 640px) {
-  .wr-btn { white-space: normal; text-align: center; text-wrap: balance; padding-top: 6px; padding-bottom: 6px; }
+  .wr-door .wr-btn { white-space: normal; text-align: center; text-wrap: balance; padding-top: 6px; padding-bottom: 6px; }
 }
