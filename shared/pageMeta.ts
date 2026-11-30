@@ -55,7 +55,7 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/sources" ||
   pathname === "/work-with-me" ||
   !KNOWN_ROUTES.test(pathname);
-export const OG_IMAGE = `${SITE}/images/og-village.jpg`;
+export const OG_IMAGE = `${SITE}/images/og-village.jpg?v=2`;
 
 export interface PageMeta {
   title: string;
