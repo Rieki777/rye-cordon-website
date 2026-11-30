@@ -55,7 +55,7 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/sources" ||
   pathname === "/work-with-me" ||
   !KNOWN_ROUTES.test(pathname);
-export const OG_IMAGE = `${SITE}/images/og-cover.jpg`;
+export const OG_IMAGE = `${SITE}/images/og-village.jpg`;
 
 export interface PageMeta {
   title: string;
@@ -66,10 +66,10 @@ export interface PageMeta {
 }
 
 const HOME_DESC =
-  "Rye (Rieki) Cordon designs infinite games and serious games: economic, governance and financial games for regenerative villages like Amora and the ReGen Ship.";
+  "ReGenerating Earth is a multiplayer game. Founders and investors shouldn't carry all the risk and pressure. I help communities create infinite games for coordinating villages, economies and more.";
 
 const ROUTES: Record<string, { title: string; description: string; image?: string; imageAlt?: string }> = {
-  "/": { title: "multiplayer.earth | Earth is a multiplayer game", description: HOME_DESC },
+  "/": { title: "multiplayer.earth | ReGenerating Earth is a multiplayer game", description: HOME_DESC },
   "/roles": {
     title: "Explore open roles across the games | multiplayer.earth",
     description: "Open roles across every game Rye is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Characters fill roles. Find yours.",
@@ -241,7 +241,7 @@ export function injectMeta(html: string, meta: PageMeta): string {
     );
   }
   const img = meta.image ?? OG_IMAGE;
-  const alt = esc(meta.imageAlt ?? "multiplayer.earth: Earth is a multiplayer game, by Rye Cordon");
+  const alt = esc(meta.imageAlt ?? "ReGenerating Earth is a multiplayer game: a village of families picking fruit together, by Rye Cordon");
   return html
     .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${img}$2`)
     .replace(/(<meta name="twitter:image" content=")[^"]*(")/, `$1${img}$2`)
