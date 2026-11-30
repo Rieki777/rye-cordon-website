@@ -55,7 +55,7 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/sources" ||
   pathname === "/work-with-me" ||
   !KNOWN_ROUTES.test(pathname);
-export const OG_IMAGE = `${SITE}/images/og-village.jpg`;
+export const OG_IMAGE = `${SITE}/images/og-village.jpg?v=2`;
 
 export interface PageMeta {
   title: string;
@@ -66,10 +66,10 @@ export interface PageMeta {
 }
 
 const HOME_DESC =
-  "ReGenerating Earth is a multiplayer game. Founders and investors shouldn't carry all the risk and pressure. I help communities create infinite games for coordinating villages, economies and more.";
+  "Better & Infinite Games for village economies and the people who co-create them.";
 
 const ROUTES: Record<string, { title: string; description: string; image?: string; imageAlt?: string }> = {
-  "/": { title: "multiplayer.earth | ReGenerating Earth is a multiplayer game", description: HOME_DESC },
+  "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC },
   "/roles": {
     title: "Explore open roles across the games | multiplayer.earth",
     description: "Open roles across every game Rye is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Characters fill roles. Find yours.",
