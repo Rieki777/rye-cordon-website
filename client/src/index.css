@@ -1643,3 +1643,20 @@ main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }
 .an-list strong { font-weight: 600; }
 .an-cite { font-family: "IBM Plex Mono", monospace; font-size: .72rem; letter-spacing: .04em; color: #6b6a58; white-space: nowrap; }
 .an cite { font-style: italic; }
+
+/* the DAO course: one player, the three parts beside it */
+.fc { display: grid; gap: 1rem; }
+.fc-player { aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1.5px solid var(--ink); background: #24261d; }
+.fc-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.fc-part { width: 100%; display: flex; gap: .7rem; align-items: flex-start; text-align: left; padding: .7rem .85rem; border-radius: 6px;
+  border: 1.5px solid rgba(36, 38, 29, .25); background: rgba(248, 242, 227, .85); color: var(--ink); cursor: pointer; transition: border-color .2s, background .2s; }
+.fc-part:hover { border-color: var(--ink); }
+.fc-part:focus-visible { outline: 3px solid #2f5236; outline-offset: 2px; }
+.fc-part[aria-current="true"] { border-color: #2f5236; background: #eef0dc; box-shadow: 3px 4px 0 var(--tan, #c9b88f); }
+.fc-part-icon { flex: none; width: 1rem; height: 1rem; margin-top: .2rem; color: #2f5236; }
+.fc-part-title { display: block; font: 500 1.05rem/1.25 'Newsreader', serif; }
+.fc-part-meta { display: block; margin-top: .25rem; font-size: .62rem; color: #6b6a58; }
+@media (min-width: 900px) {
+  .fc:not(.fc-compact) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+  .fc:not(.fc-compact) > .flex { grid-column: 1 / -1; }
+}

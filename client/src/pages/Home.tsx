@@ -20,6 +20,7 @@ import { LITE } from "@/lib/lite";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
 import ReelStrip from "@/components/reel/ReelStrip";
+import FeaturedCourse from "@/components/FeaturedCourse";
 import { useReel, isVideo, when, smallThumb } from "@/components/reel/useReel";
 import { TOP, compact, type Highlight } from "@/data/highlights";
 import BeforeAfter from "@/components/expedition/BeforeAfter";
@@ -743,6 +744,29 @@ function WhoIsPlaying() {
   );
 }
 
+/* near the bottom: Rye teaching, so people can see how he presents */
+function CourseStop() {
+  return (
+    <section className="mpe-section" aria-labelledby="course-title">
+      <div className="container">
+        <div className="ex-card !p-5 md:!p-8">
+          <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
+            Watch me teach · a short course
+          </p>
+          <h2 id="course-title" className="mpe-display text-4xl md:text-5xl mt-1">
+            Which organ is <span className="mpe-gold-text">your DAO?</span>
+          </h2>
+          <p className="mpe-soft mt-2 mb-6 max-w-2xl">
+            Three workshops from my intro course on DAO design and tokenomics, recorded with DAO Universe. Start with the role
+            your DAO plays in its ecosystem, then what its token is for.
+          </p>
+          <FeaturedCourse />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Reading() {
   const { items } = useReel();
   const [fresh, setFresh] = useState<Record<string, number>>({});
@@ -932,6 +956,7 @@ export default function Home() {
         <div id="base-camp">
           <TrailScore />
           <WhoIsPlaying />
+          <CourseStop />
           <ReelStrip />
           <Reading />
         </div>
