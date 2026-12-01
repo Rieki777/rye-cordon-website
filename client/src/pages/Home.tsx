@@ -22,7 +22,7 @@ import { useVoices } from "@/components/voice/useVoices";
 import ReelStrip from "@/components/reel/ReelStrip";
 import { useReel, isVideo, when, smallThumb } from "@/components/reel/useReel";
 import { TOP, compact, type Highlight } from "@/data/highlights";
-import TwoExpeditions from "@/components/expedition/TwoExpeditions";
+import BeforeAfter from "@/components/expedition/BeforeAfter";
 import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLine } from "@/components/games/GameSections";
 import { gameById } from "@/components/games/gamesData";
 import { characters } from "@/components/quest/questData";
@@ -112,7 +112,7 @@ function Trailhead() {
         <div className="ex-new-box mt-7">
           <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#2c6464" }}>New here?</p>
           <ul className="m-0 mt-1.5 p-0 list-none space-y-1 leading-snug">
-            <li>I'm Rye, a former US Marine who now designs the games villages use to share their money, decisions and work.</li>
+            <li>I'm Rye. I help people design villages, and the games those villages use to share their money, decisions and work.</li>
             <li>Right now I'm building Amora in Costa Rica, the ReGen Ship in Cascadia and ReGen Civics online.</li>
             <li>
               Want to talk?{" "}
@@ -289,7 +289,7 @@ function ShipStop() {
       <p className="mpe-serif-italic text-2xl leading-snug mt-3 mb-5" style={{ color: "var(--sea)" }}>
         A regenerative pirate ship. Sail Cascadia, plant as you go.
       </p>
-      <img src="/images/games/ship-crater-lake.webp" alt="The ReGen Ship parked on the rim above Crater Lake at golden hour" className="ex-shot block h-64 md:h-72" loading="lazy" />
+      <img src="/images/games/ship-crater-lake-day.webp" alt="The ReGen Ship parked above Crater Lake on a clear summer day" className="ex-shot block h-64 md:h-72" style={{ objectPosition: "50% 72%" }} width={1280} height={960} loading="lazy" />
       <p className="mpe-soft leading-relaxed mt-5">
         The ReGen Ship regenerates landscapes wherever it goes. It's a 40-foot solar land yacht that carries seeds, spring
         water and compost to heal land across the Cascadia bioregion, where it does most of its voyaging. Rent a voyage,
@@ -320,21 +320,21 @@ function ShipStop() {
 
 function RestStop() {
   return (
-    <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop with a 60-second expedition">
+    <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop, before and after">
       <div className="text-center max-w-3xl mx-auto mb-8 pt-2">
-        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · a 60-second expedition</p>
+        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · before and after</p>
         <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-4">
-          How far can one person <span className="mpe-gold-text">carry it?</span>
+          Before, the founder wrote documents. Now you get to <span className="mpe-gold-text">play again.</span>
         </h2>
         <p className="mpe-soft text-lg leading-relaxed">
-          Two groups head for the same village. A founder sets off alone, carrying everything. A village stops first to
-          design its Game with me as their coach, so the Game can carry it all. Watch who gets further.
+          The same village, two ways to bring people in. One founder writing it all down and answering everything, or a
+          Game the whole village plays, so the Game carries what the founder used to carry.
         </p>
         <p className="mpe-hand text-[1.8rem] leading-tight mt-3">
           you can go fast and short alone, or far and joyful together.
         </p>
       </div>
-      <TwoExpeditions />
+      <BeforeAfter />
     </Waypoint>
   );
 }

@@ -29,7 +29,7 @@ const BASE = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
 const WRITES = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE) || process.env.A11Y_WRITE === "1";
 const ROUTES = [
   "/", "/games", "/roles", "/work-with-me", "/speaking", "/reel", "/journey", "/blog",
-  "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/no-such-page",
+  "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/anastasia", "/no-such-page",
   // the wedding rite: its public door, creating a wedding, and the sample wedding in each role
   "/games/wedding", "/w/new", "/w",
   // Space of Love: its home, and the two other ways in (a couple already together, a land design)
