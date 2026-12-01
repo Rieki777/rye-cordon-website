@@ -978,7 +978,8 @@ html.mpe-night body { background: transparent; }
 .seed-counter .seed-draw { animation-delay: .25s; }
 @keyframes seed-ink { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .seed-flower { animation: none; } .seed-draw { animation: none; stroke-dashoffset: 0; } .seed-gl { transition: none; } }
-.ex-hero-seed { display: block; width: min(340px, 82vw); margin: -1.5rem auto -5.5rem; position: relative; }
+/* the seed sits under the sky layer (z -1) and over the painting (z -2, earlier in the page), so airships sail in front of it */
+.ex-hero-seed { display: block; width: min(340px, 82vw); margin: -1.5rem auto -5.5rem; position: relative; z-index: -2; }
 @media (min-width: 1100px) {
   .ex-hero-seed { position: absolute; width: 470px; right: -10px; top: 3.5rem; margin: 0; }
   .ex-legend { top: auto; bottom: -1.5rem; }
@@ -1611,3 +1612,51 @@ main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }
 
 /* while a page's code arrives: the same dusk as the painted first frame, so nothing flashes blank */
 .page-wait { background: linear-gradient(180deg, #4b3b84 0%, #8f74ad 38%, #e7b893 70%, #f8f2e3 100%); margin-top: -5rem; }
+
+/* the rest stop: before (the founder's documents) and now (a Game the village plays) */
+.ba { max-width: 980px; margin: 0 auto; padding: 1.75rem 1.5rem 1.5rem; }
+.ba-head { display: none; }
+.ba-col { margin: 0; font-size: .7rem; }
+.ba-rows { margin: 0; }
+.ba-row { padding: 1rem 0; border-top: 1px dashed rgba(36, 38, 29, .22); }
+.ba-row:first-child { border-top: 0; padding-top: 0; }
+.ba-what { margin: 0 0 .45rem; font-size: 1.35rem; line-height: 1.15; }
+.ba-cell { margin: 0; display: flex; gap: .6rem; align-items: flex-start; line-height: 1.45; font-size: 1.02rem; }
+.ba-cell + .ba-cell { margin-top: .45rem; }
+.ba-before { color: #6b6a58; }
+.ba-now { color: #24261d; font-weight: 500; }
+.ba-icon { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .18rem; }
+.ba-cta { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(36, 38, 29, .18); }
+@media (min-width: 768px) {
+  .ba { padding: 2rem 2.25rem 1.75rem; }
+  .ba-head { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: 1.5rem; padding-bottom: .75rem; border-bottom: 1px solid rgba(36, 38, 29, .18); margin-bottom: .25rem; }
+  .ba-row { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: 1.5rem; align-items: start; }
+  .ba-row:first-child { padding-top: 1rem; }
+  .ba-what { margin: 0; font-size: 1.25rem; }
+  .ba-cell + .ba-cell { margin-top: 0; }
+}
+
+/* the Anastasia page */
+.an-list, .an-books { margin: 0; padding-left: 1.25rem; display: grid; gap: .85rem; font-size: 1.08rem; line-height: 1.55; color: var(--ink); }
+.an-list { list-style: disc; }
+.an-books { list-style: decimal; gap: .3rem; }
+.an-list strong { font-weight: 600; }
+.an-cite { font-family: "IBM Plex Mono", monospace; font-size: .72rem; letter-spacing: .04em; color: #6b6a58; white-space: nowrap; }
+.an cite { font-style: italic; }
+
+/* the DAO course: one player, the three parts beside it */
+.fc { display: grid; gap: 1rem; }
+.fc-player { aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: 1.5px solid var(--ink); background: #24261d; }
+.fc-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.fc-part { width: 100%; display: flex; gap: .7rem; align-items: flex-start; text-align: left; padding: .7rem .85rem; border-radius: 6px;
+  border: 1.5px solid rgba(36, 38, 29, .25); background: rgba(248, 242, 227, .85); color: var(--ink); cursor: pointer; transition: border-color .2s, background .2s; }
+.fc-part:hover { border-color: var(--ink); }
+.fc-part:focus-visible { outline: 3px solid #2f5236; outline-offset: 2px; }
+.fc-part[aria-current="true"] { border-color: #2f5236; background: #eef0dc; box-shadow: 3px 4px 0 var(--tan, #c9b88f); }
+.fc-part-icon { flex: none; width: 1rem; height: 1rem; margin-top: .2rem; color: #2f5236; }
+.fc-part-title { display: block; font: 500 1.05rem/1.25 'Newsreader', serif; }
+.fc-part-meta { display: block; margin-top: .25rem; font-size: .62rem; color: #6b6a58; }
+@media (min-width: 900px) {
+  .fc:not(.fc-compact) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+  .fc:not(.fc-compact) > .flex { grid-column: 1 / -1; }
+}

@@ -580,7 +580,7 @@ export function ShipFeature() {
           </div>
         </Reveal>
         <figure className="relative rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)] h-[46vh] min-h-[300px] max-h-[560px] mb-10">
-          <img src="/images/games/ship-crater-lake.webp" alt="The ReGen Ship parked on the rim above Crater Lake at golden hour" className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+          <img src="/images/games/ship-crater-lake-day.webp" alt="The ReGen Ship parked above Crater Lake on a clear summer day" className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: "50% 72%" }} loading="lazy" />
         </figure>
 
         <div className="mb-14">

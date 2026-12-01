@@ -15,6 +15,7 @@ import { Reveal } from "@/components/games/GameSections";
 import VillageGame from "@/components/work/VillageGame";
 import { MeAs, Plate, PriceTag, Sheet, Sprout } from "@/components/work/bits";
 import "@/styles/work.css";
+import FeaturedCourse from "@/components/FeaturedCourse";
 
 const STOPS = [
   { id: "village", n: "I", name: "Village Game Designer" },
@@ -145,6 +146,10 @@ function Storyteller() {
         to get humans to do together. People leave with a new way of seeing their own village, team or movement as a game
         they can redesign, and a few moves they can make on Monday.
       </p>
+      <p className="mpe-mono text-[0.68rem] mt-6 mb-3" style={{ color: C }}>
+        Watch me teach · my intro course on DAO design and tokenomics
+      </p>
+      <FeaturedCourse compact />
       <Sheet
         color={C}
         stats={[

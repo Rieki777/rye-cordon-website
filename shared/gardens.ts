@@ -6,7 +6,7 @@
  * only accepts these names.
  */
 
-export const GARDENS = ["home", "games", "work-with-me", "contact", "roles", "sources", "reel", "inbox", "lost"] as const;
+export const GARDENS = ["home", "games", "work-with-me", "contact", "roles", "sources", "anastasia", "reel", "inbox", "lost"] as const;
 export type GardenId = (typeof GARDENS)[number];
 
 /** the garden for a path: its first segment, or "lost" for a page off the map */

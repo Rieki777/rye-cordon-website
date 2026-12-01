@@ -61,8 +61,8 @@ export const games: Game[] = [
     statusLabel: "Booking voyages",
     where: "Cascadia, from Ashland, Oregon",
     accent: "#2c6464",
-    image: "/images/games/ship-crater-lake.webp",
-    imageAlt: "The ReGen Ship parked on the rim above Crater Lake",
+    image: "/images/games/ship-crater-lake-day.webp",
+    imageAlt: "The ReGen Ship parked above Crater Lake on a clear summer day",
     links: [
       { label: "Board the ship", href: "https://regencivics.earth/ship" },
       { label: "The ReGen Ship Quest", href: "https://regencivics.earth/ship/quest" },

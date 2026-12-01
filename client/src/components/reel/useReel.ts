@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { blogPosts, getReadingTime } from "@/data/blogPosts";
+import { COURSE, ytThumb } from "@/data/course";
 
 export type ReelEntry = {
   id: string;
@@ -36,6 +37,24 @@ const writings: ReelEntry[] = blogPosts.map((p) => ({
   minutes: getReadingTime(p.content),
 }));
 
+/* the DAO course lives on DAO Universe's channel, so the YouTube feed never brings it */
+const course: ReelEntry[] = COURSE.map((c) => ({
+  id: `yt:${c.youtubeId}`,
+  kind: "video",
+  title: c.title,
+  caption: `${c.part}, from my intro course on DAO design and tokenomics with DAO Universe.`,
+  url: `https://www.youtube.com/watch?v=${c.youtubeId}`,
+  youtubeId: c.youtubeId,
+  thumbnail: ytThumb(c.youtubeId),
+  lane: "DAO course",
+  platform: "youtube",
+  publishedAt: c.publishedAt,
+  minutes: c.minutes,
+}));
+
+/** everything the site itself adds to the reel: the course and the writings, newest first */
+const local = [...course, ...writings].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
 /* The reel opens on a stage talk. Swap this when there's a newer stage film. */
 export const PINNED: ReelEntry = {
   id: "yt:XkWgO7bLJxA",
@@ -53,7 +72,7 @@ export const PINNED: ReelEntry = {
 let cache: ReelEntry[] | null = null;
 
 export function useReel() {
-  const [items, setItems] = useState<ReelEntry[]>(cache ?? writings);
+  const [items, setItems] = useState<ReelEntry[]>(cache ?? local);
   const [loading, setLoading] = useState(!cache);
   useEffect(() => {
     if (cache) return;
@@ -63,7 +82,9 @@ export function useReel() {
       .catch(() => ({ items: [] }))
       .then((d: { items: ReelEntry[] }) => {
         if (!alive) return;
-        const all = [...(d.items ?? []), ...writings].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+        const fromServer = d.items ?? [];
+        const seen = new Set(fromServer.map((i) => i.youtubeId).filter(Boolean));
+        const all = [...fromServer, ...local.filter((l) => !l.youtubeId || !seen.has(l.youtubeId))].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
         cache = all;
         setItems(all);
         setLoading(false);

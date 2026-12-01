@@ -32,6 +32,7 @@ const footerLinks = [
   ...navLinks.slice(6),
   { href: "/work-with-me", label: "Work with me" },
   { href: "/roles", label: "Explore open roles" },
+  { href: "/anastasia", label: "Anastasia" },
   { href: "/sources", label: "Sources" },
 ];
 

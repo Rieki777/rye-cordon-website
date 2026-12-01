@@ -487,18 +487,10 @@ export default function LivingGround({
       const h = s0.h * k * (0.92 + Math.random() * 0.16);
       const [rx, ry, rw, rh] = s0.rect;
       const w = (rw / rh) * h;
-      // keep the hull below the header and off the sacred seed
+      // keep the hull below the header; it launches right where you tapped,
+      // and the sacred seed sits behind the sky so airships sail across it
       y = Math.max(y, 92 + h * 0.5);
-      for (const sel of [".seed", ".ex-seed-note"]) {
-      const seedEl = document.querySelector(sel);
-      if (seedEl) {
-        const r = seedEl.getBoundingClientRect();
-        if (x > r.left - w * 0.3 && x < r.right + w * 0.3 && y > r.top - h * 0.3 && y < r.bottom + h * 0.3) {
-          x = r.left > w + 24 ? r.left - w * 0.55 : r.right + w * 0.55;
-        }
-      }
-      }
-      x = Math.max(w * 0.5 + 8, Math.min(W - w * 0.5 - 8, x));
+      x =Math.max(w * 0.5 + 8, Math.min(W - w * 0.5 - 8, x));
       const [u, v] = toWorld(x, y);
       const scale = h / rh;
       const el = document.createElement("div");

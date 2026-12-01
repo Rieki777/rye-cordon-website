@@ -36,6 +36,7 @@ const OneSheet = lazy(() => import("./pages/OneSheet"));
 const Reel = lazy(reelChunk);
 const Roles = lazy(rolesChunk);
 const Sources = lazy(() => import("./pages/Sources"));
+const Anastasia = lazy(() => import("./pages/Anastasia"));
 const Book = lazy(bookChunk);
 const BookReader = lazy(() => import("./pages/BookReader"));
 // Space of Love, the app: its home at /space, the wedding rite's public door, a sample wedding, and private weddings under /w.
@@ -88,6 +89,7 @@ function Router() {
         <Route path="/reel" component={Reel} />
         <Route path="/roles" component={Roles} />
         <Route path="/sources" component={Sources} />
+        <Route path="/anastasia" component={Anastasia} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
