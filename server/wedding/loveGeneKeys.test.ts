@@ -10,13 +10,21 @@
  * code produced, so a regression in the sky maths or the type rules fails here.
  * Added here: the radiance, core and pearl taglines are not printed, the new
  * centers and channels on the view, and the two-of-us reading.
+ *
+ * Changed by lane 6a (2026-12-04) on Rye's ruling that day ("Get rid of the
+ * 'lens not a verdict' line and just keep to talking personally about the
+ * read"): the Attraction, Core and EQ words are shown, but only as the name of
+ * a pattern beside a kind sentence, and the strategy and authority lines lose
+ * their "In Human Design, ... is said to" hedge.
  */
 import { describe, expect, it } from "vitest";
 import {
-  AUTHORITY_WORDS, BODIES, HIDDEN_LINE_WORDS, HIDDEN_TAGLINES, LINE_WORDS, STRATEGY_WORDS, PROFILES, SPHERES, SPHERE_WORDS, analyse, chartProblems, gateLine, lineWord, oppositeGate, pairOf, profileOf, sphereOf, viewOf,
+  AUTHORITY_WORDS, BODIES, HIDDEN_TAGLINES, LINE_WORDS, STRATEGY_WORDS, PROFILES, SPHERES, SPHERE_WORDS, analyse, chartProblems, gateLine, lineWord, oppositeGate, pairOf, profileOf, sphereOf, viewOf,
   type Chart,
 } from "../../shared/wedding/love/geneKeys";
 import { chartAt, resultsAcross, zonedToUtc } from "../../shared/wedding/love/sky";
+import { pairFacts } from "../../shared/wedding/love/facts";
+import { PATTERN_SPHERES } from "../../shared/wedding/love/readings";
 
 const kl = (a: { gate: number; line: number }) => `${a.gate}.${a.line}`;
 const activation = (chart: Chart) => (["lifesWork", "evolution", "radiance", "purpose"] as const).map((s) => kl(sphereOf(chart, s))).join(" ");
@@ -114,29 +122,35 @@ describe("Love and Prosperity match genekeys.com", () => {
     }
     const v = viewOf(chartAt(new Date("1975-12-04T12:00:00Z")));
     expect([v.spheres.length, v.love.length, v.prosperity.length]).toEqual([4, 5, 2]);
-    // the Attraction line words are never shown: the line number alone
-    expect(v.love[0]).toMatchObject({ name: "Attraction", keyLine: "46.2", line: 2, word: "" });
+    // the Attraction word is the one genekeys.com shows (the page tells it as a pattern's name: see below)
+    expect(v.love[0]).toMatchObject({ name: "Attraction", keyLine: "46.2", line: 2, word: "Lust / Passion" });
   });
 
-  it("never shows a line word that reads as a verdict on a body, sexuality, fertility, health or worth", () => {
-    expect(Array.from(HIDDEN_LINE_WORDS).sort()).toEqual(["attraction", "core", "eq"]);
+  it("shows a word that could read as a verdict only as a pattern's name, beside its Human Design name and a kind sentence", () => {
+    expect(Array.from(PATTERN_SPHERES).sort()).toEqual(["attraction", "core", "eq"]);
     const verdicts = /Sterility|Fertility|Lust|Promiscuity|Frigidity|Entrapment|Sensuality|Disappointment|Shame|Humour|Repression|Denial|Rejection|Guilt|Isolation|Self-sabotage|Aggression|Apathy|Meanness|Disrespect|Alienation/;
     // a day at a time across two years walks every gate and line of every sphere
     for (let day = 0; day < 730; day += 1) {
-      const v = viewOf(chartAt(new Date(Date.UTC(1980, 0, 1 + day, (day * 7) % 24))));
-      for (const s of [...v.spheres, ...v.love]) {
-        expect(s.word).not.toMatch(verdicts);
-        if (HIDDEN_LINE_WORDS.has(s.sphere)) expect(s.word).toBe("");
+      const f = pairFacts(chartAt(new Date(Date.UTC(1980, 0, 1 + day, (day * 7) % 24))), null, { solo: true });
+      for (const s of f.people[0].spheres) {
+        expect(s.hd, s.sphere).toMatch(/^(Investigator|Hermit|Martyr|Opportunist|Heretic|Role Model)$/);
+        expect(s.gk, s.sphere).toBeTruthy();
+        if (verdicts.test(s.gk)) {
+          expect(s.pattern, `${s.sphere} ${s.gk}`).toBe(true);
+          expect(s.about).toMatch(/What helps: /);
+        }
+        if (s.pattern) expect(s.about).not.toMatch(verdicts);
       }
     }
   });
 
-  it("tells Human Design in the third person, never as a command, never with a gift", () => {
+  it("tells strategy and authority plainly: no hedge, no command, no gift, and said of anyone", () => {
     const lines = [...Object.values(STRATEGY_WORDS).map((w) => w.line), ...Object.values(AUTHORITY_WORDS).map((w) => w.line)];
     for (const line of lines) {
-      expect(line).toMatch(/^In Human Design, /);
-      expect(line).not.toMatch(/^(Trust|Sleep on|Go with|Wait|Follow|Let|Start|Give|Take|Talk|Listen)/);
-      expect(line).not.toMatch(/(you|your|gift)/i);
+      expect(line).not.toMatch(/In Human Design|is said to|not my claim/);
+      expect(line).not.toMatch(/^(Trust|Sleep on|Go with|Wait|Follow|Let|Start|Give|Take|Talk|Listen)/);
+      // shown on your chart and on your partner's alike, so never "you"; and a gift in this app is what a guest brings
+      expect(line).not.toMatch(/\b(you|your)\b|gift/i);
     }
   });
 });

@@ -8,9 +8,9 @@
  * check, and the words village-os ships for lines, spheres, strategy and
  * authority. Left behind: village-os's HTTP shapes, its guide, session cards,
  * Western signs and "Who complements me" (which needs village-os accounts).
- * Changes here: the Pearl sequence's words are kept but the love story does not
- * show them (they are about prosperity); `pairOf` is new, built only from
- * `fills` and `heldLines` as village-os computes them.
+ * Changes here: the Pearl sequence is shown as what a person brings and serves,
+ * never as income; `pairOf` is new, built only from `fills` and `heldLines` as
+ * village-os computes them.
  *
  * Pure: no birth date ever reaches this file. The sky is read in the browser
  * (./sky.ts) and only gates and lines come here.
@@ -25,17 +25,17 @@
  * The words: the line words are the ones genekeys.com shows; the Gene Keys are
  * the work of Richard Rudd (genekeys.com), and village-os notes that Richard
  * Rudd agreed to Amora using Gene Keys naming. Human Design is the system of Ra
- * Uru Hu (Jovian Archive). The strategy and authority lines began as
- * village-os's plain words; here they are retold in the third person, as what
- * Human Design says ("In Human Design, a Projector is said to..."), never as a
- * command in this site's voice and never as advice on whom to love. A test
- * (loveGeneKeys.test.ts) keeps imperative openers out of every one.
+ * Uru Hu (Jovian Archive). The strategy and authority lines are this app's own
+ * plain words.
  *
- * Line words that can read as a verdict on a person's body, sexuality,
- * fertility, health or worth are never shown (`HIDDEN_LINE_WORDS`): the
- * Attraction and Core words ("Sterility", "Promiscuity", "Frigidity", "Shame")
- * and the EQ words ("Self-sabotage", "Meanness", "Aggression"). Those spheres
- * show their name and line number only.
+ * Changed by lane 6a (2026-12-04), on Rye's ruling that day: every line word
+ * is shown, Attraction, Core and EQ included, but the words of those three
+ * spheres (Sterility, Frigidity, Shame, Meanness and the like) are only ever
+ * shown as the name Gene Keys gives a pattern, beside the Human Design line
+ * name and a kind sentence of our own (./readings.ts, PATTERN_SPHERES). What a
+ * reader sees is built by ./facts.ts (`pairFacts`), not here. `analyseGates`
+ * reads type and authority from any set of gates, so two charts can be read
+ * together.
  */
 
 export const GENE_KEYS_CALC_VERSION = 1;
@@ -166,8 +166,19 @@ export interface Design {
  * through ANY chain of defined channels, not only a direct one.
  */
 export function analyse(chart: Chart): Design {
+  return analyseGates(gatesOf(chart));
+}
+
+/** Every gate a chart holds, from either side. */
+export function gatesOf(chart: Chart): Set<number> {
   const set = new Set<number>();
   for (const side of ["personality", "design"] as const) for (const b of BODIES) set.add(chart[side][b].gate);
+  return set;
+}
+
+/** Type, authority, channels and defined centers from a set of gates: one chart's, or two charts' together. */
+export function analyseGates(gates: Iterable<number>): Design {
+  const set = new Set<number>(gates);
   const channels = CHANNELS.filter(([a, b]) => set.has(a) && set.has(b));
   const defined = new Set<Center>();
   const adj = new Map<Center, Set<Center>>();
@@ -253,7 +264,10 @@ export const LINE_WORDS: Record<Sphere, readonly string[]> = {
   pearl: ["Simplicity", "Recognition", "Celebration", "Charity", "Power", "Nature"],
 };
 
-/** The one word for a line wherever a single word is needed (the Life's Work six). */
+/** Human Design's names for the six lines (Ra Uru Hu). Their descriptions are in ./readings.ts. */
+export const HD_LINE_NAMES: readonly string[] = ["Investigator", "Hermit", "Martyr", "Opportunist", "Heretic", "Role Model"];
+
+/** The Gene Keys word for a line wherever a single word is needed (the Life's Work six). */
 export function lineWord(line: number): string {
   return LINE_WORDS.lifesWork[line - 1] ?? "";
 }
@@ -278,33 +292,26 @@ export const SPHERE_WORDS: Record<Sphere, { name: string; tagline: string | null
   culture: { name: "Culture", tagline: "how I serve the whole" },
   pearl: { name: "Pearl", tagline: "where my prosperity comes from" },
 };
-/** Taglines the love story does not print: they speak of health, healing or prosperity. */
+/** Taglines never printed: they speak of health, healing or prosperity. The page uses ./readings.ts SPHERE_TAGLINE instead. */
 export const HIDDEN_TAGLINES: ReadonlySet<Sphere> = new Set<Sphere>(["radiance", "core", "pearl"]);
-/**
- * Spheres whose line words are never shown, only the line number: beside a
- * partner's name they read as a verdict on a person's body, sexuality,
- * fertility or worth ("Promiscuity", "Frigidity", "Sterility / Fertility",
- * "Shame", "Meanness", "Self-sabotage").
- */
-export const HIDDEN_LINE_WORDS: ReadonlySet<Sphere> = new Set<Sphere>(["attraction", "core", "eq"]);
 
 export const STRATEGY_WORDS: Record<HdType, { strategy: string; line: string }> = {
-  Generator: { strategy: "Respond", line: "In Human Design, a Generator is said to do best by responding to what life brings, and to know by what lights them up." },
-  "Manifesting Generator": { strategy: "Respond, then inform", line: "In Human Design, a Manifesting Generator is said to respond first, then let people know what they are starting." },
-  Projector: { strategy: "Wait for the invitation", line: "In Human Design, a Projector is said to be best received when invited." },
-  Manifestor: { strategy: "Inform", line: "In Human Design, a Manifestor is said to start things, and to let people know first so they can make room." },
-  Reflector: { strategy: "Wait a moon", line: "In Human Design, a Reflector is said to give big choices a full cycle of the moon." },
+  Generator: { strategy: "Respond", line: "A Generator does best answering what life brings, and knows by what lights them up." },
+  "Manifesting Generator": { strategy: "Respond, then inform", line: "A Manifesting Generator answers first, then lets people know what they are starting." },
+  Projector: { strategy: "Wait for the invitation", line: "A Projector is best received when invited." },
+  Manifestor: { strategy: "Inform", line: "A Manifestor starts things, and lets people know first so they can make room." },
+  Reflector: { strategy: "Wait a moon", line: "A Reflector gives big choices a full cycle of the moon." },
 };
 
 export const AUTHORITY_WORDS: Record<Authority, { name: string; line: string }> = {
-  Emotional: { name: "Emotional", line: "In Human Design, an Emotional authority is said to find clarity over time, not in the moment." },
-  Sacral: { name: "Sacral", line: "In Human Design, a Sacral authority is said to answer with the gut's yes or no, in the moment." },
-  Splenic: { name: "Splenic", line: "In Human Design, a Splenic authority is said to know by a quiet first hunch." },
-  "Ego Manifested": { name: "Ego", line: "In Human Design, an Ego authority is said to know by what the heart truly wants." },
-  "Ego Projected": { name: "Ego", line: "In Human Design, an Ego authority is said to know by what the heart truly wants." },
-  "Self-Projected": { name: "Self", line: "In Human Design, a Self authority is said to find clarity by hearing themselves speak." },
-  Mental: { name: "Outer", line: "In Human Design, an Outer authority is said to find clarity by talking things over with trusted people, somewhere that feels right." },
-  Lunar: { name: "Lunar", line: "In Human Design, a Lunar authority is said to take a full cycle of the moon before choosing." },
+  Emotional: { name: "Emotional", line: "Clarity comes over time, as feelings settle, not in the moment." },
+  Sacral: { name: "Sacral", line: "The gut answers yes or no, in the moment." },
+  Splenic: { name: "Splenic", line: "A quiet first hunch knows, and speaks once." },
+  "Ego Manifested": { name: "Ego", line: "Clarity is what the heart truly wants and will stand behind." },
+  "Ego Projected": { name: "Ego", line: "Clarity is what the heart truly wants and will stand behind." },
+  "Self-Projected": { name: "Self", line: "Clarity comes from hearing oneself say it out loud." },
+  Mental: { name: "Outer", line: "Clarity comes from talking things over with trusted people, somewhere that feels right." },
+  Lunar: { name: "Lunar", line: "Clarity takes a full cycle of the moon." },
 };
 
 /** Richard Rudd's own site, where village-os sends a person to go deeper. */
@@ -325,13 +332,13 @@ export interface SphereView {
   keyLine: string;
   gate: number;
   line: number;
-  /** the word genekeys.com shows for this line in this sphere, or "" where it is never shown (`HIDDEN_LINE_WORDS`) */
+  /** the word genekeys.com shows for this line in this sphere (for Attraction, Core and EQ, a pattern's name: see ./readings.ts) */
   word: string;
 }
 
 export interface GeneKeysView {
   profile: string;
-  /** the two profile lines as one word each, "Dancer · Fixer" */
+  /** the two profile lines with both names, "Hermit, Dancer · Heretic, Fixer" */
   names: string;
   lines: [number, number];
   /** the Activation Sequence: Life's Work, Evolution, Radiance, Purpose */
@@ -367,7 +374,7 @@ function sphereView(chart: Chart, sphere: Sphere): SphereView {
     keyLine: `${act.gate}.${act.line}`,
     gate: act.gate,
     line: act.line,
-    word: HIDDEN_LINE_WORDS.has(sphere) ? "" : (LINE_WORDS[sphere][act.line - 1] ?? ""),
+    word: LINE_WORDS[sphere][act.line - 1] ?? "",
   };
 }
 
@@ -377,7 +384,7 @@ export function viewOf(chart: Chart): GeneKeysView {
   const s = STRATEGY_WORDS[design.type], a = AUTHORITY_WORDS[design.authority];
   return {
     profile: profileOf(chart),
-    names: `${lineWord(p)} · ${lineWord(d)}`,
+    names: `${HD_LINE_NAMES[p - 1]}, ${lineWord(p)} · ${HD_LINE_NAMES[d - 1]}, ${lineWord(d)}`,
     lines: [p, d],
     spheres: SHOWN_SPHERES.map((sphere) => sphereView(chart, sphere)),
     love: LOVE_SPHERES.map((sphere) => sphereView(chart, sphere)),

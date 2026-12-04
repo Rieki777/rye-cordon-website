@@ -25,7 +25,7 @@ export function LazyCharts({ solo = false }: { solo?: boolean }) {
       <p className="wr-hint m-0 mt-2" data-chart-privacy>
         {solo ? CHARTS.soloPrivacy : CHARTS.privacy}
       </p>
-      <p className="m-0 mt-2 text-[0.98rem] text-[var(--wr-soft)]">{CHARTS.intro}</p>
+      <p className="m-0 mt-2 text-[0.98rem] text-[var(--wr-soft)]">{solo ? CHARTS.soloIntro : CHARTS.intro}</p>
       <Suspense fallback={<p className="wr-hint mt-3">{CHARTS.reading}</p>}>
         <Charts solo={solo} />
       </Suspense>

@@ -17,14 +17,25 @@
  * Each partner adds and removes only their own birth details (the reducer
  * refuses anything else). What is kept is the birth date, time, zone and town;
  * the chart is worked out here, every time, and never sent anywhere.
+ *
+ * Rebuilt by lane 6a (2026-12-04): the page is four tabs (you, your partner,
+ * the two of you, what to do), and every word on it comes from one pure
+ * function, `pairFacts` (shared/wedding/love/facts.ts), so what the screen
+ * says and anything later told from the same facts can never disagree. The
+ * drawing is ./Bodygraph, the person ./Person, the pair ./Together, the
+ * practical side ./Practice; the look is client/src/styles/love.css.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { Button, ButtonRow, Card, Check, Chip, Field, Select } from "@/components/wedding/kit";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Button, ButtonRow, Check, Chip, Field, Select } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { CHARTS } from "@shared/wedding/love/copy";
-import { GENE_KEYS_SITE, MOON_SPHERES, CENTER_NAMES, pairOf, viewOf, withArticle, type GeneKeysView, type SphereView } from "@shared/wedding/love/geneKeys";
+import { pairFacts, type PairFacts } from "@shared/wedding/love/facts";
+import { viewOf, type Chart, type GeneKeysView } from "@shared/wedding/love/geneKeys";
+import { LinesGlyph, PersonView } from "./Person";
+import { PracticeView } from "./Practice";
+import { TogetherView } from "./Together";
+import "@/styles/love.css";
 import { allZones, countryName, loadTowns, searchTowns, zoneKnown, zoneName, type Town } from "@shared/wedding/love/places";
 import { resultAt, resultsAcross, zonedToUtc, type TimeWindow } from "@shared/wedding/love/sky";
 import { other, who } from "@shared/wedding/terms";
@@ -46,6 +57,12 @@ function ymd(date: string): { year: number; month: number; day: number } {
 
 /** The chart of a kept birth, worked out here. Null when the browser cannot read it. */
 export function chartOfBirth(b: Birth): GeneKeysView | null {
+  const c = rawChartOfBirth(b);
+  return c ? viewOf(c) : null;
+}
+
+/** The 26 activations of a kept birth, worked out here: what the facts are built from. */
+export function rawChartOfBirth(b: Birth): Chart | null {
   try {
     if (!zoneKnown(b.zone)) return null;
     const d = ymd(b.date);
@@ -57,7 +74,7 @@ export function chartOfBirth(b: Birth): GeneKeysView | null {
       // kept without a time only when the whole of that part of the day reads the same: its first minute stands for it
       minute = spansOf(b.about)[0][0];
     }
-    return viewOf(resultAt(zonedToUtc(d.year, d.month, d.day, Math.floor(minute / 60), minute % 60, b.zone)).chart);
+    return resultAt(zonedToUtc(d.year, d.month, d.day, Math.floor(minute / 60), minute % 60, b.zone)).chart;
   } catch {
     return null;
   }
@@ -75,168 +92,6 @@ function callOf(plan: Plan, seat: Seat): string {
   const w = who(plan, seat);
   if (w.name) return w.name;
   return plan.kind === "land" ? "Your co-designer" : w.call.charAt(0).toUpperCase() + w.call.slice(1);
-}
-
-/* ---------------- the drawing ---------------- */
-
-/** Six lines, read from the bottom up. The first of a profile is solid, the second a ring (village-os's reveal). */
-function LinesGlyph({ lines, size = "normal" }: { lines: [number, number]; size?: "normal" | "small" }) {
-  const w = size === "small" ? "w-10" : "w-14";
-  return (
-    <span aria-hidden="true" className={`flex ${w} shrink-0 flex-col-reverse gap-[5px]`}>
-      {[1, 2, 3, 4, 5, 6].map((n) => (
-        <span
-          key={n}
-          className={`block h-[9px] rounded-[5px_9px_6px_8px] ${
-            n === lines[0]
-              ? "bg-[var(--wr-forest)]"
-              : n === lines[1]
-                ? "border-2 border-[var(--wr-forest)] bg-[var(--wr-sage)]"
-                : "bg-[var(--wr-line)]"
-          }`}
-        />
-      ))}
-    </span>
-  );
-}
-
-function SphereTile({ s, moonNote }: { s: SphereView; moonNote?: boolean }) {
-  return (
-    <div className="flex flex-col gap-0.5 rounded-[14px_18px_14px_20px] border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-paper)] p-3">
-      <span className="text-[0.95rem] font-medium leading-snug">{s.name}</span>
-      {s.tagline ? <span className="text-[0.85rem] leading-snug text-[var(--wr-soft)]">{s.tagline}</span> : null}
-      <span className="text-[1.9rem] leading-tight text-[var(--wr-forest)]">{s.keyLine}</span>
-      <span className="text-[0.85rem] leading-snug">{CHARTS.line(s.line, s.word)}</span>
-      {moonNote ? <span className="text-[0.8rem] text-[var(--wr-soft)]">*</span> : null}
-    </div>
-  );
-}
-
-const EYEBROW = "m-0 font-mono text-[0.8rem] font-medium uppercase tracking-[0.1em] text-[var(--wr-label)]";
-
-/** One person's chart: the profile, Human Design's basics, then the Gene Keys sequences. */
-export function ChartView({ view, note }: { view: GeneKeysView; note?: string }) {
-  return (
-    <div className="flex flex-col gap-4" data-chart>
-      <div className="flex items-center gap-4">
-        <LinesGlyph lines={view.lines} />
-        <div className="min-w-0">
-          <p className={EYEBROW}>
-            {CHARTS.geneKeys} {CHARTS.profile.toLowerCase()} {view.profile}
-          </p>
-          <p className="wr-hand m-0 text-[1.9rem] leading-tight">{view.names}</p>
-          {note ? <p className="wr-hint m-0">{note}</p> : null}
-        </div>
-      </div>
-
-      <div className="rounded-[18px_14px_20px_14px] border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-paper)] p-3.5">
-        <p className={EYEBROW}>{CHARTS.humanDesign}</p>
-        <p className="m-0 mt-1 text-[1.35rem] leading-snug">{withArticle(view.type).replace(/^./, (c) => c.toUpperCase())}</p>
-        <dl className="m-0 mt-2 flex flex-col gap-2 text-[0.98rem]">
-          <div>
-            <dt className="font-medium">
-              {CHARTS.strategy}: {view.strategy}
-            </dt>
-            <dd className="m-0 text-[var(--wr-soft)]">
-              {view.strategyLine}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium">
-              {CHARTS.authority}: {view.authorityName}
-            </dt>
-            <dd className="m-0 text-[var(--wr-soft)]">
-              {view.authorityLine}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium">{CHARTS.profile}</dt>
-            <dd className="m-0 text-[var(--wr-soft)]">
-              {view.profile}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-medium">{CHARTS.centers}</dt>
-            <dd className="m-0 text-[var(--wr-soft)]">{view.centers.length ? view.centers.map((c) => CENTER_NAMES[c]).join(", ") : CHARTS.centersNone}</dd>
-          </div>
-          <div>
-            <dt className="font-medium">{CHARTS.channels}</dt>
-            <dd className="m-0 text-[var(--wr-soft)]">{view.channels.length ? view.channels.join(", ") : CHARTS.channelsNone}</dd>
-          </div>
-        </dl>
-      </div>
-
-      <div>
-        <p className={EYEBROW}>{CHARTS.activation}</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          {view.spheres.map((s) => (
-            <SphereTile key={s.sphere} s={s} />
-          ))}
-        </div>
-      </div>
-
-      <details className="wr-venus group rounded-[16px_20px_16px_18px] border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-3.5 py-1">
-        <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 font-medium [&::-webkit-details-marker]:hidden">
-          <span>{CHARTS.venus}</span>
-          <ChevronDown aria-hidden size={20} className="flex-none transition-transform group-open:rotate-180" />
-        </summary>
-        <div className="mt-2 mb-3 grid grid-cols-2 gap-2">
-          {view.love.map((s) => (
-            <SphereTile key={s.sphere} s={s} moonNote={MOON_SPHERES.has(s.sphere)} />
-          ))}
-        </div>
-        <p className="wr-hint mb-3">* {CHARTS.moonNote}</p>
-      </details>
-    </div>
-  );
-}
-
-/** The two of us: who holds which of the six lines, and what each brings the other (village-os's circle lines and complements). */
-export function PairView({ a, b, aName, bName }: { a: GeneKeysView; b: GeneKeysView; aName: string; bName: string }) {
-  const pair = pairOf(a, b);
-  const lineList = (ls: number[]) => ls.map((l) => `line ${l} (${pair.byLine[l - 1].word})`).join(" and ");
-  return (
-    <section className="mt-6 border-t border-[var(--wr-line)] pt-5" aria-labelledby="love-pair-h" data-love-pair>
-      <h3 id="love-pair-h" className="m-0 text-[1.2rem] font-medium">
-        {CHARTS.pairTitle}
-      </h3>
-      <p className="wr-hint m-0 mt-1">{CHARTS.pairLead}</p>
-      <p className="m-0 mt-3">{CHARTS.pairHeld(pair.held.length)}</p>
-      <ol className="m-0 mt-2 flex list-none flex-col-reverse p-0">
-        {pair.byLine.map((l) => {
-          const held = l.a || l.b;
-          return (
-            <li key={l.line} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--wr-line)] py-2.5 first:border-b-0">
-              <span
-                aria-hidden="true"
-                className={`h-[9px] w-12 shrink-0 rounded-[5px_9px_6px_8px] ${held ? "bg-[var(--wr-forest)]" : "border-2 border-dashed border-[var(--wr-gold)]"}`}
-              />
-              <span className="w-32 shrink-0 text-[1.05rem]">
-                {l.line} · {l.word}
-              </span>
-              <span className="flex flex-wrap gap-1.5">
-                {l.a ? <Chip tone="forest">{aName}</Chip> : null}
-                {l.b ? <Chip tone="forest">{bName}</Chip> : null}
-                {!held ? <Chip tone="gold">{CHARTS.pairOpen}</Chip> : null}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="wr-hint m-0 mt-2">{CHARTS.pairRead}</p>
-      <div className="mt-3 flex flex-col gap-1">
-        {pair.aFills.length || pair.bFills.length ? (
-          <>
-            {pair.aFills.length ? <p className="m-0">{CHARTS.pairBrings(aName, lineList(pair.aFills))}</p> : null}
-            {pair.bFills.length ? <p className="m-0">{CHARTS.pairBrings(bName, lineList(pair.bFills))}</p> : null}
-          </>
-        ) : (
-          <p className="m-0">{CHARTS.pairSame}</p>
-        )}
-        <p className="m-0">{CHARTS.pairTypes(a.type, b.type)}</p>
-      </div>
-    </section>
-  );
 }
 
 /* ---------------- the birth form ---------------- */
@@ -490,12 +345,12 @@ function noteOf(b: Birth): string {
   return "";
 }
 
-function Mine({ birth, solo }: { birth: Birth | undefined; solo: boolean }) {
+/** Your own side: the form until your birth is kept, then your chart with the buttons to change or remove it. */
+function Mine({ birth, solo, person }: { birth: Birth | undefined; solo: boolean; person: PairFacts["people"][number] | undefined }) {
   const { act, view } = useWedding();
   const me: Seat = view.seat ?? "a";
   const [editing, setEditing] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
-  const chart = useMemo(() => (birth ? chartOfBirth(birth) : null), [birth]);
   // once the details are kept, focus moves to the chart's first control, never the page body
   const after = useRef<HTMLButtonElement>(null);
   const [focusAfter, setFocusAfter] = useState(false);
@@ -525,23 +380,77 @@ function Mine({ birth, solo }: { birth: Birth | undefined; solo: boolean }) {
       </div>
     );
   }
+  const buttons = (
+    <ButtonRow>
+      <Button variant="outline" ref={after} onClick={() => setEditing(true)}>
+        {CHARTS.edit}
+      </Button>
+      <Button
+        variant="quiet"
+        onClick={async () => {
+          const ok = await act({ step: "love.birth", seat: me, birth: null });
+          if (ok) setSaid(solo ? CHARTS.soloRemoved : CHARTS.removed);
+        }}
+      >
+        {CHARTS.remove}
+      </Button>
+    </ButtonRow>
+  );
   return (
     <div className="flex flex-col gap-3">
-      {chart ? <ChartView view={chart} note={noteOf(birth)} /> : <p className="wr-error m-0">{CHARTS.badDate}</p>}
-      <ButtonRow>
-        <Button variant="outline" ref={after} onClick={() => setEditing(true)}>
-          {CHARTS.edit}
-        </Button>
-        <Button
-          variant="quiet"
-          onClick={async () => {
-            const ok = await act({ step: "love.birth", seat: me, birth: null });
-            if (ok) setSaid(solo ? CHARTS.soloRemoved : CHARTS.removed);
-          }}
+      {person ? (
+        <PersonView person={person} note={noteOf(birth)}>
+          {buttons}
+        </PersonView>
+      ) : (
+        <>
+          <p className="wr-error m-0">{CHARTS.badDate}</p>
+          {buttons}
+        </>
+      )}
+    </div>
+  );
+}
+
+type TabId = "you" | "them" | "together" | "practice";
+
+/** Tabs that keep every panel in the page (hidden when not chosen), moved through with the arrow keys. */
+function Tabs({ tabs, chosen, onChoose, label }: { tabs: { id: TabId; label: string }[]; chosen: TabId; onChoose: (t: TabId) => void; label: string }) {
+  const onKey = (e: KeyboardEvent, i: number) => {
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const next = tabs[(i + d + tabs.length) % tabs.length];
+    onChoose(next.id);
+    document.getElementById(`lv-tab-${next.id}`)?.focus();
+  };
+  return (
+    <div className="lv-tabs lv-main-tabs" role="tablist" aria-label={label}>
+      {tabs.map((t, i) => (
+        <button
+          key={t.id}
+          id={`lv-tab-${t.id}`}
+          type="button"
+          role="tab"
+          aria-selected={chosen === t.id}
+          aria-controls={`lv-panel-${t.id}`}
+          tabIndex={chosen === t.id ? 0 : -1}
+          className="lv-tab"
+          onClick={() => onChoose(t.id)}
+          onKeyDown={(e) => onKey(e, i)}
+          data-tab={t.id}
         >
-          {CHARTS.remove}
-        </Button>
-      </ButtonRow>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Panel({ id, chosen, children }: { id: TabId; chosen: TabId; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={`lv-panel-${id}`} aria-labelledby={`lv-tab-${id}`} hidden={chosen !== id} className="lv-panel" data-panel={id}>
+      {children}
     </div>
   );
 }
@@ -552,71 +461,101 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
   const me: Seat = view.seat ?? "a";
   const them = other(me);
   const births = plan.couple.love?.birth ?? {};
-  const mineView = useMemo(() => (births[me] ? chartOfBirth(births[me]!) : null), [births[me]]);
-  const theirView = useMemo(() => (births[them] ? chartOfBirth(births[them]!) : null), [births[them]]);
+  const theirName = callOf(plan, them);
+  const mineChart = useMemo(() => (births[me] ? rawChartOfBirth(births[me]!) : null), [births[me]]);
+  const theirChart = useMemo(() => (!solo && births[them] ? rawChartOfBirth(births[them]!) : null), [births[them], solo]);
+  const facts = useMemo(() => pairFacts(mineChart, theirChart, { theirName, solo }), [mineChart, theirChart, theirName, solo]);
+  const [tab, setTab] = useState<TabId>("you");
   if (view.role !== "partner") return null;
+
+  const mine = facts.people.find((p) => p.who === "you");
+  const theirs = facts.people.find((p) => p.who === "them");
 
   if (solo) {
     return (
-      <div className="mt-4">
-        <Mine birth={births[me]} solo />
-        <Credits />
+      <div className="lv-root mt-4" data-love-root>
+        <Tabs
+          label={CHARTS.tabsLabel}
+          chosen={tab === "practice" ? "practice" : "you"}
+          onChoose={setTab}
+          tabs={[
+            { id: "you", label: CHARTS.tabSolo },
+            { id: "practice", label: CHARTS.tabPractice },
+          ]}
+        />
+        <Panel id="you" chosen={tab === "practice" ? "practice" : "you"}>
+          <Mine birth={births[me]} solo person={mine} />
+        </Panel>
+        <Panel id="practice" chosen={tab === "practice" ? "practice" : "you"}>
+          {mine ? <PracticeView facts={facts} theirName={theirName} /> : <p className="lv-hint">{CHARTS.noTries}</p>}
+        </Panel>
+        <Credits facts={facts} />
       </div>
     );
   }
 
-  const myName = CHARTS.whose.mine;
-  const theirName = callOf(plan, them);
   return (
-    <div className="mt-4">
-      {/* one chart runs the card's whole width; two sit side by side once both are there */}
-      <div className={`grid gap-5 ${births[me] && births[them] ? "md:grid-cols-2" : ""}`}>
-        <section aria-labelledby="love-chart-me" className="min-w-0">
-          <h3 id="love-chart-me" className="m-0 text-[1.2rem] font-medium">
-            {myName}
-          </h3>
-          <div className="mt-2">
-            <Mine birth={births[me]} solo={false} />
-          </div>
-        </section>
-        <section aria-labelledby="love-chart-them" className="min-w-0">
-          <h3 id="love-chart-them" className="m-0 text-[1.2rem] font-medium">
-            {theirName}
-          </h3>
-          <div className="mt-2">
-            {births[them] ? (
-              theirView ? (
-                <ChartView view={theirView} note={noteOf(births[them]!)} />
-              ) : (
-                <p className="wr-error m-0">{CHARTS.badDate}</p>
-              )
-            ) : (
-              <p className="wr-hint m-0">{CHARTS.notYet(theirName)}</p>
-            )}
-          </div>
-        </section>
-      </div>
-      {mineView && theirView ? (
-        <PairView a={mineView} b={theirView} aName={CHARTS.whose.mine} bName={theirName} />
-      ) : (
-        <p className="wr-hint m-0 mt-5">{CHARTS.pairWaiting}</p>
-      )}
-      <Credits />
+    <div className="lv-root mt-4" data-love-root>
+      <Tabs
+        label={CHARTS.tabsLabel}
+        chosen={tab}
+        onChoose={setTab}
+        tabs={[
+          { id: "you", label: CHARTS.tabYou },
+          { id: "them", label: theirName },
+          { id: "together", label: CHARTS.tabTogether },
+          { id: "practice", label: CHARTS.tabPractice },
+        ]}
+      />
+      <Panel id="you" chosen={tab}>
+        <h3 className="sr-only">{CHARTS.whose.mine}</h3>
+        <Mine birth={births[me]} solo={false} person={mine} />
+      </Panel>
+      <Panel id="them" chosen={tab}>
+        <h3 className="sr-only">{theirName}</h3>
+        {births[them] ? (
+          theirs ? (
+            <PersonView person={theirs} note={noteOf(births[them]!)} />
+          ) : (
+            <p className="wr-error m-0">{CHARTS.badDate}</p>
+          )
+        ) : (
+          <p className="lv-hint">{CHARTS.notYet(theirName)}</p>
+        )}
+      </Panel>
+      <Panel id="together" chosen={tab}>
+        <h3 className="sr-only">{CHARTS.pairTitle}</h3>
+        {facts.together ? <TogetherView t={facts.together} theirName={theirName} /> : <p className="lv-hint">{CHARTS.pairWaiting}</p>}
+      </Panel>
+      <Panel id="practice" chosen={tab}>
+        <h3 className="sr-only">{CHARTS.practiceTitle}</h3>
+        {facts.people.length ? <PracticeView facts={facts} theirName={theirName} /> : <p className="lv-hint">{CHARTS.noTries}</p>}
+      </Panel>
+      <Credits facts={facts} />
     </div>
   );
 }
 
-function Credits() {
+/** Two short lines of credit with the genekeys.com link; the rest behind Sources. */
+function Credits({ facts }: { facts: PairFacts }) {
+  const c = facts.credits;
   return (
-    <div className="mt-5 flex flex-col gap-1 border-t border-[var(--wr-line)] pt-3">
-      <p className="wr-hint m-0">{CHARTS.gkCredit}</p>
-      <p className="wr-hint m-0">{CHARTS.hdCredit}</p>
+    <div className="lv-credits" data-love-credits>
       <p className="m-0">
-        <a className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={GENE_KEYS_SITE} target="_blank" rel="noopener noreferrer">
-          {CHARTS.deeper}
+        {c.short[0]}{" "}
+        <a href={c.url} target="_blank" rel="noopener noreferrer">
+          {c.link}
         </a>
       </p>
+      <p className="m-0">{c.short[1]}</p>
+      <details className="lv-sources">
+        <summary>{CHARTS.sources}</summary>
+        <ul>
+          {c.sources.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      </details>
     </div>
   );
 }
-
