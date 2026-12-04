@@ -170,12 +170,12 @@ async function anyway(page) {
 }
 
 /**
- * `other` is a browser context that may act as a partner too (the second
- * partner, or the same partner on another device): it changes the design
- * between a change to the line and its undo, through the API, as a person
- * elsewhere would.
+ * `other` is a partner elsewhere, `{ ctx, sid }` (the second partner, with
+ * their own address, or the same partner on another device): it changes the
+ * design between a change to the line and its undo, through the API, as a
+ * person elsewhere would.
  */
-export async function boundaryChecks(page, ctx, sid, tag, other = ctx) {
+export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) {
   const plan = async () => (await viewOf(ctx, sid)).plan;
   const edge = async (what, { onMap = true } = {}) => {
     const p = await plan();
@@ -202,7 +202,7 @@ export async function boundaryChecks(page, ctx, sid, tag, other = ctx) {
   };
   /** a partner elsewhere changes the design, as the server takes any step */
   const elsewhere = async (step) => {
-    const r = await other.request.post(`${new URL(page.url()).origin}/api/w/do`, { headers: { "X-Wedding": sid, "Content-Type": "application/json" }, data: step });
+    const r = await other.ctx.request.post(`${new URL(page.url()).origin}/api/w/do`, { headers: { "X-Wedding": other.sid, "Content-Type": "application/json" }, data: step });
     must(r.ok(), `a change made elsewhere was refused: ${r.status()}`);
   };
   const promised = async () => {
