@@ -100,6 +100,7 @@ Each lane opens a pull request and does not merge. The coordinator reads CI on t
 - R-5 (2026-12-04, answers Q5): stands as proposed. The registry tab shows on a wedding, and on an open design with a planting day (named for the planting day); hidden on an open design with none.
 - R-6 (2026-12-04, answers Q6): stands as proposed. A wedding is offered the same starters a land design gets.
 - R-7 (2026-12-04): [Yes at the end let's clean up worktrees and set up a skill that we always clean up our worktree when done.] Closing step of this round: a listed cleanup of this repository's worktrees (only clean ones whose commits are reachable from a pushed ref; node_modules junctions unlinked first), and a skill that makes it the last step of every lane.
+- R-8 (2026-12-04): asked whether to show the Gene Keys line words hidden until now for Attraction, Core and EQ ("Sterility", "Frigidity", "Promiscuity", "Shame", "Meanness" and the like) as patterns to work with, after being told what the words are: [Yes, show them]. They are shown as the name Gene Keys gives a pattern, beside the Human Design line name and a plain, kind sentence, never as a bare label next to a person's name. Lane 6a sends the exact text for each before its pull request merges.
 
 ## Open questions to Rye, each with the default the build proceeds on
 
