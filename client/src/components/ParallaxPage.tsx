@@ -84,7 +84,7 @@ export default function ParallaxPage({
   return (
     <div ref={containerRef} className="relative min-h-screen">
       {/* Background container: fixed position behind content */}
-      <div className="fixed inset-0 -z-10 overflow-hidden" style={{ background: bottomColor }}>
+      <div className="fixed inset-0 -z-10 overflow-hidden" data-painting style={{ background: bottomColor }}>
         <div
           ref={bgRef}
           className="absolute top-0 left-0 w-full will-change-transform"

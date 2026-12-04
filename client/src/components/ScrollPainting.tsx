@@ -136,7 +136,7 @@ export default function ScrollPainting({
 
   return (
     <>
-      <div className="fj-painting" aria-hidden="true">
+      <div className="fj-painting" data-painting aria-hidden="true">
         <picture>
           {/* phones: same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
           <source
