@@ -1524,14 +1524,15 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     );
   if (tool === "area" && areaAt && !wide)
     toolControls.push(
+      // Place it here first, right under the tabs where the thumb is; the size under it
       <div key="area" className="flex flex-col gap-2">
-        {areaSize ? <AreaSize size={areaSize} onSize={setAreaSize} /> : null}
         <div className="wr-btnrow">
           <Button onClick={putArea}>Place it here</Button>
           <Button variant="quiet" onClick={() => setAreaAt(null)}>
             Not there
           </Button>
         </div>
+        {areaSize ? <AreaSize size={areaSize} onSize={setAreaSize} /> : null}
       </div>,
     );
   if (rowStart)
