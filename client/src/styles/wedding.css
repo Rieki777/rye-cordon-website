@@ -1026,7 +1026,8 @@ textarea.wr-input {
   }
 }
 /* the item's details rise over a full screen map: they come from the page, outside the frame */
-html[data-wr-map-full] section[role="region"].wr-noprint.fixed {
+html[data-wr-map-full] section[role="region"].wr-noprint.fixed,
+html[data-wr-map-full] [data-wr-over-map] {
   /* important: this file is in the components layer, and the sheet's own z-40 is a utility */
   z-index: 70 !important;
 }

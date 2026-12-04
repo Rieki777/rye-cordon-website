@@ -653,9 +653,12 @@ async function itemInSight(page, not) {
   }
   return null;
 }
-// A full screen map is the heaviest thing the pages paint, and a shared CI machine paints it slowly (a click was seen waiting more than
-// 10 seconds for the page to be still): every step of this check gets a minute, and what it waits for gets a good part of one.
-const SLOW = 60000;
+// Budgets, from measuring the full hectare (about 4,500 drawn nodes) with a PerformanceObserver on "longtask" around open, zoom, drag and close:
+// the longest main thread block is 0.11 s on a desktop and 0.13 s on the emulated phone, 1.1 s and 1.4 s at 4 times slower, 2.4 s and 2.3 s at 6 times.
+// SLOW is a step's own wait: 30 s is more than 10 times the worst block at 6 times slower. STALL is what the check then allows the page's main
+// thread to block in one go (twice the worst measured at 6 times slower): above it the page has hung, and the failure says how long, not "timed out".
+const SLOW = 30000;
+const STALL = 5000;
 const tapItem = (page, loc) => (page.__phone ? loc.tap({ force: true, timeout: SLOW }) : loc.click({ force: true, timeout: SLOW }));
 const go = (page, loc) => (page.__phone ? loc.tap({ timeout: SLOW }) : loc.click({ timeout: SLOW }));
 
@@ -671,6 +674,12 @@ export async function fullScreenRoundTrip(page) {
   const view = page.locator(".wr-frame-view").first();
   const whole = page.getByRole("button", { name: "See the whole land", exact: true });
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  await page.evaluate(() => {
+    window.__stall = 0;
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) window.__stall = Math.max(window.__stall, e.duration);
+    }).observe({ type: "longtask" });
+  });
 
   // the start: the whole land, something selected, then zoomed in twice
   if (await whole.first().isEnabled()) await go(page, whole.first());
@@ -699,6 +708,22 @@ export async function fullScreenRoundTrip(page) {
     must(/full screen/i.test(open.said), `${at}: a screen reader is told nothing ("${open.said}")`);
     must(await page.getByRole("region", { name: "Map, full screen" }).count(), `${at}: the full screen map is not a named region`);
     must(await page.getByRole("button", { name: "Close full screen map", exact: true }).isVisible(), `${at}: no visible Close button`);
+    // the page behind is out of reach: Tab and Shift+Tab, from wherever focus is, never land on anything of the page under the map
+    let inside = 0;
+    for (const key of ["Tab", "Shift+Tab"]) {
+      for (let i = 0; i < 16; i++) {
+        await page.keyboard.press(key);
+        const where = await page.evaluate(() => {
+          const a = document.activeElement;
+          if (!a || a === document.body) return "body";
+          if (a.closest(".wr-frame-full, section[role=region].fixed, [data-wr-over-map], dialog")) return "inside";
+          return `${a.tagName.toLowerCase()} "${(a.getAttribute("aria-label") || a.textContent || "").trim().slice(0, 40)}"`;
+        });
+        must(where === "inside" || where === "body", `${at}: ${key} number ${i + 1} reached ${where}, which is under the full screen map`);
+        if (where === "inside") inside++;
+      }
+    }
+    must(inside >= 8, `${at}: Tab only reached a control of the map ${inside} times in 32 presses, so the check proved little`);
     // nothing of the page lies over the map: the site's bar at the top, the page's tabs under it
     // (a phone's item sheet is meant to be over the map's lower part, so it counts as the map's own)
     const top = await page.evaluate(() =>
@@ -769,6 +794,8 @@ export async function fullScreenRoundTrip(page) {
       must(Math.abs(back.haloAt.x - before.haloAt.x) < 2 && Math.abs(back.haloAt.y - before.haloAt.y) < 2, `${at}: the selected item's halo moved from ${JSON.stringify(before.haloAt)} to ${JSON.stringify(back.haloAt)}`);
     }
   }
+  const stall = await page.evaluate(() => window.__stall);
+  must(stall < STALL, `full screen: the page's main thread was blocked for ${Math.round(stall)} ms in one go (the limit is ${STALL} ms; 0.13 s was measured unthrottled, 2.4 s at 6 times slower)`);
 }
 
 /** Close every browser context, print the tally and exit 1 when anything failed. Call it once, last. */

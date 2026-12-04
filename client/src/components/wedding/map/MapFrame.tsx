@@ -7,14 +7,16 @@
  * straight through to the map. It also shows a small north arrow, which
  * follows `land.upIs`, and a scale bar in meters.
  *
- * Full screen. The base is a fixed layer that fills the visible screen (it is
- * the same frame, in place, so the map keeps its state, its selection and its
- * tool, and a tap still places or selects): that is the only kind iPhone
- * Safari allows for an ordinary element. Where a real full screen exists and
- * there is room and a mouse (a desktop), the browser is asked for it as well,
- * so the page's own chrome goes away too. The view (zoom and place) is kept
- * when it opens and put back exactly when it closes, with the Close button,
- * the Escape key, or the browser's own way out.
+ * Full screen. A fixed layer that fills the visible screen. It is the same frame,
+ * in place, so the map keeps its state, its selection and its tool, and a tap
+ * still places or selects. It is the one kind of full screen on every device
+ * (the browser's own Fullscreen API is not used: it puts only the frame in the
+ * browser's top layer and would hide every sheet and panel that opens over
+ * the map, and iPhone Safari does not offer it for an ordinary element). While
+ * it is open the rest of the page is inert (nothing behind it takes a Tab or a
+ * screen reader's reading), the page does not scroll, focus goes in and comes
+ * back to the button, and the view (zoom and place) is put back exactly when it
+ * closes, with the Close button or the Escape key.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
@@ -60,10 +62,24 @@ function rescale(v: View, from: { w: number; h: number }, to: { w: number; h: nu
   return { s: v.s, x: (v.x * to.w) / from.w, y: (v.y * to.h) / from.h };
 }
 
-/** a real full screen of the browser: a desktop with room and a mouse. A phone or a tablet keeps the fixed layer only, so the sheets that open over the map stay above it. */
-function wantsNative(el: HTMLElement | null): boolean {
-  if (!el || typeof el.requestFullscreen !== "function" || typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches;
+/** What stays usable while the map is full screen: the page's own sheets and dialogs that open over the map, and its live announcements. `data-wr-over-map` is the way for a panel to say so itself. */
+const OVER_MAP = 'section[role="region"].wr-noprint.fixed, [data-wr-over-map], dialog, [role="dialog"], [role="status"], [role="alert"], [aria-live]';
+
+let framesOpen = 0;
+/**
+ * The page-wide mark that a map is full screen (the page's sheets read it to rise above the map). Two frames on one page share it,
+ * so it stays until the last one has closed, whichever closes first. Returns the one release of this claim.
+ */
+export function claimMapFull(root: Pick<Element, "setAttribute" | "removeAttribute">): () => void {
+  framesOpen++;
+  root.setAttribute("data-wr-map-full", "");
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    framesOpen = Math.max(0, framesOpen - 1);
+    if (framesOpen === 0) root.removeAttribute("data-wr-map-full");
+  };
 }
 
 export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, children }: MapFrameProps) {
@@ -79,7 +95,6 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   const closer = useRef<HTMLButtonElement>(null);
   const [full, setFull] = useState(false);
   const [said, setSaid] = useState("");
-  const native = useRef(false);
   // the view and the size of the box at the moment full screen opened, to put back
   const before = useRef<{ v: View; w: number; h: number } | null>(null);
   const size = useRef({ w: 0, h: 0 });
@@ -175,24 +190,9 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     setRoom(frame.current?.offsetHeight ?? 0);
     setSaid("The map is full screen. Press Escape to close it.");
     setFull(true);
-    if (wantsNative(frame.current)) {
-      frame.current!.requestFullscreen().then(
-        () => {
-          native.current = true;
-        },
-        () => {
-          /* the browser said no: the fixed layer is enough */
-        },
-      );
-    }
   };
 
   const close = useCallback(() => {
-    if (native.current && typeof document !== "undefined" && document.fullscreenElement) {
-      native.current = false;
-      void document.exitFullscreen().catch(() => {});
-    }
-    native.current = false;
     setSaid("The map is back in the page.");
     setFull(false);
   }, []);
@@ -214,7 +214,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     }
   }, [full, clamp, commit]);
 
-  // while it is full screen: the page behind does not scroll, Escape and the browser's own way out close it, focus goes in and comes back
+  // while it is full screen: the page behind is inert and does not scroll, Escape closes it, focus goes in and comes back
   useEffect(() => {
     if (!full) {
       if (wasFull.current) opener.current?.focus({ preventScroll: true });
@@ -239,7 +239,18 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
         a.style.zIndex = "56";
       }
     }
-    html.setAttribute("data-wr-map-full", "");
+    const release = claimMapFull(html);
+    // nothing else on the page can be reached while the map fills the screen: each branch of the page that is not on the way to the map goes inert
+    // (what is already inert stays so, and what the page's sheets and live announcements need is left alone)
+    const inerted: HTMLElement[] = [];
+    for (let a: HTMLElement | null = frame.current; a && a !== body && a.parentElement; a = a.parentElement) {
+      for (const sib of Array.from(a.parentElement.children)) {
+        if (sib === a || !(sib instanceof HTMLElement) || /^(STYLE|SCRIPT|LINK|TEMPLATE)$/.test(sib.tagName)) continue;
+        if (sib.matches(OVER_MAP) || sib.hasAttribute("inert")) continue;
+        sib.setAttribute("inert", "");
+        inerted.push(sib);
+      }
+    }
     closer.current?.focus({ preventScroll: true });
 
     const onKey = (e: KeyboardEvent) => {
@@ -253,27 +264,16 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
         if (!e.defaultPrevented) close();
       }, 0);
     };
-    const onNative = () => {
-      // the browser took its full screen away by itself (its own Escape): the layer goes too
-      if (native.current && !document.fullscreenElement) {
-        native.current = false;
-        setSaid("The map is back in the page.");
-        setFull(false);
-      }
-    };
     window.addEventListener("keydown", onKey);
-    document.addEventListener("fullscreenchange", onNative);
     return () => {
       window.removeEventListener("keydown", onKey);
-      document.removeEventListener("fullscreenchange", onNative);
       html.style.overflow = kept.html;
       body.style.overflow = kept.body;
       html.style.overscrollBehavior = kept.over;
-      html.removeAttribute("data-wr-map-full");
+      release();
+      for (const el of inerted) el.removeAttribute("inert");
       for (const [el, z] of lifted) el.style.zIndex = z;
       window.scrollTo(at.x, at.y);
-      if (native.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      native.current = false;
     };
   }, [full, close]);
 
