@@ -7,7 +7,7 @@
  * copied first.
  */
 
-import { defaultLand, spotNumbers } from "./land";
+import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
@@ -284,6 +284,29 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     return c;
   };
 
+  /** after items are taken away: nothing points at them any more (a partner, a small plant, a note, a spot, a wish) */
+  function forgetItems(gone: Set<string>) {
+    if (!gone.size) return;
+    const plan = mut("plan");
+    for (const i of plan.items) {
+      if (i.partnerOf && gone.has(i.partnerOf)) delete i.partnerOf;
+      if (i.companionOf && gone.has(i.companionOf)) delete i.companionOf;
+    }
+    for (const n of plan.notes) if (n.itemId && gone.has(n.itemId)) delete n.itemId;
+    for (const s of plan.elders.suggestions) if (s.itemId && gone.has(s.itemId)) delete s.itemId;
+    const day = docs.day;
+    const any = (id: string) => day.order.includes(id) || (!!day.spots && owns(day.spots, id)) || day.planted.includes(id);
+    if (Array.from(gone).some(any)) {
+      const d = mut("day");
+      d.order = d.order.filter((x) => !gone.has(x));
+      if (d.spots) for (const id of Array.from(gone)) delete d.spots[id];
+      d.planted = d.planted.filter((x) => !gone.has(x));
+    }
+    if (docs.circle.households.some((h) => h.wishItemId && gone.has(h.wishItemId))) {
+      for (const h of mut("circle").households) if (h.wishItemId && gone.has(h.wishItemId)) delete h.wishItemId;
+    }
+  }
+
   /** release a claim inside the working copy */
   function releaseClaim(id: string) {
     const circle = mut("circle");
@@ -509,7 +532,21 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           if (im.scaled !== undefined) land.image.scaled = im.scaled;
         }
       }
+      // lane 2: a line that crosses itself, or leaves no room inside it, is no land's line. A new line is checked as it will stand;
+      // a smaller frame may not squeeze a line that had room into one that has none. A line saved before this check is left alone.
+      if (step.boundary && land.boundary && lineTrouble(land.boundary, !!land.boundarySoft)) throw new StepError("bad", `boundary ${lineTrouble(land.boundary, !!land.boundarySoft)}`);
+      if (step.boundary === undefined && land.boundary && docs.plan.land.boundary && !lineTrouble(docs.plan.land.boundary, !!docs.plan.land.boundarySoft) && lineTrouble(land.boundary, !!land.boundarySoft)) throw new StepError("bad", "boundary no-room");
       if (step.gate) land.gate = point(step.gate, land);
+      // lane 2: a change to the line, the frame or the gate takes the edge with it: the gate onto the line, the living fence
+      // along it, and anything left outside in (land.ts, fitToLine). A change to anything else leaves the land's edge alone.
+      if (step.boundary !== undefined || step.widthM !== undefined || step.depthM !== undefined || step.gate !== undefined) {
+        const claims = docs.circle.claims;
+        const held = (id: string) => claims.filter((c) => c.itemId === id && isLive(c)).reduce((n, c) => n + c.qty, 0);
+        const fit = fitToLine(docs.plan.land, land, plan.items, held, { id: ctx.id, by: seat(), at: ctx.now, most: LIMITS.items });
+        plan.items = fit.items;
+        land.gate = fit.gate;
+        forgetItems(new Set(fit.report.removed));
+      }
       break;
     }
     case "place.add": {
@@ -640,22 +677,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (docs.circle.claims.some((c) => c.itemId === step.id && isLive(c))) throw new StepError("has-claims", "item");
       const plan = mut("plan");
       plan.items = plan.items.filter((i) => i.id !== step.id);
-      for (const i of plan.items) {
-        if (i.partnerOf === step.id) delete i.partnerOf;
-        if (i.companionOf === step.id) delete i.companionOf;
-      }
-      for (const n of plan.notes) if (n.itemId === step.id) delete n.itemId;
-      for (const s of plan.elders.suggestions) if (s.itemId === step.id) delete s.itemId;
-      const day = docs.day;
-      if (day.order.includes(step.id) || (!!day.spots && owns(day.spots, step.id)) || day.planted.includes(step.id)) {
-        const d = mut("day");
-        d.order = d.order.filter((x) => x !== step.id);
-        if (d.spots) delete d.spots[step.id];
-        d.planted = d.planted.filter((x) => x !== step.id);
-      }
-      if (docs.circle.households.some((h) => h.wishItemId === step.id)) {
-        for (const h of mut("circle").households) if (h.wishItemId === step.id) delete h.wishItemId;
-      }
+      forgetItems(new Set([step.id]));
       break;
     }
     case "items.replace": {

@@ -138,9 +138,13 @@ export interface BoundaryEditorProps {
   onInsert: (i: number) => void;
   /** tell the screen reader what moved */
   onSaid: (words: string) => void;
+  /** lane 2: the gate, as a handle that slides along the line */
+  gate?: Point;
+  /** save where the gate was dragged to; resolves when the plan has it */
+  onGate?: (to: Point) => Promise<unknown>;
 }
 
-export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, onInsert, onSaid }: BoundaryEditorProps) {
+export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, onInsert, onSaid, gate, onGate }: BoundaryEditorProps) {
   const ref = useRef<SVGGElement>(null);
   const u = useMetersPerPx(ref, land.widthM);
   const [preview, setPreview] = useState<Point[] | null>(null);
@@ -303,6 +307,139 @@ export function BoundaryEditor({ corners, land, selected, onSelect, onCommit, on
           </g>
         );
       })}
+
+      {gate && onGate ? <GateHandle gate={gate} loop={shown} u={u} onGate={onGate} onSaid={onSaid} /> : null}
+    </g>
+  );
+}
+
+/* ---------------- lane 2: the gate, dragged along the line ---------------- */
+
+/** The point of a closed line nearest to `p`, and how far round the line it lies from the first corner. */
+export function onLoop(p: Point, loop: Point[]): { at: Point; along: number } {
+  let best = { at: loop[0], along: 0, d: Infinity };
+  let run = 0;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    const q = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < best.d) best = { at: q, along: run + t * Math.sqrt(l2), d };
+    run += Math.sqrt(l2);
+  }
+  return { at: best.at, along: best.along };
+}
+
+/** The point `along` meters round a closed line from its first corner (either way round). */
+export function atAlong(loop: Point[], along: number): Point {
+  const total = loop.reduce((n, a, i) => n + Math.hypot(loop[(i + 1) % loop.length].x - a.x, loop[(i + 1) % loop.length].y - a.y), 0);
+  if (!total) return loop[0];
+  let left = ((along % total) + total) % total;
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    const seg = Math.hypot(b.x - a.x, b.y - a.y);
+    if (left <= seg && seg > 0) return { x: a.x + ((b.x - a.x) * left) / seg, y: a.y + ((b.y - a.y) * left) / seg };
+    left -= seg;
+  }
+  return loop[0];
+}
+
+/**
+ * The gate as a handle: a finger or a mouse drags it, and it slides along the
+ * line, never off it. The arrow keys move it a meter along (shift: five). Its
+ * place a finger can take hold of is 44 px across, and while it is held the
+ * page does not scroll under it.
+ */
+function GateHandle({ gate, loop, u, onGate, onSaid }: { gate: Point; loop: Point[]; u: number; onGate: (to: Point) => Promise<unknown>; onSaid: (words: string) => void }) {
+  const [preview, setPreview] = useState<Point | null>(null);
+  const live = useRef<Point | null>(null);
+  const drag = useRef<{ x0: number; y0: number; moved: boolean } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const [focused, setFocused] = useState(false);
+  const show = (p: Point | null) => {
+    live.current = p;
+    setPreview(p);
+  };
+  const commit = async () => {
+    window.clearTimeout(timer.current);
+    const to = live.current;
+    if (!to) return;
+    await onGate({ x: r1(to.x), y: r1(to.y) });
+    if (live.current === to) show(null);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const at = preview ?? gate;
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-label="The gate. Drag it along the line, or press the arrow keys to move it along."
+      data-wr-drag=""
+      data-wr-gate=""
+      style={{ cursor: "grab", outline: "none", touchAction: "none" }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* a pointer that has already gone */
+        }
+        drag.current = { x0: e.clientX, y0: e.clientY, moved: false };
+      }}
+      onPointerMove={(e) => {
+        const dr = drag.current;
+        const svg = e.currentTarget.ownerSVGElement;
+        if (!dr || !svg) return;
+        if (!dr.moved && Math.hypot(e.clientX - dr.x0, e.clientY - dr.y0) < 5) return;
+        dr.moved = true;
+        e.stopPropagation();
+        show(onLoop(clientToLand(svg, e.clientX, e.clientY), loop).at);
+      }}
+      onPointerUp={(e) => {
+        const dr = drag.current;
+        drag.current = null;
+        if (!dr) return;
+        e.stopPropagation();
+        if (dr.moved) void commit();
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        if (live.current) void commit();
+      }}
+      onClick={stop}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onKeyDown={(e) => {
+        const step = keyStep(e.key, e.shiftKey);
+        if (!step) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const k = Math.hypot(step.dx, step.dy);
+        const ahead = step.dx > 0 || step.dy > 0 ? k : -k;
+        const to = atAlong(loop, onLoop(live.current ?? gate, loop).along + ahead);
+        show(to);
+        onSaid(`The gate moved along the line, to ${r1(to.x)} meters from the left and ${r1(to.y)} from the top.`);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => void commit(), REST_MS);
+      }}
+    >
+      <circle cx={at.x} cy={at.y} r={24 * u} fill="transparent" />
+      <circle cx={at.x} cy={at.y} r={12 * u} fill={GOLD} stroke={INK} strokeWidth={2 * u} />
+      {/* a gate seen from the front: two posts and two bars */}
+      <path
+        d={`M ${at.x - 5 * u} ${at.y - 5 * u} V ${at.y + 5 * u} M ${at.x + 5 * u} ${at.y - 5 * u} V ${at.y + 5 * u} M ${at.x - 5 * u} ${at.y - 2 * u} H ${at.x + 5 * u} M ${at.x - 5 * u} ${at.y + 2 * u} H ${at.x + 5 * u}`}
+        stroke={INK}
+        strokeWidth={1.8 * u}
+        strokeLinecap="round"
+        fill="none"
+      />
+      {focused ? <circle cx={at.x} cy={at.y} r={17 * u} fill="none" stroke={INK} strokeWidth={2 * u} /> : null}
     </g>
   );
 }

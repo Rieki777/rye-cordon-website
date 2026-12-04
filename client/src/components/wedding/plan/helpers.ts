@@ -7,7 +7,7 @@
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
-import { forLandDesign, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { edgeChange, edgeFence, forLandDesign, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -1007,6 +1007,54 @@ export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", b
 /** Moving a corner of a flowing line keeps it flowing, and moving a corner of a traced line keeps its corners. */
 export const editedLineStep = (land: Pick<Land, "boundarySoft">, corners: Point[]): Step => ({ step: "land.set", boundary: corners, ...(land.boundarySoft ? { boundarySoft: true } : {}) });
 
+/** "the pond", "the pond and the house", "the pond, the house and 3 more". */
+export function namesWords(names: string[]): string {
+  const list = names.map((n) => n.trim()).filter(Boolean);
+  if (list.length <= 1) return list[0] ?? "";
+  if (list.length <= 3) return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+}
+
+/** Why a line cannot be the land's line, in my own words, or empty when it can. Said before anything is sent. */
+export function lineTroubleWords(line: Point[], soft = false): string {
+  const t = lineTrouble(line, soft);
+  if (t === "crosses") return "That line crosses itself, so I cannot tell which side is your land. Move a corner so the line goes round once.";
+  if (t === "no-room") return "That line leaves no room inside it. Spread the corners out so there is land between them.";
+  return "";
+}
+
+const stretches = (n: number) => (n === 1 ? "1 stretch" : `${n} stretches`);
+
+/**
+ * What a change to the land did to the edge and to what stood near it, in my
+ * own words: the living fence laid along the new line (or opened and closed
+ * for the gate), what was added and what was taken away, the gate moved onto
+ * the line, and what was moved inside. Read from the design before the change
+ * and after it, so it says what was done (shared/wedding/land.ts, edgeChange).
+ * Empty when the change moved nothing.
+ */
+export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan, "items" | "land">, opts: { gateAsked?: boolean; gate?: Point } = {}): string {
+  const c = edgeChange(before, after, opts.gateAsked ? opts.gate : undefined);
+  const out: string[] = [];
+  if (c.fence === "moved") {
+    if (c.atGate) out.push(c.closed ? "I opened the living fence where the gate now stands, and closed it where the gate stood." : "I opened the living fence where the gate now stands.");
+    else if (c.sameLine) out.push("I put the living fence back on your line.");
+    else out.push("I moved the living fence onto the new line.");
+    // a row moved off the line keeps its place only under a name of its own: say how many went back, and how to keep one
+    if (c.away && !c.atGate) out.push(`${c.away === 1 ? "1 stretch of the living fence stood" : `${c.away} stretches of the living fence stood`} away from the line, and I laid ${c.away === 1 ? "it" : "them"} back on it. To keep a stretch where you put it, give it a name of its own.`);
+    const added = c.atGate ? 0 : c.added;
+    if (c.atGate && c.removed) out.push(c.removed === 1 ? "I took away the stretch that stood where the gate now is, since nobody had chosen it." : `I took away the ${c.removed} stretches that stood where the gate now is, since nobody had chosen them.`);
+    else if (added && c.removed) out.push(`I added ${stretches(added)} of the same plants and took away ${stretches(c.removed)} that nobody had chosen.`);
+    else if (added) out.push(`The fence is longer now, so I added ${stretches(added)} of the same plants.`);
+    else if (c.removed) out.push(`The fence is shorter now, so I took away ${stretches(c.removed)} that nobody had chosen.`);
+  }
+  if (c.gateMoved && !(opts.gateAsked && !opts.gate)) out.push("The gate moved onto the line.");
+  const pulled = c.pulled.filter((n) => !c.outside.includes(n));
+  if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);
+  if (c.outside.length) out.push(`${cap(namesWords(c.outside))} ${c.outside.length === 1 ? "is" : "are"} too big to fit inside the line, so ${c.outside.length === 1 ? "it reaches" : "they reach"} past it.`);
+  return out.join(" ");
+}
+
 /* ---------------- the shape of the land ---------------- */
 
 /** The shape every new design begins with. */
@@ -1065,11 +1113,17 @@ export function shapeStep(land: Pick<Land, "widthM" | "depthM" | "gate">, planId
   return { step: "land.set", boundary: r.boundary, boundarySoft: shapeIsSoft(shape), gate: r.gate };
 }
 
-/** How many things would end up outside a new line. A line counts if any of its points would. Nothing is moved by counting. */
+/**
+ * How many things would end up outside a new line, and so be moved just inside
+ * it. A line counts if any of its points would. The living fence is not
+ * counted: it follows the line wherever it goes. Nothing is moved by counting.
+ */
 export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point[]): number {
   const frame = { widthM: plan.land.widthM, depthM: plan.land.depthM, boundary };
+  const fence = new Set(edgeFence(plan.items).map((it) => it.id));
   let n = 0;
   for (const it of plan.items) {
+    if (fence.has(it.id)) continue;
     const pts = it.path?.length ? it.path : it.at ? [it.at] : [];
     if (pts.some((p) => !onTheLand(frame, p))) n++;
   }

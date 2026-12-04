@@ -15,6 +15,7 @@ import { Button, Card, Segmented } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { isPicture, shrinkPicture } from "@/components/wedding/picture";
 import { areaWords, landArea } from "@shared/wedding/geometry";
+import { fenceOffLine } from "@shared/wedding/land";
 import type { Plan } from "@shared/wedding/types";
 import { DraftField } from "./fields";
 import { forgetLandBefore, landBackStep, readLandBefore, sizeWords, summarySize, type LandBefore } from "./helpers";
@@ -29,7 +30,8 @@ export interface LandPanelProps {
   /** the land tool that is running, so its button can say so */
   running: "scale" | "boundary" | "walk" | null;
   wide: boolean;
-  onStart: (tool: "scale" | "boundary" | "walk") => void;
+  /** `fresh`: "Draw my own" taps new corners even over a line that is already there */
+  onStart: (tool: "scale" | "boundary" | "walk", opts?: { fresh?: boolean }) => void;
   /** the fade while the slider is moving, so the map can show it; null when it rests */
   onFadePreview: (fade: number | null) => void;
   /** clearing the line while it is being edited */
@@ -78,6 +80,8 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
     setProblem("");
   }, [imageId]);
 
+  // lane 2: a design saved before the fence learned to follow its line can have stretches on an earlier line: one plain way to mend it
+  const offLine = fenceOffLine(plan);
   // a drawn line gives the land its own shape, so its size is said as room, not as a box
   const summary = summarySize(land) ?? (land.boundary ? areaWords(landArea(land)) : `${sizeWords(land)}, ${areaWords(landArea(land))}`);
 
@@ -138,7 +142,7 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
       {open ? (
         <div id="land-body" className="mt-1 flex flex-col gap-4">
           {/* the shape */}
-          <ShapePicker plan={plan} wide={wide} onDrawOwn={() => onStart("boundary")} />
+          <ShapePicker plan={plan} wide={wide} onDrawOwn={() => onStart("boundary", { fresh: true })} />
 
           {/* the picture */}
           <div className="flex flex-col gap-2">
@@ -199,6 +203,16 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
             <p className="m-0 text-[15px] text-[var(--wr-soft)]">
               {land.boundary ? `Your land is ${areaWords(landArea(land))} inside the line.` : "Tap each corner of your land in turn, and the map will know its size."}
             </p>
+            {offLine ? (
+              <div className="flex flex-col gap-1 rounded-xl border-[1.5px] border-[var(--wr-gold)] bg-[var(--wr-gold-pale)] p-3">
+                <p className="m-0 text-[15px]">Some of your living fence, or the gate, still follows an earlier line, not the one you have now.</p>
+                <div>
+                  <Button variant="outline" onClick={() => void act({ step: "land.set", boundary: land.boundary ?? null, ...(land.boundary && land.boundarySoft ? { boundarySoft: true } : {}) }, "Your line stays as it is.")}>
+                    Put the fence back on the line
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {land.boundary ? (
               <Segmented
                 label="How the line is drawn"

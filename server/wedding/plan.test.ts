@@ -2537,7 +2537,7 @@ describe("the shape of the land", () => {
     expect(again.boundary).toEqual(landOutline("oval", 150, 110, "design-a~1"));
   });
 
-  it("counts what would end up outside, says so with two choices, and moves nothing", () => {
+  it("counts what would end up outside, says so with two choices, and moves only those just inside the line", () => {
     const docs = withLine("coast");
     const mk = (id: string, at: { x: number; y: number }) => ({ id, role: "garden", label: id, at, qty: 1, when: "day" }) as unknown as Item;
     // a corner of the frame is outside the oval, and the middle never is
@@ -2549,15 +2549,18 @@ describe("the shape of the land", () => {
     const ask = ShapeAsk({ count: 2, onChange: () => sent.push("change"), onKeep: () => sent.push("keep") });
     const t = text(renderToStaticMarkup(ask as React.ReactElement));
     expect(t).toContain("2 things you placed would be outside the new line");
-    expect(t).toContain("They stay where they are");
+    // lane 2 (Rye, 2026-12-02): nothing is left outside the line; what would be is moved just inside it, and said
+    expect(t).toContain("I will move them just inside the line");
     findElement(ask as React.ReactNode, (e) => e.props.children === "Change the shape anyway")!.props.onClick!();
     findElement(ask as React.ReactNode, (e) => e.props.children === "Keep my shape")!.props.onClick!();
     expect(sent).toEqual(["change", "keep"]);
     expect(text(renderToStaticMarkup(ShapeAsk({ count: 1, onChange() {}, onKeep() {} }) as React.ReactElement))).toContain("1 thing you placed would be outside");
-    // after the shape is changed anyway, nothing was moved or deleted
+    // after the shape is changed anyway, nothing was deleted, the two outside came just inside, and the middle did not move
     const after = run(docs, stepSchema.parse(pickPlan(docs.plan, "oval").step), PA).docs.plan;
     expect(after.items.length).toBe(3);
-    expect(after.items.map((i) => i.at)).toEqual([{ x: 2, y: 2 }, { x: 148, y: 108 }, { x: 75, y: 55 }]);
+    expect(after.items[2].at).toEqual({ x: 75, y: 55 });
+    expect(after.items.every((i) => onTheLandOf(after.land, i.at!))).toBe(true);
+    expect(after.items[0].at).not.toEqual({ x: 2, y: 2 });
   });
 
   it("starts the corner tool from Draw my own, and a shape from its card", () => {

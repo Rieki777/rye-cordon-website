@@ -13,7 +13,9 @@
  * designs on this device". Part two, the land
  * designer's later rounds (starters, gardens, guilds, the commons, photos and the
  * rest), is scripts/space-e2e.mjs, and the helpers both share are in
- * scripts/e2e-kit.mjs.
+ * scripts/e2e-kit.mjs. The checks of the land's line (the fence, the gate and
+ * what stands near the edge, after every kind of change) are in
+ * scripts/e2e-boundary.mjs and run on wedding X (desktop) and Z (phone).
  *
  *   node scripts/wedding-e2e.mjs http://localhost:3000
  *
@@ -42,6 +44,7 @@ import {
   viewOf, waitNoText, waitText, pickApple,
   refuseLiveWrites, detailSheet,
 } from "./e2e-kit.mjs";
+import { boundaryChecks } from "./e2e-boundary.mjs";
 
 refuseLiveWrites();
 
@@ -819,6 +822,9 @@ async function weddingX() {
     await lane5Guild(pa, A.ctx, sid);
   });
 
+  // lane 2: the land's line on a desktop, on a real design whose fence has a row a household promised
+  await boundaryChecks(pa, A.ctx, made.sid, "X", { ctx: B.ctx, sid: sidOf(pb) });
+
   return { made, sid, A, B, E, H1, H2, links, apple: null, claimId: null };
 }
 
@@ -1125,6 +1131,8 @@ async function weddingZ() {
     await until(async () => (await rows.first().evaluate((e) => e === document.activeElement || e.contains(document.activeElement))) || (await rows.first().locator("button[aria-pressed=true]").count()) > 0, 4000, "the tapped spot to find its row");
     await check("axe: " + "Z household /day (Where your things go)", ph, () => axeScan(ph, "Z household /day (Where your things go)", 390));
   });
+  // lane 2: the land's line on a phone, by touch
+  await boundaryChecks(pa, A.ctx, sid, "Z");
   await check("Z: after the day, the partners mark everything planted by tap, and untick one", pa, async () => {
     await goStage(pa, "day");
     await press(pa, pa.getByRole("button", { name: "Close the day", exact: true }));

@@ -22,7 +22,10 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
-import { defaultGate, organicLand, reshape } from "@shared/wedding/land";
+import { defaultGate, edgeFence, lineTrouble, organicLand, reshape } from "@shared/wedding/land";
+import { useLocation } from "wouter";
+import ShapePicker from "@/components/wedding/plan/ShapePicker";
+import { useMedia } from "@/components/wedding/plan/hooks";
 import { onTheLand, shapeIsSoft } from "@shared/wedding/geometry";
 import { landSeed, outlineSeed, readTries, shapeNow } from "@/components/wedding/plan/helpers";
 import { COMPASS_WORDS, dayOfYear, frostFreeDays, frostWords, MONTH_NAMES, ourClimate, parsePin, roundPin, SLOPE_CAUTION, SLOPE_INVITE, slopeWords } from "@shared/wedding/place";
@@ -860,6 +863,9 @@ export default function PlaceStage() {
   // a place that holds notes, visits or the day we knew is only removed after a second, plain yes
   const [removing, setRemoving] = useState<string | null>(null);
   const [fresh, setFresh] = useState(0);
+  // lane 2: the shape cards, as in the design's Land tab; "Draw my own" opens the design with the line tool tapping fresh corners
+  const wideCards = useMedia("(min-width: 640px)", true);
+  const [, navigate] = useLocation();
 
   /**
    * One land.set carries the new frame together with a line and a gate that
@@ -889,6 +895,12 @@ export default function PlaceStage() {
       soft = shapeIsSoft(shape);
       gate = r.gate;
     }
+    // a line saved before lines were checked may cross itself: it cannot be stretched, and I say so rather than fail without a word
+    if (lineTrouble(boundary, soft)) {
+      setPending(null);
+      setSizeSaid(lineTrouble(boundary, soft) === "crosses" ? "Your line crosses itself, so I cannot stretch it to a new size. Draw it again in the design, then change the size here." : "At that size your line leaves no room inside it. Choose a larger size, or draw the line again in the design.");
+      return;
+    }
     const r = await act({ step: "land.set", widthM: nw, depthM: nd, boundary, boundarySoft: soft, gate });
     setPending(null);
     if (!r) {
@@ -898,7 +910,9 @@ export default function PlaceStage() {
     let said = traced ? "The land is resized, and the line you drew was kept and stretched to fit." : "The land is resized, and it keeps its shape.";
     // a small design grows with the land, so nothing is left in a corner
     const growing = nw > old.widthM || nd > old.depthM;
-    const things = view.plan.items.filter((it) => it.at || it.row || it.path);
+    // the living fence was laid along the new line by the step itself (lane 2), so it is not moved again here
+    const fence = new Set(edgeFence(view.plan.items).map((it) => it.id));
+    const things = view.plan.items.filter((it) => (it.at || it.row || it.path) && !fence.has(it.id));
     if (growing && things.length > 0 && things.length <= 40) {
       const frame = { widthM: nw, depthM: nd, boundary };
       const fit = (q: Point): Point => {
@@ -1135,6 +1149,10 @@ export default function PlaceStage() {
               </ButtonRow>
             </Notice>
           ) : null}
+        </Card>
+
+        <Card className="mt-4">
+          <ShapePicker plan={view.plan} wide={wideCards} onDrawOwn={() => navigate(`${href("design")}?tool=boundary`)} />
         </Card>
 
         <Card className="mt-4">

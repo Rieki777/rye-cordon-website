@@ -9,7 +9,7 @@
 
 import type { ItemIn } from "./steps";
 import { CLIMATE_FIRST, NITROGEN_FIXERS, ORCHARD_FIRST, PLANTS, plantById, plantPlural, plantShort, plantWord, type Plant } from "./plants";
-import { dist, inPoly, landOutline, matureCrown, onTheLand, plantPoints, polyArea, shapeIsSoft, type LandShape } from "./geometry";
+import { dist, inPoly, landCorners, landOutline, matureCrown, onTheLand, plantPoints, polyArea, shapeIsSoft, type LandShape } from "./geometry";
 import { polycultureFor, sunWindow } from "./polyculture";
 import { scentPlan } from "./scent";
 import { onePerPerson } from "./claimants";
@@ -541,6 +541,8 @@ interface Draft {
   partner?: string;
   /** the landmark words used to name nearby orchard trees */
   mark?: string;
+  /** lane 2: a row of the living fence, and how its name is made, so a refit can name a kept row anew */
+  fence?: FenceMeta;
 }
 
 const sizeFor = (p: Plant): "bare-root" | "potted" => (p.bareRoot ? "bare-root" : "potted");
@@ -758,7 +760,7 @@ export function booksLayout(land: Land): ItemIn[] {
   const tier = tierOf(land);
   const sz = SIZES[tier];
   const hedge = tier === "tiny" || tier === "small";
-  const inset = line ? (span < 30 ? 1 : 1.5) : Math.min(W, D) < 30 ? 1 : 2;
+  const inset = fenceInset(land);
   const pad = hedge ? inset + (tier === "tiny" ? 0.8 : 1.2) : inset + 2;
   const fr = layoutFrame(land);
   const { cw, cd } = fr;
@@ -1338,7 +1340,8 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
   const g0 = hedge ? 1 : 1.5;
   // each side's stretches, from its start
   const spansOf = (s: FenceSide, k: number): [number, number][] => {
-    const usable = s.len - g0;
+    // a small land's hedge along a curving line: its sides are short, and a short side is planted nearly end to end, so the hedge does not break at every bend
+    const usable = line && hedge && s.len < 3 * g0 ? s.len * 0.85 : s.len - g0;
     if (usable <= 0) return [];
     if (line) {
       const n = usable >= 60 ? 3 : usable >= 24 ? 2 : 1;
@@ -1440,7 +1443,7 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
     const f = list.filter((p) => NITROGEN_FIXERS.has(p.id) || p.evergreen);
     return f.length ? f : list;
   };
-  for (const { k, a, b, word: dirWord, note: endNote } of stretches) {
+  stretches.forEach(({ k, a, b, word: dirWord, note: endNote }, stretch) => {
     const s = sides[k];
     const windward = !!wind && dot(s.normal, wind) > 0.3;
     const sunny = dot(s.normal, sun) > 0.5;
@@ -1448,28 +1451,32 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
     const shrubCands = windward ? fixers(shrubs) : shrubs;
     if (hedge) {
       const p = pickFrom(shrubCands) ?? pickFrom(treeCands);
-      if (!p) continue;
+      if (!p) return;
       const q = Math.max(1, Math.floor((b - a) / 1) + 1);
       const end = a + (q - 1) * 1;
+      const meta: FenceMeta = { kind: "hedge", word: dirWord, note: endNote, stretch, len: b - a, from: along(s, a), to: along(s, b) };
       out.push({
         canon: false,
-        it: plantItem("fence-shrub", p, `the ${plantPlural(p)} of the ${dirWord} hedge${endNote}`, q, "day", {
+        fence: meta,
+        it: plantItem("fence-shrub", p, fenceLabel(meta, plantPlural(p)), q, "day", {
           at: along(s, a),
           ...(q > 1 ? { row: along(s, end) } : {}),
           gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the hedge." },
         }),
       });
-      continue;
+      return;
     }
     const tp = pickFrom(treeCands, lastTree);
-    if (!tp) continue;
+    if (!tp) return;
     lastTree = tp.id;
     const g = Math.min(4, Math.max(1.5, tp.spacingM / 2));
     const q = Math.max(1, Math.floor((b - a) / g) + 1);
     const end = a + (q - 1) * g;
+    const tmeta: FenceMeta = { kind: "tree", word: dirWord, note: endNote, stretch, len: b - a, from: along(s, a), to: along(s, b) };
     out.push({
       canon: false,
-      it: plantItem("fence-tree", tp, `the ${plantPlural(tp)} along the ${dirWord} fence${endNote}`, q, "day", {
+      fence: tmeta,
+      it: plantItem("fence-tree", tp, fenceLabel(tmeta, plantPlural(tp)), q, "day", {
         at: along(s, a),
         ...(q > 1 ? { row: along(s, end) } : {}),
         gift: { open: true, note: "Any number is welcome. Each person gets their own stretch of the row." },
@@ -1478,9 +1485,11 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
     const sp = pickFrom(shrubCands.filter((p) => p.id !== tp.id));
     if (sp && q > 1) {
       const sq = q - 1;
+      const smeta: FenceMeta = { kind: "between", word: dirWord, note: endNote, stretch, len: b - a, from: along(s, a), to: along(s, b) };
       out.push({
         canon: false,
-        it: plantItem("fence-shrub", sp, `the ${plantPlural(sp)} between the ${plantPlural(tp)} along the ${dirWord} fence${endNote}`, sq, "later", {
+        fence: smeta,
+        it: plantItem("fence-shrub", sp, fenceLabel(smeta, plantPlural(sp), plantPlural(tp)), sq, "later", {
           at: along(s, a + g / 2),
           ...(sq > 1 ? { row: along(s, end - g / 2) } : {}),
           round: "First anniversary",
@@ -1488,8 +1497,824 @@ function fenceDrafts(land: Land, tier: Tier, inset: number, gate: Point): Draft[
         }),
       });
     }
+  });
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* lane 2: the fence, the gate and everything placed follow the line    */
+/* ------------------------------------------------------------------ */
+
+/** How a fence row's name is made, kept with a layout's own rows so a refit can name a kept row for where it now stands. */
+export interface FenceMeta {
+  /** a shrub of a small land's hedge, a fence tree, or the shrubs between the fence trees */
+  kind: "hedge" | "tree" | "between";
+  /** "north" */
+  word: string;
+  /** ", west end", or empty */
+  note: string;
+  /** which stretch of the fence, in the order it is walked */
+  stretch: number;
+  /** the stretch's length in meters */
+  len: number;
+  /** where the stretch begins and ends, on the fence's own line */
+  from: Point;
+  to: Point;
+}
+
+/** A fence row's name, as the layout says it. */
+function fenceLabel(m: Pick<FenceMeta, "kind" | "word" | "note">, plural: string, treePlural?: string): string {
+  if (m.kind === "hedge") return `the ${plural} of the ${m.word} hedge${m.note}`;
+  if (m.kind === "between") return `the ${plural} between the ${treePlural ?? "trees"} along the ${m.word} fence${m.note}`;
+  return `the ${plural} along the ${m.word} fence${m.note}`;
+}
+
+/** How far in from the land's edge the living fence stands: a meter or two, less on small land. */
+export function fenceInset(land: Pick<Land, "widthM" | "depthM" | "boundary">): number {
+  return lineOf(land) ? (landSpan(land) < 30 ? 1 : 1.5) : Math.min(land.widthM, land.depthM) < 30 ? 1 : 2;
+}
+
+const FENCE_ROLES = new Set<ItemRole>(["fence-tree", "fence-shrub"]);
+/** A fence row's name still reads the way the layout or the palette named it for an edge ("the hazels along the north fence, west end"). */
+const EDGE_NAME = /^the (?:other |further )?.+ (?:along the [a-z]+ fence|of the [a-z]+ hedge)(?:, .+)?$/;
+/** A fence row (a real row, with two ends) no further in than this from a line, all along it, runs along that line. */
+const ALONG_M = 3;
+/** A fence row that follows the line stands within this of where the layout would set it. */
+const ON_SLACK_M = 0.7;
+/** No fence plant within this of the gate. */
+const GATE_CLEAR_M = 2.2;
+/** The layout leaves this much open on each side of the gate. */
+const GATE_OPEN_LAYOUT_M = 2.5;
+/** Along the line, beyond GATE_OPEN_M of the gate, there is a fence row within REACH_M. */
+const GATE_OPEN_M = 5;
+const REACH_M = 4;
+/** A line has room inside it when some point inside stands at least this far from it: a strip under a meter wide is not land. */
+const ROOM_M = 0.5;
+
+const isFenceRow = (it: Pick<Item, "role" | "at">) => FENCE_ROLES.has(it.role) && !!it.at;
+
+function segDist(p: Point, a: Point, b: Point): number {
+  return dist(p, nearestOnSegment(p, a, b).at);
+}
+const loopDist = (p: Point, loop: Point[]) => nearestOnLoop(p, loop).d;
+function rowPoints(it: Pick<Item, "at" | "row">, n = 6): Point[] {
+  const a = it.at as Point;
+  const b = it.row ?? a;
+  return Array.from({ length: n + 1 }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }));
+}
+const rowDist = (p: Point, it: Pick<Item, "at" | "row">) => segDist(p, it.at as Point, it.row ?? (it.at as Point));
+const insideLoop = (p: Point, loop: Point[]) => inPoly(p, loop) || loopDist(p, loop) < 0.06;
+const samePoint = (a: Point | undefined, b: Point | undefined) => (!a && !b) || (!!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01);
+
+/** Why a line cannot be a land's line: it crosses itself, or it leaves no room inside it. */
+export type LineTrouble = "crosses" | "no-room";
+
+/**
+ * Whether a line can be a land's line. One that crosses or touches itself has
+ * no plain inside; one whose corners lie in a row, or that is a strip under a
+ * meter wide everywhere, leaves no land inside it to plant. Null when it can.
+ * The rules of change refuse such a line (shared/wedding/apply.ts, `land.set`),
+ * and the design says why before sending it.
+ */
+export function lineTrouble(line: Point[], soft = false): LineTrouble | null {
+  const pts = line.filter((p, k) => dist(p, line[(k + 1) % line.length]) > 0.05);
+  const n = pts.length;
+  if (n < 3) return "no-room";
+  // a corner the line turns straight back at, so it runs back along itself: a spike with nothing inside it
+  for (let k = 0; k < n; k++) {
+    const v = pts[k];
+    const a = unit(sub(pts[(k - 1 + n) % n], v));
+    const b = unit(sub(pts[(k + 1) % n], v));
+    if (dot(a, b) > 0.999) return "crosses";
+  }
+  if (soft && crosses(softPoints(pts))) return "crosses";
+  if (crosses(pts)) return "crosses";
+  if (polyArea(pts) < 1) return "no-room";
+  // some point inside stands ROOM_M or more from the line: try in from the middle of every side, a little way and further
+  for (let k = 0; k < n; k++) {
+    const a = pts[k];
+    const b = pts[(k + 1) % n];
+    const d = unit(sub(b, a));
+    const nrm = { x: -d.y, y: d.x };
+    for (const t of [0.25, 0.5, 0.75]) {
+      const m = add(a, mul(sub(b, a), t));
+      for (const far of [ROOM_M, 1, 2, 4, 8, 16]) {
+        for (const s of [1, -1]) {
+          const c = add(m, mul(nrm, far * s));
+          if (inPoly(c, pts) && loopDist(c, pts) >= ROOM_M - 1e-6) return null;
+        }
+      }
+    }
+  }
+  return "no-room";
+}
+
+/** Whether a closed line of points crosses or touches itself, side against side (sides that meet at a corner apart). */
+function crosses(pts: Point[]): boolean {
+  const n = pts.length;
+  const orient = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const within = (a: Point, b: Point, p: Point) => Math.min(a.x, b.x) - 1e-9 <= p.x && p.x <= Math.max(a.x, b.x) + 1e-9 && Math.min(a.y, b.y) - 1e-9 <= p.y && p.y <= Math.max(a.y, b.y) + 1e-9;
+  const e = 1e-9;
+  const meets = (a: Point, b: Point, c: Point, d: Point) => {
+    const o1 = orient(a, b, c);
+    const o2 = orient(a, b, d);
+    const o3 = orient(c, d, a);
+    const o4 = orient(c, d, b);
+    if (((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))) return true;
+    return (Math.abs(o1) <= e && within(a, b, c)) || (Math.abs(o2) <= e && within(a, b, d)) || (Math.abs(o3) <= e && within(c, d, a)) || (Math.abs(o4) <= e && within(c, d, b));
+  };
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (meets(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+/** The flowing curve a soft line is drawn as (geometry.ts, softPath), as points: eight along each side. */
+function softPoints(corners: Point[]): Point[] {
+  const n = corners.length;
+  const out: Point[] = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = corners[(i - 1 + n) % n];
+    const p1 = corners[i];
+    const p2 = corners[(i + 1) % n];
+    const p3 = corners[(i + 2) % n];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    for (let k = 0; k < 8; k++) {
+      const t = k / 8;
+      const u = 1 - t;
+      out.push({ x: u * u * u * p1.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p2.x, y: u * u * u * p1.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p2.y });
+    }
   }
   return out;
+}
+
+/**
+ * The fence rows that belong to the land's edge, known by their name alone: a
+ * fence row whose name still reads the way the layout or the palette named it
+ * for an edge ("the hazels along the north fence") follows the line wherever
+ * it stands. A fence row the couple has named is theirs: it is never moved
+ * along the line or taken away (only brought inside if a line leaves it out),
+ * and no row of the living fence is laid over it.
+ */
+export function edgeFence<T extends Pick<Item, "role" | "at" | "label">>(items: T[]): T[] {
+  return items.filter((it) => isFenceRow(it) && EDGE_NAME.test(it.label));
+}
+
+/** The fence rows the couple named: theirs, left where they stand. */
+const ownFence = <T extends Pick<Item, "role" | "at" | "label">>(items: T[]): T[] => items.filter((it) => isFenceRow(it) && !EDGE_NAME.test(it.label));
+
+/** Whether a fence row stands where the living fence of this land stands: inside its line, a meter or two in from it, and clear of the gate. */
+function rowOnLine(it: Pick<Item, "at" | "row">, loop: Point[], inset: number, gate: Point): boolean {
+  return rowPoints(it).every((p) => insideLoop(p, loop) && loopDist(p, loop) <= inset + ON_SLACK_M) && rowDist(gate, it) >= GATE_CLEAR_M;
+}
+
+/** Whether the land's edge has fence along it everywhere except at the gate. */
+function lineCovered(rows: Pick<Item, "at" | "row">[], loop: Point[], gate: Point): boolean {
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i];
+    const b = loop[(i + 1) % loop.length];
+    const n = Math.max(1, Math.ceil(dist(a, b) / 2));
+    for (let k = 0; k < n; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+      if (dist(p, gate) < GATE_OPEN_M) continue;
+      if (!rows.some((it) => rowDist(p, it) <= REACH_M)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether every row of the living fence stands on the land's line and the line has fence all along it, gate apart (a row the couple named covers its own stretch). */
+function fenceFits(land: Land, gate: Point, rows: Pick<Item, "at" | "row">[], own: Pick<Item, "at" | "row">[] = []): boolean {
+  const loop = landCorners(land);
+  const inset = fenceInset(land);
+  return rows.every((it) => rowOnLine(it, loop, inset, gate)) && lineCovered([...rows, ...own], loop, gate);
+}
+
+/**
+ * True when a design's living fence does not stand on its line: a row of it
+ * follows an earlier line, or the gate is off the line. A design saved before
+ * the fence learned to follow its line can show this; "Put the fence back on
+ * the line" mends it.
+ */
+export function fenceOffLine(plan: Pick<Plan, "land" | "items">): boolean {
+  const land = plan.land;
+  const loop = landCorners(land);
+  if (loopDist(land.gate, loop) > 0.3) return true;
+  const rows = edgeFence(plan.items);
+  if (!rows.length) return false;
+  const inset = fenceInset(land);
+  return rows.some((it) => !rowPoints(it).every((p) => insideLoop(p, loop) && loopDist(p, loop) <= inset + ON_SLACK_M));
+}
+
+/**
+ * Where the gate goes on a line: where it was asked to be (or where it was)
+ * when that is on the line, else the nearest point of the line. On a line with
+ * true corners it keeps 3 m from a corner, when the side is long enough.
+ */
+export function gateOnEdge(land: Pick<Land, "widthM" | "depthM" | "boundary" | "boundarySoft">, want: Point): Point {
+  const loop = landCorners(land);
+  const near = nearestOnLoop(want, loop);
+  if (near.d <= 0.1) return { x: want.x, y: want.y };
+  let g = near.at;
+  const soft = !!land.boundarySoft && !!lineOf(land);
+  if (!soft) {
+    // which side it fell on, and how far along
+    for (let i = 0; i < loop.length; i++) {
+      const a = loop[i];
+      const b = loop[(i + 1) % loop.length];
+      if (segDist(g, a, b) > 1e-6) continue;
+      const L = dist(a, b);
+      if (L < 6.2) break;
+      const t = dist(a, g);
+      const k = Math.min(L - 3, Math.max(3, t));
+      g = add(a, mul(unit(sub(b, a)), k));
+      break;
+    }
+  }
+  return { x: r1(g.x), y: r1(g.y) };
+}
+
+/** What changed when the land's line changed, so the person can be told. */
+export interface LineFitReport {
+  /** "none": no living fence; "kept": it already stood on the line; "moved": it was laid along the line, or opened and closed for the gate */
+  fence: "none" | "kept" | "moved";
+  /** how many of its rows stood away from the line before (moved there by hand, or left by an earlier line) and were laid on it */
+  away: number;
+  /** the line stayed and only the gate moved: the fence was opened where the gate now stands, and closed where it stood */
+  opened: boolean;
+  closed: boolean;
+  /** fence rows added, and rows nobody had promised that were taken away */
+  added: number;
+  removed: string[];
+  /** the names of things moved inside the line */
+  pulled: string[];
+  /** the names of things that could not be brought fully inside */
+  outside: string[];
+}
+
+export interface LineFit {
+  items: Item[];
+  gate: Point;
+  report: LineFitReport;
+}
+
+/** The angle round the land's middle, clockwise from a little west of north, that the fence is walked in. */
+function walkKey(land: Land, center: Point): (p: Point) => number {
+  const north = northVec(land);
+  const east = eastVec(land);
+  return (p) => {
+    const d = sub(p, center);
+    const ang = Math.atan2(dot(d, east), dot(d, north));
+    return (((ang + Math.PI / 8) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  };
+}
+const midOf = (it: Pick<ItemIn, "at" | "row">) => (it.row ? { x: ((it.at as Point).x + it.row.x) / 2, y: ((it.at as Point).y + it.row.y) / 2 } : (it.at as Point));
+
+/** Split a fence stretch in two, end to end. */
+function splitDraft(d: Draft): [Draft, Draft] {
+  const it = d.it;
+  const a = it.at as Point;
+  const b = it.row ?? a;
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const q1 = Math.max(1, Math.ceil(it.qty / 2));
+  const q2 = Math.max(1, it.qty - q1);
+  const f = d.fence;
+  const fm = f ? { x: (f.from.x + f.to.x) / 2, y: (f.from.y + f.to.y) / 2 } : m;
+  const half = (from: Point, to: Point, qty: number, ff: Point, ft: Point): Draft => ({ ...d, fence: f ? { ...f, from: ff, to: ft, len: dist(ff, ft) } : undefined, it: { ...it, at: from, row: to, qty } });
+  return [half(a, m, q1, f?.from ?? a, fm), half(m, b, q2, fm, f?.to ?? b)];
+}
+const draftLen = (d: Draft) => d.fence?.len ?? dist(d.it.at as Point, d.it.row ?? (d.it.at as Point));
+
+/** How far apart the trees of a fence row stand, for a plant from the library: as the layout sets them. */
+const treeGap = (p: Plant | undefined) => (p ? Math.min(4, Math.max(1.5, p.spacingM / 2)) : undefined);
+
+/**
+ * Where a row stands on a stretch of the fence, and how many plants it holds,
+ * spaced for its own plant: a hedge a plant to the meter, a row of trees at its
+ * tree's spacing, and the shrubs between the trees one between each pair.
+ */
+function placeOn(slot: Draft, plantId: string | undefined, treeGaps: Map<number, number>): { at: Point; row?: Point; qty: number } {
+  const m = slot.fence;
+  const base = { at: slot.it.at as Point, ...(slot.it.row ? { row: slot.it.row } : {}), qty: slot.it.qty };
+  if (!m) return base;
+  const L = dist(m.from, m.to);
+  const dir = L > 1e-6 ? unit(sub(m.to, m.from)) : { x: 1, y: 0 };
+  const at = (t: number) => add(m.from, mul(dir, t));
+  if (m.kind === "between") {
+    const g = treeGaps.get(m.stretch);
+    if (g === undefined) return base;
+    const q = Math.max(1, Math.floor(L / g + 1e-6));
+    return { at: at(g / 2), ...(q > 1 ? { row: at(g / 2 + (q - 1) * g) } : {}), qty: q };
+  }
+  const g = m.kind === "hedge" ? 1 : treeGap(plantById(plantId));
+  if (g === undefined) return base;
+  if (m.kind === "tree") treeGaps.set(m.stretch, g);
+  const q = Math.max(1, Math.floor(L / g + 1e-6) + 1);
+  return { at: at(0), ...(q > 1 ? { row: at((q - 1) * g) } : {}), qty: q };
+}
+
+/** "the other hazels of the north hedge", for a second row that takes a row's name. */
+function anotherName(label: string, taken: Set<string>): string {
+  if (!/^the /.test(label)) return label;
+  const bare = label.replace(/^the (?:other |further )/, "the ");
+  for (const pre of ["the other ", "the further "]) {
+    const l = bare.replace(/^the /, pre);
+    if (!taken.has(l)) {
+      taken.add(l);
+      return l.length > 120 ? l.slice(0, 120).trim() : l;
+    }
+  }
+  return label;
+}
+
+/** A new fence row like `from`: its plant, gift, season and round. */
+function rowLike(from: Item, make: { id: () => string; by: Seat; at: string }, label: string, place: { at: Point; row?: Point; qty: number }): Item {
+  const it: Item = { id: make.id(), role: from.role, label, qty: place.qty, when: from.when, gift: { ...from.gift }, touchedBy: make.by, touchedAt: make.at, at: place.at };
+  if (place.row) it.row = place.row;
+  if (from.plantId) it.plantId = from.plantId;
+  else if (from.custom) it.custom = { ...from.custom };
+  if (from.size) it.size = from.size;
+  if (from.variety) it.variety = from.variety;
+  if (from.round) it.round = from.round;
+  return it;
+}
+
+/** The rows of the living fence that stood away from the line a design had before: outside it, or further in than the fence stands. */
+function awayFrom(before: Land, rows: Item[]): Item[] {
+  const loop = landCorners(before);
+  const inset = fenceInset(before);
+  return rows.filter((it) => !rowPoints(it).every((p) => insideLoop(p, loop) && loopDist(p, loop) <= inset + ON_SLACK_M + 0.5));
+}
+
+const sameLineAs = (a: Land, b: Land) => a.widthM === b.widthM && a.depthM === b.depthM && JSON.stringify(a.boundary ?? null) === JSON.stringify(b.boundary ?? null) && !!a.boundarySoft === !!b.boundarySoft;
+
+/**
+ * The one rule for a change to the land's line, run by the server and the
+ * browser alike (shared/wedding/apply.ts, `land.set`). Given the land before
+ * and after, and the items:
+ *
+ * - The gate goes onto the new line: where it was put, if that is still on the
+ *   line, else the nearest point of it.
+ * - When the line stays and only the gate moves, the fence is opened where the
+ *   gate now stands (a row in its way is cut back, its far piece a row of its
+ *   own) and closed where the gate stood (a row of the plant beside it). Every
+ *   other row stays where it is.
+ * - Otherwise the living fence (the fence rows that belong to the edge, see
+ *   `edgeFence`) is laid along the new line, unless it already stands on it.
+ *   Each kept row keeps its id, its plant, its gift, its season and any name
+ *   the couple gave it, and is spaced for its own plant; a name the layout
+ *   made is said again for where the row now stands. Where more rows are
+ *   needed they are added with the plant of the row beside them. Where fewer
+ *   fit, rows the layout named that nobody has promised are taken away; a row a
+ *   guest has promised, or one the couple named, is never taken away, and a
+ *   promised row never holds fewer plants than are promised (the stretches are
+ *   split to make room for it, and no row is laid over another).
+ * - Anything else that the new line leaves outside is moved straight in toward
+ *   the middle of the land until it stands inside; nothing inside is moved.
+ * - A work party to cut the fence trench, still at the size the layout gave
+ *   it, is sized for the new length of fence.
+ *
+ * A design with no living fence gets none. Pure: the same input always gives
+ * the same output, and the input is never touched.
+ */
+export function fitToLine(before: Land, after: Land, items: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }): LineFit {
+  const gate = gateOnEdge(after, after.gate);
+  const loop = landCorners(after);
+  const report: LineFitReport = { fence: "none", away: 0, opened: false, closed: false, added: 0, removed: [], pulled: [], outside: [] };
+  const rows = edgeFence(items);
+  const own = ownFence(items);
+  const edgeIds = new Set(rows.map((r) => r.id));
+  let out: Item[] = items.map((it) => ({ ...it }));
+  const touch = (it: Item) => {
+    it.touchedBy = make.by;
+    it.touchedAt = make.at;
+  };
+  const take = (refit: { kept: Item[]; added: Item[]; removed: string[] }) => {
+    report.fence = "moved";
+    report.added = refit.added.length;
+    report.removed = refit.removed;
+    const gone = new Set(refit.removed);
+    const byId = new Map(refit.kept.map((it) => [it.id, it]));
+    out = out.filter((it) => !gone.has(it.id)).map((it) => byId.get(it.id) ?? it);
+    out.push(...refit.added);
+    for (const id of Array.from(gone)) edgeIds.delete(id);
+    for (const it of refit.added) edgeIds.add(it.id);
+  };
+
+  if (rows.length) {
+    if (fenceFits(after, gate, rows, own)) report.fence = "kept";
+    else {
+      const beforeGate = gateOnEdge(before, before.gate);
+      const away = awayFrom(before, rows);
+      let done = false;
+      if (sameLineAs(before, after) && !away.length) {
+        // the line stays: only the gate moved. Open and close the fence for it, row by row, and leave the rest where it stands
+        const local = gateRefit(after, beforeGate, gate, rows, held, make, out.length);
+        if (local) {
+          const byId = new Map(local.kept.map((it) => [it.id, it]));
+          const now = [...rows.filter((r) => !local.removed.includes(r.id)).map((r) => byId.get(r.id) ?? r), ...local.added];
+          const inset = fenceInset(after);
+          if (now.every((it) => rowOnLine(it, loop, inset, gate)) && (lineCovered([...now, ...own], loop, gate) || !lineCovered([...rows, ...own], loop, beforeGate))) {
+            take(local);
+            report.opened = local.opened;
+            report.closed = local.closed;
+            done = true;
+          }
+        }
+      }
+      const refit = done ? null : refitRows(after, gate, out.filter((it) => edgeIds.has(it.id)), own, held, make, out.length);
+      if (refit) {
+        take(refit);
+        report.away = away.length;
+        // the work party that cuts the trench follows the length of the fence, while it is still at the size the layout gave it
+        const trench = (l: Land) => {
+          const t = tierOf(l);
+          if (t !== "large" && t !== "medium") return null;
+          const ln = lineOf(l);
+          const i = fenceInset(l);
+          const perimeter = ln ? Math.max(0, loopLength(ln) - 8 * i) : 2 * (l.widthM + l.depthM - 4 * i);
+          return Math.max(4, Math.min(16, Math.ceil(perimeter / 40)));
+        };
+        const was = trench(before);
+        const now = trench(after);
+        for (const it of out) {
+          if (it.role !== "work" || it.label !== "cut the fence trench" || it.qty !== was || now === null || now === was) continue;
+          it.qty = Math.max(held(it.id), now);
+          touch(it);
+        }
+      }
+    }
+  }
+
+  // anything else the new line leaves outside comes straight in toward the middle; nothing inside moves
+  const center = landCenter(after);
+  const line = lineOf(after);
+  const ok = (p: Point) => insideLoop(p, loop) && p.x >= 0 && p.y >= 0 && p.x <= after.widthM && p.y <= after.depthM;
+  const roomy = (p: Point) => ok(p) && (!line || loopDist(p, loop) >= 0.3);
+  for (const it of out) {
+    if (!it.at || edgeIds.has(it.id)) continue;
+    if (pointsOf(it).every(ok)) continue;
+    if (it.path && it.path.length) {
+      // a creek, swale or path: each point past the line comes in to just inside it
+      it.path = it.path.map((p) => {
+        if (roomy(p)) return p;
+        let q = nearestOnLoop(p, loop).at;
+        const toward = unit(sub(center, q));
+        for (let k = 0; k < 40 && !roomy(q); k++) q = add(q, mul(toward, 0.25));
+        return { x: r1(q.x), y: r1(q.y) };
+      });
+      it.at = it.path[0];
+      touch(it);
+      report.pulled.push(it.label);
+      continue;
+    }
+    let guard = 0;
+    while (!pointsOf(it).every(roomy) && guard++ < 600) {
+      const far = dist(center, it.at as Point);
+      if (far < 0.05) break;
+      const delta = mul(unit(sub(center, it.at as Point)), Math.min(0.5, far));
+      it.at = add(it.at as Point, delta);
+      if (it.row) it.row = add(it.row, delta);
+    }
+    it.at = { x: r1((it.at as Point).x), y: r1((it.at as Point).y) };
+    if (it.row) it.row = { x: r1(it.row.x), y: r1(it.row.y) };
+    touch(it);
+    report.pulled.push(it.label);
+    if (!pointsOf(it).every(ok)) report.outside.push(it.label);
+  }
+  return { items: out, gate, report };
+}
+
+/** The points of a placed thing that must lie inside the line: its place, its row's end, its path, and the edges of its area. */
+function pointsOf(it: Pick<Item, "at" | "row" | "path" | "area">): Point[] {
+  const at = it.at as Point;
+  const pts = [at];
+  if (it.row) pts.push(it.row);
+  if (it.path) pts.push(...it.path);
+  if (it.area) pts.push({ x: at.x - it.area.w / 2, y: at.y }, { x: at.x + it.area.w / 2, y: at.y }, { x: at.x, y: at.y - it.area.h / 2 }, { x: at.x, y: at.y + it.area.h / 2 });
+  return pts;
+}
+
+/**
+ * The gate moved along a line that stays as it was. A row in the gate's way is
+ * cut back to clear it, its plants keeping their places, and what lies beyond
+ * the gate becomes a row of its own; where the gate stood, a row of the plant
+ * beside it closes the gap. Every other row is left as it is. Null when that
+ * cannot be done this way (a promised or named row that would have nothing left).
+ */
+function gateRefit(land: Land, beforeGate: Point, gate: Point, rows: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }, count: number): { kept: Item[]; added: Item[]; removed: string[]; opened: boolean; closed: boolean } | null {
+  const loop = landCorners(land);
+  const inset = fenceInset(land);
+  const kept: Item[] = [];
+  const added: Item[] = [];
+  const removed: string[] = [];
+  const room = () => (make.most ?? Infinity) - count - added.length + removed.length;
+  const taken = new Set(rows.map((r) => r.label));
+  let opened = false;
+  for (const r of rows) {
+    if (rowDist(gate, r) >= GATE_OPEN_LAYOUT_M) continue;
+    opened = true;
+    const a = r.at as Point;
+    const b = r.row ?? a;
+    const L = dist(a, b);
+    const mayGo = held(r.id) <= 0 && EDGE_NAME.test(r.label);
+    if (L < 0.05) {
+      if (!mayGo) return null;
+      removed.push(r.id);
+      continue;
+    }
+    const dir = unit(sub(b, a));
+    const g = r.qty > 1 ? L / (r.qty - 1) : L;
+    const t = dot(sub(gate, a), dir);
+    const off = Math.abs(dot(sub(gate, a), { x: -dir.y, y: dir.x }));
+    const w = Math.sqrt(Math.max(0, GATE_OPEN_LAYOUT_M * GATE_OPEN_LAYOUT_M - off * off));
+    // the plants of the row keep their places: each piece holds the ones that stand clear of the gate
+    const pieces: { at: Point; row?: Point; qty: number; len: number }[] = [];
+    for (const [p0, p1] of [
+      [0, Math.min(L, t - w)],
+      [Math.max(0, t + w), L],
+    ] as [number, number][]) {
+      if (p1 < p0) continue;
+      const start = Math.ceil(p0 / g - 1e-6) * g;
+      if (start > p1 + 1e-6) continue;
+      const q = Math.floor((p1 - start) / g + 1e-6) + 1;
+      const s = add(a, mul(dir, start));
+      const e = add(a, mul(dir, start + (q - 1) * g));
+      pieces.push({ at: { x: r1(s.x), y: r1(s.y) }, ...(q > 1 ? { row: { x: r1(e.x), y: r1(e.y) } } : {}), qty: q, len: (q - 1) * g });
+    }
+    if (!pieces.length) {
+      if (!mayGo) return null;
+      removed.push(r.id);
+      continue;
+    }
+    pieces.sort((x, y) => y.len - x.len);
+    const [main, rest] = pieces;
+    const it: Item = { ...r, at: main.at, qty: Math.max(held(r.id), main.qty) };
+    if (main.row) it.row = main.row;
+    else delete it.row;
+    it.touchedBy = make.by;
+    it.touchedAt = make.at;
+    kept.push(it);
+    if (rest && room() > 0) added.push(rowLike(r, make, anotherName(r.label, taken), rest));
+  }
+
+  // where the gate stood: the row ends nearest it, one each way round the line, and a row of the plant beside them between
+  let closed = false;
+  if (dist(beforeGate, gate) > 0.05 && room() > 0) {
+    const total = loopLength(loop);
+    const g0 = nearestOnLoop(beforeGate, loop).along;
+    const wrap = (s: number) => ((((s - g0) % total) + total * 1.5) % total) - total / 2;
+    const byId = new Map(kept.map((k) => [k.id, k]));
+    const standing = [...rows.filter((r) => !removed.includes(r.id)).map((r) => byId.get(r.id) ?? r), ...added];
+    let left: { p: Point; s: number; it: Item } | null = null;
+    let right: { p: Point; s: number; it: Item } | null = null;
+    for (const it of standing) {
+      for (const p of [it.at as Point, ...(it.row ? [it.row] : [])]) {
+        const s = wrap(nearestOnLoop(p, loop).along);
+        if (s < 0 && (!left || s > left.s)) left = { p, s, it };
+        if (s > 0 && (!right || s < right.s)) right = { p, s, it };
+      }
+    }
+    const sNow = wrap(nearestOnLoop(gate, loop).along);
+    if (left && right && right.s - left.s <= 4 * GATE_OPEN_LAYOUT_M + 8 && !(sNow > left.s && sNow < right.s)) {
+      const src = left.it.role === "fence-tree" || right.it.role !== "fence-tree" ? left.it : right.it;
+      const sl = dist(src.at as Point, src.row ?? (src.at as Point));
+      const g = src.qty > 1 ? sl / (src.qty - 1) : src.role === "fence-tree" ? (treeGap(plantById(src.plantId)) ?? 2) : 1;
+      const span = dist(left.p, right.p);
+      const dir = span > 1e-6 ? unit(sub(right.p, left.p)) : { x: 1, y: 0 };
+      const inner = span - 2 * g;
+      let place: { at: Point; row?: Point; qty: number };
+      if (inner < 0) place = { at: add(left.p, mul(dir, span / 2)), qty: 1 };
+      else {
+        const q = Math.floor(inner / g + 1e-6) + 1;
+        const s = add(left.p, mul(dir, g + (inner - (q - 1) * g) / 2));
+        place = { at: s, ...(q > 1 ? { row: add(s, mul(dir, (q - 1) * g)) } : {}), qty: q };
+      }
+      const fill = rowLike(src, make, anotherName(src.label, taken), { at: { x: r1(place.at.x), y: r1(place.at.y) }, ...(place.row ? { row: { x: r1(place.row.x), y: r1(place.row.y) } } : {}), qty: place.qty });
+      if (rowOnLine(fill, loop, inset, gate)) {
+        added.push(fill);
+        closed = true;
+      }
+    }
+  }
+  return { kept, added, removed, opened, closed };
+}
+
+/**
+ * Lay the given fence rows along the land's line: the stretches the layout
+ * would make for it, each given to a kept row in the order the fence is walked.
+ * Null when no fence fits this land at all (then the rows are left as they are).
+ */
+function refitRows(land: Land, gate: Point, rows: Item[], own: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }, count: number): { kept: Item[]; added: Item[]; removed: string[] } | null {
+  // a stretch where a row the couple named already stands is theirs: no row of the living fence is laid over it
+  const mineThere = (d: Draft) => {
+    const pts = rowPoints(d.it);
+    return pts.filter((p) => own.some((o) => rowDist(p, o) <= 1.2)).length * 2 >= pts.length;
+  };
+  const drafts = fenceDrafts(land, tierOf(land), fenceInset(land), gate).filter((d) => !mineThere(d));
+  if (!drafts.length) return null;
+  const key = walkKey(land, landCenter(land));
+  const kept: Item[] = [];
+  const added: Item[] = [];
+  const removed: string[] = [];
+  const room = Math.max(0, (make.most ?? Infinity) - count);
+  /** which row (kept or new) stands on each slot, to name the shrubs between the trees after the tree of their stretch */
+  const treeOn = new Map<number, string>();
+  const treeGaps = new Map<number, number>();
+  const named: { it: Item; meta: FenceMeta; slot: Draft }[] = [];
+  type FenceRole = "fence-tree" | "fence-shrub";
+  const ROLES: FenceRole[] = ["fence-tree", "fence-shrub"];
+  /** a row that is never taken away: one a guest has promised, or one the couple named */
+  const fixed = (r: Item) => held(r.id) > 0 || !EDGE_NAME.test(r.label);
+  const pools: Record<FenceRole, Draft[]> = { "fence-tree": drafts.filter((d) => d.it.role === "fence-tree"), "fence-shrub": drafts.filter((d) => d.it.role === "fence-shrub") };
+  const need = (role: FenceRole) => rows.filter((r) => r.role === role && fixed(r)).length;
+  const longest = (list: Draft[]) => list.reduce((best, d, i) => (draftLen(d) > draftLen(list[best]) ? i : best), 0);
+  // a place for every row that stays: the longest stretches are split; a small land's hedge lends a stretch to a promised row of
+  // trees (a stretch of hedge, never the shrubs between trees, so no row is laid over another)
+  for (const role of ROLES) {
+    const other: FenceRole = role === "fence-tree" ? "fence-shrub" : "fence-tree";
+    let guard = 0;
+    while (pools[role].length < need(role) && guard++ < 400) {
+      const mine = pools[role];
+      if (mine.length) {
+        const i = longest(mine);
+        pools[role] = [...mine.slice(0, i), ...splitDraft(mine[i]), ...mine.slice(i + 1)];
+        continue;
+      }
+      const lend = pools[other].filter((d) => d.fence?.kind !== "between");
+      if (!lend.length) break;
+      const j = pools[other].indexOf(lend[longest(lend)]);
+      if (pools[other].length - 1 < need(other)) {
+        pools[other] = [...pools[other].slice(0, j), ...splitDraft(pools[other][j]), ...pools[other].slice(j + 1)];
+        continue;
+      }
+      const d = pools[other][j];
+      pools[other] = [...pools[other].slice(0, j), ...pools[other].slice(j + 1)];
+      pools[role] = [...pools[role], { ...d, it: { ...d.it, role }, fence: d.fence ? { ...d.fence, kind: role === "fence-tree" ? "tree" : "hedge" } : undefined }];
+    }
+  }
+
+  for (const role of ROLES) {
+    const slots = [...pools[role]].sort((a, b) => key(midOf(a.it)) - key(midOf(b.it)));
+    if (!slots.length) continue;
+    const mine = rows.filter((r) => r.role === role).sort((a, b) => key(midOf(a)) - key(midOf(b)));
+    // which rows stay: all of them when there is room, else every fixed one and an even spread of the rest
+    let stay = mine;
+    if (mine.length > slots.length) {
+      const keep = mine.filter(fixed);
+      const free = mine.filter((r) => !fixed(r));
+      const want = Math.max(0, slots.length - keep.length);
+      const pick = new Set<string>(keep.map((r) => r.id));
+      for (let i = 0; i < want; i++) pick.add(free[Math.floor((i * free.length) / want)].id);
+      stay = mine.filter((r) => pick.has(r.id));
+      for (const r of mine) if (!pick.has(r.id)) removed.push(r.id);
+    }
+    // more promised rows than stretches even after splitting (no stretch to borrow): those past the last stretch are left where they stand, never laid over another row
+    if (stay.length > slots.length) stay = stay.slice(0, slots.length);
+    const taken = new Set<number>();
+    stay.forEach((r, i) => {
+      const at = Math.min(slots.length - 1, Math.round((i * slots.length) / stay.length));
+      taken.add(at);
+      const slot = slots[at];
+      const place = placeOn(slot, r.custom ? undefined : r.plantId, treeGaps);
+      const it: Item = { ...r, at: place.at, qty: Math.max(held(r.id), place.qty) };
+      if (place.row) it.row = place.row;
+      else delete it.row;
+      it.touchedBy = make.by;
+      it.touchedAt = make.at;
+      kept.push(it);
+      if (slot.fence) {
+        if (role === "fence-tree") treeOn.set(slot.fence.stretch, plantPluralOf(it));
+        if (EDGE_NAME.test(r.label)) named.push({ it, meta: slot.fence, slot });
+      }
+    });
+    // stretches left over get a new row, of the plant of the row nearest before it (or the layout's own pick when there is none)
+    slots.forEach((slot, j) => {
+      if (taken.has(j) || added.length >= room) return;
+      let near: Item | undefined;
+      for (let k = j - 1; k >= 0 && !near; k--) near = kept.find((x) => x.role === role && x.at === slots[k].it.at);
+      near ??= kept.find((x) => x.role === role) ?? kept[0] ?? rows[0];
+      const src = slot.it;
+      const from = near && near.role === role ? near : null;
+      const place = placeOn(slot, from ? (from.custom ? undefined : from.plantId) : src.plantId, treeGaps);
+      const it: Item = {
+        id: make.id(),
+        role,
+        label: src.label,
+        qty: place.qty,
+        when: near?.when ?? src.when,
+        gift: { ...(near?.gift ?? src.gift) },
+        touchedBy: make.by,
+        touchedAt: make.at,
+        at: place.at,
+      };
+      if (place.row) it.row = place.row;
+      if (from?.plantId) it.plantId = from.plantId;
+      else if (from?.custom) it.custom = { ...from.custom };
+      else if (src.plantId) it.plantId = src.plantId;
+      if (from?.size ?? src.size) it.size = from?.size ?? src.size;
+      if (from?.variety) it.variety = from.variety;
+      const round = near?.round ?? src.round;
+      if (round) it.round = round;
+      added.push(it);
+      if (slot.fence) {
+        if (role === "fence-tree") treeOn.set(slot.fence.stretch, plantPluralOf(it));
+        named.push({ it, meta: slot.fence, slot });
+      }
+    });
+  }
+
+  // names the layout made are said again for where each row now stands, told apart as the layout tells repeats apart
+  const seen = new Map<string, number>();
+  for (const { it, meta } of named.sort((a, b) => key(midOf(a.slot.it)) - key(midOf(b.slot.it)) || (a.it.role === "fence-tree" ? -1 : 1))) {
+    let label = fenceLabel(meta, plantPluralOf(it), treeOn.get(meta.stretch));
+    const n = seen.get(label) ?? 0;
+    seen.set(label, n + 1);
+    if (n > 0) label = label.replace(/^the /, n === 1 ? "the other " : "the further ");
+    it.label = label.length > 120 ? label.slice(0, 120).trim() : label;
+  }
+  // r1 every place, as the layout does
+  for (const it of [...kept, ...added]) {
+    it.at = { x: r1((it.at as Point).x), y: r1((it.at as Point).y) };
+    if (it.row) it.row = { x: r1(it.row.x), y: r1(it.row.y) };
+  }
+  return { kept, added, removed };
+}
+
+/** What a change to the land did to its edge and to what stood near it, read from the design before and after it: what was done, not what might have been. */
+export interface EdgeChange {
+  /** the living fence: none, left as it stood, or moved (laid along the line, or opened and closed for the gate) */
+  fence: "none" | "kept" | "moved";
+  /** the line and the frame stayed as they were */
+  sameLine: boolean;
+  /** how many rows of the living fence stood away from the line before (moved by hand, or left by an earlier line) and now stand on it */
+  away: number;
+  /** the line stayed, the gate moved, and only rows near the gate (where it stood and where it stands) changed */
+  atGate: boolean;
+  /** a row was added where the gate stood */
+  closed: boolean;
+  added: number;
+  removed: number;
+  /** the gate is not where it was (or where it was asked to go) */
+  gateMoved: boolean;
+  pulled: string[];
+  outside: string[];
+}
+
+/** What one change to the land did, worked out from the design before it and after it. */
+export function edgeChange(before: Pick<Plan, "land" | "items">, after: Pick<Plan, "land" | "items">, asked?: Point): EdgeChange {
+  const rows = edgeFence(before.items);
+  const ids = new Set(rows.map((r) => r.id));
+  const was = new Map(before.items.map((i) => [i.id, i]));
+  const now = new Map(after.items.map((i) => [i.id, i]));
+  const movedRows = rows.filter((r) => {
+    const n = now.get(r.id);
+    return !n || !samePoint(n.at, r.at) || !samePoint(n.row, r.row) || n.qty !== r.qty;
+  });
+  const newRows = after.items.filter((i) => isFenceRow(i) && !was.has(i.id));
+  const removed = rows.filter((r) => !now.has(r.id)).length;
+  const sameLine = sameLineAs(before.land, after.land);
+  const away = new Set(awayFrom(before.land, rows).map((r) => r.id));
+  const loop = landCorners(after.land);
+  const gates = [before.land.gate, after.land.gate];
+  const nearGate = (it: Pick<Item, "at" | "row">) => gates.some((g) => rowDist(g, it) <= GATE_OPEN_LAYOUT_M + 6);
+  const fence = !rows.length ? "none" : movedRows.length || newRows.length ? "moved" : "kept";
+  const atGate = fence === "moved" && sameLine && !samePoint(before.land.gate, after.land.gate) && movedRows.every((r) => nearGate(now.get(r.id) ?? r) || nearGate(r)) && newRows.every((r) => nearGate(r));
+  const closed = atGate && newRows.some((r) => rowDist(before.land.gate, r) <= GATE_OPEN_LAYOUT_M + 6);
+  const pulled: string[] = [];
+  const outside: string[] = [];
+  for (const it of after.items) {
+    const old = was.get(it.id);
+    if (!old || !it.at || ids.has(it.id)) continue;
+    if (samePoint(old.at, it.at) && samePoint(old.row, it.row) && JSON.stringify(old.path ?? null) === JSON.stringify(it.path ?? null)) continue;
+    pulled.push(it.label);
+    if (!pointsOf(it).every((p) => insideLoop(p, loop))) outside.push(it.label);
+  }
+  const target = asked ?? before.land.gate;
+  return {
+    fence,
+    sameLine,
+    away: movedRows.filter((r) => away.has(r.id) && now.has(r.id)).length,
+    atGate,
+    closed,
+    added: newRows.length,
+    removed,
+    gateMoved: Math.abs(after.land.gate.x - target.x) > 0.5 || Math.abs(after.land.gate.y - target.y) > 0.5,
+    pulled,
+    outside,
+  };
+}
+
+/** "hazels", for a plant from the library or the couple's own. */
+function plantPluralOf(it: Pick<Item, "plantId" | "custom">): string {
+  const p = plantById(it.plantId);
+  if (p) return plantPlural(p);
+  const w = (it.custom?.name ?? "plants").trim().toLowerCase();
+  return /(s|x|ch|sh)$/.test(w) ? `${w}es` : `${w}s`;
 }
 
 /**

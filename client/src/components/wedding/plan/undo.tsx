@@ -91,6 +91,15 @@ export interface UndoPlan {
   ties: { id: string; to: string; key: "companionOf" | "partnerOf" }[];
   /** the land as it was (its size, its line, its gate, its picture's scale), when the change was to the land */
   land?: Step;
+  /**
+   * The items either side of a change to the land. A change to the line takes
+   * the living fence and the gate with it, and may move what it left outside
+   * (shared/wedding/land.ts, fitToLine). When nothing has changed since,
+   * undo puts all of it back exactly; otherwise only the line and the gate
+   * (`runLandUndo`).
+   */
+  before?: Item[];
+  after?: Item[];
 }
 
 type LandSet = Extract<Step, { step: "land.set" }>;
@@ -121,7 +130,8 @@ export function landBack(before: Land, step: Step): LandSet | null {
     back.boundarySoft = !!before.boundarySoft;
     any = true;
   }
-  if (step.gate !== undefined && before.gate) {
+  // a change to the line or the frame may move the gate onto the new line, so its way back carries the gate as it was
+  if ((step.gate !== undefined || step.boundary !== undefined || step.widthM !== undefined || step.depthM !== undefined) && before.gate) {
     back.gate = before.gate;
     any = true;
   }
@@ -169,12 +179,158 @@ export function undoPlanFor(before: Item[], after: Item[]): UndoPlan {
 
 export const isEmptyPlan = (p: UndoPlan) => !p.added.length && !p.removed.length && !p.changed.length && !p.land;
 
+/** Whether two lists hold the same items, field for field (who touched them and when apart). */
+export function sameItems(a: Item[], b: Item[]): boolean {
+  if (a.length !== b.length) return false;
+  const byId = new Map(b.map((i) => [i.id, i]));
+  return a.every((x) => {
+    const y = byId.get(x.id);
+    return !!y && FIELDS.every((f) => same(x[f], y[f]));
+  });
+}
+
+/** A land change taken back: how far it went, and what to tell the person. */
+export interface UndoOutcome {
+  done: number;
+  /** nothing had changed since: every item is as it stood before the change */
+  exact: boolean;
+  /** the land itself could not be put back */
+  refused: boolean;
+  /** names of rows that stay, because someone is bringing plants for them */
+  kept: string[];
+  /** rows the change had taken away that came back, as new rows */
+  back: number;
+  /** things that could not be brought back */
+  lost: number;
+  /** names of things someone changed after the change that the fence, laid on the line again, moved or re-counted */
+  relaid: string[];
+}
+
+/**
+ * Take back a change to the land. Two cases, and no merging field by field:
+ *
+ * - Nothing has changed since (the items are exactly as the change left them):
+ *   everything goes back exactly as it was before. The rows the change added
+ *   go first, then the land, then every item is set back to how it stood. Rows
+ *   keep their ids, except those the change had taken away: those come back as
+ *   new rows, and what was tied to them (a note, a place in the day) was let go
+ *   when they were taken away and is not tied back.
+ * - Something has changed since (the other partner, or this one): only the
+ *   line, the frame and the gate go back, through the ordinary `land.set`, which
+ *   lays the living fence along the line by the same rule as any change to it
+ *   and keeps every promise and every row the couple named. Nothing else is
+ *   untangled, so no one's later work can be lost to it; what that rule moved
+ *   of the later work is named.
+ *
+ * A row a guest has promised plants for cannot be taken away; it stays and is named.
+ */
+export async function runLandUndo(p: UndoPlan & { land: Step; before: Item[] }, current: Item[], act: (step: Step) => Promise<ActResult>, read: () => Promise<Item[]>): Promise<UndoOutcome> {
+  const after = p.after ?? current;
+  const out: UndoOutcome = { done: 0, exact: sameItems(current, after), refused: false, kept: [], back: 0, lost: 0, relaid: [] };
+  const name = (list: Item[], id: string) => list.find((i) => i.id === id)?.label ?? "it";
+  if (!out.exact) {
+    if (!(await act(p.land))) {
+      out.refused = true;
+      return out;
+    }
+    out.done++;
+    const now = await read();
+    // what was changed after the change, by anyone, that the fence laid on the line again moved or re-counted
+    const was = new Map(after.map((i) => [i.id, i]));
+    const then = new Map(now.map((i) => [i.id, i]));
+    for (const c of current) {
+      const a = was.get(c.id);
+      const n = then.get(c.id);
+      const later = !a || FIELDS.some((f) => !same(a[f], c[f]));
+      if (!later) continue;
+      if (!n || !same(n.at, c.at) || !same(n.row, c.row) || n.qty !== c.qty) out.relaid.push(c.label);
+    }
+    return out;
+  }
+  // nothing has changed since: first the rows the change added, so the old line's fence is laid from the rows that stood there
+  const had = new Set(p.before.map((i) => i.id));
+  for (const it of after) {
+    if (had.has(it.id)) continue;
+    if (await act({ step: "item.remove", id: it.id })) out.done++;
+    else out.kept.push(it.label);
+  }
+  if (!(await act(p.land))) {
+    out.refused = true;
+    return out;
+  }
+  out.done++;
+  // then every item as it stood before: what the way back moved is set back, and what it added goes
+  const now = await read();
+  const rest = undoPlanFor(p.before, now);
+  for (const id of rest.added) {
+    if (await act({ step: "item.remove", id })) out.done++;
+    else out.kept.push(name(now, id));
+  }
+  for (const c of rest.changed) {
+    if (await act({ step: "item.update", id: c.id, patch: c.patch })) {
+      out.done++;
+      continue;
+    }
+    // more plants are promised than it held before: it goes back to its place, and keeps the count it has
+    const { qty, ...place } = c.patch;
+    if (qty !== undefined && Object.keys(place).length && (await act({ step: "item.update", id: c.id, patch: place }))) out.done++;
+    out.kept.push(name(now, c.id));
+  }
+  // what the change took away comes back, as new rows, tied to each other as they were
+  if (rest.removed.length) {
+    const here = new Set(now.map((i) => i.id));
+    for (let k = 0; k < rest.removed.length; k += BULK) {
+      const part = rest.removed.slice(k, k + BULK);
+      const at = new Map(part.map((it, i) => [it.id, i]));
+      const ref = (id: string | undefined) => (!id ? undefined : at.has(id) ? `bk${String(at.get(id)).padStart(3, "0")}` : here.has(id) ? id : undefined);
+      const items = part.map((old) => {
+        const item = asItemIn(old);
+        const c = ref(old.companionOf);
+        const q = ref(old.partnerOf);
+        if (c) item.companionOf = c;
+        else delete item.companionOf;
+        if (q) item.partnerOf = q;
+        else delete item.partnerOf;
+        return item;
+      });
+      if (await act({ step: "item.addMany", items })) {
+        out.done++;
+        out.back += part.length;
+      } else out.lost += part.length;
+    }
+  }
+  return out;
+}
+
+/** What taking back a change to the land did, in my own words. `taken` is what is said when it all went back. */
+export function landUndoWords(r: UndoOutcome, taken: string): string {
+  if (r.refused) return "I could not put the land back as it was.";
+  const out: string[] = [];
+  if (r.exact) {
+    out.push(taken);
+    if (r.back) out.push(`${r.back === 1 ? "The stretch I had taken away is back as a new row" : `The ${r.back} stretches I had taken away are back as new rows`}, so anything that was tied to ${r.back === 1 ? "it" : "them"}, such as a note, is not tied to ${r.back === 1 ? "it" : "them"} now.`);
+    if (r.lost) out.push(`I could not bring back ${r.lost === 1 ? "1 thing" : `${r.lost} things`} the change had taken away.`);
+  } else {
+    out.push("Other changes were made since, so I put back the line and the gate and laid the living fence along the line again. What I had moved inside the line stays where it is now.");
+    if (r.relaid.length) out.push(`Look over ${listWords(r.relaid)}, which ${r.relaid.length === 1 ? "was" : "were"} changed since and now ${r.relaid.length === 1 ? "stands" : "stand"} on the line again.`);
+  }
+  if (r.kept.length) out.push(keptWords(r.kept));
+  return out.join(" ");
+}
+
+/** "the pond", "the pond and the house", "the pond, the house and 3 more". */
+function listWords(names: string[]): string {
+  const list = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+  return list.length <= 1 ? (list[0] ?? "") : list.length <= 3 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+}
+
 /**
  * Put it back. Each step goes out in turn; things that someone else has
  * changed or removed meanwhile are left as they are. Answers how many steps
  * went through.
  */
-export async function runUndo(p: UndoPlan, current: Item[], act: (step: Step) => Promise<ActResult>): Promise<number> {
+export async function runUndo(p: UndoPlan, current: Item[], act: (step: Step) => Promise<ActResult>, read?: () => Promise<Item[]>): Promise<number> {
+  if (p.land && p.before) return (await runLandUndo({ ...p, land: p.land, before: p.before }, current, act, read ?? (async () => current))).done;
   const here = new Set(current.map((i) => i.id));
   let done = 0;
   if (p.land && (await act(p.land))) done++;
@@ -257,4 +413,13 @@ export function saidFor(step: Step, items: Item[]): string {
     default:
       return "";
   }
+}
+
+/** What stayed when a change to the land was taken back, because someone is already bringing plants for it, in my own words. */
+export function keptWords(names: string[]): string {
+  const list = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+  if (!list.length) return "";
+  const named = list.length === 1 ? list[0] : list.length <= 3 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+  const Named = named.charAt(0).toUpperCase() + named.slice(1);
+  return list.length === 1 ? `${Named} stays as it is, because someone is already bringing plants for it.` : `${Named} stay as they are, because someone is already bringing plants for them.`;
 }
