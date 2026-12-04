@@ -248,7 +248,8 @@ await check("the second partner joins from an emulated iPhone", pb, async () => 
   await pb.goto(made.invite);
   await pb.waitForURL(/\/w\/[^/#]+\/story$/);
   await ready(pb);
-  await keepLink(pb, 15000);
+  // ready() can return while the loading screen still shows: the private link card is on the real screen only
+  must(await keepLink(pb, 15000), "the joined partner's first screen never showed (no private link card)");
 });
 
 let ca, cb;
@@ -326,7 +327,7 @@ await check("one person designing land alone reads their own chart, worded for o
   await press(pl, pl.getByRole("button", { name: /^Begin my design/ }));
   await pl.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(pl);
-  await keepLink(pl, 15000);
+  must(await keepLink(pl, 15000), "the new design's first screen never showed (no private link card)");
   const charts = await enterBirth(pl, { date: "1979-07-30", time: "06:05", town: "Boulder", solo: true });
   const names = await charts.getByRole("tablist", { name: "The charts" }).getByRole("tab").allInnerTexts();
   must(names.join("|") === "Your chart|What to do", `the tabs are ${names.join(", ")}`);
