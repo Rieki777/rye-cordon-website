@@ -3110,7 +3110,7 @@ describe("lane 5: an item's design details and its registry", () => {
   const panelHtml = (d: Docs, item: Item, extra: Record<string, unknown> = {}) =>
     drawFor(h(ItemPanel, { item, plan: d.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {}, onGuild: () => {}, ...extra }), d);
   /** the markup of one of the item's tab panels */
-  const panelOf = (html: string, tab: "details" | "registry") => {
+  const panelOf = (html: string, tab: "design" | "registry") => {
     const m = html.match(new RegExp(`<div[^>]*data-item-panel="${tab}"[\\s\\S]*?(?=<div[^>]*data-item-panel=|<div[^>]*data-item-foot)`));
     return m ? m[0] : null;
   };
@@ -3118,10 +3118,10 @@ describe("lane 5: an item's design details and its registry", () => {
 
   it("names the registry tab for each kind of design, and leaves it out of an open design with no planting day", () => {
     const k = kinds();
-    expect(itemTabs(k.wedding.plan)).toEqual({ tabs: ["details", "registry"], names: { details: "Design details", registry: "Wedding registry" } });
-    expect(itemTabs(k.together.plan)).toEqual({ tabs: ["details", "registry"], names: { details: "Design details", registry: "Gift registry" } });
-    expect(itemTabs(k.called.plan)).toEqual({ tabs: ["details", "registry"], names: { details: "Design details", registry: "Planting day" } });
-    expect(itemTabs(k.open.plan)).toEqual({ tabs: ["details"], names: { details: "Design details" } });
+    expect(itemTabs(k.wedding.plan)).toEqual({ tabs: ["design", "registry"], names: { design: "Design details", registry: "Wedding registry" } });
+    expect(itemTabs(k.together.plan)).toEqual({ tabs: ["design", "registry"], names: { design: "Design details", registry: "Gift registry" } });
+    expect(itemTabs(k.called.plan)).toEqual({ tabs: ["design", "registry"], names: { design: "Design details", registry: "Planting day" } });
+    expect(itemTabs(k.open.plan)).toEqual({ tabs: ["design"], names: { design: "Design details" } });
     // the one rule for whether a design has gifts at all decides it
     for (const d of Object.values(k)) expect(itemTabs(d.plan).tabs.includes("registry")).toBe(!noGifts(d.plan));
   });
@@ -3134,7 +3134,7 @@ describe("lane 5: an item's design details and its registry", () => {
     const open = panelHtml(k.open, anItem(k.open));
     expect(tabNames(open)).toEqual([]);
     expect(open).not.toContain('data-item-panel="registry"');
-    expect(open).toContain('data-item-panel="details"');
+    expect(open).toContain('data-item-panel="design"');
   });
 
   it("keeps every gift field in the registry tab and none in the details", () => {
@@ -3143,7 +3143,7 @@ describe("lane 5: an item's design details and its registry", () => {
     for (const [name, d] of Object.entries(k)) {
       for (const item of [anItem(d), ...d.plan.items.filter((i) => LANE5_KIND[i.role] === "gift").slice(0, 1)]) {
         const html = panelHtml(d, item, { taken: 2 });
-        const details = panelOf(html, "details");
+        const details = panelOf(html, "design");
         expect(details, `${name} ${item.id}`).not.toBeNull();
         for (const w of GIFT_WORDS) expect(text(details!), `${name} ${item.id} ${w}`).not.toMatch(w);
         if (name === "open") continue;
@@ -3180,7 +3180,7 @@ describe("lane 5: an item's design details and its registry", () => {
     for (const d of [demoDocs(), landDocs()]) {
       const tall: Item = { ...anItem(d), id: "tall1", role: "layer-plant", layer: 1, plantId: undefined, custom: undefined, label: "A tall tree", row: undefined, area: undefined, at: { x: 40, y: 40 } };
       d.plan.items.push(tall);
-      const details = text(panelOf(panelHtml(d, tall), "details")!);
+      const details = text(panelOf(panelHtml(d, tall), "design")!);
       expect(details).toContain(GUILD_POINTER);
       expect(details).toContain("Choose which plant");
       // a herb is never the heart of a guild, so it gets no pointer
@@ -3188,7 +3188,7 @@ describe("lane 5: an item's design details and its registry", () => {
       expect(text(panelHtml(d, herb))).not.toContain(GUILD_POINTER);
       // once its plant is chosen, the guild is offered near the top: before the fields about how it comes and where it stands
       const apple: Item = { ...tall, id: "tall2", plantId: "apple" };
-      const withPlant = text(panelOf(panelHtml(d, apple), "details")!);
+      const withPlant = text(panelOf(panelHtml(d, apple), "design")!);
       expect(withPlant).not.toContain(GUILD_POINTER);
       expect(withPlant).toMatch(/Want the apple guild\?/);
       expect(withPlant.indexOf("Want the apple guild?")).toBeLessThan(withPlant.indexOf("Variety"));

@@ -47,7 +47,8 @@ const SIZES = [
 ];
 const TREE_GIFTS = new Set(["orchard", "family-tree", "child-tree"]);
 
-export type ItemTab = "details" | "registry";
+/** The tab keys. Not "details", so a tab panel of the item is never taken for the stage's own Details panel. */
+export type ItemTab = "design" | "registry";
 
 /**
  * The item's own tabs and what each is called. Design details always; the
@@ -56,10 +57,10 @@ export type ItemTab = "details" | "registry";
  * registry (they never read the word wedding), and an open design's planting day.
  */
 export function itemTabs(plan: GiftPlan & { couple?: { together?: boolean } }): { tabs: ItemTab[]; names: Partial<Record<ItemTab, string>> } {
-  const details = "Design details";
-  if (noGifts(plan)) return { tabs: ["details"], names: { details } };
+  const design = "Design details";
+  if (noGifts(plan)) return { tabs: ["design"], names: { design } };
   const k = kindOf(plan);
-  return { tabs: ["details", "registry"], names: { details, registry: k === "land" ? "Planting day" : k === "together" ? "Gift registry" : "Wedding registry" } };
+  return { tabs: ["design", "registry"], names: { design, registry: k === "land" ? "Planting day" : k === "together" ? "Gift registry" : "Wedding registry" } };
 }
 
 /** What a tree that could hold a guild says before its plant is chosen. */
@@ -135,8 +136,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
     sel?.focus({ preventScroll: true });
   };
   const { tabs, names } = itemTabs(plan);
-  const [tab, setTab] = useState<ItemTab>("details");
-  const shown: ItemTab = tabs.includes(tab) ? tab : "details";
+  const [tab, setTab] = useState<ItemTab>("design");
+  const shown: ItemTab = tabs.includes(tab) ? tab : "design";
   const idBase = `item-${bare ? "s" : "r"}-${item.id.replace(/[^\w-]/g, "")}`;
   const claims = view.circle.claims.filter((c) => c.itemId === item.id);
   const guildName = (() => {
@@ -516,7 +517,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
     <Frame bare={bare} label={cap(item.label)}>
       {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
       {both ? <TabBar tabs={tabs} value={shown} onChange={setTab} label={`About ${cap(item.label)}`} look="bar" idBase={idBase} names={names} className="mb-1 mt-1" /> : null}
-      {panel("details", details)}
+      {panel("design", details)}
       {both ? panel("registry", registry) : null}
 
       <div data-item-foot>

@@ -40,7 +40,7 @@ import {
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
-  refuseLiveWrites,
+  refuseLiveWrites, detailSheet,
 } from "./e2e-kit.mjs";
 
 refuseLiveWrites();
@@ -810,6 +810,14 @@ async function weddingX() {
     await pe.waitForTimeout(350);
     await axeScan(pe, "X elder /elders", 1280);
   });
+  await check("lane 5: an item's Wedding registry tab holds its gift fields; marked there, the house is on its page in the registry", pa, async () => {
+    await goStage(pa, "design");
+    await lane5Registry(pa, A.ctx, sid, "the house");
+  });
+  await check("lane 5: a tall tree with no plant chosen points to its guild; choose its plant and the guild is planted", pa, async () => {
+    await goStage(pa, "design");
+    await lane5Guild(pa, A.ctx, sid);
+  });
 
   return { made, sid, A, B, E, H1, H2, links, apple: null, claimId: null };
 }
@@ -865,6 +873,26 @@ async function weddingY() {
     must(/Maya and Noor, Space of Love design/.test(heading), `the print heading says "${heading}"`);
     must(!FORBID.test(await text(pa)), "a forbidden word is in the print pack");
     await pa.emulateMedia({ media: "screen" });
+  });
+
+  await check("lane 5: Y (already together) meets the starters on its empty design, begins from A full hectare, and its things are gifts", pa, async () => {
+    await goStage(pa, "design");
+    const card = await lane5Starters(pa);
+    // the hectare: the API setup after this places a tree 40 m in, which a smaller land would not hold
+    await press(pa, card.getByRole("button", { name: "Begin with A full hectare", exact: true }));
+    await pa.getByRole("group", { name: "See the design as" }).waitFor({ timeout: 15000 });
+    const p = (await viewOf(A.ctx, made.sid)).plan;
+    must(p.items.length > 5, `the hectare laid out ${p.items.length} things`);
+    must(p.land.widthM > 90 && p.items.some((i) => i.role === "feast"), `the land is ${p.land.widthM} m wide, or has no feast: not the hectare laid out for a day with guests`);
+    const open = p.items.filter((i) => i.gift.open);
+    must(open.length > 0, "nothing the starter laid out is offered to guests");
+    must(!p.items.some((i) => /wedding/i.test(`${i.label} ${i.round ?? ""} ${i.gift.note ?? ""}`)), "a thing the starter laid out says wedding");
+    const one = open.find((i) => i.at);
+    const scope = await lane5Open(pa, one.label);
+    const reg = await lane5Tab(pa, scope, "Gift registry");
+    must((await reg.getByRole("checkbox", { name: "Guests can bring this", exact: true }).isChecked()), `"${one.label}" is not marked as something guests can bring`);
+    must(!/wedding/i.test(await reg.innerText()), "the Gift registry tab says wedding");
+    await lane5Tab(pa, scope, "Design details");
   });
 
   // setup for isolation, through the API: not what these steps test
@@ -993,6 +1021,11 @@ async function weddingZ() {
   });
   if (!made) return;
   const sid = made.sid;
+  await check("lane 5: Z's empty design offers the starters on a phone, beside the books' layout and bare land", pa, async () => {
+    await goStage(pa, "design");
+    await lane5Starters(pa);
+    await noSideways(pa);
+  });
   await check("Z: start from the books' layout by tap (the map comes first on a phone)", pa, async () => {
     await noSideways(pa);
     await goStage(pa, "design");
@@ -1111,6 +1144,15 @@ async function weddingZ() {
     await ph.waitForTimeout(350);
     await noSideways(ph);
     await axeScan(ph, "Z household /day", 390);
+  });
+  await check("lane 5 (phone): the house's sheet has Design details and Wedding registry tabs; marked there by thumb, it is on its page in the registry", pa, async () => {
+    await goStage(pa, "design");
+    await lane5Registry(pa, A.ctx, sid, "the house");
+    await noSideways(pa);
+  });
+  await check("lane 5 (phone): a tall tree with no plant chosen points to its guild in the sheet; its guild is planted by thumb", pa, async () => {
+    await goStage(pa, "design");
+    await lane5Guild(pa, A.ctx, sid);
   });
 }
 
@@ -1542,7 +1584,7 @@ async function landDesigner(opts, label) {
       await hit.click({ force: true });
       const details = pg.getByRole("tablist", { name: "Beside the map" }).getByRole("tab", { name: "Details", exact: true });
       await until(async () => (await details.getAttribute("aria-selected")) === "true", 4000, "the Details tab to come forward by itself");
-      must(/Moonberry/i.test(await pg.locator('[role=tabpanel]:not([hidden])').innerText()), "the Details tab does not show the selected item");
+      must(/Moonberry/i.test(await pg.locator('[role=tabpanel]:not([hidden])').first().innerText()), "the Details tab does not show the selected item");
       await openTab(pg, "Land");
       await openTab(pg, "Details");
     });
@@ -1556,6 +1598,17 @@ async function landDesigner(opts, label) {
     must(buttons.length === all.length, `the list has ${buttons.length} items, the plan has ${all.length} (then ${again.length}: ${JSON.stringify(again.map((i) => [i.role, i.label, i.path?.length]))}): ${JSON.stringify(buttons)}`);
     for (const i of all) must(buttons.some((b) => b.includes(i.label)), `"${i.label}" is not in the list`);
     if (phone) await noSideways(pg);
+  });
+  await check("lane 5: an open design with no planting day has no registry tab on its items", pg, async () => {
+    const p = (await viewOf(ctx, sid)).plan;
+    must(!p.plantingDay, "the design has a planting day already");
+    const one = p.items.find((i) => i.at) ?? p.items[0];
+    const scope = await lane5Open(pg, one.label);
+    await scope.getByLabel("Its name", { exact: true }).waitFor();
+    must((await scope.getByRole("tablist", { name: /^About / }).count()) === 0, "an item of an open design with no planting day has its own tabs");
+    for (const n of ["Planting day", "Wedding registry", "Gift registry"]) must((await scope.getByRole("tab", { name: n, exact: true }).count()) === 0, `the item offers a ${n} tab`);
+    must(!/Open to the circle|Guests can bring this/.test(await scope.innerText()), "a gift field shows on an item of an open design with no planting day");
+    if (phone) await closeDetails(pg);
   });
 
   /* ---- the picture is private, and a co-designer sees it (desktop only: it needs the other design's session) ---- */
@@ -1712,6 +1765,103 @@ async function landDesigner(opts, label) {
     });
   }
   await ctx.close();
+}
+
+/* ============================== lane 5: an item's own tabs, the guild pointer, starters */
+
+/** Open an item from the List view: the rail's Details tab on a wide screen, the sheet on a phone. Returns where its panel is. */
+async function lane5Open(page, label) {
+  await showList(page);
+  await press(page, page.getByRole("button", { name: `Edit ${label}`, exact: true }).first());
+  if (page.__phone) {
+    const sheet = detailSheet(page);
+    await sheet.waitFor();
+    return sheet;
+  }
+  return openTab(page, "Details");
+}
+/** Bring one of the item's own tabs forward (Design details, or its registry) and return its panel. */
+async function lane5Tab(page, scope, name) {
+  const tab = scope.getByRole("tablist", { name: /^About / }).getByRole("tab", { name, exact: true });
+  await tab.waitFor();
+  if ((await tab.getAttribute("aria-selected")) !== "true") await press(page, tab);
+  await until(async () => (await tab.getAttribute("aria-selected")) === "true", 4000, `the item's ${name} tab to open`);
+  const panel = scope.locator(`[role=tabpanel][aria-labelledby="${await tab.getAttribute("id")}"]`);
+  await panel.waitFor();
+  return panel;
+}
+const LANE5_GIFT_WORDS = /Guests can bring this|Talk with us first|Where to find it|A line for whoever brings it|already being brought/;
+
+/** A closed place of the books' layout is marked as a gift in its Wedding registry tab, and shows on its page in the registry. Then it is put back. */
+async function lane5Registry(page, ctx, sid, label) {
+  const item = () => viewOf(ctx, sid).then((v) => v.plan.items.find((i) => i.label === label));
+  const it = await item();
+  must(it, `no "${label}" in the design`);
+  must(!it.gift.open, `"${label}" was already offered to guests`);
+  let scope = await lane5Open(page, label);
+  const design = await lane5Tab(page, scope, "Design details");
+  must((await design.getByLabel("What we call it", { exact: true }).count()) === 1, "the Design details tab has no name field");
+  must(!LANE5_GIFT_WORDS.test(await design.innerText()), "a gift field is in the Design details tab");
+  const reg = await lane5Tab(page, scope, "Wedding registry");
+  must(!/What we call it|Which plant|Where it stands/.test(await reg.innerText()), "the Wedding registry tab holds design fields");
+  const box = reg.getByRole("checkbox", { name: "Guests can bring this", exact: true });
+  await press(page, box);
+  await until(async () => (await item())?.gift.open === true, 8000, `"${label}" to be offered to guests`);
+  await until(async () => /Nobody is bringing it yet/.test(await reg.innerText()), 4000, "the tab to say nobody is bringing it yet");
+  await press(page, reg.getByRole("link", { name: "See it in the registry", exact: true }));
+  await page.waitForURL(new RegExp(`/circle/${it.id}$`));
+  await page.getByRole("heading", { level: 1, name: new RegExp(`^${label}$`, "i") }).waitFor({ timeout: 10000 });
+  must(!/That gift is not here/.test(await text(page)), "the registry does not have it");
+  // put it back as it was, so nothing after this sees one more gift
+  await goStage(page, "design");
+  scope = await lane5Open(page, label);
+  const again = await lane5Tab(page, scope, "Wedding registry");
+  await press(page, again.getByRole("checkbox", { name: "Guests can bring this", exact: true }));
+  await until(async () => (await item())?.gift.open === false, 8000, `"${label}" to be closed again`);
+  await lane5Tab(page, scope, "Design details");
+  if (page.__phone) await closeDetails(page);
+}
+
+/** A tall tree with no plant chosen says where its guild lives; its button leads to Which plant, and the guild is planted. */
+async function lane5Guild(page, ctx, sid) {
+  const land = (await viewOf(ctx, sid)).plan.land;
+  // setup through the API: a tall tree with no plant chosen yet, as Rye's was. The palette that places it is another lane's.
+  const r = await ctx.request.post(`${BASE}/api/w/do`, {
+    data: { step: "item.add", item: { role: "layer-plant", layer: 1, label: "a tall tree", at: { x: Math.round(land.widthM * 0.3), y: Math.round(land.depthM * 0.4) }, qty: 1, when: "day", gift: { open: true } } },
+    headers: { "X-Wedding": sid },
+  });
+  must(r.ok(), `item.add answered ${r.status()}`);
+  const id = (await r.json()).id;
+  const scope = await lane5Open(page, "a tall tree");
+  const design = await lane5Tab(page, scope, "Design details");
+  await design.getByText("It can be the heart of a guild: a ring of helpers around it, each with a job.", { exact: true }).waitFor();
+  await press(page, design.getByRole("button", { name: "Choose which plant", exact: true }));
+  const sel = design.getByLabel("Which plant", { exact: true });
+  await until(async () => sel.evaluate((el) => el === document.activeElement), 4000, "Which plant to take the focus");
+  const values = await sel.locator("option").evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
+  must(values.length > 0, "Which plant offers no plants");
+  await sel.selectOption(values[0]);
+  const want = design.getByRole("button", { name: /^Want the .* guild\?$/ });
+  await want.waitFor({ timeout: 8000 });
+  must(await want.isVisible(), "the guild offer is not in sight once the plant is chosen");
+  await press(page, want);
+  const sheet = page.getByRole("dialog");
+  const plant = sheet.getByRole("button", { name: /^Plant this guild/ });
+  await plant.waitFor();
+  const n = Number((await plant.innerText()).match(/(\d+) helper/i)?.[1] ?? 0);
+  must(n >= 1, "the guild picked no helper");
+  await press(page, plant);
+  await until(async () => (await viewOf(ctx, sid)).plan.items.filter((i) => i.companionOf === id).length === n, 8000, `${n} helpers around the tall tree`);
+  if (page.__phone) await closeDetails(page);
+}
+
+/** The four starters on a wedding's empty design. Returns the card they are in. */
+async function lane5Starters(page) {
+  const card = page.locator("section[aria-labelledby=start-starters]");
+  await card.waitFor();
+  for (const name of ["One tree in a pot", "A small yard", "A quarter acre", "A full hectare"]) must((await card.getByRole("button", { name: `Begin with ${name}`, exact: true }).count()) === 1, `the empty design does not offer "${name}"`);
+  must((await page.getByRole("button", { name: "Start with bare land", exact: true }).count()) === 1, "bare land is no longer offered");
+  return card;
 }
 
 /* ------------------------------------------------------------------- run */
