@@ -128,8 +128,13 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* The page's ground is the canvas: client/index.html gives <html> its colour, and
+     the paintings (ScrollPainting, ParallaxPage) sit fixed behind the page at a
+     negative z-index. A body with its own colour is an opaque box over them, so it
+     stays transparent here. A page that wants a ground of its own paints it on its
+     own wrapper (the book reader does). */
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
     font-family: 'DM Sans', sans-serif;
     font-size: 16px;
     line-height: 1.7;
@@ -701,8 +706,6 @@ html {
 html:has(.mpe) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html:has(.mpe) { scroll-behavior: auto; } }
 
-html.mpe-night, html.mpe-night body { background: #06110e; }
-
 @media (prefers-reduced-motion: reduce) {
   .header-cta-glow, .sunbeam-line { animation: none; }
 }
@@ -799,9 +802,6 @@ html.mpe-night, html.mpe-night body { background: #06110e; }
 .fj-painting { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #efe4cc; }
 .fj-painting img { position: absolute; left: 0; top: 0; width: 100%; height: auto; will-change: transform; user-select: none; }
 .fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239,228,204,0.08), rgba(239,228,204,0.18)); }
-
-html.mpe-night { background: #efe4cc; }
-html.mpe-night body { background: transparent; }
 
 .fj-page { padding-left: 1.25rem; padding-right: 1.25rem; }
 @media (min-width: 768px) { .fj-page { padding-left: 3.25rem; padding-right: 3.25rem; } }

@@ -381,7 +381,7 @@ async function atWidth(width) {
 await Promise.all([atWidth(1280), atWidth(390)]);
 await browser.close();
 if (failures.length) {
-  console.error(`Accessibility: ${failures.length} serious or critical issue groups\n` + failures.join("\n"));
+  console.error(`Accessibility and painting: ${failures.length} problems\n` + failures.join("\n"));
   process.exit(1);
 }
 if (PAINTING_ONLY) {
