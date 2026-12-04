@@ -116,7 +116,7 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 
 ## Blockers
 
-None.
+- **A flaky check at baseline blocks landings about one run in six.** `scripts/wedding-e2e.mjs` near line 204, [X desktop] "a rename in the list view shows on the other partner's screen within 6 seconds": the click on the List button times out waiting for it to be stable, and two elders checks fall with it. Same three failures on main at `f188d0d` (run 46347335167) and `827b9a8` (run 45926455258), and on PR #51 at `097ea17` (run 47390715351, attempt 1). Not caused by any lane. Lane 1's session is finding the cause (asked 2026-12-04); an app cause is routed to the file's holder, a test cause it fixes in a PR of its own. Until then: when ONLY these three fail, re-run the failed job once; any other failure is real.
 
 ## What the coordinator got wrong
 
@@ -129,3 +129,4 @@ None.
 - 2026-12-04: ledger opened at `0b9fd60`. Four read only scouts reported. Wave 1 (lanes 1, 2, 3) proposed as cards for Rye to start; nothing is running.
 - 2026-12-04, later: Rye started lanes 1, 2 and 3 and answered all six questions (R-1 to R-7). Lane 6a started on the second machine measure.
 - 2026-12-04, later still: lane 1 reported (PR #51, `097ea17`); its new painting check failed 12 times on `0b9fd60` and passes on the fix. Rye set `ANTHROPIC_API_KEY` on the Railway service (the name was confirmed present and non empty; the value was not read out). Ruling R-8 recorded. Lane 5 started.
+- 2026-12-04: PR #51 CI attempt 1 failed on the flaky check above only (211 other checks ok in that step); re-run started. Landing bar is no worse than main, and main fails this same set.
