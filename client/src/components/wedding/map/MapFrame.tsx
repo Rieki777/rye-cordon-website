@@ -97,6 +97,39 @@ export function claimMapFull(root: Pick<Element, "setAttribute" | "removeAttribu
   };
 }
 
+export interface KeptView {
+  v: View;
+  w: number;
+  h: number;
+}
+/**
+ * The view and box size to put back when full screen closes. Asked for by the button it is kept at the click; but a parent
+ * that refuses the click leaves no full screen to close, so that snapshot is forgotten, and a later open by the parent takes a fresh one.
+ */
+export function viewKeeper() {
+  let kept: KeptView | null = null;
+  return {
+    /** the button was pressed: the view as it is now */
+    keep(k: KeptView) {
+      kept = k;
+    },
+    /** nothing opened after all (a parent said no): forget the snapshot */
+    forgetUnlessFull(isFull: boolean) {
+      if (!isFull) kept = null;
+    },
+    /** full screen is open: the snapshot of the click, or, when the parent opened it, the one given */
+    opened(fallback: KeptView): KeptView {
+      return (kept ??= fallback);
+    },
+    /** full screen has closed: hand the snapshot back once */
+    closed(): KeptView | null {
+      const k = kept;
+      kept = null;
+      return k;
+    },
+  };
+}
+
 export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, full: fullProp, onFullChange, fullSlot, fullSlotLabel = "Map tools", children }: MapFrameProps) {
   const lnd = land ?? plan?.land ?? { widthM: 100, upIs: "N" as Compass };
   const box = useRef<HTMLDivElement>(null);
@@ -123,7 +156,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   );
   const [said, setSaid] = useState("");
   // the view and the size of the box at the moment full screen opened, to put back
-  const before = useRef<{ v: View; w: number; h: number } | null>(null);
+  const before = useRef(viewKeeper());
   const size = useRef({ w: 0, h: 0 });
   const wasFull = useRef(false);
   // the page's scroll when it opened: taking the map out of the page's flow can move it
@@ -213,10 +246,12 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   const open = () => {
     const el = box.current;
     if (!el) return;
-    before.current = { v: viewRef.current, w: el.clientWidth, h: el.clientHeight };
+    before.current.keep({ v: viewRef.current, w: el.clientWidth, h: el.clientHeight });
     scrollAt.current = { x: window.scrollX, y: window.scrollY };
     room.current = frame.current?.offsetHeight ?? room.current;
     setFull(true);
+    // a parent that said no leaves nothing open: do not keep the view of a click that did nothing
+    window.setTimeout(() => before.current.forgetUnlessFull(fullNow.current), 0);
   };
 
   const close = useCallback(() => setFull(false), [setFull]);
@@ -245,15 +280,15 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     const el = box.current;
     if (!el) return;
     const now = { w: el.clientWidth, h: el.clientHeight };
-    const was = before.current;
-    if (!full && was) {
-      before.current = null;
+    if (!full) {
+      const was = before.current.closed();
+      if (!was) return;
       const same = Math.abs(was.w - now.w) < 1.5 && Math.abs(was.h - now.h) < 1.5;
       commit(clamp(same ? was.v : rescale(was.v, was, now)));
       size.current = now;
-    } else if (full && size.current.w > 0 && size.current.h > 0 && now.w > 0 && now.h > 0) {
+    } else if (size.current.w > 0 && size.current.h > 0 && now.w > 0 && now.h > 0) {
       // opened by the parent, not by the button: the view and size from just before are still the ones in hand
-      if (!before.current) before.current = { v: viewRef.current, w: size.current.w, h: size.current.h };
+      before.current.opened({ v: viewRef.current, w: size.current.w, h: size.current.h });
       commit(clamp(rescale(viewRef.current, size.current, now)));
       size.current = now;
     }

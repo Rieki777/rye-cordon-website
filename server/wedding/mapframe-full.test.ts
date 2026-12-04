@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import MapFrame, { claimMapFull } from "../../client/src/components/wedding/map/MapFrame";
+import MapFrame, { claimMapFull, viewKeeper } from "../../client/src/components/wedding/map/MapFrame";
 
 /** a stand-in for the page's root: only the attribute matters */
 const root = () => {
@@ -76,5 +76,38 @@ describe("full screen from outside the frame", () => {
   it("keeps the Full screen button when the parent owns the state, and shows none when full screen is off", () => {
     expect(frame({ full: false })).toContain('aria-label="Full screen map"');
     expect(frame({ fullscreen: false })).not.toContain('aria-label="Full screen map"');
+  });
+});
+
+describe("the view that is put back when full screen closes", () => {
+  const at = (x: number) => ({ v: { s: 2, x, y: -10 }, w: 500, h: 400 });
+
+  it("is the one from the click, handed back once", () => {
+    const k = viewKeeper();
+    k.keep(at(-100));
+    expect(k.opened(at(-5))).toEqual(at(-100));
+    expect(k.closed()).toEqual(at(-100));
+    expect(k.closed()).toBeNull();
+  });
+
+  it("is forgotten when a parent refuses the click, so a later open by that parent starts from the view it has then", () => {
+    const k = viewKeeper();
+    k.keep(at(-100)); // the click that the parent ignored
+    k.forgetUnlessFull(false);
+    expect(k.opened(at(-250))).toEqual(at(-250));
+    expect(k.closed()).toEqual(at(-250));
+  });
+
+  it("is kept when the click did open full screen", () => {
+    const k = viewKeeper();
+    k.keep(at(-100));
+    k.forgetUnlessFull(true);
+    expect(k.closed()).toEqual(at(-100));
+  });
+
+  it("is taken from the fallback when the parent opens full screen with no click", () => {
+    const k = viewKeeper();
+    expect(k.opened(at(-40))).toEqual(at(-40));
+    expect(k.closed()).toEqual(at(-40));
   });
 });

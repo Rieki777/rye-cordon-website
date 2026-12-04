@@ -653,12 +653,10 @@ async function itemInSight(page, not) {
   }
   return null;
 }
-// Budgets, from measuring the full hectare (about 4,500 drawn nodes) with a PerformanceObserver on "longtask" around open, zoom, drag and close:
-// the longest main thread block is 0.11 s on a desktop and 0.13 s on the emulated phone, 1.1 s and 1.4 s at 4 times slower, 2.4 s and 2.3 s at 6 times.
-// SLOW is a step's own wait: 30 s is more than 10 times the worst block at 6 times slower. STALL is what the check then allows the page's main
-// thread to block in one go (twice the worst measured at 6 times slower): above it the page has hung, and the failure says how long, not "timed out".
+// Waits. SLOW is the wait for any one step: far more than the worst block measured on the full hectare (about 4,500 drawn nodes) at 6 times
+// slower than a desktop (2.4 s), so a wait only ever ends in a real hang. How long the page may block is not a number of seconds: it is judged
+// against an ordinary step of the same map on the same page in the same run (see fullScreenRoundTrip), so a slow runner slows both.
 const SLOW = 30000;
-const STALL = 5000;
 const tapItem = (page, loc) => (page.__phone ? loc.tap({ force: true, timeout: SLOW }) : loc.click({ force: true, timeout: SLOW }));
 const go = (page, loc) => (page.__phone ? loc.tap({ timeout: SLOW }) : loc.click({ timeout: SLOW }));
 
@@ -674,12 +672,22 @@ export async function fullScreenRoundTrip(page) {
   const view = page.locator(".wr-frame-view").first();
   const whole = page.getByRole("button", { name: "See the whole land", exact: true });
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+  // the longest block of the page's main thread in a named step: "longtask" entries with their start, matched to the step's time window
   await page.evaluate(() => {
-    window.__stall = 0;
+    window.__lt = [];
     new PerformanceObserver((l) => {
-      for (const e of l.getEntries()) window.__stall = Math.max(window.__stall, e.duration);
+      for (const e of l.getEntries()) window.__lt.push([e.startTime, e.duration]);
     }).observe({ type: "longtask" });
   });
+  const blocks = [];
+  const timed = async (name, kind, fn) => {
+    const t0 = await page.evaluate(() => performance.now());
+    await fn();
+    await page.waitForTimeout(700); // the paint that follows the step is part of it
+    const t1 = await page.evaluate(() => performance.now());
+    const ms = await page.evaluate(([a, b]) => Math.max(0, ...window.__lt.filter(([s, d]) => s + d > a && s < b).map(([, d]) => d)), [t0, t1]);
+    blocks.push({ name, kind, ms: Math.round(ms) });
+  };
 
   // the start: the whole land, something selected, then zoomed in twice
   if (await whole.first().isEnabled()) await go(page, whole.first());
@@ -687,6 +695,11 @@ export async function fullScreenRoundTrip(page) {
   must(first, "no item of the design is in sight to select");
   await tapItem(page, first.loc);
   await until(async () => (await frameState(page)).halo, 20000, "the selected item to show its halo");
+  // the reference: an ordinary zoom in from the whole land and the return to it. Each makes the page work out the whole map's style again
+  // (the view's touch-action changes), which is about the same work as opening full screen
+  await timed("an ordinary zoom in from the whole land", "reference", () => go(page, zoomIn));
+  await go(page, zoomIn);
+  await timed("an ordinary return to the whole land", "reference", () => go(page, whole.first()));
   await go(page, zoomIn);
   await go(page, zoomIn);
   await page.waitForTimeout(300);
@@ -697,9 +710,10 @@ export async function fullScreenRoundTrip(page) {
 
   for (const how of ["the Close button", "Escape"]) {
     const at = `full screen, closed with ${how}`;
-    await go(page, opener);
-    await until(async () => (await frameState(page)).full, 20000, `${at}: the map to open full screen`);
-    await page.waitForTimeout(300);
+    await timed(`open full screen, closed later with ${how}`, "layer", async () => {
+      await go(page, opener);
+      await until(async () => (await frameState(page)).full, 20000, `${at}: the map to open full screen`);
+    });
     const open = await frameState(page);
     const area = (open.box.w * open.box.h) / (open.vw * open.vh);
     must(area >= 0.95, `${at}: the map covers ${(area * 100).toFixed(0)} percent of the screen (${Math.round(open.box.w)} by ${Math.round(open.box.h)} in ${open.vw} by ${open.vh})`);
@@ -733,16 +747,16 @@ export async function fullScreenRoundTrip(page) {
 
     // the view moves: one step out (lighter to paint than further in), then a drag
     const v0 = await frameState(page);
-    await go(page, page.getByRole("button", { name: "Zoom out", exact: true }));
-    await page.waitForTimeout(250);
+    await timed(`a zoom out inside full screen (${how})`, "inside", () => go(page, page.getByRole("button", { name: "Zoom out", exact: true })));
     const v1 = await frameState(page);
     must(v1.s < v0.s - 0.01, `${at}: zoom out did nothing (${v0.s} then ${v1.s})`);
     const vb = await view.boundingBox();
-    await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(vb.x + vb.width / 2 - 70, vb.y + vb.height / 2 - 50, { steps: 6 });
-    await page.mouse.up();
-    await page.waitForTimeout(250);
+    await timed(`a drag inside full screen (${how})`, "inside", async () => {
+      await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(vb.x + vb.width / 2 - 70, vb.y + vb.height / 2 - 50, { steps: 6 });
+      await page.mouse.up();
+    });
     const v2 = await frameState(page);
     must(Math.abs(v2.tx - v1.tx) > 5 || Math.abs(v2.ty - v1.ty) > 5, `${at}: a drag did not pan the map (${showView(v1)} then ${showView(v2)})`);
     must(v2.full, `${at}: the drag closed full screen`);
@@ -769,16 +783,18 @@ export async function fullScreenRoundTrip(page) {
       must(over === "above", `${at}: the item's sheet is ${over} the full screen map`);
     }
 
-    if (how === "Escape") {
-      // a sheet or a name card that is open takes the first Escape; the map takes the next
-      for (let i = 0; i < 3 && (await frameState(page)).full; i++) {
-        await page.keyboard.press("Escape");
-        await page.waitForTimeout(350);
+    await timed(`close full screen with ${how}`, "layer", async () => {
+      if (how === "Escape") {
+        // a sheet or a name card that is open takes the first Escape; the map takes the next
+        for (let i = 0; i < 3 && (await frameState(page)).full; i++) {
+          await page.keyboard.press("Escape");
+          await page.waitForTimeout(350);
+        }
+      } else {
+        await go(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
       }
-    } else {
-      await go(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
-    }
-    await until(async () => !(await frameState(page)).full, 20000, `${at}: the map to leave full screen`);
+      await until(async () => !(await frameState(page)).full, 20000, `${at}: the map to leave full screen`);
+    });
     await page.waitForTimeout(400);
     const after = await frameState(page);
     must(!after.locked, `${at}: the page behind is still locked`);
@@ -794,8 +810,19 @@ export async function fullScreenRoundTrip(page) {
       must(Math.abs(back.haloAt.x - before.haloAt.x) < 2 && Math.abs(back.haloAt.y - before.haloAt.y) < 2, `${at}: the selected item's halo moved from ${JSON.stringify(before.haloAt)} to ${JSON.stringify(back.haloAt)}`);
     }
   }
-  const stall = await page.evaluate(() => window.__stall);
-  must(stall < STALL, `full screen: the page's main thread was blocked for ${Math.round(stall)} ms in one go (the limit is ${STALL} ms; 0.13 s was measured unthrottled, 2.4 s at 6 times slower)`);
+  // How long the page was blocked, step by step, against the reference measured first on this page in this run. Opening and closing re-style the
+  // whole map just as the reference does: profiled at 6 times slower, open and close took 0.7 to 2.2 times the reference. 6 times leaves room for
+  // that spread. Inside full screen the first zoom also cuts the map's full size paintings (a one time cost the map has at any large size) and
+  // took up to 2.2 times: 10 times. A step over its allowance is a page that hung, and says which step. MIN is the half second a person would
+  // feel, so a very fast runner, where the reference is under the 50 ms the observer reports, is not held to a few milliseconds.
+  const MIN = 500;
+  const ref = Math.max(0, ...blocks.filter((b) => b.kind === "reference").map((b) => b.ms));
+  const list = blocks.map((b) => `${b.name}: ${b.ms} ms`).join("; ");
+  for (const b of blocks) {
+    if (b.kind === "reference") continue;
+    const allowed = Math.max(MIN, ref * (b.kind === "layer" ? 6 : 10));
+    must(b.ms <= allowed, `full screen: "${b.name}" blocked the page for ${b.ms} ms, over its ${allowed} ms (the ordinary zoom reference was ${ref} ms). All steps: ${list}`);
+  }
 }
 
 /** Close every browser context, print the tally and exit 1 when anything failed. Call it once, last. */
