@@ -41,9 +41,9 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 
 | Lane | Work | Model | Wave | State |
 |---|---|---|---|---|
-| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | dispatched |
-| 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | dispatched |
-| 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | dispatched |
+| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | proposed as a card, not started |
+| 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | proposed as a card, not started |
+| 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | proposed as a card, not started |
 | 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a section for houses, water and earthworks | Opus | 2, after lane 2 lands | held on lane 2 and Q1, Q2 |
 | 5 item-panel | R10, R11 | Opus | 2 | held on machine room; builds on defaults Q5, Q6 |
 | 6a charts-practical | R13 to R16, no outside service | Opus | 2 | held on machine room; builds on default Q4 |
@@ -107,7 +107,8 @@ None.
 ## What the coordinator got wrong
 
 - Briefed a scout that the nav emoji was a clapper; it is a film projector. No effect on the work.
+- Told Rye wave 1 was starting before the start calls returned. The app refused them (a turn begun by a background event cannot start sessions), so the lanes are cards until he starts them.
 
 ## Changelog
 
-- 2026-12-04: ledger opened at `0b9fd60`. Four read only scouts reported. Wave 1 dispatched: lanes 1, 2, 3.
+- 2026-12-04: ledger opened at `0b9fd60`. Four read only scouts reported. Wave 1 (lanes 1, 2, 3) proposed as cards for Rye to start; nothing is running.
