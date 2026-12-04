@@ -36,6 +36,20 @@ describe("index.css", () => {
     expect(blocks(".lg-chip.is-hint").join(" ")).toMatch(/max-width: 100%/);
   });
 
+  it("the body paints no ground of its own, so the fixed paintings behind the page show (html carries the canvas colour)", () => {
+    // an opaque body is a box over ParallaxPage's painting, and the Story, Book and Speaking pages went flat cream for ten days
+    const found = blocks("body");
+    expect(found.length).toBeGreaterThan(0);
+    for (const b of found) {
+      expect(b).not.toMatch(/background|bg-background|bg-/);
+    }
+    const html = readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8");
+    expect(html).toMatch(/<style>\s*html\s*\{\s*background:\s*#[0-9a-f]{3,8}/i);
+    // nothing in night mode puts a colour back on html or body
+    expect(CSS).not.toMatch(/html\.mpe-night(,\s*html\.mpe-night body)?\s*\{[^}]*background/);
+    expect(CSS).not.toMatch(/html\.mpe-night body\s*\{[^}]*background/);
+  });
+
   it("the reel keeps a heading on phones, where its side card is hidden", () => {
     expect(CSS).toMatch(/\.reel-side \{ display: none; \}/);
     expect(CSS).toMatch(/@media \(min-width: 1024px\) \{\s*\.reel-h1-phone \{ display: none; \}/);

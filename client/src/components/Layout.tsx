@@ -20,7 +20,7 @@ const navLinks = [
   { href: "/games", label: "Games" },
   { href: "/space", label: "Space of Love" },
   { href: "/journey", label: "Story" },
-  { href: "/reel", label: "📽️ & 📜" },
+  { href: "/reel", label: "Media" },
   { href: "/book", label: "The Book" },
   { href: "/speaking", label: "Speaking" },
 ];
@@ -81,17 +81,6 @@ function NewsletterForm() {
         {subscribe.isPending ? "..." : "Join"}
       </button>
     </form>
-  );
-}
-
-/* the reel's label is two emoji: give screen readers words */
-function NavLabel({ href, label }: { href: string; label: string }) {
-  if (href !== "/reel") return <>{label}</>;
-  return (
-    <>
-      <span aria-hidden="true">{label} </span>
-      Videos and writings
-    </>
   );
 }
 
@@ -213,12 +202,7 @@ export default function Layout({ children }: LayoutProps) {
                       : "text-foreground/70 hover:text-emerald-deep"
                 }`}
               >
-                {link.href === "/reel" ? (
-                  <>
-                    <span aria-hidden="true">{link.label}</span>
-                    <span className="sr-only">Reel: videos and writings</span>
-                  </>
-                ) : night && link.href === "/" ? (
+                {night && link.href === "/" ? (
                   "The trail"
                 ) : (
                   link.label
@@ -284,7 +268,7 @@ export default function Layout({ children }: LayoutProps) {
                           : "text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep"
                     }`}
                   >
-                    <NavLabel href={link.href} label={link.label} />
+                    {link.label}
                   </Link>
                 ))}
                 <div className="flex flex-wrap gap-2.5 pt-3 px-1">
@@ -373,7 +357,7 @@ export default function Layout({ children }: LayoutProps) {
                     href={link.href}
                     className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                   >
-                    <NavLabel href={link.href} label={link.label} />
+                    {link.label}
                   </Link>
                 ))}
               </div>

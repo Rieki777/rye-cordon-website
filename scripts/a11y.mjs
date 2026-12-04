@@ -3,6 +3,8 @@
  * runs axe-core with reduced motion on, and fails on serious or critical issues.
  *   node scripts/a11y.mjs http://localhost:3000
  *
+ * Every route is also checked for its painting (scripts/painting-check.mjs): present, loaded, and not covered.
+ *
  * Two widths run side by side. Each makes two designs of its own (four in all, and
  * the server allows five new designs an hour per address, so restart it before a
  * run): a full hectare, and a wedding. The hectare is scanned on its first screen
@@ -17,6 +19,7 @@
 
 import { createRequire } from "module";
 import { readFileSync } from "fs";
+import { checkPainting } from "./painting-check.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
@@ -27,6 +30,8 @@ const BASE = (process.argv[2] || "http://localhost:3000").replace(/\/$/, "");
 // public library. They run only against a local server (as in CI), never against
 // the live site, unless A11Y_WRITE=1 says so on purpose.
 const WRITES = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE) || process.env.A11Y_WRITE === "1";
+// A11Y_PAINTING_ONLY=1 runs only the painting check (scripts/painting-check.mjs) over the routes
+const PAINTING_ONLY = process.env.A11Y_PAINTING_ONLY === "1";
 const ROUTES = [
   "/", "/games", "/roles", "/work-with-me", "/speaking", "/reel", "/journey", "/blog",
   "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/anastasia", "/no-such-page",
@@ -354,9 +359,11 @@ async function atWidth(width) {
   for (const route of ROUTES) {
     await page.goto(BASE + route, { waitUntil: "load", timeout: 60000 });
     await page.waitForTimeout(2000); // let entrance animations finish
-    await scan(page, `${width}px ${route}`);
+    if (!PAINTING_ONLY) await scan(page, `${width}px ${route}`);
+    await checkPainting(page, route, `${width}px ${route}`, failures);
     pages.routes++;
   }
+  if (PAINTING_ONLY) { await ctx.close(); return; }
   // the sample's day page with its Share locations sheet open, the household's page with its choices in the route list above
   await step(`${width}px /games/wedding/sample/day, Share locations open`, async () => {
     await page.goto(`${BASE}/games/wedding/sample/day`, { waitUntil: "load", timeout: 60000 });
@@ -374,8 +381,12 @@ async function atWidth(width) {
 await Promise.all([atWidth(1280), atWidth(390)]);
 await browser.close();
 if (failures.length) {
-  console.error(`Accessibility: ${failures.length} serious or critical issue groups\n` + failures.join("\n"));
+  console.error(`Accessibility and painting: ${failures.length} problems\n` + failures.join("\n"));
   process.exit(1);
+}
+if (PAINTING_ONLY) {
+  console.log(`Painting: ${ROUTES.length} routes at 2 widths, each painting present, loaded and uncovered (or named as having its own ground).`);
+  process.exit(0);
 }
 if (!WRITES) {
   console.log(`Accessibility: ${ROUTES.length} pages at 2 widths and the sample's Share locations sheet, no serious or critical issues. (The hectare and wedding flows make real designs, so they ran only against a local server; this address was not local.)`);

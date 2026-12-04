@@ -143,7 +143,7 @@ function renderContent(content: string) {
             />
           </div>
           {caption && (
-            <p className="text-center text-sm text-foreground/60 mt-3 italic" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+            <p className="text-center text-sm text-foreground/70 mt-3 italic" style={{ fontFamily: "'DM Sans', sans-serif" }}>
               {caption}
             </p>
           )}
