@@ -51,6 +51,8 @@ export interface TabsProps<T extends string> {
   barRef?: React.Ref<HTMLDivElement>;
   /** the same id prefix the matching TabPanels uses */
   idBase?: string;
+  /** what each tab is called, when it is not one of the stage's own tabs (an item's Design details and its registry) */
+  names?: Partial<Record<T, string>>;
 }
 
 export function tabIds(base: string, t: string) {
@@ -58,7 +60,7 @@ export function tabIds(base: string, t: string) {
 }
 
 /** The bar of tabs. */
-export function TabBar<T extends string>({ tabs, value, onChange, label, look, end, className, barRef, idBase }: Omit<TabsProps<T>, "panels" | "barOnly">) {
+export function TabBar<T extends string>({ tabs, value, onChange, label, look, end, className, barRef, idBase, names }: Omit<TabsProps<T>, "panels" | "barOnly">) {
   const auto = useId().replace(/:/g, "");
   const base = idBase ?? auto;
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -97,7 +99,7 @@ export function TabBar<T extends string>({ tabs, value, onChange, label, look, e
                   : `-mb-[1.5px] min-h-11 flex-1 border-b-[3px] px-2 text-[16px] ${on ? "border-[var(--wr-forest)] font-semibold text-[var(--wr-ink)]" : "border-transparent text-[var(--wr-soft)] hover:text-[var(--wr-ink)]"}`
               }
             >
-              {TAB_NAMES[t as PhoneTab | SideTab] ?? t}
+              {names?.[t] ?? TAB_NAMES[t as PhoneTab | SideTab] ?? t}
             </button>
           );
         })}

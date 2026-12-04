@@ -8,8 +8,8 @@
 
 import type { NewWeddingInput } from "@/components/wedding/store";
 import { COMMONS_ID, type PublicDesign, type PublicItem } from "@shared/wedding/commons";
-import { defaultGate } from "@shared/wedding/land";
-import { starterById, starterLand, type Starter, type StarterId, starterLandFields } from "@shared/wedding/starters";
+import { defaultGate, defaultLand } from "@shared/wedding/land";
+import { starterById, starterItems, starterLand, type Starter, type StarterId, type StarterKind, starterLandFields } from "@shared/wedding/starters";
 import type { ItemIn, Step } from "@shared/wedding/steps";
 import { LIMITS, type Climate, type Land, type Word } from "@shared/wedding/types";
 
@@ -110,15 +110,20 @@ function itemSteps(items: ItemIn[]): Step[] {
 }
 
 /**
- * What to send once a starter's land design exists: its size and climate,
- * then its items. The size comes first, because a plant cannot be placed
- * off the land. The shape always goes too, so a pot's small map loses the soft line a new design begins with.
+ * What to send once a starter's design exists: its size and climate, then its
+ * items. The size comes first, because a plant cannot be placed off the land.
+ * The shape always goes too, so a pot's small map loses the soft line a new
+ * design begins with. A land design (the default) begins on the starter's own
+ * land. A wedding, or a couple already together, meets the starters on its
+ * empty design: `base` is its land as it is, so it keeps its hemisphere, its
+ * compass and its zone, and only its size and shape become the starter's. Its
+ * things are gifts for its guests (`starterItems`).
  */
-export function starterSteps(starter: Starter, climate: Climate): Step[] {
+export function starterSteps(starter: Starter, climate: Climate, opts: { kind?: StarterKind; base?: Land } = {}): Step[] {
   // with no seed, every design begun from this starter has the starter's own soft shape, and its items fit it
-  const land = starterLand(starter, climate);
   const fields = starterLandFields(starter);
-  const items = starter.itemsFor(land);
+  const land: Land = opts.base ? { ...opts.base, boundary: undefined, boundarySoft: undefined, ...fields, climate } : starterLand(starter, climate);
+  const items = starterItems(starter, land, opts.kind ?? "land");
   const shape: Step = {
     step: "land.set",
     widthM: fields.widthM,
@@ -131,8 +136,33 @@ export function starterSteps(starter: Starter, climate: Climate): Step[] {
   return [shape, ...itemSteps(items)];
 }
 
-/** What to send once a design begun from a shared design exists: one land.set with its shape, then its items. */
-export function fromSteps(from: PublicDesign): Step[] {
+/**
+ * Whether a design's land is still the one it began with: the soft hectare
+ * every new design is given, with no picture laid under it and not tied to the
+ * earth. A starter can take its place without asking. Any other land is the
+ * couple's own (a line they drew, a size they set, a photo), so a starter asks first.
+ */
+export function landAsBegun(land: Land, id: string): boolean {
+  if (land.image || land.fit) return false;
+  const d = defaultLand(id);
+  return land.widthM === d.widthM && land.depthM === d.depthM && JSON.stringify(land.boundary ?? null) === JSON.stringify(d.boundary ?? null);
+}
+
+/**
+ * What to send once a design begun from a shared design exists: one land.set with its shape, then its items.
+ * `keep` is the land of a design laid onto later (a wedding's empty design): once it has been found on the
+ * earth (it has facts), its own hemisphere, climate, zone and ecoregion stay, and only the shape and the things come.
+ */
+export function fromSteps(from: PublicDesign, keep?: Land): Step[] {
+  const steps = fromStepsAll(from);
+  if (!keep?.facts) return steps;
+  const [first, ...rest] = steps;
+  if (first?.step !== "land.set") return steps;
+  const { hemisphere: _h, climate: _c, zone: _z, ecoregion: _e, ...shape } = first;
+  return [shape as Step, ...rest];
+}
+
+function fromStepsAll(from: PublicDesign): Step[] {
   const l = from.land;
   const land: Land = {
     mode: "have",

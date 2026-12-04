@@ -74,6 +74,7 @@ import CornerPanel from "./CornerPanel";
 import { cornerItem, cornersOf } from "./corner";
 import { WalkControls, useWalk, whereToPut } from "./WalkTool";
 import DetailSheet, { type SheetHeight } from "./DetailSheet";
+import WeddingStarters from "@/components/wedding/journey/WeddingStarters";
 import { PHONE_TABS, SIDE_TABS, TabBar, TabPanels, usePhoneTab, useSideTab, type PhoneTab, type SideTab } from "./StageTabs";
 import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
@@ -279,6 +280,7 @@ function Starting({ onBare }: { onBare: () => void }) {
             </Button>
           </div>
         </Card>
+        <WeddingStarters />
       </div>
     </Page>
   );

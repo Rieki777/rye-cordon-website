@@ -4,9 +4,18 @@
  * place. It is the same panel beside the map on a wide screen, inside a sheet
  * on a phone, and beside the list. Each field saves when you leave it, as one
  * small `item.update`, so the other partner's changes are never overwritten.
+ *
+ * It has two tabs of its own. Design details holds what the thing is (its
+ * name, layer, plant, variety, guild, where it stands, when). The registry
+ * tab holds everything about it as a gift: who can bring it, what they should
+ * know, who is already bringing it and how many, its day, and the way to its
+ * own page in the registry. A wedding and a couple already together always
+ * have the registry; an open design has it, named for the planting day, once
+ * a planting day is called, and not before (`noGifts`).
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useStage } from "@/components/wedding/nav";
 import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { itemName, pathLength } from "@shared/wedding/geometry";
@@ -16,7 +25,9 @@ import { plantById, plantWord } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
-import { areaQty, autoLabel, cap, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor } from "./helpers";
+import { areaQty, autoLabel, cap, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, noGifts, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor, type GiftPlan } from "./helpers";
+import { layerOf } from "@shared/wedding/land";
+import { TabBar, tabIds } from "./StageTabs";
 import { useNow } from "./hooks";
 import { GROWING_SOURCE, GROWING_STEPS, sizeForGrowing, type Growing } from "./growing";
 import GardenPanel from "./GardenPanel";
@@ -35,6 +46,25 @@ const SIZES = [
   { value: "cutting", label: "Cutting" },
 ];
 const TREE_GIFTS = new Set(["orchard", "family-tree", "child-tree"]);
+
+export type ItemTab = "details" | "registry";
+
+/**
+ * The item's own tabs and what each is called. Design details always; the
+ * registry wherever the design has gifts at all, which is the one rule
+ * `noGifts` keeps: a wedding's registry, a couple already together's gift
+ * registry (they never read the word wedding), and an open design's planting day.
+ */
+export function itemTabs(plan: GiftPlan & { couple?: { together?: boolean } }): { tabs: ItemTab[]; names: Partial<Record<ItemTab, string>> } {
+  const details = "Design details";
+  if (noGifts(plan)) return { tabs: ["details"], names: { details } };
+  const k = kindOf(plan);
+  return { tabs: ["details", "registry"], names: { details, registry: k === "land" ? "Planting day" : k === "together" ? "Gift registry" : "Wedding registry" } };
+}
+
+/** What a tree that could hold a guild says before its plant is chosen. */
+export const GUILD_POINTER = "It can be the heart of a guild: a ring of helpers around it, each with a job.";
+export const GUILD_STEP = "Choose which plant it is, and I will offer its guild.";
 
 export interface ItemPanelProps {
   item: Item;
@@ -59,7 +89,8 @@ export interface ItemPanelProps {
 }
 
 export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks, bare = false, wide = false }: ItemPanelProps) {
-  const { error } = useWedding();
+  const { error, view } = useWedding();
+  const { href } = useStage();
   const [rulingOn] = useRulingTags(plan.kind);
   const act = useDesignAct();
   const now = useNow(15000);
@@ -94,13 +125,28 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const mine = notes.filter((n) => n.itemId === item.id && !n.id.startsWith("guild:"));
   // a guild is offered for a tree or large shrub of ours. A plant from the open library has no jobs on file yet.
   const guild = onGuild && (item.plantId || item.custom) && isGuildCenter(item) ? (isOpenLibrary(item) ? "library" : guildFor(item, land, { items: plan.items }) ? "ours" : null) : null;
+  // a tree with no plant chosen yet could still be the heart of one: say so, and what one step gets it. The helpers
+  // depend on the tree (one that fixes its own nitrogen, a walnut's roots), so the guild waits for its plant.
+  const pointer = !!onGuild && !item.plantId && !item.custom && isGuildCenter(item);
+  const plantPick = useRef<HTMLDivElement>(null);
+  const toPlant = () => {
+    const sel = plantPick.current?.querySelector("select");
+    sel?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    sel?.focus({ preventScroll: true });
+  };
+  const { tabs, names } = itemTabs(plan);
+  const [tab, setTab] = useState<ItemTab>("details");
+  const shown: ItemTab = tabs.includes(tab) ? tab : "details";
+  const idBase = `item-${bare ? "s" : "r"}-${item.id.replace(/[^\w-]/g, "")}`;
+  const claims = view.circle.claims.filter((c) => c.itemId === item.id);
   const guildName = (() => {
     const p = plantById(item.plantId);
     return p ? plantWord(p) : itemName(item, namingKind(plan)).toLowerCase();
   })();
   const isLayer = item.role === "layer-plant";
   const line = isLine(item.role) && !!item.path;
-  const plants = isLayer ? plantsForLayerHere(item.layer ?? 2, land) : kind === "plant" && item.plantId ? swapChoices(item, land) : [];
+  // a plant with none chosen yet (and no custom plant) is offered the plants of its layer that suit the land
+  const plants = isLayer ? plantsForLayerHere(item.layer ?? 2, land) : kind === "plant" && item.plantId ? swapChoices(item, land) : kind === "plant" && !item.custom ? plantsForLayerHere(layerOf(item) ?? 2, land) : [];
   const hasPlant = plants.some((p) => p.id === item.plantId);
   const copyable = !!item.at && !line && kind !== "gift";
 
@@ -176,9 +222,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
     setConfirm(false);
   };
 
-  return (
-    <Frame bare={bare} label={cap(item.label)}>
-      {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
+  const details = (
+    <>
       <RequiredField label={words.land ? "Its name" : "What we call it"} hint={words.nameHint} value={item.label} maxLength={120} onSave={(label) => void patch({ label })} />
       <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">
         {itemName(item, namingKind(plan))}
@@ -213,7 +258,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
       ) : null}
 
       {guild === "ours" ? (
-        <div className="mt-3 flex flex-col gap-1">
+        <div className="mt-3 flex flex-col gap-1" data-guild-offer>
           <Button variant="gold" onClick={() => onGuild?.(item)}>
             Want the {guildName} guild?
           </Button>
@@ -221,6 +266,16 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         </div>
       ) : guild === "library" ? (
         <p className="m-0 mt-3 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from my own library for now, so I have none for a plant from the open library.</p>
+      ) : pointer && plants.length ? (
+        <div className="mt-3 flex flex-col gap-2 rounded-xl border-[1.5px] border-[var(--wr-gold)] bg-[var(--wr-gold-pale)] px-3 py-2" data-guild-pointer>
+          <p className="m-0 text-[15px]">{GUILD_POINTER}</p>
+          <p className="m-0 text-[13px] text-[var(--wr-soft)]">{GUILD_STEP}</p>
+          <div>
+            <Button variant="gold" onClick={toPlant}>
+              Choose which plant
+            </Button>
+          </div>
+        </div>
       ) : null}
 
       {mine.map((n) => (
@@ -239,28 +294,33 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
             ))}
           </Select>
           {plants.length ? (
-            <Select label="Which plant" hint="From plants that suit your land. Or call it what you like above." value={item.plantId ?? ""} onChange={(e) => changeLayerPlant(e.target.value)}>
-              {!item.plantId ? <option value="">Not chosen from the list</option> : null}
-              {plants.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-              {item.plantId && !hasPlant ? <option value={item.plantId}>{itemName(item)}</option> : null}
-            </Select>
+            <div ref={plantPick}>
+              <Select label="Which plant" hint="From plants that suit your land. Or call it what you like above." value={item.plantId ?? ""} onChange={(e) => changeLayerPlant(e.target.value)}>
+                {!item.plantId ? <option value="">Not chosen from the list</option> : null}
+                {plants.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                {item.plantId && !hasPlant ? <option value={item.plantId}>{itemName(item)}</option> : null}
+              </Select>
+            </div>
           ) : null}
         </>
       ) : null}
       {line && item.path ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">{r1(pathLength(item.path))} meters long, drawn with {item.path.length} points. Drag its grip on the map to move all of it, or change where it starts below.</p> : null}
-      {!isLayer && kind === "plant" && item.plantId ? (
-        <Select label="Which plant" value={item.plantId} onChange={(e) => changePlant(e.target.value)}>
-          {plants.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          {!hasPlant ? <option value={item.plantId}>{itemName(item)}</option> : null}
-        </Select>
+      {!isLayer && kind === "plant" && (item.plantId || plants.length) ? (
+        <div ref={plantPick}>
+          <Select label="Which plant" value={item.plantId ?? ""} onChange={(e) => changePlant(e.target.value)}>
+            {!item.plantId ? <option value="">Not chosen from the list</option> : null}
+            {plants.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+            {item.plantId && !hasPlant ? <option value={item.plantId}>{itemName(item)}</option> : null}
+          </Select>
+        </div>
       ) : null}
       {kind === "plant" ? (
         <>
@@ -347,28 +407,6 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
       />
       {item.when === "later" ? <DraftField label="A name for that planting" hint={words.roundHint} value={item.round ?? ""} maxLength={80} onSave={(round) => void patch({ round })} /> : null}
 
-      {/* a land design offers its things to the circle only once a planting day is called, and never says gift or wedding */}
-      {words.land && !plan.plantingDay ? null : (
-        <>
-      <h3 className="wr-eyebrow mb-0 mt-4">{words.land ? "For the planting day" : "As a gift"}</h3>
-      <Check label={words.land ? "Open to the circle: a household can bring this" : "Guests can bring this"} checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
-      <Check
-        label={words.land ? "Talk it over first" : "Talk with us first"}
-        hint={words.land ? "For anything that lasts a lifetime. Anyone who offers to bring it waits for your yes." : "For animals, and anything that lasts a lifetime. Anyone who offers to bring it waits for your yes."}
-        checked={!!item.gift.talkFirst}
-        onChange={(e) => void patch({ gift: { ...item.gift, talkFirst: e.target.checked } })}
-        className="mt-2"
-      />
-      <DraftField label="Where to find it" hint="Your own plain note, such as a nursery you trust. A web address is fine here." value={item.gift.findIt ?? ""} maxLength={300} onSave={(findIt) => void patch({ gift: { ...item.gift, findIt } })} />
-      {kind === "gift" && !words.land ? (
-        <DraftField label="The day, if it has one" hint="Year, month, day, like 2027-05-14." value={item.gift.date ?? ""} maxLength={10} placeholder="2027-05-14" onSave={(date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? void patch({ gift: { ...item.gift, date } }) : undefined)} />
-      ) : null}
-      <DraftArea label="A line for whoever brings it" value={item.gift.note ?? ""} maxLength={600} rows={2} onSave={(note) => void patch({ gift: { ...item.gift, note } })} />
-      {taken > 0 ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-river-deep)]">{taken === 1 ? "One is" : `${taken} are`} already being brought.</p> : null}
-
-        </>
-      )}
-
       {helpers.length ? (
         <div className="mt-4">
           <h3 className="wr-eyebrow mb-1 mt-0">Its helpers</h3>
@@ -406,36 +444,112 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           )}
         </div>
       ) : null}
+    </>
+  );
 
-      <p className="m-0 mt-4 text-sm text-[var(--wr-soft)]">{touchedLine(plan, item, seat, now)}</p>
+  // the day it belongs to, as the list says it
+  const itsDay = item.when === "day" ? (kind === "plant" ? words.first : words.firstThing) : item.round ? `${words.laterIn}: ${item.round}` : words.laterIn;
+  const held = claims.filter((c) => !c.pending);
+  const asked = claims.filter((c) => c.pending);
+  const howMany = taken > 0 ? (item.qty > 1 ? `${taken} of ${item.qty} ${taken === 1 ? "is" : "are"} already being brought.` : "It is already being brought.") : item.gift.open ? "Nobody is bringing it yet." : null;
 
-      <div className="mt-3 border-t border-[var(--wr-line)] pt-3">
-        {refused && error === "has-claims" ? (
-          <Notice tone="care" title={false} className="mb-3">
-            {TROUBLE["has-claims"]}
-          </Notice>
-        ) : null}
-        {confirm ? (
-          <div ref={confirmRef} className="flex scroll-my-6 flex-col gap-2" data-remove-ask>
-            <p className="m-0">Remove {item.label}?</p>
-            <div className="wr-btnrow">
-              <Button onClick={() => void remove()}>Yes, remove it</Button>
-              <Button variant="quiet" onClick={() => setConfirm(false)}>
-                Keep it
-              </Button>
+  const registry = (
+    <>
+      <h3 className="wr-eyebrow mb-0 mt-1">{words.land ? "For the planting day" : "As a gift"}</h3>
+      <Check label={words.land ? "Open to the circle: a household can bring this" : "Guests can bring this"} checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />
+      <Check
+        label={words.land ? "Talk it over first" : "Talk with us first"}
+        hint={words.land ? "For anything that lasts a lifetime. Anyone who offers to bring it waits for your yes." : "For animals, and anything that lasts a lifetime. Anyone who offers to bring it waits for your yes."}
+        checked={!!item.gift.talkFirst}
+        onChange={(e) => void patch({ gift: { ...item.gift, talkFirst: e.target.checked } })}
+        className="mt-2"
+      />
+      <DraftField label="Where to find it" hint="Your own plain note, such as a nursery you trust. A web address is fine here." value={item.gift.findIt ?? ""} maxLength={300} onSave={(findIt) => void patch({ gift: { ...item.gift, findIt } })} />
+      {kind === "gift" && !words.land ? (
+        <DraftField label="The day, if it has one" hint="Year, month, day, like 2027-05-14." value={item.gift.date ?? ""} maxLength={10} placeholder="2027-05-14" onSave={(date) => (/^\d{4}-\d{2}-\d{2}$/.test(date) ? void patch({ gift: { ...item.gift, date } }) : undefined)} />
+      ) : null}
+      <DraftArea label="A line for whoever brings it" value={item.gift.note ?? ""} maxLength={600} rows={2} onSave={(note) => void patch({ gift: { ...item.gift, note } })} />
+
+      <h3 className="wr-eyebrow mb-0 mt-4">Who is bringing it</h3>
+      {howMany ? <p className="m-0 mt-1 text-[15px] text-[var(--wr-river-deep)]">{howMany}</p> : null}
+      {held.length || asked.length ? (
+        <ul className="m-0 mt-1 list-none p-0 text-[15px]" data-item-bringers>
+          {held.map((c) => (
+            <li key={c.id}>
+              {c.name || "Someone"}, {c.qty}.
+            </li>
+          ))}
+          {asked.map((c) => (
+            <li key={c.id} className="text-[var(--wr-soft)]">
+              {c.name || "Someone"}, {c.qty}, waiting for your yes.
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="m-0 mt-3 text-[15px]">
+        <span className="text-[var(--wr-soft)]">Its day: </span>
+        {itsDay}.
+      </p>
+      <div className="mt-3">
+        <Button variant="outline" href={href("circle", item.id)}>
+          {words.land ? "See it in the circle" : "See it in the registry"}
+        </Button>
+      </div>
+    </>
+  );
+
+  const both = tabs.length > 1;
+  const panel = (t: ItemTab, body: ReactNode) => {
+    const ids = tabIds(idBase, t);
+    return both ? (
+      <div key={t} role="tabpanel" id={ids.panel} aria-labelledby={ids.tab} hidden={t !== shown} tabIndex={-1} data-item-panel={t} className="flex flex-col gap-1 outline-none">
+        {body}
+      </div>
+    ) : (
+      <div key={t} data-item-panel={t} className="flex flex-col gap-1">
+        {body}
+      </div>
+    );
+  };
+
+  return (
+    <Frame bare={bare} label={cap(item.label)}>
+      {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
+      {both ? <TabBar tabs={tabs} value={shown} onChange={setTab} label={`About ${cap(item.label)}`} look="bar" idBase={idBase} names={names} className="mb-1 mt-1" /> : null}
+      {panel("details", details)}
+      {both ? panel("registry", registry) : null}
+
+      <div data-item-foot>
+        <p className="m-0 mt-4 text-sm text-[var(--wr-soft)]">{touchedLine(plan, item, seat, now)}</p>
+
+        <div className="mt-3 border-t border-[var(--wr-line)] pt-3">
+          {refused && error === "has-claims" ? (
+            <Notice tone="care" title={false} className="mb-3">
+              {TROUBLE["has-claims"]}
+            </Notice>
+          ) : null}
+          {confirm ? (
+            <div ref={confirmRef} className="flex scroll-my-6 flex-col gap-2" data-remove-ask>
+              <p className="m-0">Remove {item.label}?</p>
+              <div className="wr-btnrow">
+                <Button onClick={() => void remove()}>Yes, remove it</Button>
+                <Button variant="quiet" onClick={() => setConfirm(false)}>
+                  Keep it
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setRefused(false);
-              setConfirm(true);
-            }}
-          >
-            Remove this
-          </Button>
-        )}
+          ) : (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setRefused(false);
+                setConfirm(true);
+              }}
+            >
+              Remove this
+            </Button>
+          )}
+        </div>
       </div>
     </Frame>
   );

@@ -3087,3 +3087,167 @@ describe("tiles from the map's own painting", () => {
     for (const look of BUILDING_LOOKS) expect(renderToStaticMarkup(h(LookPicture, { look })), look).toContain("data-sprite=");
   });
 });
+
+/* ---------------- lane 5: the item's own tabs, the guild pointer, starters for a wedding ---------------- */
+
+import { GUILD_POINTER, itemTabs } from "../../client/src/components/wedding/plan/ItemPanel";
+import { landAsBegun, starterSteps } from "../../client/src/components/wedding/journey/newBody";
+import { STARTERS, starterById } from "../../shared/wedding/starters";
+import { defaultLand } from "../../shared/wedding/land";
+import { ROLE_KIND as LANE5_KIND } from "../../shared/wedding/types";
+
+describe("lane 5: an item's design details and its registry", () => {
+  const kinds = () => {
+    const wedding = demoDocs();
+    const together = demoDocs();
+    together.plan.couple = { ...together.plan.couple, together: true };
+    const open = landDocs();
+    const called = landDocs();
+    called.plan.plantingDay = true;
+    return { wedding, together, open, called };
+  };
+  const anItem = (d: Docs) => d.plan.items.find((i) => i.role === "orchard") ?? d.plan.items.find((i) => i.id === "pear1")!;
+  const panelHtml = (d: Docs, item: Item, extra: Record<string, unknown> = {}) =>
+    drawFor(h(ItemPanel, { item, plan: d.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {}, onGuild: () => {}, ...extra }), d);
+  /** the markup of one of the item's tab panels */
+  const panelOf = (html: string, tab: "details" | "registry") => {
+    const m = html.match(new RegExp(`<div[^>]*data-item-panel="${tab}"[\\s\\S]*?(?=<div[^>]*data-item-panel=|<div[^>]*data-item-foot)`));
+    return m ? m[0] : null;
+  };
+  const tabNames = (html: string) => Array.from(html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)).map((m) => m[1]);
+
+  it("names the registry tab for each kind of design, and leaves it out of an open design with no planting day", () => {
+    const k = kinds();
+    expect(itemTabs(k.wedding.plan)).toEqual({ tabs: ["details", "registry"], names: { details: "Design details", registry: "Wedding registry" } });
+    expect(itemTabs(k.together.plan)).toEqual({ tabs: ["details", "registry"], names: { details: "Design details", registry: "Gift registry" } });
+    expect(itemTabs(k.called.plan)).toEqual({ tabs: ["details", "registry"], names: { details: "Design details", registry: "Planting day" } });
+    expect(itemTabs(k.open.plan)).toEqual({ tabs: ["details"], names: { details: "Design details" } });
+    // the one rule for whether a design has gifts at all decides it
+    for (const d of Object.values(k)) expect(itemTabs(d.plan).tabs.includes("registry")).toBe(!noGifts(d.plan));
+  });
+
+  it("draws the two tabs in the panel itself, and only the details where there is no registry", () => {
+    const k = kinds();
+    expect(tabNames(panelHtml(k.wedding, anItem(k.wedding)))).toEqual(["Design details", "Wedding registry"]);
+    expect(tabNames(panelHtml(k.together, anItem(k.together)))).toEqual(["Design details", "Gift registry"]);
+    expect(tabNames(panelHtml(k.called, anItem(k.called)))).toEqual(["Design details", "Planting day"]);
+    const open = panelHtml(k.open, anItem(k.open));
+    expect(tabNames(open)).toEqual([]);
+    expect(open).not.toContain('data-item-panel="registry"');
+    expect(open).toContain('data-item-panel="details"');
+  });
+
+  it("keeps every gift field in the registry tab and none in the details", () => {
+    const k = kinds();
+    const GIFT_WORDS = [/As a gift/, /Guests can bring this/, /Talk with us first/, /Talk it over first/, /Open to the circle/, /Where to find it/, /A line for whoever brings it/, /The day, if it has one/, /already being brought/, /For the planting day/];
+    for (const [name, d] of Object.entries(k)) {
+      for (const item of [anItem(d), ...d.plan.items.filter((i) => LANE5_KIND[i.role] === "gift").slice(0, 1)]) {
+        const html = panelHtml(d, item, { taken: 2 });
+        const details = panelOf(html, "details");
+        expect(details, `${name} ${item.id}`).not.toBeNull();
+        for (const w of GIFT_WORDS) expect(text(details!), `${name} ${item.id} ${w}`).not.toMatch(w);
+        if (name === "open") continue;
+        const registry = panelOf(html, "registry");
+        expect(registry, name).not.toBeNull();
+        expect(text(registry!), name).toMatch(name === "called" ? /Open to the circle/ : /Guests can bring this/);
+        expect(text(registry!), name).toMatch(/A line for whoever brings it/);
+        // nothing about the design is in the registry
+        for (const w of [/What we call it/, /Its name/, /Which plant/, /Variety/, /Where it stands/, /Duplicate/]) expect(text(registry!), `${name} ${w}`).not.toMatch(w);
+      }
+    }
+  });
+
+  it("says who is bringing it and how many, and links to its own page in the registry", () => {
+    const d = demoDocs();
+    const item = anItem(d);
+    d.circle.claims = [];
+    const html = panelHtml(d, { ...item, qty: 3 }, { taken: 2 });
+    const reg = text(panelOf(html, "registry")!);
+    expect(reg).toMatch(/2 of 3 are already being brought/);
+    expect(html).toContain(`href="/w/test/circle/${item.id}"`);
+    expect(reg).toContain("See it in the registry");
+    const together = demoDocs();
+    together.plan.couple = { ...together.plan.couple, together: true };
+    expect(text(panelOf(panelHtml(together, anItem(together)), "registry")!)).not.toMatch(/wedding/i);
+    const called = landDocs();
+    called.plan.plantingDay = true;
+    const land = text(panelOf(panelHtml(called, anItem(called)), "registry")!);
+    expect(land).toContain("See it in the circle");
+    expect(land).not.toMatch(NO_WEDDING);
+  });
+
+  it("points to the guild on a tree that could hold one, before its plant is chosen", () => {
+    for (const d of [demoDocs(), landDocs()]) {
+      const tall: Item = { ...anItem(d), id: "tall1", role: "layer-plant", layer: 1, plantId: undefined, custom: undefined, label: "A tall tree", row: undefined, area: undefined, at: { x: 40, y: 40 } };
+      d.plan.items.push(tall);
+      const details = text(panelOf(panelHtml(d, tall), "details")!);
+      expect(details).toContain(GUILD_POINTER);
+      expect(details).toContain("Choose which plant");
+      // a herb is never the heart of a guild, so it gets no pointer
+      const herb: Item = { ...tall, id: "herb1", layer: 5, label: "An herb" };
+      expect(text(panelHtml(d, herb))).not.toContain(GUILD_POINTER);
+      // once its plant is chosen, the guild is offered near the top: before the fields about how it comes and where it stands
+      const apple: Item = { ...tall, id: "tall2", plantId: "apple" };
+      const withPlant = text(panelOf(panelHtml(d, apple), "details")!);
+      expect(withPlant).not.toContain(GUILD_POINTER);
+      expect(withPlant).toMatch(/Want the apple guild\?/);
+      expect(withPlant.indexOf("Want the apple guild?")).toBeLessThan(withPlant.indexOf("Variety"));
+    }
+  });
+
+  it("offers a wedding and a couple already together the starters a land design gets", () => {
+    for (const together of [false, true]) {
+      const d = demoDocs();
+      d.plan.items = [];
+      d.circle.claims = [];
+      if (together) d.plan.couple = { ...d.plan.couple, together: true };
+      const t = tx(drawFor(h(DesignStage), d));
+      // bare land is the card that keeps their land as it is; the other four bring their own
+      for (const st of STARTERS) expect(t, st.name).toContain(st.id === "bare" ? "Start with bare land" : st.name);
+      expect(t).toContain("Start from the layout in the books");
+    }
+  });
+
+  it("lays a starter out in a wedding as things guests can bring, the way the books' layout is", () => {
+    const d = demoDocs();
+    for (const kind of ["wedding", "together", "land"] as const) {
+      for (const st of STARTERS) {
+        const steps = starterSteps(st, "temperate", { kind, base: d.plan.land });
+        const items = steps.flatMap((s) => ("items" in s ? s.items : []));
+        if (st.id === "bare") {
+          expect(items, `${kind} ${st.id}`).toEqual([]);
+          continue;
+        }
+        const open = items.filter((i) => i.gift.open);
+        if (kind === "land") expect(open, `${kind} ${st.id}`).toEqual([]);
+        else expect(open.length, `${kind} ${st.id}`).toBeGreaterThan(0);
+        if (kind === "together") expect(JSON.stringify(items), st.id).not.toMatch(/wedding/i);
+      }
+    }
+    // a wedding's yard has the wedding's own gifts with no spot on the land (the feast, the music)
+    const yard = starterSteps(starterById("yard")!, "temperate", { kind: "wedding", base: d.plan.land }).flatMap((s) => ("items" in s ? s.items : []));
+    expect(yard.some((i) => i.role === "feast")).toBe(true);
+  });
+
+  it("knows a land still as it began from one someone has drawn or placed", () => {
+    const d = demoDocs();
+    const fresh = { ...d.plan.land, ...defaultLand(d.plan.id), places: [], image: undefined, fit: undefined };
+    expect(landAsBegun(fresh, d.plan.id)).toBe(true);
+    expect(landAsBegun({ ...fresh, widthM: fresh.widthM + 3 }, d.plan.id)).toBe(false);
+    expect(landAsBegun({ ...fresh, boundary: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }, d.plan.id)).toBe(false);
+  });
+});
+
+describe("lane 5: the list says what is open to the circle once a planting day is called", () => {
+  it("shows each row's circle status in an open design with a planting day, and none without", () => {
+    const docs = landDocs();
+    const none = tx(drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs));
+    expect(none).not.toContain("Open to the circle");
+    docs.plan.plantingDay = true;
+    docs.plan.items[1] = { ...docs.plan.items[1], gift: { open: false } };
+    const called = tx(drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs));
+    expect(called).toContain("Open, with a talk first.");
+    expect(called).toContain("Not open to the circle.");
+    expect(called).not.toMatch(NO_WEDDING);
+  });
+});
