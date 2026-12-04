@@ -1,5 +1,5 @@
 /*
- * 📽️ & 📜: an Instagram-style scroll through everything Rye publishes.
+ * Media: an Instagram-style scroll through everything Rye publishes.
  * One piece per screen, snapping. Only the piece on screen loads its player
  * (muted autoplay, privacy-enhanced YouTube); the rest are still frames.
  * New Studio videos arrive through /api/reel/publish. Rye's voice. No em-dashes.
@@ -243,15 +243,12 @@ export default function Reel() {
       <ScrollPainting painting="golden" />
       <div className="mpe reel-wrap">
         {/* phones hide the side card, so the page keeps its heading here */}
-        <h1 className="sr-only reel-h1-phone">Videos and writings</h1>
+        <h1 className="sr-only reel-h1-phone">Media</h1>
         <aside className="reel-side">
           <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
             Fresh from the studio
           </p>
-          <h1 className="mpe-display text-5xl mt-2">
-            <span aria-hidden="true">📽️ &amp; 📜</span>
-            <span className="sr-only">Videos and writings</span>
-          </h1>
+          <h1 className="mpe-display text-5xl mt-2">Media</h1>
           <p className="mpe-soft text-[0.98rem] leading-relaxed mt-3">
             My latest videos land here, alongside everything I've written. Scroll like you would on your phone, or use the
             arrow keys.

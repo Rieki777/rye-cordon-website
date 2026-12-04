@@ -1,6 +1,6 @@
 /**
  * The reel: every video and piece Rye publishes, newest first, for the
- * "📽️ & 📜" feed and the home page strip.
+ * Media feed and the home page strip.
  *
  * Sources
  * - YouTube: public channel RSS feeds (no key, no login). Channels come from

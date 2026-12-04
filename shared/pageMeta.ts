@@ -84,7 +84,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     description: "Where the numbers on Rye Cordon's site come from: SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.",
   },
   "/reel": {
-    title: "Videos and writings | multiplayer.earth",
+    title: "Media | multiplayer.earth",
     description: "Every video Rye Cordon publishes and everything he has written, in one scroll.",
   },
   "/games": {
