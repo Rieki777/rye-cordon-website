@@ -1,0 +1,737 @@
+/*
+ * The charts in the love story (lane 6a): the bodygraph, the cards to turn
+ * over, the tabs and the practical deck. Loaded with the charts' own lazy
+ * chunk (client/src/components/wedding/love/Charts.tsx), on top of the
+ * wedding paper, forest and serif in wedding.css. Soft, uneven corners like
+ * the rest of the app; phone first.
+ */
+
+.lv-root {
+  --lv-personality: #2b2419;
+  --lv-design: #a14a31;
+  --lv-you: #2f5236;
+  --lv-them: #b8741a;
+  --lv-you-wash: #cfe0c3;
+  --lv-them-wash: #f6dfae;
+  --lv-glow: #f2c14e;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.lv-root [hidden] {
+  display: none !important;
+}
+
+/* ---------------- tabs ---------------- */
+
+.lv-tabs {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.2rem 0.1rem 0.4rem;
+  scrollbar-width: thin;
+}
+.lv-tab {
+  flex: none;
+  min-height: 44px;
+  padding: 0.35rem 1rem;
+  border: 1.5px solid var(--wr-line-strong);
+  border-radius: 999px 880px 999px 920px;
+  background: var(--wr-card);
+  color: var(--wr-ink);
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.lv-tab[aria-selected="true"] {
+  background: var(--wr-forest);
+  border-color: var(--wr-forest);
+  color: #fffdf6;
+}
+.lv-tab:focus-visible,
+.lv-flip:focus-visible,
+.lv-act:focus-visible,
+.lv-btn:focus-visible,
+.lv-link:focus-visible,
+.lv-details > summary:focus-visible,
+.lv-sources > summary:focus-visible {
+  outline: 3px solid var(--wr-river-deep);
+  outline-offset: 2px;
+}
+
+.lv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* ---------------- words ---------------- */
+
+.lv-eyebrow {
+  margin: 0;
+  font-family: var(--wr-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--wr-label);
+}
+.lv-h {
+  margin: 0.4rem 0 0.2rem;
+  font-size: 1.12rem;
+  font-weight: 500;
+}
+.lv-hint {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--wr-soft);
+}
+.lv-lead {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.lv-about {
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+.lv-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.lv-profile-names {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+/* ---------------- cards ---------------- */
+
+.lv-card {
+  border: 1.5px solid var(--wr-line);
+  border-radius: 18px 14px 20px 14px;
+  background: var(--wr-paper);
+  padding: 0.85rem;
+}
+.lv-type-line {
+  margin: 0 0 0.5rem;
+  font-size: 1.12rem;
+  line-height: 1.4;
+}
+.lv-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.lv-dl dt {
+  font-family: var(--wr-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--wr-label);
+}
+.lv-dl dd {
+  margin: 0;
+}
+.lv-grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.6rem;
+}
+.lv-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.lv-sphere-name {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.lv-sphere-tag {
+  font-size: 0.85rem;
+  color: var(--wr-soft);
+}
+.lv-key {
+  font-family: var(--wr-hand);
+  font-size: 2.2rem;
+  line-height: 1;
+  color: var(--wr-forest);
+}
+.lv-names {
+  display: flex;
+  flex-direction: column;
+}
+.lv-hd {
+  font-weight: 500;
+}
+.lv-gk {
+  font-size: 0.92rem;
+  color: var(--wr-soft);
+}
+.lv-sphere.lv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+/* a card to turn over */
+.lv-flip {
+  display: block;
+  width: 100%;
+  min-height: 9.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  perspective: 900px;
+}
+.lv-flip-inner {
+  display: grid;
+  height: 100%;
+  transition: transform 0.45s ease;
+  transform-style: preserve-3d;
+}
+.lv-flip-over .lv-flip-inner {
+  transform: rotateY(180deg);
+}
+.lv-face {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.4rem;
+  border: 1.5px solid var(--wr-line);
+  border-radius: 16px 20px 16px 18px;
+  background: var(--wr-paper);
+  padding: 0.8rem;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.lv-back {
+  transform: rotateY(180deg);
+  background: var(--wr-sage);
+  border-color: #c7d8b4;
+}
+.lv-flip:hover .lv-face {
+  border-color: var(--wr-forest);
+}
+.lv-turn {
+  align-self: flex-end;
+  font-family: var(--wr-hand);
+  font-size: 1.05rem;
+  color: #8a5410;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lv-flip-inner {
+    transition: none;
+  }
+}
+
+/* the six line glyph */
+.lv-glyph {
+  display: flex;
+  width: 3.5rem;
+  flex: none;
+  flex-direction: column-reverse;
+  gap: 5px;
+}
+.lv-glyph-sm {
+  width: 2.5rem;
+}
+.lv-glyph > span {
+  display: block;
+  height: 9px;
+  border-radius: 5px 9px 6px 8px;
+  background: var(--wr-line);
+}
+.lv-glyph > .lv-glyph-a {
+  background: var(--wr-forest);
+}
+.lv-glyph > .lv-glyph-b {
+  border: 2px solid var(--wr-forest);
+  background: var(--wr-sage);
+}
+
+/* ---------------- the bodygraph ---------------- */
+
+.lv-graph-wrap {
+  display: grid;
+  gap: 0.75rem;
+}
+@media (min-width: 720px) {
+  .lv-graph-wrap {
+    grid-template-columns: minmax(280px, 400px) 1fr;
+    align-items: start;
+  }
+  .lv-explain {
+    position: sticky;
+    top: 6rem;
+  }
+}
+.lv-graph {
+  border-radius: 26px 20px 28px 22px;
+  background: radial-gradient(ellipse at 50% 35%, #fffdf6 0%, var(--wr-paper) 60%, var(--wr-bark-wash) 100%);
+  border: 1.5px solid var(--wr-line);
+  padding: 0.5rem 0.4rem 0.3rem;
+}
+.lv-graph-svg {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  height: auto;
+  margin: 0 auto;
+  touch-action: manipulation;
+}
+.lv-center {
+  stroke: #8a6f45;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.lv-center-open {
+  stroke-dasharray: 4 3;
+}
+.lv-center-label {
+  font-family: var(--wr-hand);
+  font-size: 11px;
+  fill: #6b5636;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.lv-ring {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.lv-ring-on {
+  stroke: var(--wr-river-deep);
+}
+.lv-ring-home {
+  stroke: var(--wr-river-deep);
+  stroke-dasharray: 5 4;
+  stroke-width: 2;
+}
+/* the stones, numbers and knots are a picture: a tap on them falls through to the center underneath */
+.lv-still {
+  pointer-events: none;
+}
+.lv-hit {
+  cursor: pointer;
+  outline: none;
+}
+.lv-hit:focus-visible .lv-ring {
+  stroke: var(--wr-river-deep);
+  stroke-dasharray: 3 2;
+}
+.lv-ch-empty {
+  fill: none;
+  stroke: #e7dcc4;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.lv-ch-on {
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+.lv-ch-dash {
+  stroke-dasharray: 3 4;
+}
+.lv-ch-glow {
+  fill: none;
+  stroke: var(--lv-glow);
+  stroke-width: 11;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.lv-ch-knot {
+  fill: #fffdf6;
+  stroke: #8a6f45;
+  stroke-width: 1.2;
+}
+.lv-ch-knot.lv-ring-on {
+  stroke: var(--wr-river-deep);
+  stroke-width: 3;
+}
+.lv-gate-ring {
+  stroke-width: 2.5;
+}
+.lv-gate-num {
+  font-family: var(--wr-mono);
+  font-size: 10.5px;
+  letter-spacing: -0.7px;
+  text-anchor: middle;
+}
+.lv-gate-off {
+  fill: #8f7f60;
+}
+.lv-gate-on {
+  fill: #fffdf6;
+  font-weight: 600;
+}
+.lv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1rem;
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+  color: var(--wr-soft);
+}
+.lv-legend i {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-right: 0.3rem;
+  vertical-align: -0.1rem;
+  border-radius: 50% 45% 55% 50%;
+}
+.lv-legend .lv-legend-glow {
+  background: var(--lv-glow);
+}
+.lv-explain {
+  border: 1.5px solid var(--wr-line-strong);
+  border-radius: 20px 16px 22px 16px;
+  background: var(--wr-gold-pale);
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  line-height: 1.45;
+}
+.lv-explain-title {
+  margin: 0;
+  font-family: var(--wr-hand);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  color: var(--wr-forest);
+}
+
+/* the 26 activations */
+.lv-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-top: 0.4rem;
+}
+.lv-acts-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.4rem;
+}
+.lv-acts-headrow {
+  font-family: var(--wr-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.lv-acts-design {
+  color: var(--lv-design);
+}
+.lv-acts-person {
+  color: var(--lv-personality);
+  text-align: right;
+}
+.lv-acts-body {
+  min-width: 6.5rem;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--wr-soft);
+}
+.lv-act {
+  display: inline-flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border: 1.5px solid var(--wr-line);
+  border-radius: 12px 16px 12px 14px;
+  background: var(--wr-card);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.lv-acts-row > span:first-child .lv-act {
+  color: var(--lv-design);
+}
+.lv-act-on {
+  border-color: var(--wr-river-deep);
+  background: var(--wr-sage);
+}
+.lv-act-glyph {
+  font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols", serif;
+}
+
+/* details */
+.lv-details {
+  border: 1.5px solid var(--wr-line);
+  border-radius: 16px 20px 16px 18px;
+  background: var(--wr-card);
+  padding: 0.2rem 0.85rem 0.6rem;
+}
+.lv-details > summary,
+.lv-sources > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 500;
+}
+.lv-details[open] > summary {
+  margin-bottom: 0.3rem;
+}
+
+/* ---------------- together ---------------- */
+
+.lv-together {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.lv-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.lv-line {
+  min-height: 0;
+}
+/* a line swaps its face in place: the card is only as tall as the side showing */
+.lv-line .lv-flip-inner,
+.lv-line.lv-flip-over .lv-flip-inner,
+.lv-line .lv-back {
+  transform: none;
+}
+.lv-line .lv-back,
+.lv-line.lv-flip-over .lv-front {
+  display: none;
+}
+.lv-line.lv-flip-over .lv-back {
+  display: flex;
+}
+.lv-line .lv-face {
+  min-height: 4.2rem;
+}
+.lv-line-front {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+.lv-line-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  flex: 1;
+}
+.lv-bar {
+  display: block;
+  width: 3rem;
+  height: 10px;
+  flex: none;
+  border-radius: 5px 9px 6px 8px;
+}
+.lv-bar-both {
+  background: linear-gradient(90deg, var(--lv-you) 50%, var(--lv-them) 50%);
+}
+.lv-bar-you {
+  background: var(--lv-you);
+}
+.lv-bar-them {
+  background: var(--lv-them);
+}
+.lv-bar-open {
+  border: 2px dashed var(--lv-them);
+}
+.lv-chip {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  font-size: 0.88rem;
+  border: 1.5px solid transparent;
+}
+.lv-chip-you,
+.lv-chip-both {
+  background: var(--lv-you-wash);
+  color: var(--wr-forest-dark);
+}
+.lv-chip-them {
+  background: var(--lv-them-wash);
+  color: #6e430b;
+}
+.lv-chip-open {
+  border: 1.5px dashed var(--lv-them);
+  color: #6e430b;
+}
+.lv-findings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.lv-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+.lv-finding[data-finding="completed"],
+.lv-finding[data-finding="together-center"] {
+  border-color: var(--lv-glow);
+  background: var(--wr-gold-pale);
+}
+.lv-link {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--wr-river-deep);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* ---------------- what to do ---------------- */
+
+.lv-practice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.lv-topics .lv-tab {
+  font-size: 0.95rem;
+  min-height: 40px;
+}
+.lv-topics .lv-tab[aria-selected="true"] {
+  background: #8a5410;
+  border-color: #8a5410;
+}
+.lv-points {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.lv-point {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  line-height: 1.5;
+}
+.lv-tie {
+  margin: 0;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--wr-line-strong);
+  font-size: 0.92rem;
+  color: var(--wr-soft);
+}
+.lv-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--wr-gold-pale);
+  border-color: var(--wr-line-strong);
+  transform: rotate(-0.6deg);
+}
+.lv-deck-text {
+  margin: 0;
+  font-family: var(--wr-hand);
+  font-size: 1.55rem;
+  line-height: 1.25;
+}
+.lv-btn {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0.3rem 1.1rem;
+  border: 1.5px solid var(--wr-forest);
+  border-radius: 999px 880px 999px 920px;
+  background: var(--wr-card);
+  font: inherit;
+  color: var(--wr-forest);
+  cursor: pointer;
+}
+
+/* ---------------- credits ---------------- */
+
+.lv-credits {
+  border-top: 1px solid var(--wr-line);
+  padding-top: 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.9rem;
+  color: var(--wr-soft);
+}
+.lv-credits a {
+  color: var(--wr-river-deep);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lv-sources ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+/* the buttons for a center's gates and channels, beside the drawing: full sized, never overlapping */
+.lv-chips-group {
+  margin-top: 0.75rem;
+}
+.lv-chips {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.lv-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.35rem 0.85rem;
+  border: 1.5px solid var(--wr-line-strong);
+  border-radius: 999px;
+  background: var(--wr-card);
+  color: var(--wr-ink);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-chip-btn:hover {
+  border-color: var(--wr-river-deep);
+}
+.lv-chip-btn:focus-visible {
+  outline: 3px solid var(--wr-river-deep);
+  outline-offset: 2px;
+}
+.lv-chip-on {
+  border-color: var(--wr-river-deep);
+  background: var(--wr-gold-pale);
+  font-weight: 600;
+}
+.lv-chip-dot {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+}

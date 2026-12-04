@@ -1,8 +1,9 @@
 /*
  * The love story's words (lane LOVE). A couple's own section may say "we";
- * the solo chart in "Who I hope to meet" never does. Everything the Gene Keys
- * or Human Design say is told as theirs, never as this site's own claim, and
- * none of it is advice about health, money or whom to marry.
+ * the solo chart in "Who I hope to meet" never does. The charts speak to the
+ * person directly about the read and how it relates to co-creating a space of
+ * love (Rye's ruling of 2026-12-04, lane 6a); none of it is about health or
+ * money. What a chart says lives in ./readings.ts and ./facts.ts.
  */
 
 import type { CanonPanel } from "../canon";
@@ -82,9 +83,12 @@ export const CHARTS = {
   soloPrivacy:
     "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and no other service is asked. The design keeps only the birth details.",
   intro:
-    "Human Design and the Gene Keys are two ways of reading the sky at a birth. What follows is what they say, in their own terms. It is not my claim, and it is not advice about health, money, or whom to love.",
+    "Human Design and the Gene Keys each read the sky at a birth. Here is what that read says about each of you, where you meet, and what to do with it while you make your space of love together.",
+  soloIntro:
+    "Human Design and the Gene Keys each read the sky at a birth. Here is what that read says about you, and what to do with it while you make your space of love.",
   whose: { mine: "You", theirs: (call: string) => call },
   notYet: (call: string) => `${call} has not added a birth date. Only ${call} can add it, on their own phone.`,
+  notYetShort: (call: string) => `${call}'s chart appears here once ${call} adds it.`,
   add: "Add my birth details",
   edit: "Change my birth details",
   remove: "Remove my birth details",
@@ -131,39 +135,96 @@ export const CHARTS = {
   noTimeNote: "No birth time given",
   reading: "Reading the sky on this phone",
   /* the chart */
-  geneKeys: "Gene Keys",
-  profile: "Profile",
-  activation: "The Activation Sequence",
-  venus: "Love: the Venus Sequence",
-  moonNote: "The Gene Keys read Attraction from the Moon, which moves fast. With a chosen or rough birth time it may read differently.",
-  line: (n: number, word: string) => (word ? `Line ${n}, ${word}` : `Line ${n}`),
-  humanDesign: "Human Design",
-  type: "Type",
+  tabsLabel: "The charts",
+  tabYou: "You",
+  tabTogether: "Together",
+  tabPractice: "What to do",
+  tabSolo: "Your chart",
+  profileEyebrow: (code: string) => `Profile ${code}`,
+  over: "over",
+  gkProfile: (a: string, b: string) => `In the Gene Keys: ${a} over ${b}`,
+  lineName: (n: number, hd: string) => `Line ${n} · ${hd}`,
+  gkName: (gk: string) => `Gene Keys: ${gk}`,
+  patternName: (gk: string) => `Gene Keys names this pattern "${gk}"`,
+  gateTheme: (gate: number, theme: string) => `Gate ${gate}: ${theme}`,
+  turn: "Turn over",
+  turnBack: "Turn back",
   strategy: "Strategy",
   authority: "Authority",
-  centers: "Defined centers",
-  centersNone: "None: every center is open",
-  channels: "Channels",
-  channelsNone: "None",
-  hdCredit: "Type, strategy, authority, centers and channels come from Human Design, the system of Ra Uru Hu. The short lines under them are my own retelling of what Human Design teaches, after the open source village-os project. They are not Ra Uru Hu's words, and not advice.",
-  gkCredit: "The Gene Keys are the work of Richard Rudd. The sphere names and line words are as genekeys.com shows them; I leave out the line words of Attraction, Core and EQ. The short line under each sphere was written for the open source village-os project.",
-  deeper: "Gene Keys by Richard Rudd. More details at genekeys.com",
+  graphTitle: (you: boolean, name: string) => (you ? "Your bodygraph" : `${name}'s bodygraph`),
+  graphLead: "Coloured centers are defined: steady and consistent. White ones are open, where the world comes in. Tap a center to read it and choose among its gates and channels.",
+  sideNames: ["Known within", "Seen first by others"] as [string, string],
+  tapTitle: "Tap the drawing",
+  tapLead: "Tap a center and I tell you what it is and what it means here. Its gates and channels then appear here as buttons, each with its own words.",
+  tapPairLead: (them: string) => `Tap a center. Green is you, gold is ${them}, and a glowing line is a channel you only make together. Each center's gates and channels then appear here as buttons.`,
+  centerTitle: (name: string, defined: boolean) => `${name}, ${defined ? "defined" : "open"}`,
+  /** whose a center is, in the drawing of the two of you */
+  pairCenterState: (state: "both" | "you" | "them" | "together" | "open", them: string) =>
+    state === "both" ? "defined in both of you" : state === "you" ? "defined in you" : state === "them" ? `defined in ${them}` : state === "together" ? "defined only when you are together" : "open in both of you",
+  pairCenterTitle: (name: string, said: string) => `${name}: ${said}`,
+  gatesHere: (center: string) => `Gates held in the ${center}`,
+  channelsHere: (center: string) => `Channels through the ${center}`,
+  noGatesHere: "No gate is held here.",
+  backToCenter: (center: string) => `About the ${center}`,
+  gateChip: (gate: number, theme: string) => `${gate} · ${theme}`,
+  channelChip: (a: number, b: number, title: string) => `${a} to ${b} · ${title}`,
+  channelTitle: (a: number, b: number, title: string) => `Channel ${a} to ${b}: ${title}`,
+  channelBetween: (a: string, b: string) => `It joins the ${a === "SolarPlexus" ? "Solar Plexus" : a} and the ${b === "SolarPlexus" ? "Solar Plexus" : b}.`,
+  gateTitle: (gate: number, theme: string) => `Gate ${gate}: ${theme}`,
+  alsoFrom: (line: number, body: string, side: "personality" | "design", you: boolean) =>
+    `Also held at line ${line}, from the ${body}, on ${side === "personality" ? (you ? "the side you know in yourself" : "the side they know in themselves") : you ? "the side others see in you first" : "the side others see in them first"}.`,
+  activations: "All 26 places in the sky",
+  activationsLead: "The Sun, Moon and planets at birth, and again about three months before. Each sits in a gate and a line. Tap one to find it on the drawing.",
+  profileTitle: "The two lines of the profile",
+  firstLine: "Known within",
+  secondLine: "How others meet it",
+  activation: "Purpose and work: the Activation Sequence",
+  venus: "Love: the Venus Sequence",
+  venusLead: "How love moves in a life. Where Gene Keys names a pattern with two words, one is how it can look under strain and the other what it grows into: something to work with together.",
+  pearl: "What is brought and served: the Pearl Sequence",
+  pearlLead: "How a life serves the whole and what it brings that lasts.",
+  moonNote: "Attraction is read from the Moon, which moves fast. With a chosen or rough birth time it may read differently.",
+  humanDesign: "Human Design",
   /* the two of us */
-  pairTitle: "The two of us",
-  pairLead: "Set side by side, two Gene Keys profiles show which of the six lines each of you holds, and what each brings that the other does not carry. That is all I read from them.",
+  pairTitle: "The two of you",
   pairHeld: (n: number) => `Between you, ${n} of the 6 lines are held.`,
-  pairOpen: "Open",
-  pairBrings: (who: string, lines: string) => `${who} ${who === "You" ? "bring" : "brings"} ${lines}.`,
-  pairSame: "You hold the same lines.",
-  pairTypes: (a: string, b: string) => (a === b ? `In Human Design, you are both ${a}s.` : `In Human Design, one of you is ${withA(a)} and the other ${withA(b)}.`),
-  pairRead: "Lines read from the bottom up, the way a hexagram is read. An open line is common: two people rarely hold all six.",
-  pairWaiting: "When both of you have added your birth details, the two charts sit together here.",
+  pairOpenLines: (open: number[]) => (open.length === 1 ? `Still open: line ${open[0]}.` : `Still open: lines ${open.slice(0, -1).join(", ")} and ${open[open.length - 1]}.`),
+  pairAllHeld: "All six are held.",
+  linesTitle: "The six lines between you",
+  linesLead: "Read from the bottom up, like a hexagram. Turn a line over to see what it brings, or what to do while it is open.",
+  lineState: (state: "both" | "you" | "them" | "open", them: string) => (state === "both" ? "Both of you" : state === "you" ? "You" : state === "them" ? them : "Open"),
+  pairGraphTitle: "Your two bodygraphs, laid together",
+  pairGraphLead: (them: string) => `Green is you, gold is ${them}. A glowing line is a channel neither of you has alone: you complete it together.`,
+  groups: {
+    complete: "Where you complete each other",
+    bring: "What each of you brings the other",
+    familiar: "Familiar ground",
+    open: "Still open in both of you",
+  },
+  groupsNone: {
+    complete: "No channel is completed between you: each of your channels is your own.",
+    bring: "Neither of you carries something the other lacks entirely.",
+    familiar: "You share no whole channel: you meet each other from different ground.",
+    open: "Every center is defined once you are together.",
+  },
+  showMe: "Show me on the drawing",
+  pairWaiting: "When both of you have added your birth details, the two charts sit together here: the lines you complete in each other, the lines still open, and what to do with it.",
+  /* what to do */
+  practiceTitle: "What to do with it",
+  practiceLead: "Pick a topic. Each card is drawn from your two charts, for making your space of love together.",
+  practiceLeadSolo: "Pick a topic. Each card is drawn from your chart, for making your space of love.",
+  bothOfYou: "The two of you",
+  yesTogether: "Two kinds of clear yes live in one design. Before a choice is made, ask each other: has your yes had what it needs?",
+  tieCondition: (id: string, title: string) => `Condition ${id}, ${title}, asks:`,
+  tieMeeting: "Keep what you make in How we met, under The three days.",
+  tieDesign: "Try it in the design: open it side by side.",
+  ideaOf: (i: number, n: number) => `Idea ${i} of ${n}`,
+  another: "Another idea",
+  noTries: "Add your own birth details and ideas for this week appear here.",
+  /* sources */
+  sources: "Sources",
   you: "you",
 };
-
-function withA(word: string): string {
-  return `${/^[AEIOU]/.test(word) ? "an" : "a"} ${word}`;
-}
 
 /** How a person designing alone is spoken to in "Who I hope to meet". */
 export const SOLO_CHART = {

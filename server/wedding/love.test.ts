@@ -381,18 +381,31 @@ describe("the charts", () => {
     expect(chartOfBirth({ date: "1990-06-15", zone: "Nowhere/Here" })).toBeNull();
   });
 
-  it("show both people side by side, then the two of them", () => {
+  it("show each person, the two of them together, and what to do, in tabs", () => {
     const html = render(viewFor(lovedDocs(), PB), h(Charts));
     expect(html.match(/data-chart="true"/g)?.length).toBe(2);
     expect(html).toContain("data-love-pair");
+    expect(html).toContain("data-love-practice");
+    expect(html.match(/role="tab"/g)?.length).toBeGreaterThanOrEqual(4);
     expect(html).toContain(CHARTS.pairHeld(4));
     expect(html).toContain("Manifestor");
     expect(html).toContain("Generator");
-    expect(html).toContain(CHARTS.hdCredit.replace("'", "&#x27;"));
-    expect(html).toContain(CHARTS.gkCredit);
+    // both bodygraphs and the one of the two together
+    expect(html.match(/data-center="Sacral"/g)?.length).toBe(3);
     expect(html).toContain(CHARTS.remove);
     // only one's own can be changed: one remove button
     expect(html.split(CHARTS.remove).length - 1).toBe(1);
+  });
+
+  it("credit Richard Rudd with the genekeys.com link and Ra Uru Hu in two short lines, the rest behind Sources", () => {
+    const html = render(viewFor(lovedDocs(), PA), h(Charts));
+    const credits = html.slice(html.indexOf("data-love-credits"));
+    expect(credits).toContain("Richard Rudd");
+    expect(credits).toContain("Ra Uru Hu");
+    expect(credits).toMatch(/href="https:\/\/genekeys\.com\/[^"]*"/);
+    expect(credits).toContain("<summary>Sources</summary>");
+    const before = credits.slice(0, credits.indexOf("<details"));
+    expect(before.match(/<p /g)?.length).toBe(2);
   });
 
   it("wait for the other, and never offer to fill in someone else's", () => {
@@ -408,15 +421,30 @@ describe("the charts", () => {
     expect(hers.match(/data-birth-form/g)?.length).toBe(1);
   });
 
-  it("speak as Human Design and the Gene Keys, never as the site's own claim, and give no health word", () => {
+  it("speak to the person plainly, with no hedge, and give no health or money word", () => {
     const html = render(viewFor(lovedDocs(), PA), h(Charts));
-    expect(html).toContain("In Human Design, ");
-    expect(html).not.toMatch(/health|healing|prosperity|money|whom to marry/i);
-    // never a verdict on a body, sexuality, fertility or worth
-    expect(html).not.toMatch(/Sterility|Fertility|Lust|Promiscuity|Frigidity|Entrapment|Sensuality|Shame|Humour|Repression|Guilt|Meanness|Aggression|Self-sabotage|Apathy|Disrespect|Alienation/);
-    // and no gift on anyone's chart
-    expect(html).not.toMatch(/gift/i);
-    expect(CHARTS.intro).toMatch(/not my claim/);
+    const said = html.replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+    // Rye, 2026-12-04: no "lens not a verdict" line, no "is said to", no "not my claim"
+    expect(said).not.toMatch(/In Human Design, |is said to|not my claim|not a verdict|a lens/);
+    expect(CHARTS.intro).not.toMatch(/not my claim|lens|verdict|advice/);
+    expect(CHARTS.intro).toContain("space of love");
+    // and what a screen reader hears: every aria-label, title and alt on the page
+    const heard = Array.from(html.matchAll(/\s(?:aria-label|title|alt)="([^"]*)"/g), (m) => m[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'")).join(" | ");
+    expect(heard.length).toBeGreaterThan(500);
+    for (const words of [said, heard]) {
+      expect(words).not.toMatch(/health|healing|prosperity|money|income|wealth|whom to marry/i);
+      expect(words).not.toMatch(/In Human Design, |is said to|not my claim|not a verdict|a lens/);
+      // a gift, in this app, is what a guest brings to the planting
+      expect(words).not.toMatch(/gift/i);
+    }
+    // a word that could read as a verdict appears only as a pattern's name, never alone beside a name
+    const verdicts = /Sterility|Fertility|Lust|Promiscuity|Frigidity|Entrapment|Sensuality|Shame|Humour|Repression|Guilt|Meanness|Aggression|Self-sabotage|Apathy|Disrespect|Alienation/g;
+    for (const m of Array.from(said.matchAll(verdicts))) {
+      const before = said.slice(Math.max(0, m.index! - 50), m.index);
+      expect(before, m[0]).toMatch(/Gene Keys names this pattern "[^"]*$/);
+    }
+    // and each one is followed by its kind sentence
+    expect(said).toMatch(/Gene Keys names this pattern "[^"]+" [^"]*What helps: /);
   });
 });
 
