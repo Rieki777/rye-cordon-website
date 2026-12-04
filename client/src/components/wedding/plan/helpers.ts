@@ -1029,8 +1029,16 @@ export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Land
   const sameLine = JSON.stringify(before.land.boundary ?? null) === JSON.stringify(after.boundary ?? null) && before.land.widthM === after.widthM && before.land.depthM === after.depthM;
   const out: string[] = [];
   if (r.fence === "moved") {
-    out.push(sameLine ? "I put the living fence back on your line." : r.stray ? "I moved the living fence onto the new line, with the stretches that still followed an earlier line." : "I moved the living fence onto the new line.");
-    if (r.handMade) out.push("You had changed the fence by hand, so look it over.");
+    out.push(
+      sameLine && opts.gateAsked && !r.stray
+        ? "I opened the living fence where the gate now stands."
+        : sameLine
+          ? "I put the living fence back on your line."
+          : r.stray
+            ? "I moved the living fence onto the new line, with the stretches that still followed an earlier line."
+            : "I moved the living fence onto the new line.",
+    );
+    if (r.handMade && !(sameLine && opts.gateAsked)) out.push("You had changed the fence by hand, so look it over.");
     if (r.added > 0 && !r.removed.length) out.push("The fence is longer now, so I added stretches of the same plants.");
     else if (r.removed.length && !r.added) out.push("The fence is shorter now, so I took away stretches nobody had chosen.");
   }

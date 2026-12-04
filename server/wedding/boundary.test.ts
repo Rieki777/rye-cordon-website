@@ -16,13 +16,17 @@
  * server runs, on a design started from the layout in the books.
  */
 
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyStep } from "../../shared/wedding/apply";
-import { booksLayout, fenceOffLine, reshape } from "../../shared/wedding/land";
+import { booksLayout, fenceOffLine, fitToLine, reshape } from "../../shared/wedding/land";
 import { LAND_SHAPES, inPoly, landCorners, landOutline, shapeIsSoft } from "../../shared/wedding/geometry";
 import type { Step } from "../../shared/wedding/steps";
 import type { Actor, Docs, Item, Land, Point } from "../../shared/wedding/types";
-import { editedLineStep, outlineSeed, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
+import { edgeWords, editedLineStep, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
+import { BoundaryControls } from "../../client/src/components/wedding/plan/LandTools";
+import { atAlong, onLoop } from "../../client/src/components/wedding/plan/LandOverlays";
 import { landBack, runUndo } from "../../client/src/components/wedding/plan/undo";
 import { PA, freshWedding, hh, makeCtx } from "./testkit";
 
@@ -38,6 +42,9 @@ const ctx = makeCtx(5000);
 const go = (d: Docs, step: Step, actor: Actor = PA) => applyStep(d, step, actor, ctx).docs;
 
 /** the living fence: the fence rows named for the fence or the hedge (a fence shrub in the guild of three trees is not part of it) */
+/** the visible words of some markup */
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
 const isFence = (it: Item) => (it.role === "fence-tree" || it.role === "fence-shrub") && !!it.at && /fence|hedge/.test(it.label);
 
 function segDist(p: Point, a: Point, b: Point): number {
@@ -340,5 +347,77 @@ describe("lane 2: a design saved before this fix", () => {
     d = { ...d, plan: { ...d.plan, land: { ...d.plan.land, boundary: square, boundarySoft: undefined } } };
     const e = go(d, { step: "land.set", climate: "cold" });
     expect(e.plan.items).toEqual(d.plan.items);
+  });
+});
+
+describe("lane 2: what the app says, and the controls", () => {
+  it("says the fence moved, what came inside, and that the gate moved, in its own words", () => {
+    const d = started();
+    const step = shapeStep(d.plan.land, PLAN_ID, "oval");
+    const after = go(d, step);
+    const words = edgeWords(d.plan, after.plan.land);
+    expect(words).toContain("I moved the living fence onto the new line.");
+    expect(words).not.toMatch(/[–—!]/);
+    // a gate moved along the line opens the fence where it now stands
+    const line = after.plan.land.boundary!;
+    const g = { x: Math.round(((line[2].x + line[3].x) / 2) * 10) / 10, y: Math.round(((line[2].y + line[3].y) / 2) * 10) / 10 };
+    const moved = go(after, { step: "land.set", gate: g });
+    expect(edgeWords(after.plan, moved.plan.land, { gateAsked: true })).toContain("I opened the living fence where the gate now stands.");
+  });
+
+  it("names what it moved inside the line, and says when something is too big to fit", () => {
+    let d = started();
+    const W = d.plan.land.widthM;
+    const D = d.plan.land.depthM;
+    d = go(d, { step: "item.add", item: { role: "house", label: "the little house", at: { x: W * 0.93, y: D * 0.5 }, qty: 1, when: "day", gift: { open: false } } });
+    const small = [{ x: W * 0.2, y: D * 0.2 }, { x: W * 0.8, y: D * 0.2 }, { x: W * 0.8, y: D * 0.8 }, { x: W * 0.2, y: D * 0.8 }];
+    const after = go(d, tracedLineStep(small));
+    const fit = fitToLine(d.plan.land, after.plan.land, d.plan.items, () => 0, { id: () => "x", by: "a", at: "" });
+    expect(fit.report.pulled).toContain("the little house");
+    expect(edgeWords(d.plan, after.plan.land)).toMatch(/I moved .+ inside the line\./);
+    expect(edgeProblems(after)).toEqual([]);
+    // one thing alone is named
+    const one = go(d, tracedLineStep([{ x: 0.5, y: 0.5 }, { x: W * 0.9, y: 0.5 }, { x: W * 0.9, y: D - 0.5 }, { x: 0.5, y: D - 0.5 }]));
+    const said = edgeWords(d.plan, one.plan.land);
+    if (/inside the line/.test(said)) expect(said).toMatch(/the little house/);
+  });
+
+  it("tells a fence changed by hand from one the layout made, and says so", () => {
+    let d = started();
+    // a whole stretch taken out by hand: its trees and the shrubs between them
+    const row = d.plan.items.find((i) => isFence(i) && i.role === "fence-tree")!;
+    const where = row.label.slice(row.label.indexOf(" along the "));
+    for (const it of d.plan.items.filter((i) => isFence(i) && i.label.endsWith(where))) d = go(d, { step: "item.remove", id: it.id });
+    const step = shapeStep(d.plan.land, PLAN_ID, "bean");
+    const after = go(d, step);
+    expect(edgeWords(d.plan, after.plan.land)).toContain("You had changed the fence by hand, so look it over.");
+    expect(edgeProblems(after)).toEqual([]);
+  });
+
+  it("does not count the living fence among the things a new shape would leave outside", () => {
+    const d = started();
+    const square = landOutline("square", d.plan.land.widthM, d.plan.land.depthM, PLAN_ID);
+    const small = square.map((p) => ({ x: d.plan.land.widthM / 2 + (p.x - d.plan.land.widthM / 2) * 0.5, y: d.plan.land.depthM / 2 + (p.y - d.plan.land.depthM / 2) * 0.5 }));
+    const fence = d.plan.items.filter(isFence).length;
+    expect(fence).toBeGreaterThan(10);
+    expect(outsideCount(d.plan, small)).toBeLessThan(d.plan.items.filter((i) => i.at).length - fence + 1);
+  });
+
+  it("Draw my own over a line that is there taps fresh corners, with a way back; the editor offers Draw a new line", () => {
+    const tapping = text(renderToStaticMarkup(BoundaryControls({ drawn: 0, editing: false, replacing: true, onEditInstead() {}, corners: 6, corner: null, onClose() {}, onUndo() {}, onSoftShape() {}, onRemoveCorner() {}, onAddAfter() {}, onClear() {}, onDone() {} }) as React.ReactElement));
+    expect(tapping).toContain("Move the corners I have instead");
+    expect(tapping).toContain("Your line stays as it is until you close the new one");
+    expect(tapping).not.toContain("Start from a soft shape");
+    const editing = text(renderToStaticMarkup(BoundaryControls({ drawn: 0, editing: true, onDrawNew() {}, corners: 6, corner: null, onClose() {}, onUndo() {}, onSoftShape() {}, onRemoveCorner() {}, onAddAfter() {}, onClear() {}, onDone() {} }) as React.ReactElement));
+    expect(editing).toContain("Draw a new line");
+    expect(editing).toContain("Drag the gate along the line to move it.");
+  });
+
+  it("slides the gate along a line by the arrow keys' meters, either way round", () => {
+    const loop = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+    const g = { x: 4, y: 0 };
+    expect(atAlong(loop, onLoop(g, loop).along + 1)).toEqual({ x: 5, y: 0 });
+    // back past the first corner: up the last side
+    expect(atAlong(loop, onLoop(g, loop).along - 5)).toEqual({ x: 0, y: 1 });
   });
 });

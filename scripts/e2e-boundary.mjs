@@ -1,0 +1,302 @@
+/*
+ * Lane 2, the boundary (Rye, 2026-12-02): the checks that drive the real
+ * screens for the land's line, on a desktop and on an emulated iPhone, and
+ * after each change read what the server holds and assert the edge:
+ *   - every fence row stands on the current line (inside it, no more than
+ *     FENCE_M in) and the line has fence all along it except at the gate;
+ *   - the gate sits on the line;
+ *   - everything placed stands inside the line;
+ *   - the map paints no fence row as a band of its own away from the hedge.
+ * The changes: a shape card in the Land tab, a corner dragged in the line
+ * editor (Rye's screenshot), one undo, the gate dragged along the line (with
+ * a mouse, and with a finger through real touch events), Draw my own tapping
+ * fresh corners over a line that is already there, and a shape chosen in
+ * "What the land tells us", whose Draw my own opens the design's line tool.
+ *
+ * Used by scripts/wedding-e2e.mjs on wedding X (desktop, with a fence row a
+ * household has promised) and wedding Z (phone). Set LANE2_SHOTS to a folder to
+ * keep a screenshot of each step.
+ */
+
+import { check, goStage, mapSvg, must, openLandPanel, press, tapMap, until, viewOf } from "./e2e-kit.mjs";
+
+const FENCE_M = 2.6;
+const GATE_M = 0.15;
+const GATE_GAP_M = 5;
+const REACH_M = 4;
+
+const isFence = (it) => (it.role === "fence-tree" || it.role === "fence-shrub") && it.at && /fence|hedge/.test(it.label);
+const corners = (land) => (land.boundary && land.boundary.length >= 3 ? land.boundary : [{ x: 0, y: 0 }, { x: land.widthM, y: 0 }, { x: land.widthM, y: land.depthM }, { x: 0, y: land.depthM }]);
+function segDist(p, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}
+const loopDist = (p, loop) => Math.min(...loop.map((a, i) => segDist(p, a, loop[(i + 1) % loop.length])));
+function inPoly(p, c) {
+  let inside = false;
+  for (let i = 0, j = c.length - 1; i < c.length; j = i++) {
+    if (c[i].y > p.y !== c[j].y > p.y && p.x < ((c[j].x - c[i].x) * (p.y - c[i].y)) / (c[j].y - c[i].y) + c[i].x) inside = !inside;
+  }
+  return inside;
+}
+const inside = (p, loop) => inPoly(p, loop) || loopDist(p, loop) < 0.06;
+
+/** Everything wrong with the design's edge, as the server holds it, in plain lines. */
+export function edgeProblems(plan) {
+  const land = plan.land;
+  const loop = corners(land);
+  const out = [];
+  const fence = plan.items.filter(isFence);
+  for (const it of fence) {
+    const a = it.at;
+    const b = it.row ?? a;
+    for (let k = 0; k <= 6; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / 6, y: a.y + ((b.y - a.y) * k) / 6 };
+      if (!inside(p, loop)) out.push(`"${it.label}" has a point outside the line`);
+      else if (loopDist(p, loop) > FENCE_M) out.push(`"${it.label}" stands ${loopDist(p, loop).toFixed(1)} m in from the line`);
+      else continue;
+      break;
+    }
+  }
+  if (fence.length) {
+    outer: for (let i = 0; i < loop.length; i++) {
+      const a = loop[i];
+      const b = loop[(i + 1) % loop.length];
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+      for (let k = 0; k < n; k++) {
+        const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+        if (Math.hypot(p.x - land.gate.x, p.y - land.gate.y) < GATE_GAP_M) continue;
+        if (Math.min(...fence.map((it) => segDist(p, it.at, it.row ?? it.at))) > REACH_M) {
+          out.push(`no fence near the line at ${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+          break outer;
+        }
+      }
+    }
+  }
+  if (loopDist(land.gate, loop) > GATE_M) out.push(`the gate is ${loopDist(land.gate, loop).toFixed(2)} m off the line`);
+  for (const it of plan.items) {
+    if (!it.at || isFence(it)) continue;
+    if (![it.at, ...(it.row ? [it.row] : []), ...(it.path ?? [])].every((p) => inside(p, loop))) out.push(`"${it.label}" is outside the line`);
+  }
+  return out;
+}
+
+const geometry = (plan) =>
+  plan.items
+    .map((i) => JSON.stringify([i.role, i.label, i.plantId, i.at, i.row, i.qty, i.area]))
+    .sort()
+    .join("\n");
+
+async function shot(page, name) {
+  const dir = process.env.LANE2_SHOTS;
+  if (!dir) return;
+  await page.screenshot({ path: `${dir}/${name}-${page.__phone ? "phone" : "desktop"}.png` });
+}
+
+/** Wait until the map has stopped moving on the screen (starting a tool scrolls it smoothly), then answer its box. */
+async function stillMap(page) {
+  const frame = mapSvg(page);
+  await frame.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  let was = null;
+  await page.waitForTimeout(300);
+  for (let still = 0, i = 0; still < 3 && i < 40; i++) {
+    await page.waitForTimeout(150);
+    const r = await frame.boundingBox();
+    still = r && was && Math.abs(r.x - was.x) < 0.5 && Math.abs(r.y - was.y) < 0.5 ? still + 1 : 0;
+    was = r;
+  }
+  return frame.boundingBox();
+}
+
+/** A drag: with the mouse on a desktop, with a finger (real touch events, so the page could scroll under it) on a phone. */
+async function drag(page, from, to, { mid } = {}) {
+  if (!page.__phone) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    if (mid) await mid();
+    await page.mouse.up();
+    return;
+  }
+  const cdp = await page.context().newCDPSession(page);
+  const at = (p) => [{ x: Math.round(p.x), y: Math.round(p.y), id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+  for (let i = 1; i <= 10; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at({ x: from.x + ((to.x - from.x) * i) / 10, y: from.y + ((to.y - from.y) * i) / 10 }) });
+    await page.waitForTimeout(16);
+  }
+  if (mid) await mid();
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/**
+ * A corner handle of the line editor and a point on the screen where a finger can take hold of it: its middle when it
+ * stands well inside the map frame, else the middle of the part of it the frame shows (a square's corners sit on the
+ * frame's own corners, and only a quarter of their handle shows).
+ */
+async function aCorner(page, n, rect) {
+  let edge = null;
+  for (let k = 1; k <= n; k++) {
+    const handle = page.getByRole("button", { name: new RegExp(`^Corner ${k} of ${n} of the property line`) });
+    const b = await handle.boundingBox();
+    if (!b) continue;
+    const x = b.x + b.width / 2;
+    const y = b.y + b.height / 2;
+    if (x > rect.x + 40 && x < rect.x + rect.width - 40 && y > rect.y + 40 && y < rect.y + rect.height - 40) return { k, x, y };
+    const x0 = Math.max(b.x, rect.x + 2);
+    const y0 = Math.max(b.y, rect.y + 2);
+    const x1 = Math.min(b.x + b.width, rect.x + rect.width - 2);
+    const y1 = Math.min(b.y + b.height, rect.y + rect.height - 2);
+    if (!edge && x1 - x0 >= 12 && y1 - y0 >= 12) edge = { k, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  }
+  return edge;
+}
+
+/** "Change the shape anyway", when picking a shape asks first. */
+async function anyway(page) {
+  const go = page.getByRole("button", { name: "Change the shape anyway", exact: true });
+  await page.waitForTimeout(300);
+  if (await go.count()) await press(page, go.first());
+}
+
+export async function boundaryChecks(page, ctx, sid, tag) {
+  const plan = async () => (await viewOf(ctx, sid)).plan;
+  const edge = async (what) => {
+    const p = await plan();
+    const wrong = edgeProblems(p);
+    must(!wrong.length, `${what}: ${wrong.length} problems, such as ${wrong.slice(0, 3).join("; ")}`);
+    // what the map paints: no fence row keeps a band of its own away from the one hedge along the line
+    const own = await page.locator("[data-wr-own-bands]").first().getAttribute("data-wr-own-bands").catch(() => null);
+    must(own === null || own === "0", `${what}: the map paints ${own} fence rows as bands of their own, away from the hedge along the line`);
+    return p;
+  };
+  const promised = async () => {
+    const v = await viewOf(ctx, sid);
+    return v.circle.claims.filter((c) => !c.releasedAt).map((c) => c.itemId);
+  };
+  const claimedBefore = await promised();
+  const stillPromised = async (what) => {
+    const p = await plan();
+    for (const id of claimedBefore) must(p.items.some((i) => i.id === id), `${what}: a promised item is gone`);
+  };
+
+  let afterSquare = null;
+  await check(`${tag} lane 2: Square from the Land tab: the fence, the gate and everything placed follow the new line`, page, async () => {
+    await goStage(page, "design");
+    await openLandPanel(page);
+    await press(page, page.locator('#land-body button[data-shape="square"]'));
+    await anyway(page);
+    await until(async () => (await plan()).land.boundary?.length === 4, 8000, "the square line to be kept");
+    await stillMap(page);
+    await page.waitForTimeout(400);
+    await shot(page, "1-square");
+    afterSquare = await edge("after Square");
+    await stillPromised("after Square");
+  });
+
+  await check(`${tag} lane 2: drag a corner in the line editor (a custom line): the fence follows it, nothing is left outside`, page, async () => {
+    await openLandPanel(page);
+    await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
+    const before = await plan();
+    const n = before.land.boundary.length;
+    const rect = await stillMap(page);
+    const c = await aCorner(page, n, rect);
+    must(c, `no corner of ${n} stands well inside the map frame to be grabbed`);
+    const toX = rect.x + rect.width / 2 > c.x ? 60 : -60;
+    const toY = rect.y + rect.height / 2 > c.y ? 40 : -40;
+    await drag(page, c, { x: c.x + toX, y: c.y + toY });
+    await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(before.land.boundary), 8000, "the dragged corner to be kept");
+    await page.waitForTimeout(700);
+    await shot(page, "2-custom-line");
+    await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the new line");
+    await edge("after a corner drag");
+    await stillPromised("after a corner drag");
+  });
+
+  await check(`${tag} lane 2: one undo puts the line, the fence, the gate and what moved back together`, page, async () => {
+    must(afterSquare, "no design as it stood after Square to compare with");
+    const undo = page.getByRole("button", { name: /^Undo: Moved a corner/ });
+    if (await undo.count()) await press(page, undo.first());
+    else {
+      await press(page, page.getByRole("button", { name: /^More choices/ }).first());
+      await press(page, page.getByRole("button", { name: /^Undo: moved a corner/ }).first());
+    }
+    await until(async () => JSON.stringify((await plan()).land.boundary) === JSON.stringify(afterSquare.land.boundary), 8000, "the line to come back");
+    await until(async () => geometry(await plan()) === geometry(afterSquare), 8000, "the fence and everything that moved to come back");
+    const p = await edge("after undo");
+    must(p.land.gate.x === afterSquare.land.gate.x && p.land.gate.y === afterSquare.land.gate.y, `the gate is at ${JSON.stringify(p.land.gate)}, not back at ${JSON.stringify(afterSquare.land.gate)}`);
+  });
+
+  await check(`${tag} lane 2: drag the gate along the line ${page.__phone ? "with a finger" : "with the mouse"}: it stays on the line, the fence opens there, the page does not scroll`, page, async () => {
+    // the line editor is still open; on a fresh page it is opened again
+    if (!(await page.locator("[data-wr-gate]").count())) {
+      await openLandPanel(page);
+      await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
+    }
+    const before = await plan();
+    const rect = await stillMap(page);
+    const g = page.locator("[data-wr-gate]").first();
+    const b = await g.boundingBox();
+    must(b && b.width >= 44 && b.height >= 44, `the gate's handle is ${b?.width}x${b?.height} px, smaller than a thumb`);
+    // a gate on a line that runs along the map's own edge shows half its handle: take hold of the half that shows
+    const x0 = Math.max(b.x, rect.x + 2);
+    const y0 = Math.max(b.y, rect.y + 2);
+    const x1 = Math.min(b.x + b.width, rect.x + rect.width - 2);
+    const y1 = Math.min(b.y + b.height, rect.y + rect.height - 2);
+    must(x1 - x0 >= 20 && y1 - y0 >= 20, "too little of the gate's handle shows to take hold of");
+    const from = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await drag(page, from, { x: from.x + 70, y: from.y }, { mid: () => shot(page, "3-gate-dragging") });
+    await until(async () => {
+      const now = (await plan()).land.gate;
+      return Math.hypot(now.x - before.land.gate.x, now.y - before.land.gate.y) > 1;
+    }, 8000, "the gate to move");
+    await page.waitForTimeout(500);
+    await shot(page, "3-gate-dragged");
+    if (page.__phone) must(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore) < 2, "the page scrolled under the finger that dragged the gate");
+    await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to open at the gate");
+    await edge("after the gate moved");
+    await press(page, page.getByRole("button", { name: "Done", exact: true }).first());
+  });
+
+  await check(`${tag} lane 2: Draw my own over a line that is there taps fresh corners, with a way back to moving the corners`, page, async () => {
+    await openLandPanel(page);
+    await press(page, page.locator('#land-body button[data-shape="own"]'));
+    await page.getByText("Your line stays as it is until you close the new one").first().waitFor();
+    must((await page.getByRole("button", { name: "Move the corners I have instead", exact: true }).count()) === 1, "no way back to moving the corners that are there");
+    for (const [x, y] of [[0.15, 0.2], [0.6, 0.1], [0.88, 0.45], [0.7, 0.88], [0.18, 0.8]]) await tapMap(page, x, y);
+    await press(page, page.getByRole("button", { name: "Close the line", exact: true }));
+    await until(async () => (await plan()).land.boundary?.length === 5, 8000, "the new five cornered line to be kept");
+    await page.waitForTimeout(600);
+    await shot(page, "4-drawn-own");
+    await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the new line");
+    await edge("after Draw my own");
+    await stillPromised("after Draw my own");
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    if (await done.count()) await press(page, done.first());
+  });
+
+  await check(`${tag} lane 2: What the land tells us has the shape cards: Oval there follows the same rules, and Draw my own opens the line tool`, page, async () => {
+    await goStage(page, "place");
+    const cards = page.getByRole("group", { name: "The shape of your land" });
+    await cards.waitFor();
+    await cards.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await press(page, cards.locator('button[data-shape="oval"]'));
+    await anyway(page);
+    await until(async () => (await plan()).land.boundary?.length === 16 && (await plan()).land.boundarySoft === true, 8000, "the oval to be kept");
+    await page.getByText(/Your land is now an oval\./).first().waitFor();
+    await page.waitForTimeout(300);
+    await shot(page, "5-place-shapes");
+    await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the oval");
+    await edge("after Oval in What the land tells us");
+    await press(page, cards.locator('button[data-shape="own"]'));
+    await page.waitForURL(/\/design/);
+    await page.getByText("Your line stays as it is until you close the new one").first().waitFor();
+    await shot(page, "5-place-draw-own");
+    await press(page, page.getByRole("button", { name: "Cancel", exact: true }).first());
+  });
+}
