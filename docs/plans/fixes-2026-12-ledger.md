@@ -1,0 +1,113 @@
+# Fixes round, December 2026: the ledger
+
+One source of truth for this round. The coordinator session owns this file (branch `claude/lanes-sessions-fixes-coord-e63498`). Lanes read it and report back to the coordinator; they do not edit it.
+
+Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A measurement is a claim about that moment: re-check anything you act on.
+
+## What Rye sent (2026-12-02, his words)
+
+| # | His words | Lane |
+|---|---|---|
+| R1 | "story background not working" / "same with book, background brokne" / "also broken background" (Speaking) | 1 |
+| R2 | (nav item of two emoji and an ampersand) "just change this to 'media'" | 1 |
+| R3 | "button broken 'Book inspired template'" (Start from the layout in the books) | 3 |
+| R4 | "I want to make this map full screen option" | 3 |
+| R5 | "I get weird hedges that aren't on the boundary when I make custom boundaries." | 2 |
+| R6 | "when I manually change the gate should be movable too." | 2 |
+| R7 | "I want to be able to pick the land here (either manually set the boundaries or choose from one of the options we have)." (in What the land tells me) | 2 |
+| R8 | "all of these need to be tested e2e they're not working well, test them all out and give a better section for adding things like houses, and custom shaped water features and custom shaped swales, healing wholes, etc..." (A row / An area / A line / A child's tree / A note) | 4 |
+| R9 | "let's move this to a new area as custom features" (By ruling body) | 4, waits on Q1 |
+| R10 | "the design when I'm doing it for a wedding should be as fully functional as the other design tool (including guild support, water bodies, and more)." | 5 |
+| R11 | "have a 'wedding registry' tab on each item that will show it there so it's all in one place and the design details is where the guilds and such can go, and the wedding registry tab comes and goes whether they're doing an open design or doing it for a wedding (which is the main way we're building and all functions should be in the wedding process)." | 5 |
+| R12 | "I want this to then also generate a beautiful reading of our love story together and how our gene keys compliment, so find some sources for this the same way ChatGPT is just able to give massive readouts of our story, we want to generate something similar, inspired by the anastasia's cannon and our love story and how we can go about co-creating our space of love together with our unique designs." | 6b, waits on Q3 |
+| R13 | "I also want to see the human design charts and where we come together (what lines we complete in each other) and what lines are still open" | 6a |
+| R14 | "I want this to give me a lot more practical stuff - my partner had to have CHATGPT decode this, I want this portal to do it for us and make it interactive and fun to use." | 6a |
+| R15 | "let's give both names to the lines with these descriptions" (Investigator, Hermit, Martyr, Opportunist, Heretic, Role Model) | 6a |
+| R16 | "too much jargon and not enough practical support for the user" (the credits block under the charts) | 6a |
+
+## Root causes found by the scouts (hypotheses until a lane reproduces them)
+
+- **R1.** Not missing images (all return 200). Since `61cc9f8` (2026-11-22) `client/index.html:20` gives `html` its own background, so `body`'s opaque `bg-background` (`client/src/index.css:132`) paints as a box over the `-z-10` painting of every page built on `ParallaxPage`. Night routes already work around it (`index.css:804`). Affected: `/journey`, `/book`, `/speaking`, and also `/blog`, `/blog/*`, `/resources`. No test looks at what is painted.
+- **R2.** `client/src/components/Layout.tsx:23`; the `NavLabel` helper (`:88-96`) and the sr-only text (`:216-220`) become redundant.
+- **R3.** `.wr-btn` is `white-space: nowrap` with wide letter spacing (`client/src/styles/wedding.css:105-132`): a 34 character label is wider than its column and is clipped. The click itself reads as sound. Other long labels share it.
+- **R4.** The third map button is "See the whole land" (resets zoom, greyed when not zoomed), drawn with a fullscreen icon (`map/MapFrame.tsx:251`). No fullscreen mode exists.
+- **R5, R6, R7 are one cause.** The fence is stored as fixed rows made once from the outline at creation (`shared/wedding/land.ts` `fenceDrafts`); a boundary change only clamps items to the rectangle frame (`shared/wedding/apply.ts:453-512`). The traced and edited line steps send no gate (`plan/helpers.ts` near `:1005`); the gate has no handle (`map/places.tsx`). "Draw my own" opens the corner editor when a line exists and never lets a person tap new corners (`plan/DesignStage.tsx:804-805`). The shape picker is mounted only in the design's Land tab (`plan/LandPanel.tsx:141`).
+- **R8.** No script presses any of the five tools. Confirmed by reading: A child's tree is dead with an empty palette (`DesignStage.tsx:840` returns before the child branch at `:847`); A row and An area refuse anything that is not a plant and open with no default; An area is always a fixed oval; A line is forced to a path; a dead branch in `onMapItem`. Nothing can have a free drawn closed shape: items carry only `area {w,h}` or an open `path` (`shared/wedding/types.ts:204-210`).
+- **R10.** One `DesignStage` for every kind. Wedding mode is already the larger. What he met: guilds are offered only once "Which plant" is chosen (`plan/ItemPanel.tsx:96`); water sits low in the wedding palette (`plan/helpers.ts:534`); a wedding gets no starters (`pages/wedding/New.tsx`).
+- **R11.** Details / Land / Grow are tabs of the whole design, not of an item (`plan/StageTabs.tsx:18`). The gift fields are inline in `ItemPanel.tsx:350-370`. A per item tab strip inside `ItemPanel` is the move; the phone sheet inherits it.
+- **R12 to R16.** 26 activations are computed, 8 are shown. No bodygraph drawing exists here or in village-os. No 64 key names in either repo. No language model is called by this server. Five printed sentences promise that chart data never leaves the phone (`shared/wedding/love/copy.ts:22,81,83,108`, `Charts.tsx:17-19`). Tests pin hedged wording and forbid "you" (`server/wedding/loveGeneKeys.test.ts:137-139`, `server/wedding/love.test.ts:414-419`).
+
+## Lanes
+
+| Lane | Work | Model | Wave | State |
+|---|---|---|---|---|
+| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | dispatched |
+| 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | dispatched |
+| 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | dispatched |
+| 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a section for houses, water and earthworks | Opus | 2, after lane 2 lands | held on lane 2 and Q1, Q2 |
+| 5 item-panel | R10, R11 | Opus | 2 | held on machine room; builds on defaults Q5, Q6 |
+| 6a charts-practical | R13 to R16, no outside service | Opus | 2 | held on machine room; builds on default Q4 |
+| 6b reading | R12 | Opus | 3 | held on Q3 (a key and a privacy change are Rye's) |
+| 7 closing-proof | walks the live site as Rye did; wrote none of it | Sonnet | after each wave | not started |
+
+## File ownership (two names on one file means named, disjoint hunks)
+
+| File | Lane |
+|---|---|
+| `client/index.html`, `client/src/index.css`, `client/src/components/ParallaxPage.tsx`, `client/src/components/Layout.tsx`, `server/layoutCss.test.ts`, `scripts/a11y.mjs` | 1 |
+| `shared/wedding/land.ts`, `shared/wedding/apply.ts`, `plan/ShapePicker.tsx`, `plan/corner.ts`, `plan/LandPanel.tsx`, `journey/PlaceStage.tsx`, `map/places.tsx`, `map/LandMap.tsx`, `map/model.ts` | 2 (lane 4 takes them over after lane 2 lands) |
+| `plan/helpers.ts` | 2: the land and boundary steps. 5 (wave 2): `paletteFor`, `startLayout`, `noGifts` |
+| `plan/DesignStage.tsx` | 2: boundary tool and `onStart("boundary")` only. 3: none (CSS only; if a label must change, report it). 4 and 5 in wave 2 |
+| `map/MapFrame.tsx`, `client/src/styles/wedding.css` | 3 |
+| `plan/ToolPicker.tsx`, `plan/EditorMap.tsx`, `shared/wedding/types.ts`, `shared/wedding/steps.ts` | 4 |
+| `plan/ItemPanel.tsx`, `plan/StageTabs.tsx`, `plan/ListView.tsx`, `pages/wedding/New.tsx`, `circle/Registry.tsx` | 5 |
+| `client/src/components/wedding/love/**`, `shared/wedding/love/**`, `server/wedding/love*.test.ts` | 6 |
+| `server/wedding/plan.test.ts` | shared: each lane adds its own `describe` block at the end and edits only assertions its change breaks |
+| `scripts/space-e2e.mjs`, `scripts/wedding-e2e.mjs`, `scripts/e2e-kit.mjs` | shared: each lane adds its own checks; lane 2 owns boundary checks, lane 3 the map frame, lane 4 the tools |
+
+## Resources
+
+- **Ports (measured 2026-12-04: 3026, 3153, 3307 in use by other work).** Lane 1: 3411. Lane 2: 3412. Lane 3: 3413. Lane 4: 3414. Lane 5: 3415. Lane 6: 3416. Lane 7: 3417. A lane owns its port and its own process ids and nothing else.
+- **Machine (measured 2026-12-04).** Commit charge 68.5 of 91.1 GB, 2.2 GB of RAM free, 23 node processes, an Amora session running. Ceiling for this round: three writing lanes at once.
+- **Disk.** 31 GB free on C; 108 git worktrees on this repository.
+
+## Gates (enumerate `.github/workflows/`, never trust this list: one file there today, `checks.yml`)
+
+`pnpm check`; `pnpm test` (includes the copy rules); `pnpm build`; `node scripts/a11y.mjs`; `node scripts/wedding-e2e.mjs`; `node scripts/tapmap.mjs`; `node scripts/space-e2e.mjs`. Each end to end script needs a fresh server start (five new designs an hour per address).
+
+A lane runs: types, its own test files, the two copy rule tests, and the end to end lane that covers its change, on its own port. It does not run every script: CI runs the whole set once on the pull request. The landing bar is no worse than main.
+
+## Landing queue
+
+1. Lane 1 (touches nothing the others touch).
+2. Lane 3.
+3. Lane 2. Lanes 4 and 5 are cut from main after it.
+4. Wave 2 in the order they finish, lane 4 last of the designer lanes.
+
+Each lane opens a pull request and does not merge. The coordinator reads CI on that exact commit, merges with a merge commit, checks the live build, then the closing-proof lane measures the behaviour on the live site.
+
+## Rulings (append only; Rye's words in brackets)
+
+- R-0 (2026-11-25, standing): [you don't need permission for PR's and pushes to live on my own site, build directly and freely.] Covers code and deploys on multiplayer.earth. Not money, messages, credentials or other sites.
+- R-0a (2026-12-04): [Your job is just the coordinator and you'll be sending lower level lanes on the fixes (opus or sonnet depending on the tasks).]
+
+## Open questions to Rye, each with the default the build proceeds on
+
+- Q1. "Custom features": the coordinator's reading is a new palette section named Custom features that holds the ruling body picker and the free drawn things (R8). Default: build that.
+- Q2. "healing wholes": not a term in the code or the plans. Default: a free drawn shape a person names themselves, so it covers whatever he means.
+- Q3. The reading (R12) sends chart positions and the love story to a model service, which five printed promises forbid today, and needs a paid key. Default: opt in per couple, never the birth date, time or town; built last; off until Rye sets a key.
+- Q4. Wording in the charts: the tests forbid "you" and require "In Human Design, ... is said to". Default: speak to the person directly, show both line names on every sphere including Attraction, Core and EQ, one short line that this is a lens and not a verdict, health and money claims stay out.
+- Q5. The registry tab on an open design with a planting day. Default: the same tab, named for the planting day; hidden on an open design with no planting day.
+- Q6. Starters for a wedding. Default: offer the same starters a land design gets.
+
+## Blockers
+
+None.
+
+## What the coordinator got wrong
+
+- Briefed a scout that the nav emoji was a clapper; it is a film projector. No effect on the work.
+
+## Changelog
+
+- 2026-12-04: ledger opened at `0b9fd60`. Four read only scouts reported. Wave 1 dispatched: lanes 1, 2, 3.
