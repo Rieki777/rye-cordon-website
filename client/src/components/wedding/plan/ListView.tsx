@@ -23,6 +23,7 @@ import {
   layerPlantItem,
   lineItem,
   lineWords,
+  noGifts,
   landmarkWord,
   onLand,
   paletteFor,
@@ -78,11 +79,12 @@ function kindWords(it: Item, design: DesignKind): string {
 }
 
 /** "Open to guests", "3 of 12 taken", "Not offered". */
-function giftStatus(item: Item, claims: ClaimLike[]): string {
-  if (!item.gift.open) return "Not offered to guests";
+/** Whether it is offered, and how much of it is taken. An open design with a planting day says it of its circle, never of guests. */
+function giftStatus(item: Item, claims: ClaimLike[], land = false): string {
+  if (!item.gift.open) return land ? "Not open to the circle" : "Not offered to guests";
   const left = leftToClaim(item, claims);
   const taken = item.qty - left;
-  if (taken <= 0) return item.gift.talkFirst ? "Open, with a talk first" : "Open to guests";
+  if (taken <= 0) return item.gift.talkFirst ? "Open, with a talk first" : land ? "Open to the circle" : "Open to guests";
   if (left <= 0) return "All taken";
   return `${taken} of ${item.qty} taken`;
 }
@@ -127,7 +129,7 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
             {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
             {". "}
             {it.when === "day" ? `${ROLE_KIND[it.role] === "plant" ? words.first : words.firstThing}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
-            {words.land ? "" : ` ${giftStatus(it, claims)}.`}
+            {noGifts(plan) ? "" : ` ${giftStatus(it, claims, words.land)}.`}
             {it.growing ? ` ${growingLabel(it.growing)}.` : ""}
           </p>
           )}

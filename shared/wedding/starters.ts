@@ -3,14 +3,16 @@
  * whole hectare in the books' layout. Each one is a name, one warm line, a
  * size and a way to make its items for a climate, built only from our own
  * plant library so every plant suits the land it is for. Pure and
- * deterministic: no clock, no randomness, no network. Nothing a starter
- * makes is offered as a gift. From the small yard up, a starter's land is an
+ * deterministic: no clock, no randomness, no network. In a land design
+ * nothing a starter makes is offered as a gift; a wedding (or a couple already
+ * together) begun from a starter gets the same things as gifts its guests can
+ * bring, the way the books' layout gives them (`starterItems`). From the small yard up, a starter's land is an
  * irregular, softly curved piece of land, never a square, and what is laid
  * out on it follows its line.
  */
 
 import type { ItemIn } from "./steps";
-import { booksLayout, forLandDesign, organicLand, plantsForLayer, type OrganicLand } from "./land";
+import { booksLayout, forLandDesign, forTogether, organicLand, plantsForLayer, type OrganicLand } from "./land";
 import { onTheLand } from "./geometry";
 import { plantById, plantPlural, withZone, type Plant } from "./plants";
 import { youngForestMix } from "./polyculture";
@@ -219,5 +221,29 @@ export const STARTERS: Starter[] = [
     itemsFor: () => [],
   },
 ];
+
+/** Which kind of design a starter is laid out for. */
+export type StarterKind = "wedding" | "together" | "land";
+
+/**
+ * What a starter puts on the land for each kind of design. A land design gets
+ * `itemsFor`, with nothing offered as a gift. A wedding gets the books' layout
+ * as the books give it, with its gifts open to guests and its gifts with no
+ * spot (the work parties, the feast, the music, the crown), the same as
+ * "Start from the layout in the books"; a couple already together gets that
+ * with no wedding in any name or note. The pot's tree and the plant at its feet
+ * are gifts in a wedding too, the way every plant of the books' layout is, and
+ * so is the young forest garden laid between the fruit trees.
+ */
+export function starterItems(starter: Pick<Starter, "id" | "itemsFor">, land: Land, kind: StarterKind = "land"): ItemIn[] {
+  if (kind === "land") return starter.itemsFor(land);
+  if (starter.id === "bare") return [];
+  if (starter.id === "pot") return onePot(land).map((i) => ({ ...i, gift: { open: true } }));
+  const laid = booksLayout(withZone(land));
+  const base = kind === "together" ? forTogether(laid) : laid;
+  // the young forest garden is plants, like the books' trees and rows: in a wedding it is a gift guests can bring
+  // (for the fall, when it is planted), not the one thing of the starter's plants left closed
+  return withYoungGarden(land, base).map((i, n) => (n < base.length ? i : { ...i, gift: { open: true } }));
+}
 
 export const starterById = (id: string | null | undefined): Starter | undefined => STARTERS.find((s) => s.id === id);

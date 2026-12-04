@@ -3087,3 +3087,297 @@ describe("tiles from the map's own painting", () => {
     for (const look of BUILDING_LOOKS) expect(renderToStaticMarkup(h(LookPicture, { look })), look).toContain("data-sprite=");
   });
 });
+
+/* ---------------- lane 5: the item's own tabs, the guild pointer, starters for a wedding ---------------- */
+
+import { GUILD_POINTER, GUILD_STEP, itemTabs, noGuildLine } from "../../client/src/components/wedding/plan/ItemPanel";
+import { laidSoFar, landAsBegun, landTied, sendSteps, starterOnLandSteps, starterSteps } from "../../client/src/components/wedding/journey/newBody";
+import { STARTER_HELD, letRunGo, runStarter, stoppedWords, withTimeLimit } from "../../client/src/components/wedding/journey/WeddingStarters";
+import { STARTERS, starterById, starterItems } from "../../shared/wedding/starters";
+import { defaultLand } from "../../shared/wedding/land";
+import { ROLE_KIND as LANE5_KIND, type Land } from "../../shared/wedding/types";
+import type { Step } from "../../shared/wedding/steps";
+
+describe("lane 5: an item's design details and its registry", () => {
+  const kinds = () => {
+    const wedding = demoDocs();
+    const together = demoDocs();
+    together.plan.couple = { ...together.plan.couple, together: true };
+    const open = landDocs();
+    const called = landDocs();
+    called.plan.plantingDay = true;
+    return { wedding, together, open, called };
+  };
+  const anItem = (d: Docs) => d.plan.items.find((i) => i.role === "orchard") ?? d.plan.items.find((i) => i.id === "pear1")!;
+  const panelHtml = (d: Docs, item: Item, extra: Record<string, unknown> = {}) =>
+    drawFor(h(ItemPanel, { item, plan: d.plan, seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {}, onGuild: () => {}, ...extra }), d);
+  /** the markup of one of the item's tab panels */
+  const panelOf = (html: string, tab: "design" | "registry") => {
+    const m = html.match(new RegExp(`<div[^>]*data-item-panel="${tab}"[\\s\\S]*?(?=<div[^>]*data-item-panel=|<div[^>]*data-item-foot)`));
+    return m ? m[0] : null;
+  };
+  const tabNames = (html: string) => Array.from(html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)).map((m) => m[1]);
+
+  it("names the registry tab for each kind of design, and leaves it out of an open design with no planting day", () => {
+    const k = kinds();
+    expect(itemTabs(k.wedding.plan)).toEqual({ tabs: ["design", "registry"], names: { design: "Design details", registry: "Wedding registry" } });
+    expect(itemTabs(k.together.plan)).toEqual({ tabs: ["design", "registry"], names: { design: "Design details", registry: "Gift registry" } });
+    expect(itemTabs(k.called.plan)).toEqual({ tabs: ["design", "registry"], names: { design: "Design details", registry: "Planting day" } });
+    expect(itemTabs(k.open.plan)).toEqual({ tabs: ["design"], names: { design: "Design details" } });
+    // the one rule for whether a design has gifts at all decides it
+    for (const d of Object.values(k)) expect(itemTabs(d.plan).tabs.includes("registry")).toBe(!noGifts(d.plan));
+  });
+
+  it("draws the two tabs in the panel itself, and only the details where there is no registry", () => {
+    const k = kinds();
+    expect(tabNames(panelHtml(k.wedding, anItem(k.wedding)))).toEqual(["Design details", "Wedding registry"]);
+    expect(tabNames(panelHtml(k.together, anItem(k.together)))).toEqual(["Design details", "Gift registry"]);
+    expect(tabNames(panelHtml(k.called, anItem(k.called)))).toEqual(["Design details", "Planting day"]);
+    const open = panelHtml(k.open, anItem(k.open));
+    expect(tabNames(open)).toEqual([]);
+    expect(open).not.toContain('data-item-panel="registry"');
+    expect(open).toContain('data-item-panel="design"');
+  });
+
+  it("keeps every gift field in the registry tab and none in the details", () => {
+    const k = kinds();
+    const GIFT_WORDS = [/As a gift/, /Guests can bring this/, /Talk with us first/, /Talk it over first/, /Open to the circle/, /Where to find it/, /A line for whoever brings it/, /The day, if it has one/, /already being brought/, /For the planting day/];
+    for (const [name, d] of Object.entries(k)) {
+      for (const item of [anItem(d), ...d.plan.items.filter((i) => LANE5_KIND[i.role] === "gift").slice(0, 1)]) {
+        const html = panelHtml(d, item, { taken: 2 });
+        const details = panelOf(html, "design");
+        expect(details, `${name} ${item.id}`).not.toBeNull();
+        for (const w of GIFT_WORDS) expect(text(details!), `${name} ${item.id} ${w}`).not.toMatch(w);
+        if (name === "open") continue;
+        const registry = panelOf(html, "registry");
+        expect(registry, name).not.toBeNull();
+        expect(text(registry!), name).toMatch(name === "called" ? /Open to the circle/ : /Guests can bring this/);
+        expect(text(registry!), name).toMatch(/A line for whoever brings it/);
+        // nothing about the design is in the registry
+        for (const w of [/What we call it/, /Its name/, /Which plant/, /Variety/, /Where it stands/, /Duplicate/]) expect(text(registry!), `${name} ${w}`).not.toMatch(w);
+      }
+    }
+  });
+
+  it("says who is bringing it and how many, and links to its own page in the registry", () => {
+    const d = demoDocs();
+    const item = anItem(d);
+    d.circle.claims = [];
+    const html = panelHtml(d, { ...item, qty: 3 }, { taken: 2 });
+    const reg = text(panelOf(html, "registry")!);
+    expect(reg).toMatch(/2 of 3 are already being brought/);
+    expect(html).toContain(`href="/w/test/circle/${item.id}"`);
+    expect(reg).toContain("See it in the registry");
+    const together = demoDocs();
+    together.plan.couple = { ...together.plan.couple, together: true };
+    expect(text(panelOf(panelHtml(together, anItem(together)), "registry")!)).not.toMatch(/wedding/i);
+    const called = landDocs();
+    called.plan.plantingDay = true;
+    const land = text(panelOf(panelHtml(called, anItem(called)), "registry")!);
+    expect(land).toContain("See it in the circle");
+    expect(land).not.toMatch(NO_WEDDING);
+  });
+
+  it("points to the guild on a tree that could hold one, before its plant is chosen", () => {
+    for (const d of [demoDocs(), landDocs()]) {
+      const tall: Item = { ...anItem(d), id: "tall1", role: "layer-plant", layer: 1, plantId: undefined, custom: undefined, label: "A tall tree", row: undefined, area: undefined, at: { x: 40, y: 40 } };
+      d.plan.items.push(tall);
+      const details = text(panelOf(panelHtml(d, tall), "design")!);
+      expect(details).toContain(GUILD_POINTER);
+      expect(details).toContain("Choose which plant");
+      // a herb is never the heart of a guild, so it gets no pointer
+      const herb: Item = { ...tall, id: "herb1", layer: 5, label: "An herb" };
+      expect(text(panelHtml(d, herb))).not.toContain(GUILD_POINTER);
+      // once its plant is chosen, the guild is offered near the top: before the fields about how it comes and where it stands
+      const apple: Item = { ...tall, id: "tall2", plantId: "apple" };
+      const withPlant = text(panelOf(panelHtml(d, apple), "design")!);
+      expect(withPlant).not.toContain(GUILD_POINTER);
+      expect(withPlant).toMatch(/Want the apple guild\?/);
+      expect(withPlant.indexOf("Want the apple guild?")).toBeLessThan(withPlant.indexOf("Variety"));
+    }
+  });
+
+  it("offers a wedding and a couple already together the starters a land design gets", () => {
+    for (const together of [false, true]) {
+      const d = demoDocs();
+      d.plan.items = [];
+      d.circle.claims = [];
+      if (together) d.plan.couple = { ...d.plan.couple, together: true };
+      const t = tx(drawFor(h(DesignStage), d));
+      // bare land is the card that keeps their land as it is; the other four bring their own
+      for (const st of STARTERS) expect(t, st.name).toContain(st.id === "bare" ? "Start with bare land" : st.name);
+      expect(t).toContain("Start from the layout in the books");
+    }
+  });
+
+  it("lays a starter out in a wedding as things guests can bring, the way the books' layout is", () => {
+    const d = demoDocs();
+    for (const kind of ["wedding", "together", "land"] as const) {
+      for (const st of STARTERS) {
+        const steps = starterSteps(st, "temperate", { kind, base: d.plan.land });
+        const items = steps.flatMap((s) => ("items" in s ? s.items : []));
+        if (st.id === "bare") {
+          expect(items, `${kind} ${st.id}`).toEqual([]);
+          continue;
+        }
+        const open = items.filter((i) => i.gift.open);
+        if (kind === "land") expect(open, `${kind} ${st.id}`).toEqual([]);
+        else expect(open.length, `${kind} ${st.id}`).toBeGreaterThan(0);
+        if (kind === "together") expect(JSON.stringify(items), st.id).not.toMatch(/wedding/i);
+      }
+    }
+    // a wedding's yard has the wedding's own gifts with no spot on the land (the feast, the music)
+    const yard = starterSteps(starterById("yard")!, "temperate", { kind: "wedding", base: d.plan.land }).flatMap((s) => ("items" in s ? s.items : []));
+    expect(yard.some((i) => i.role === "feast")).toBe(true);
+  });
+
+  it("knows a land still as it began from one someone has drawn or placed", () => {
+    const d = demoDocs();
+    const fresh = { ...d.plan.land, ...defaultLand(d.plan.id), places: [], image: undefined, fit: undefined };
+    expect(landAsBegun(fresh, d.plan.id)).toBe(true);
+    expect(landAsBegun({ ...fresh, widthM: fresh.widthM + 3 }, d.plan.id)).toBe(false);
+    expect(landAsBegun({ ...fresh, boundary: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }, d.plan.id)).toBe(false);
+  });
+});
+
+describe("lane 5: a starter that stops part way says so, and the young garden is a gift too", () => {
+  const ok = async () => ({});
+  it("sends the steps in order and stops at the first one refused", async () => {
+    const sent: string[] = [];
+    const steps = [{ step: "land.set" }, { step: "items.replace", items: [1, 2, 3] }, { step: "item.addMany", items: [4, 5] }] as unknown as Step[];
+    const next = await sendSteps(steps, 0, async (s) => (sent.push(s.step), s.step === "item.addMany" ? null : {}));
+    expect(next).toBe(2);
+    expect(sent).toEqual(["land.set", "items.replace", "item.addMany"]);
+    expect(await sendSteps(steps, 2, ok)).toBe(3);
+    expect(laidSoFar(steps, 2)).toEqual({ laid: 3, total: 5 });
+  });
+
+  it("tells the person how far it got, and never says nothing is lost once something changed", () => {
+    const steps = [{ step: "land.set" }, { step: "items.replace", items: new Array(400).fill(0) }, { step: "item.addMany", items: new Array(50).fill(0) }] as unknown as Step[];
+    const name = "A full hectare";
+    expect(stoppedWords({ name, steps, next: 0 }).says).toBe("A call did not go through. I could not lay out A full hectare just now. Nothing on your design changed.");
+    expect(stoppedWords({ name, steps, next: 1 }).says).toBe("A call did not go through. Your land now has the size and shape of A full hectare, but I could not lay out its things yet.");
+    const part = stoppedWords({ name, steps, next: 2 });
+    expect(part.says).toBe("A call did not go through. I laid out 400 of the 450 things in A full hectare. The other 50 are not on your land yet.");
+    for (const n of [1, 2]) expect(stoppedWords({ name, steps, next: n }).says).not.toMatch(/nothing is lost|nothing on your design changed/i);
+    // started again over a partial layout and refused before its first item call: the things laid before are still there
+    expect(stoppedWords({ name, steps, next: 1 }, 400).says).toBe(
+      "A call did not go through. Your land has the size and shape of A full hectare, and the 400 things laid out before are still on it. The things of A full hectare are not laid out yet.",
+    );
+    expect(stoppedWords({ name, steps, next: 0 }, 400).says).toBe("A call did not go through. Nothing changed: the 400 things laid out before are still on your land.");
+    // a call that never answered is said as that, not as refused
+    expect(stoppedWords({ name, steps, next: 1, silent: true }).says).toMatch(/^A call did not answer within 45 seconds, so I stopped waiting for it\. It may still go through\. Your land now has/);
+  });
+
+  it("stops waiting for a call that never answers, and keeps the run stopped so the person is told", async () => {
+    let silent = 0;
+    const never = () => new Promise<unknown>(() => {});
+    expect(await withTimeLimit(never, 20, () => silent++)({ step: "land.set" } as unknown as Step)).toBeNull();
+    expect(silent).toBe(1);
+    expect(await withTimeLimit(async () => ({ ok: 1 }), 1000, () => silent++)({ step: "land.set" } as unknown as Step)).toEqual({ ok: 1 });
+    expect(silent).toBe(1);
+    const steps = [{ step: "land.set" }, { step: "items.replace", items: [1] }] as unknown as Step[];
+    let n = 0;
+    await runStarter("silentplan", "A small yard", steps, 0, () => (n++ === 0 ? Promise.resolve({}) : never()), 20);
+    const d = demoDocs();
+    d.plan.id = "silentplan";
+    try {
+      const t = tx(drawFor(h(DesignStage), d));
+      expect(t).toContain("A call did not answer within 45 seconds");
+      expect(t).toContain("Finish laying it out");
+    } finally {
+      letRunGo("silentplan");
+    }
+  });
+
+  it("takes the books' layout and bare land out of play while a run is held, and says why", async () => {
+    const d = demoDocs();
+    d.circle.claims = [];
+    d.plan.items = [];
+    const before = drawFor(h(DesignStage), d);
+    expect(before).not.toContain(STARTER_HELD);
+    await runStarter(d.plan.id, "A small yard", [{ step: "land.set" }, { step: "items.replace", items: [1] }] as unknown as Step[], 0, async (s) => (s.step === "land.set" ? {} : null));
+    try {
+      const html = drawFor(h(DesignStage), d);
+      for (const name of ["Start from the layout in the books", "Start with bare land"]) {
+        const b = html.match(new RegExp(`<button[^>]*>(?:(?!</button>)[\s\S])*${name}(?:(?!</button>)[\s\S])*</button>`))?.[0] ?? "";
+        expect(b, name).toMatch(/\sdisabled=""/);
+      }
+      expect(text(html).split(STARTER_HELD).length - 1).toBe(2);
+    } finally {
+      letRunGo(d.plan.id);
+    }
+  });
+
+  it("keeps the starting page, with its notice and the ways on, after a run stops part way, though things are already on the land", async () => {
+    const d = demoDocs();
+    d.circle.claims = [];
+    const steps = starterSteps(starterById("hectare")!, d.plan.land.climate, { kind: "wedding", base: d.plan.land });
+    let calls = 0;
+    await runStarter(d.plan.id, "A full hectare", [...steps, ...steps.slice(1).map((s) => ({ ...s, step: "item.addMany" }) as Step)], 0, async () => (++calls <= 2 ? {} : null));
+    try {
+      // the demo design already has things on it: without the run held, it would open on the map
+      expect(d.plan.items.length).toBeGreaterThan(0);
+      const t = tx(drawFor(h(DesignStage), d));
+      expect(t).toContain("Or begin with a starter");
+      expect(t).toMatch(/A call did not go through\. I laid out \d+ of the \d+ things in A full hectare\. The other \d+ are not on your land yet\./);
+      for (const b of ["Finish laying it out", "Start it again", "Keep what is there"]) expect(t).toContain(b);
+      expect(t).not.toMatch(/nothing is lost/i);
+    } finally {
+      letRunGo(d.plan.id);
+    }
+    // once the person says, the design opens as it is
+    expect(tx(drawFor(h(DesignStage), d))).not.toContain("Or begin with a starter");
+  });
+
+  it("lays the young forest garden out as a gift in a wedding, as every plant of the starter is, and closed in an open design", () => {
+    const d = demoDocs();
+    for (const kind of ["wedding", "together", "land"] as const) {
+      const items = starterSteps(starterById("hectare")!, "temperate", { kind, base: d.plan.land }).flatMap((s) => ("items" in s ? s.items : []));
+      const young = items.filter((i) => i.style === "young-forest");
+      expect(young.length, kind).toBe(1);
+      expect(young[0].gift.open, kind).toBe(kind !== "land");
+    }
+  });
+
+  it("keeps the place a couple found when a starter brings its size, and keeps land tied to the ground as it is", () => {
+    const d = demoDocs();
+    const found = { ...d.plan.land, ...defaultLand(d.plan.id), places: [], image: undefined, fit: undefined, hemisphere: "S" as const, zone: 9, facts: { zone: 9 } as Land["facts"] };
+    expect(landAsBegun(found, d.plan.id)).toBe(true);
+    const [set] = starterSteps(starterById("yard")!, found.climate, { kind: "wedding", base: found });
+    expect(set.step).toBe("land.set");
+    // only the size, the line and the gate go: the hemisphere and the zone of the place found stay
+    expect(set).not.toHaveProperty("hemisphere");
+    expect(set).not.toHaveProperty("zone");
+    expect((set as { climate?: string }).climate).toBe(found.climate);
+    // walked or pictured land is the real land: a starter lays only its things on it, and asks first
+    const walked = { ...found, fit: { v: 1, lat0: 0, lon0: 0, mx: 1, my: 1, k: 1, theta: 0, sepM: 10, at: "2026-12-01" } } as Land;
+    expect(landTied(walked)).toBe(true);
+    expect(landAsBegun(walked, d.plan.id)).toBe(false);
+    // the ask says the yard, the quarter acre and the hectare lay the same layout on such land: true
+    const same = ["yard", "quarter", "hectare"].map((id) => JSON.stringify(starterOnLandSteps(starterById(id)!, walked, "wedding")));
+    expect(new Set(same).size).toBe(1);
+    const on = starterOnLandSteps(starterById("hectare")!, walked, "wedding");
+    expect(on.map((s) => s.step)).toEqual(["items.replace"]);
+    expect(on.flatMap((s) => ("items" in s ? s.items : []))).toEqual(starterItems(starterById("hectare")!, walked, "wedding"));
+  });
+
+  it("promises a guild only where I know one, and says plainly when I do not", () => {
+    expect(GUILD_STEP).toMatch(/^Choose which plant it is\. If I know helpers for it that suit your land, I will offer its guild\.$/);
+    expect(noGuildLine("pawpaw")).toBe("I have no guild for pawpaw on your land yet: none of the helpers I know suit it here. You can still ring it with helpers of your own from the plants beside the map.");
+  });
+});
+
+describe("lane 5: the list says what is open to the circle once a planting day is called", () => {
+  it("shows each row's circle status in an open design with a planting day, and none without", () => {
+    const docs = landDocs();
+    const none = tx(drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs));
+    expect(none).not.toContain("Open to the circle");
+    docs.plan.plantingDay = true;
+    docs.plan.items[1] = { ...docs.plan.items[1], gift: { open: false } };
+    const called = tx(drawFor(h(ListView, { plan: docs.plan, claims: [], selectedId: null, onEdit: () => {} }), docs));
+    expect(called).toContain("Open, with a talk first.");
+    expect(called).toContain("Not open to the circle.");
+    expect(called).not.toMatch(NO_WEDDING);
+  });
+});
