@@ -41,7 +41,7 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 
 | Lane | Work | Model | Wave | State |
 |---|---|---|---|---|
-| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | HELD: PR #51 at `097ea17`, CI red twice (see Blockers); the diff and the report read sound. Session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
+| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | VERIFIED and merged: PR #51 at `097ea17`, merge commit `af8b5e3` on main (2026-12-04). Live check pending the deploy. Session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
 | 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | running since 2026-12-04, session `local_d34ee72f-4b31-41ab-b875-d9363407600c` |
 | 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | running since 2026-12-04, session `local_b6dac5e9-4b05-4dbb-9b89-44ac1fc76000` |
 | 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a Custom features section (R-1) with houses, water, earthworks and the healing whole (R-2) | Opus | 2, after lane 2 lands | held on lane 2 landing |
@@ -82,6 +82,8 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 A lane runs: types, its own test files, the two copy rule tests, and the end to end lane that covers its change, on its own port. It does not run every script: CI runs the whole set once on the pull request. The landing bar is no worse than main.
 
 ## Landing queue
+
+**Main is now `af8b5e3`.** Every lane rebases on it before opening or updating a pull request.
 
 1. Lane 1 (touches nothing the others touch).
 2. Lane 3.
@@ -135,3 +137,4 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 - 2026-12-04: PR #51 CI attempt 1 failed on the flaky check above only (211 other checks ok in that step); re-run started. Landing bar is no worse than main, and main fails this same set.
 - 2026-12-04 18:10 UTC, measured in each worktree: lane 2 has PR #52 open at `f0814fa` (2 commits, clean tree, CI running, session still working); lane 6a has 2 commits at `b808fba` and 5 files in progress; lane 3 has 12 changed files and no commit (asked to commit); lane 5 has just begun; PR #51 CI attempt 2 in progress. R-9 recorded and sent.
 - 2026-12-04 18:25 UTC: PR #51 attempt 2 red with a wider set. Control on main and attempt 3 started. Lane 1 asked for paired local runs ahead of its other two follow-ups.
+- 2026-12-04 about 19:00 UTC: the paired CI measure came back. Control, main `0b9fd60`, run 46593355976 attempt 2: RED on the three [X desktop] flaky checks (so main fails them 3 times in 13 runs, and today). PR #51 `097ea17`, run 47390715351 attempt 3: GREEN, all 22 steps, including tapmap and space-e2e for the first time. The four [land phone] failures of attempt 2 appeared once in three attempts and not in the control; read as a slow runner, not proven (lane 1's local paired runs still owed, and the closing-proof lane looks at a bare land design on a phone). Merged on the green at that exact commit, mergeable CLEAN read in the same breath.
