@@ -185,10 +185,12 @@ export const LOVE_STEPS = [
   sl("love.birth", { seat: z.enum(["a", "b"]), birth: birthIn.nullable() }),
   /**
    * lane 6b: the written reading. `yes` gives or takes back the sender's own
-   * yes (taking it back removes the kept reading too); `remove` removes the
-   * kept reading. Writing one is the server's /reading route, never a step.
+   * yes (taking it back removes the kept reading too); a yes carries `mark`,
+   * the mark of the exact message the sender was shown, and covers only that
+   * message. `remove` removes the kept reading. Writing one is the server's
+   * /reading route, never a step.
    */
-  sl("love.reading", { yes: z.boolean().optional(), remove: z.literal(true).optional() }),
+  sl("love.reading", { yes: z.boolean().optional(), mark: z.string().regex(/^[0-9a-z]{6,24}$/).optional(), remove: z.literal(true).optional() }),
 ] as const;
 
 export type LoveSetStep = z.infer<(typeof LOVE_STEPS)[0]>;
@@ -247,7 +249,10 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
     const love: LoveStory = { ...(couple.love ?? {}) };
     if (step.yes !== undefined) {
       const yes = { ...(love.readingYes ?? {}) };
-      if (step.yes) yes[me] = today;
+      if (step.yes) {
+        if (!step.mark) throw new LoveRefusal("bad", "a yes names the message it covers");
+        yes[me] = { on: today, mark: step.mark };
+      }
       else {
         delete yes[me];
         // a reading was written with this yes: it goes with it
@@ -264,8 +269,10 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
   // love.birth: only one's own, set or removed
   if (step.seat !== me) throw new LoveRefusal("not-allowed", "only their own birth details");
   const love: LoveStory = { ...(couple.love ?? {}) };
-  // a reading was written from the charts as they were: any change to a birth takes it away, for both
+  // a reading was written from the charts as they were: any change to a birth takes it away, for both,
+  // and both yeses lapse, since what would be sent has changed
   delete love.reading;
+  delete love.readingYes;
   const births = { ...(love.birth ?? {}) };
   if (step.birth) {
     const b = step.birth;
@@ -289,18 +296,36 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
 
 /* ---------------- lane 6b: the written reading ---------------- */
 
-/** Who has said yes to a reading, and whether that is everyone it needs: both partners, or the one designing alone. */
-export function readingYeses(love: LoveStory | undefined, solo: boolean): { a: boolean; b: boolean; enough: boolean } {
-  const a = !!love?.readingYes?.a, b = !!love?.readingYes?.b;
-  return { a, b, enough: solo ? a : a && b };
+/**
+ * Who has said yes to a reading of the message marked `mark`, and whether that
+ * is everyone it needs: both partners, or the one designing alone. A yes
+ * given for other words (`stale`) does not count.
+ */
+export function readingYeses(love: LoveStory | undefined, solo: boolean, mark?: string): { a: boolean; b: boolean; enough: boolean; stale: { a: boolean; b: boolean } } {
+  const ok = (y: { mark: string } | undefined) => !!y && (mark === undefined || y.mark === mark);
+  const ya = love?.readingYes?.a, yb = love?.readingYes?.b;
+  const a = ok(ya), b = ok(yb);
+  return { a, b, enough: solo ? a : a && b, stale: { a: !!ya && !a, b: !!yb && !b } };
 }
 
-/** Keep a reading the server has written and checked. Mutates and returns `couple`; counts it, for the design's lifetime limit. */
-export function keepReading(couple: Plan["couple"], reading: KeptReading): Plan["couple"] {
+/** Count one reading asked for, before it is written. Mutates and returns `couple`. */
+export function countAsk(couple: Plan["couple"], today: string): Plan["couple"] {
   const love: LoveStory = { ...(couple.love ?? {}) };
-  love.reading = reading;
-  love.readingsWritten = (love.readingsWritten ?? 0) + 1;
+  const was = love.readingAsks;
+  love.readingAsks = { ever: (was?.ever ?? 0) + 1, day: today, today: was?.day === today ? was.today + 1 : 1 };
   couple.love = love;
+  return couple;
+}
+
+/** Asks so far today and ever. */
+export function asksOf(love: LoveStory | undefined, today: string): { ever: number; today: number } {
+  const a = love?.readingAsks;
+  return { ever: a?.ever ?? 0, today: a && a.day === today ? a.today : 0 };
+}
+
+/** Keep a reading the server has written and checked. Mutates and returns `couple`. */
+export function keepReading(couple: Plan["couple"], reading: KeptReading): Plan["couple"] {
+  couple.love = { ...(couple.love ?? {}), reading };
   return couple;
 }
 

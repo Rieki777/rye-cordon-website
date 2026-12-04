@@ -73,13 +73,18 @@ function asData(s: string | undefined): string | undefined {
   return t || undefined;
 }
 
+/** A name as the message carries it: their own words like the story, on one line (a name cannot start a heading of the pack), and short. */
+function asName(s: string): string {
+  return (asData(s.replace(/[\r\n\t#]+/g, " ")) ?? "").replace(/\s+/g, " ").slice(0, 60).trim() || "Them";
+}
+
 /**
  * Everything a reading is written from. `solo` is one person designing alone
  * (only seat a's chart). Pure; reads no birth, only the charts given.
  */
 export function readingInput(plan: Pick<Plan, "couple">, charts: { a: Chart; b?: Chart | null }, solo: boolean): ReadingInput {
-  const a = nameOf(plan, "a");
-  const b = solo ? undefined : nameOf(plan, "b");
+  const a = asName(nameOf(plan, "a"));
+  const b = solo ? undefined : asName(nameOf(plan, "b"));
   const facts = pairFacts(charts.a, solo ? null : (charts.b ?? null), solo ? { solo: true } : { theirName: b });
   const { love, story } = readLove(plan);
   const hands: { name: string; text: string }[] = [];
@@ -247,6 +252,25 @@ export function readingMessage(input: ReadingInput): ReadingMessage {
     system: READING_INSTRUCTIONS,
     user: lines([forWhom, "", "<source_pack>", sourcePack(input), "</source_pack>", "", "<their_story>", story || "(They have not written their story yet.)", "</their_story>"]),
   };
+}
+
+/**
+ * A short mark of one exact message: a yes is given for the message it was
+ * shown with, and counts only while what would be sent still has that mark.
+ * Two 32 bit hashes of the whole text, in base 36; pure, the same on the phone
+ * and on the server.
+ */
+export function messageMark(msg: ReadingMessage): string {
+  const text = `${msg.system}\u0000${msg.user}`;
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(36).padStart(7, "0") + (h1 >>> 0).toString(36).padStart(7, "0");
 }
 
 /** Every gate number the pack names: a reading may name only these. */

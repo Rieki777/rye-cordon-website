@@ -11,9 +11,13 @@
  * (server/_core/env.ts) and never logged, sent to a browser or written down.
  * With no key (CI, a fork, a local build) the route answers "not set up".
  *
- * It cannot be run up: three a day and ten ever per design, one at a time per
- * design, sixty calls a day across the whole site (outbound.ts), and two
- * minutes per call. Before a reading is kept it is checked against the same
+ * It cannot be run up. Per design, kept with the design so a deploy resets
+ * nothing: three readings asked for a day and ten ever, each counted before
+ * anything is sent, whether or not it is kept; and one at a time. Across the
+ * whole site: sixty billed requests a day, kept in the store, and six a
+ * minute (outbound.ts). Every request is counted before it is made, the
+ * redraft included; the SDK's own retries are off and no fallback model is
+ * asked for, so nothing is billed uncounted. Two minutes per call. Before a reading is kept it is checked against the same
  * rules the charts' tests hold (no health or money words, no hedges, no
  * "gift", none of the banned copy words, no dash or exclamation mark, no gate
  * the pack does not name); a reading that fails is asked for once more, and
@@ -28,22 +32,24 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Request, RequestHandler, Response, Router } from "express";
 import { ENV } from "../_core/env";
-import { keepReading, readingYeses } from "../../shared/wedding/love/story";
-import { packGates, readingAsk, readingInput, readingMessage, type ReadingInput, type ReadingMessage } from "../../shared/wedding/love/reading";
+import { asksOf, countAsk, keepReading, readingYeses } from "../../shared/wedding/love/story";
+import { messageMark, packGates, readingAsk, readingInput, readingMessage, type ReadingInput, type ReadingMessage } from "../../shared/wedding/love/reading";
 import { designingAlone } from "../../shared/wedding/terms";
 import type { Actor, Docs } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
-import type { Limiter } from "./limits";
 import { outbound as siteOutbound, type Outbound } from "./outbound";
 import type { MutateResult, WeddingRepo } from "./repo";
 import type { Session } from "./session";
+import type { WeddingStore } from "./store";
 
 /** The numbers Rye is asked to agree to (2026-12-04). */
 export const READING_LIMITS = {
-  /** readings asked for, per design, in a day (outbound.ts holds the site's own day) */
+  /** readings asked for, per design, in a day: counted before anything is sent, kept with the design */
   perDesignPerDay: 3,
-  /** readings written, per design, ever */
+  /** readings asked for, per design, ever: kept or not */
   perDesignEver: 10,
+  /** billed requests to Anthropic across the whole site in a day (UTC), kept in the store; a redraft is one */
+  sitePerDay: 60,
   /** the longest one call may take */
   timeoutMs: 120_000,
   /** room for adaptive thinking and a reading of about a thousand words */
@@ -55,13 +61,14 @@ export const READING_LIMITS = {
 export const READING_HOST = "api.anthropic.com";
 export const DEFAULT_READING_MODEL = "claude-opus-5-5";
 
-export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "busy" | "day-limit" | "total-limit" | "site-limit" | "could-not" | "unavailable" | "changed";
+export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "busy" | "day-limit" | "total-limit" | "site-limit" | "could-not" | "unavailable" | "changed";
 
 const STATUS: Record<ReadingRefusal, number> = {
   "bad-ask": 400,
   "not-set-up": 503,
   "needs-births": 409,
   "needs-yes": 409,
+  "needs-yes-again": 409,
   busy: 409,
   "day-limit": 429,
   "total-limit": 429,
@@ -110,25 +117,26 @@ export function checkReading(text: string, input: ReadingInput): string[] {
 /* ---------------- who writes it ---------------- */
 
 export interface ReadingWriter {
-  /** the model named in the kept reading */
+  /** the model asked for */
   model: string;
-  /** the reading's text, or null when none came back (declined, cut short) */
-  write(msg: ReadingMessage, input: ReadingInput, note?: string, signal?: AbortSignal): Promise<string | null>;
+  /** the reading's text and the model the answer names, or null when none came back (declined, cut short) */
+  write(msg: ReadingMessage, input: ReadingInput, note?: string, signal?: AbortSignal): Promise<{ text: string; model: string } | null>;
 }
 
-/** Claude, through Anthropic's official SDK. */
+/**
+ * Claude, through Anthropic's official SDK. One request per call and nothing
+ * more: the SDK's own retries are off and no fallback model is asked for, so
+ * every billed request is one the route counted first.
+ */
 export function anthropicWriter(apiKey: string, model: string): ReadingWriter {
-  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: READING_LIMITS.timeoutMs });
+  const client = new Anthropic({ apiKey, maxRetries: 0, timeout: READING_LIMITS.timeoutMs });
   return {
     model,
     async write(msg, _input, note, signal) {
-      const stream = client.beta.messages.stream(
+      const stream = client.messages.stream(
         {
           model,
           max_tokens: READING_LIMITS.maxTokens,
-          // if the model declines, the API itself tries the next model it would choose, in the same call
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
           thinking: { type: "adaptive" },
           output_config: { effort: "medium" },
           system: msg.system,
@@ -139,7 +147,7 @@ export function anthropicWriter(apiKey: string, model: string): ReadingWriter {
       const final = await stream.finalMessage();
       if (final.stop_reason === "refusal" || final.stop_reason === "max_tokens") return null;
       const text = final.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
-      return text || null;
+      return text ? { text, model: final.model } : null;
     },
   };
 }
@@ -185,7 +193,7 @@ export function fakeReading(input: ReadingInput): string {
 }
 
 export function fakeWriter(): ReadingWriter {
-  return { model: "sample (no model)", write: async (_msg, input) => fakeReading(input) };
+  return { model: "sample (no model)", write: async (_msg, input) => ({ text: fakeReading(input), model: "sample (no model)" }) };
 }
 
 /**
@@ -204,34 +212,67 @@ export function writerFromEnv(o: { fake?: boolean; key?: string; model?: string;
   return anthropicWriter(key, o.model ?? (ENV.readingModel || DEFAULT_READING_MODEL));
 }
 
+/* ---------------- the site's day, kept in the store ---------------- */
+
+/**
+ * How many calls the whole site has made today, kept in the store so a
+ * restart or a deploy does not start the day again. One at a time in this
+ * process; the day is UTC. Yesterday's count is swept when today's is first
+ * written.
+ */
+export function createSiteDay(store: WeddingStore, now: () => number, cap: number = READING_LIMITS.sitePerDay) {
+  const PREFIX = "weddings/reading/day-";
+  let chain: Promise<unknown> = Promise.resolve();
+  const take = (): Promise<boolean> => {
+    const run = chain.then(async () => {
+      const day = new Date(now()).toISOString().slice(0, 10);
+      const key = `${PREFIX}${day}.json`;
+      const raw = await store.get(key);
+      const n = raw ? Number((JSON.parse(raw) as { n?: unknown }).n) || 0 : 0;
+      if (n >= cap) return false;
+      await store.put(key, JSON.stringify({ n: n + 1 }));
+      if (!raw) for (const k of await store.list(PREFIX)) if (k !== key) await store.del(k).catch(() => undefined);
+      return true;
+    });
+    chain = run.catch(() => undefined);
+    return run;
+  };
+  return { take };
+}
+
 /* ---------------- the route ---------------- */
 
 export interface ReadingDeps {
   router: Router;
   repo: WeddingRepo;
-  limiter: Limiter;
+  store: WeddingStore;
   now: () => number;
   route: (fn: (req: Request, res: Response) => Promise<void>) => RequestHandler;
   fail: (res: Response, code: "not-allowed" | "bad") => void;
   auth: (req: Request) => Promise<{ sess: Session; docs: Docs; actor: Actor }>;
   check: (docs: Docs, sess: Session) => void;
   writer: ReadingWriter | null;
-  /** the site's budget for each outside host (tests give their own) */
+  /** the per minute budget for each outside host (tests give their own) */
   outbound?: Outbound;
 }
 
 export function mountReading(d: ReadingDeps) {
-  const { router, repo, limiter, now, route, fail, auth, check, writer } = d;
+  const { router, repo, now, route, fail, auth, check, writer } = d;
   const outbound = d.outbound ?? siteOutbound;
+  const siteDay = createSiteDay(d.store, now);
   const inFlight = new Set<string>();
   const refuse = (res: Response, code: ReadingRefusal) => void res.status(STATUS[code]).json({ error: "reading", refused: code });
+  const today = () => new Date(now()).toISOString().slice(0, 10);
+  /** one billed request: counted against the site's day (kept) and minute before it is made */
+  const takeCall = async () => (await siteDay.take()) && outbound.take(READING_HOST);
 
   router.get(
     "/reading",
     route(async (req, res) => {
       const { docs, actor } = await auth(req);
       if (actor.role !== "partner") return fail(res, "not-allowed");
-      res.json({ setUp: !!writer, written: docs.plan.couple.love?.readingsWritten ?? 0, ever: READING_LIMITS.perDesignEver, perDay: READING_LIMITS.perDesignPerDay });
+      const asks = asksOf(docs.plan.couple.love, today());
+      res.json({ setUp: !!writer, asked: asks.ever, today: asks.today, ever: READING_LIMITS.perDesignEver, perDay: READING_LIMITS.perDesignPerDay });
     }),
   );
 
@@ -247,42 +288,61 @@ export function mountReading(d: ReadingDeps) {
       const love = plan.couple.love;
       // what the design itself lacks is said first, before the body is even read
       if (!love?.birth?.a || (!solo && !love.birth.b)) return refuse(res, "needs-births");
-      if (!readingYeses(love, solo).enough) return refuse(res, "needs-yes");
-      // the body is two charts of numbers and nothing else: a strict shape, and small (two charts are about 1,500 characters)
+      const anyYes = readingYeses(love, solo);
+      if (!(anyYes.enough || anyYes.stale.a || anyYes.stale.b)) return refuse(res, "needs-yes");
+      // the body is two charts of numbers and nothing else: a strict shape, and small (the parser in routes.ts already stops at 8 KB)
       if (JSON.stringify(req.body ?? null).length > READING_LIMITS.maxAskChars) return refuse(res, "bad-ask");
       const ask = readingAsk.safeParse(req.body);
       if (!ask.success || (!solo && !ask.data.charts.b)) return refuse(res, "bad-ask");
-      if ((love.readingsWritten ?? 0) >= READING_LIMITS.perDesignEver) return refuse(res, "total-limit");
+      // each yes covers exactly the words it was given for: what would be sent now must be what each one saw
+      const input = readingInput(plan, { a: ask.data.charts.a, b: solo ? null : ask.data.charts.b }, solo);
+      const msg = readingMessage(input);
+      const mark = messageMark(msg);
+      const yes = readingYeses(love, solo, mark);
+      if (!yes.enough) return refuse(res, yes.stale.a || yes.stale.b ? "needs-yes-again" : "needs-yes");
+      const day = today();
+      const asks = asksOf(love, day);
+      if (asks.ever >= READING_LIMITS.perDesignEver) return refuse(res, "total-limit");
+      if (asks.today >= READING_LIMITS.perDesignPerDay) return refuse(res, "day-limit");
       if (inFlight.has(wid)) return refuse(res, "busy");
-      if (limiter.full("reading", wid)) return refuse(res, "day-limit");
-      if (!outbound.take(READING_HOST)) return refuse(res, "site-limit");
       inFlight.add(wid);
-      limiter.count("reading", wid);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), READING_LIMITS.timeoutMs);
       try {
-        const input = readingInput(plan, { a: ask.data.charts.a, b: solo ? null : ask.data.charts.b }, solo);
-        const msg = readingMessage(input);
-        let text = await writer.write(msg, input, undefined, stop.signal);
-        let problems = text === null ? ["no reading came back"] : checkReading(text, input);
-        if (problems.length) {
-          // once more, saying what to mend; the second call is counted against the site's day too
-          if (!outbound.take(READING_HOST)) return refuse(res, "could-not");
-          const note = `A note: an earlier draft was set aside because ${problems.slice(0, 6).join("; ")}. Write it fresh, keeping every rule.`;
-          text = await writer.write(msg, input, note, stop.signal);
-          problems = text === null ? ["no reading came back"] : checkReading(text, input);
-        }
-        if (problems.length || text === null) return refuse(res, "could-not");
-        // keep it only if nothing it was written from changed while it was being written
+        if (!(await takeCall())) return refuse(res, "site-limit");
+        // counted in the design before anything is sent, so a draft that is never kept still counts
         const stamp = JSON.stringify([love.birth, love.readingYes]);
+        const counted = await repo.mutate(wid, (cur): MutateResult<boolean> => {
+          check(cur, sess);
+          const l = cur.plan.couple.love;
+          if (JSON.stringify([l?.birth, l?.readingYes]) !== stamp) return { docs: cur, touched: [], result: false };
+          const now2 = asksOf(l, day);
+          if (now2.ever >= READING_LIMITS.perDesignEver || now2.today >= READING_LIMITS.perDesignPerDay) return { docs: cur, touched: [], result: false };
+          const next = structuredClone(cur.plan);
+          countAsk(next.couple, day);
+          next.v += 1;
+          return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
+        });
+        if (!counted?.result) return refuse(res, "changed");
+        let got = await writer.write(msg, input, undefined, stop.signal);
+        let problems = got === null ? ["no reading came back"] : checkReading(got.text, input);
+        if (problems.length) {
+          // once more, saying what to mend; the redraft is a billed request too, counted first
+          if (!(await takeCall())) return refuse(res, "could-not");
+          const note = `A note: an earlier draft was set aside because ${problems.slice(0, 6).join("; ")}. Write it fresh, keeping every rule.`;
+          got = await writer.write(msg, input, note, stop.signal);
+          problems = got === null ? ["no reading came back"] : checkReading(got.text, input);
+        }
+        if (problems.length || got === null) return refuse(res, "could-not");
+        // keep it only if nothing it was written from changed while it was being written
         const at = new Date(now()).toISOString();
-        const kept = text;
+        const kept = got;
         const out = await repo.mutate(wid, (cur): MutateResult<boolean> => {
           check(cur, sess);
           const l = cur.plan.couple.love;
           if (JSON.stringify([l?.birth, l?.readingYes]) !== stamp) return { docs: cur, touched: [], result: false };
           const next = structuredClone(cur.plan);
-          keepReading(next.couple, { text: kept, at, by: sess.seat!, model: writer.model, ...(solo ? { solo: true } : {}) });
+          keepReading(next.couple, { text: kept.text, at, by: sess.seat!, model: kept.model, ...(solo ? { solo: true } : {}) });
           next.v += 1;
           next.updatedAt = at;
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };

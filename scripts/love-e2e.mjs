@@ -324,7 +324,8 @@ async function walkReading() {
     const said = await panel.innerText();
     must(/What is sent, and to whom/i.test(said), "no heading for what is sent");
     must(/Anthropic, the company that makes Claude/.test(said), "it does not say to whom");
-    must(/Never a birth date, time, town or time zone/.test(said), "it does not say what is never sent");
+    must(/Nothing is taken from your birth details or from the rest of your design/.test(said), "it does not say what is never taken");
+    must(/Your own story is sent as you wrote it, so read it first/.test(said), "it does not say the story is sent as written");
     must(/What is kept: the reading/.test(said), "it does not say what is kept");
     must(/Nothing is sent until both of you have said yes, each on your own phone/.test(said), "it does not say both must say yes");
     await press(pa, panel.locator("[data-reading-sent] summary"));
@@ -387,7 +388,7 @@ async function walkReading() {
     must(pub.ok(), `the public copy answered ${pub.status()}`);
     const body = await pub.text();
     must(!body.includes(para.slice(0, 40)), "the public copy holds the reading");
-    must(!/readingYes|readingsWritten|"reading"/.test(body), "the public copy holds a reading field");
+    must(!/readingYes|readingAsks|"reading"/.test(body), "the public copy holds a reading field");
     must((await api(A.ctx, pa).post("/share", { off: true })).ok(), "the design did not go private again");
   });
 
@@ -404,6 +405,18 @@ async function walkReading() {
     await until(async () => (await ben.locator("[data-reading-text]").count()) === 0, 8000, "the reading to go with Ben's yes");
     const v = await viewOf(B.ctx, sidOf(pb));
     must(!v.plan.couple.love.reading && !v.plan.couple.love.readingYes?.b, "the reading or Ben's yes is still kept");
+  });
+
+  await check("a yes covers the words it was given for: when the story changes, it is asked for again", pa, async () => {
+    const r = await api(A.ctx, pa).post("/do", { step: "love.set", story: "We met at the apple market, and the rain came before we had fixed the bicycle." });
+    must(r.ok(), `editing the story answered ${r.status()}`);
+    const panel = await readingTab(pa);
+    await until(async () => (await panel.locator("[data-reading-stale]").count()) === 1, 10000, "Asha's yes to be marked as for earlier words");
+    must(/Your yes was for earlier words/.test(await panel.innerText()), "it does not say why the yes is asked again");
+    await press(pa, panel.locator("[data-reading-sent] summary"));
+    must((await panel.locator("[data-reading-sent]").innerText()).includes("before we had fixed the bicycle"), "the words shown are not the new story");
+    await press(pa, panel.getByRole("button", { name: "Yes, I agree to send this" }));
+    await until(async () => /You have said yes/.test(await panel.innerText()), 8000, "Asha's new yes");
   });
 
   await check("the refusals are plain sentences: three readings a day", pb, async () => {

@@ -413,7 +413,7 @@ describe("the charts", () => {
     for (const p of [CHARTS.privacy, CHARTS.soloPrivacy]) {
       expect(p).toContain("worked out on this phone");
       expect(p).toMatch(/Nothing is sent to any other service unless (both of you|you) ask for a written reading/);
-      expect(p).toContain("never a birth date, time or town");
+      expect(p).toContain("never your birth details");
       expect(p).not.toMatch(/no other service is asked/);
     }
     expect(LOVE.lead).toContain("If you both ask for a written reading");
@@ -421,7 +421,10 @@ describe("the charts", () => {
     for (const solo of [false, true]) {
       const said = READING.sent(solo).join(" ");
       expect(said).toContain("Anthropic, the company that makes Claude");
-      expect(said).toContain("Never a birth date, time, town or time zone");
+      expect(said).toContain("Nothing is taken from your birth details or from the rest of your design");
+      // the truth about their own story: it is sent as they wrote it
+      expect(said).toContain("Your own story is sent as you wrote it, so read it first");
+      expect(said).toMatch(/say yes again/);
       expect(said).toContain("What is kept: the reading");
       expect(said).toContain("never in a shared copy");
       expect(said).toMatch(solo ? /until you say yes/ : /until both of you have said yes, each on your own phone/);

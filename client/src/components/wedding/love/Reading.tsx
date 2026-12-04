@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, ButtonRow } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { READING } from "@shared/wedding/love/copy";
-import { nameOf, readingInput, readingMessage } from "@shared/wedding/love/reading";
+import { messageMark, nameOf, readingInput, readingMessage } from "@shared/wedding/love/reading";
 import type { Chart } from "@shared/wedding/love/geneKeys";
 import { readingYeses } from "@shared/wedding/love/story";
 import type { Seat } from "@shared/wedding/types";
@@ -29,13 +29,18 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
   const love = plan.couple.love;
   const them: Seat = me === "a" ? "b" : "a";
   const theirName = nameOf(plan, them);
-  const yeses = readingYeses(love, solo);
-  const mineYes = me === "a" ? yeses.a : yeses.b;
-  const theirYes = me === "a" ? yeses.b : yeses.a;
   const ready = !!charts.a && (solo || !!charts.b);
   const kept = love?.reading;
+  // exactly what the server would send, built from the same charts, names and story; a yes covers this and nothing else
+  const msg = useMemo(() => (ready ? readingMessage(readingInput(plan, { a: charts.a!, b: charts.b }, solo)) : null), [ready, plan, charts.a, charts.b, solo]);
+  const mark = msg ? messageMark(msg) : undefined;
+  const yeses = readingYeses(love, solo, mark);
+  const mineYes = me === "a" ? yeses.a : yeses.b;
+  const theirYes = me === "a" ? yeses.b : yeses.a;
+  const mineStale = me === "a" ? yeses.stale.a : yeses.stale.b;
+  const theirStale = me === "a" ? yeses.stale.b : yeses.stale.a;
 
-  const [status, setStatus] = useState<{ setUp: boolean; written: number; ever: number; perDay: number } | null>(null);
+  const [status, setStatus] = useState<{ setUp: boolean; asked: number; today: number; ever: number; perDay: number } | null>(null);
   const [writing, setWriting] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
   useEffect(() => {
@@ -46,12 +51,9 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
     };
   }, [api, kept?.at]);
 
-  // exactly what the server would send, built from the same charts, names and story
-  const msg = useMemo(() => (ready ? readingMessage(readingInput(plan, { a: charts.a!, b: charts.b }, solo)) : null), [ready, plan, charts.a, charts.b, solo]);
-
   const yes = async (v: boolean) => {
     setSaid(null);
-    await act({ step: "love.reading", yes: v });
+    await act(v ? { step: "love.reading", yes: true, mark: mark! } : { step: "love.reading", yes: false });
   };
   const remove = async () => {
     setSaid(null);
@@ -66,7 +68,7 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
     if (!r.ok) setSaid(r.refused === "needs-yes" && solo ? READING.needsYesSolo : (READING.refused[r.refused] ?? READING.refused.unavailable));
   };
 
-  const canWrite = !!status?.setUp && yeses.enough && status.written < status.ever;
+  const canWrite = !!status?.setUp && yeses.enough && status.asked < status.ever;
 
   return (
     <div className="lv-reading" data-love-reading>
@@ -130,11 +132,22 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
                   </ButtonRow>
                 </>
               ) : (
-                <ButtonRow>
-                  <Button onClick={() => yes(true)}>{READING.yes}</Button>
-                </ButtonRow>
+                <>
+                  {mineStale ? (
+                    <p className="m-0" data-reading-stale>
+                      {READING.yesStale}
+                    </p>
+                  ) : null}
+                  <ButtonRow>
+                    <Button onClick={() => yes(true)}>{READING.yes}</Button>
+                  </ButtonRow>
+                </>
               )}
-              {solo ? null : <p className="lv-hint m-0" data-reading-their-yes={theirYes ? "given" : "not-yet"}>{theirYes ? READING.theirYes(theirName) : READING.theirNotYet(theirName)}</p>}
+              {solo ? null : (
+                <p className="lv-hint m-0" data-reading-their-yes={theirYes ? "given" : theirStale ? "stale" : "not-yet"}>
+                  {theirYes ? READING.theirYes(theirName) : theirStale ? READING.theirYesStale(theirName) : READING.theirNotYet(theirName)}
+                </p>
+              )}
             </div>
           </section>
 
@@ -161,7 +174,7 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
               </Button>
             </ButtonRow>
           ) : null}
-          {status ? <p className="lv-hint">{READING.limits(status.written, status.ever, status.perDay)}</p> : null}
+          {status ? <p className="lv-hint">{READING.limits(status.asked, status.ever, status.perDay)}</p> : null}
         </>
       )}
       <p className="lv-hint" aria-live="polite" data-reading-said>

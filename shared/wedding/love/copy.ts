@@ -79,9 +79,9 @@ export const CHARTS = {
   title: "Human Design and Gene Keys",
   soloTitle: "My Human Design and Gene Keys",
   privacy:
-    "Each of you adds your own birth date, time and town; nobody can add it for the other. Only the two of you see it, and each of you can remove your own at any time, which takes the chart away for both of you. The charts are worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless both of you ask for a written reading, and then only what the reading tab shows you first, never a birth date, time or town.",
+    "Each of you adds your own birth date, time and town; nobody can add it for the other. Only the two of you see it, and each of you can remove your own at any time, which takes the chart away for both of you. The charts are worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless both of you ask for a written reading, and then only what the reading tab shows you first, never your birth details.",
   soloPrivacy:
-    "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless you ask for a written reading, and then only what the reading tab shows you first, never a birth date, time or town.",
+    "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless you ask for a written reading, and then only what the reading tab shows you first, never your birth details.",
   intro:
     "Human Design and the Gene Keys each read the sky at a birth. Here is what that read says about each of you, where you meet, and what to do with it while you make your space of love together.",
   soloIntro:
@@ -246,7 +246,8 @@ export const READING = {
   sent: (solo: boolean) => [
     solo ? "Nothing is sent until you say yes." : "Nothing is sent until both of you have said yes, each on your own phone.",
     `When ${solo ? "you then ask" : "one of you then asks"}, ${solo ? "your phone sends your chart" : "your phone sends the two charts"} to this site as numbers: 26 gates and lines ${solo ? "in all" : "each"}. The site's server builds the message below from them and sends it to Anthropic, the company that makes Claude, which writes the reading.`,
-    `What is in it: what ${solo ? "your chart says of you" : "your charts say of each of you and of the two of you"}, the ${solo ? "name you go by here" : "names you show each other"}, the words of your ${solo ? "own story" : "love story"}, and passages from the books this app already holds. Never a birth date, time, town or time zone, never where your land is, and never anyone else's name.`,
+    `What is in it: what ${solo ? "your chart says of you" : "your charts say of each of you and of the two of you"}, the ${solo ? "name you go by here" : "names you show each other"}, the words of your ${solo ? "own story" : "love story"}, and passages from the books this app already holds. Nothing is taken from your birth details or from the rest of your design: no birth date, time, town or time zone, and not where your land is. Your own story is sent as you wrote it, so read it first: if it names a place or another person, that goes too.`,
+    solo ? "Your yes covers exactly the words below. If they change, because your story or your birth details change, you are asked to say yes again." : "Each yes covers exactly the words below. If they change, because your story, your names or a birth date change, each of you is asked to say yes again.",
     `What is kept: the reading, with your design, for ${solo ? "you" : "the two of you"} only. It is never in a shared copy. It goes when ${solo ? "you remove it, take back your yes, or change or remove your birth details" : "either of you removes it, takes back your yes, or changes or removes your birth details"}.`,
     "If the first draft breaks one of this app's rules, it is asked for once more with a note of which rule, and nothing else is added.",
   ],
@@ -261,6 +262,8 @@ export const READING = {
   showSentLead: "First the instructions, then the one message. This is built on your phone from the same facts and the same words the site would send.",
   yes: "Yes, I agree to send this",
   yesGiven: "You have said yes.",
+  yesStale: "Your yes was for earlier words. What would be sent has changed since, so read it again and say yes again if you agree.",
+  theirYesStale: (them: string) => `${them}'s yes was for earlier words. ${them} says yes again on their own phone.`,
   takeBack: "Take back my yes",
   theirYes: (them: string) => `${them} has said yes.`,
   theirNotYet: (them: string) => `${them} has not said yes yet. ${them} says it on their own phone.`,
@@ -270,15 +273,16 @@ export const READING = {
   remove: "Remove this reading",
   removed: "Removed.",
   keptOn: (date: string, by: string) => `Written ${date}, asked for by ${by}.`,
-  limits: (written: number, ever: number, perDay: number) => `A design can ask for ${perDay} readings in a day and have ${ever} in all. This one has had ${written}.`,
+  limits: (asked: number, ever: number, perDay: number) => `A design can ask for ${perDay} readings in a day and ${ever} in all, whether or not they are kept. This one has asked for ${asked}.`,
   refused: {
     "bad-ask": "That request was not one this site can read, so nothing was sent.",
     "not-set-up": "Written readings are not set up on this site yet.",
     "needs-births": "Both birth dates are needed before a reading can be written.",
     "needs-yes": "Both of you need to say yes first, each on your own phone.",
+    "needs-yes-again": "What would be sent has changed since a yes was given, so the words below need a new yes before anything is sent.",
     busy: "Your reading is already being written. It takes about a minute.",
     "day-limit": "That is three readings asked for today. Try again tomorrow.",
-    "total-limit": "This design has had all ten of its readings.",
+    "total-limit": "This design has asked for all ten of its readings, kept or not. There are no more to ask for.",
     "site-limit": "Readings are resting for today across the whole site. Try again tomorrow.",
     "could-not": "I could not write one that kept to my rules, so nothing was kept. You can try again later.",
     unavailable: "The reading could not be written just now, and nothing was kept. Try again in a little while.",

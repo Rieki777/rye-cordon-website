@@ -103,13 +103,13 @@ export interface WeddingCtx {
 /** lane 6b: the written reading's route (server/wedding/reading.ts). */
 export interface ReadingApi {
   /** null when it could not be asked */
-  status: () => Promise<{ setUp: boolean; written: number; ever: number; perDay: number } | null>;
+  status: () => Promise<{ setUp: boolean; asked: number; today: number; ever: number; perDay: number } | null>;
   /** ask for a reading from these charts; on success the view it returns is taken. `refused` is a READING.refused key. */
   write: (charts: { a: unknown; b?: unknown }) => Promise<{ ok: true } | { ok: false; refused: string }>;
 }
 
 const NO_READING: ReadingApi = {
-  status: async () => ({ setUp: false, written: 0, ever: 0, perDay: 0 }),
+  status: async () => ({ setUp: false, asked: 0, today: 0, ever: 0, perDay: 0 }),
   write: async () => ({ ok: false, refused: "not-set-up" }),
 };
 
@@ -434,7 +434,7 @@ export function WeddingProvider({
   const reading = useMemo<ReadingApi>(
     () => ({
       status: async () => {
-        const r = await call<{ setUp: boolean; written: number; ever: number; perDay: number }>("GET", "/reading", sid);
+        const r = await call<{ setUp: boolean; asked: number; today: number; ever: number; perDay: number }>("GET", "/reading", sid);
         return r.ok ? r.data : null;
       },
       write: async (charts) => {
