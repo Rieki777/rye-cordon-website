@@ -6,7 +6,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 // lane B writes the real one; here only its shape matters
-vi.mock("../../shared/wedding/land", () => ({
+vi.mock("../../shared/wedding/land", async (original) => ({
+  // the rest of it (lane 2: fitToLine, which a change to the land's line runs) is the real one
+  ...(await original<typeof import("../../shared/wedding/land")>()),
   // these tests reason about a plain square hectare
   defaultLand: () => ({ widthM: 100, depthM: 100, gate: { x: 50, y: 100 } }),
   spotNumbers: (plan: { items: { id: string; when: string }[] }) =>
@@ -130,7 +132,8 @@ describe("couple, land and places", () => {
     const d = freshWedding();
     expect(code(() => run(d, { step: "land.set", gate: { x: 500, y: 1 } }, PA))).toBe("bad");
     expect(code(() => run(d, { step: "land.set", widthM: 10, gate: { x: 50, y: 1 } }, PA))).toBe("bad");
-    expect(run(d, { step: "land.set", widthM: 10, gate: { x: 5, y: 1 } }, PA).docs.plan.land.gate).toEqual({ x: 5, y: 1 });
+    // lane 2: the gate is always on the land's edge, so a gate asked for a meter in goes to the nearest point of the edge
+    expect(run(d, { step: "land.set", widthM: 10, gate: { x: 5, y: 1 } }, PA).docs.plan.land.gate).toEqual({ x: 5, y: 0 });
   });
 
   it("adds, updates, chooses and removes places", () => {

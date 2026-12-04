@@ -100,6 +100,12 @@ export interface BoundaryControlsProps {
   drawn: number;
   /** the line exists and its corners are handles */
   editing: boolean;
+  /** lane 2: fresh corners are being tapped over a line that is already there (Draw my own); the old line stays until the new one closes */
+  replacing?: boolean;
+  /** while editing: start tapping a new line from the first corner */
+  onDrawNew?: () => void;
+  /** while tapping a new line: go back to moving the corners of the line that is there */
+  onEditInstead?: () => void;
   corners: number;
   /** the selected corner, 0 based */
   corner: number | null;
@@ -123,7 +129,7 @@ export function BoundaryControls(p: BoundaryControlsProps) {
       <div className="flex flex-col gap-2">
         <p className="m-0 font-semibold">The property line</p>
         <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-          Drag a corner to move it. A plus on a side adds a corner there. To trace a new line from the start, choose Clear the line first.
+          Drag a corner to move it. A plus on a side adds a corner there. Drag the gate along the line to move it.
           {p.corner !== null ? ` Corner ${p.corner + 1} of ${p.corners} is selected.` : ""}
         </p>
         <div className="wr-btnrow">
@@ -136,6 +142,11 @@ export function BoundaryControls(p: BoundaryControlsProps) {
                 Add a corner after this one
               </Button>
             </>
+          ) : null}
+          {p.onDrawNew ? (
+            <Button variant="outline" onClick={p.onDrawNew}>
+              Draw a new line
+            </Button>
           ) : null}
           <Button variant="quiet" onClick={p.onClear}>
             Clear the line
@@ -156,9 +167,14 @@ export function BoundaryControls(p: BoundaryControlsProps) {
             Undo the last corner
           </Button>
         ) : null}
-        {p.drawn === 0 ? (
+        {p.drawn === 0 && !p.replacing ? (
           <Button variant="outline" onClick={p.onSoftShape}>
             Start from a soft shape
+          </Button>
+        ) : null}
+        {p.replacing && p.onEditInstead ? (
+          <Button variant="outline" onClick={p.onEditInstead}>
+            Move the corners I have instead
           </Button>
         ) : null}
         {p.walk ? (
@@ -171,7 +187,7 @@ export function BoundaryControls(p: BoundaryControlsProps) {
         </Button>
       </div>
       <p className="m-0 text-[15px] text-[var(--wr-soft)]">
-        {p.drawn === 0 ? "Tap each corner of your land in turn, and each stays a true corner. Or start from a soft shape and move it into place." : p.drawn < 3 ? `${p.drawn} ${p.drawn === 1 ? "corner" : "corners"} so far. Keep tapping.` : `${p.drawn} corners so far. Tap the first corner, or the button, to close the line.`}
+        {p.drawn === 0 && p.replacing ? "Tap each corner of your land in turn, and each stays a true corner. Your line stays as it is until you close the new one." : p.drawn === 0 ? "Tap each corner of your land in turn, and each stays a true corner. Or start from a soft shape and move it into place." : p.drawn < 3 ? `${p.drawn} ${p.drawn === 1 ? "corner" : "corners"} so far. Keep tapping.` : `${p.drawn} corners so far. Tap the first corner, or the button, to close the line.`}
       </p>
       {p.walk ? (
         <p className="m-0 text-[13px] text-[var(--wr-soft)]" aria-live="polite">

@@ -7,7 +7,7 @@
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
-import { forLandDesign, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { edgeFence, fitToLine, forLandDesign, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -1007,6 +1007,41 @@ export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", b
 /** Moving a corner of a flowing line keeps it flowing, and moving a corner of a traced line keeps its corners. */
 export const editedLineStep = (land: Pick<Land, "boundarySoft">, corners: Point[]): Step => ({ step: "land.set", boundary: corners, ...(land.boundarySoft ? { boundarySoft: true } : {}) });
 
+/** "the pond", "the pond and the house", "the pond, the house and 3 more". */
+function namesWords(names: string[]): string {
+  const list = names.map((n) => n.trim()).filter(Boolean);
+  if (list.length <= 1) return list[0] ?? "";
+  if (list.length <= 3) return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
+  return `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+}
+
+/**
+ * What a change to the land's line did to the edge and to what stood near it,
+ * in my own words: the living fence laid along the new line, the gate moved
+ * onto it, and what was moved inside. Worked out by the same rule the server
+ * runs (shared/wedding/land.ts, fitToLine), from the design as it stood before
+ * and the land as it is now. Empty when the change moved nothing.
+ */
+export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Land, "widthM" | "depthM" | "boundary" | "boundarySoft" | "gate"> & Partial<Land>, opts: { gateAsked?: boolean } = {}): string {
+  const land = { ...before.land, ...after } as Land;
+  const fit = fitToLine(before.land, land, before.items, () => 0, { id: () => "", by: "a", at: "" });
+  const r = fit.report;
+  const sameLine = JSON.stringify(before.land.boundary ?? null) === JSON.stringify(after.boundary ?? null) && before.land.widthM === after.widthM && before.land.depthM === after.depthM;
+  const out: string[] = [];
+  if (r.fence === "moved") {
+    out.push(sameLine ? "I put the living fence back on your line." : r.stray ? "I moved the living fence onto the new line, with the stretches that still followed an earlier line." : "I moved the living fence onto the new line.");
+    if (r.handMade) out.push("You had changed the fence by hand, so look it over.");
+    if (r.added > 0 && !r.removed.length) out.push("The fence is longer now, so I added stretches of the same plants.");
+    else if (r.removed.length && !r.added) out.push("The fence is shorter now, so I took away stretches nobody had chosen.");
+  }
+  const g = before.land.gate;
+  if (!opts.gateAsked && (Math.abs(fit.gate.x - g.x) > 0.5 || Math.abs(fit.gate.y - g.y) > 0.5)) out.push("The gate moved onto the line.");
+  const pulled = r.pulled.filter((n) => !r.outside.includes(n));
+  if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);
+  if (r.outside.length) out.push(`${cap(namesWords(r.outside))} ${r.outside.length === 1 ? "is" : "are"} too big to fit inside the line, so ${r.outside.length === 1 ? "it reaches" : "they reach"} past it.`);
+  return out.join(" ");
+}
+
 /* ---------------- the shape of the land ---------------- */
 
 /** The shape every new design begins with. */
@@ -1065,11 +1100,17 @@ export function shapeStep(land: Pick<Land, "widthM" | "depthM" | "gate">, planId
   return { step: "land.set", boundary: r.boundary, boundarySoft: shapeIsSoft(shape), gate: r.gate };
 }
 
-/** How many things would end up outside a new line. A line counts if any of its points would. Nothing is moved by counting. */
+/**
+ * How many things would end up outside a new line, and so be moved just inside
+ * it. A line counts if any of its points would. The living fence is not
+ * counted: it follows the line wherever it goes. Nothing is moved by counting.
+ */
 export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point[]): number {
   const frame = { widthM: plan.land.widthM, depthM: plan.land.depthM, boundary };
+  const fence = new Set(edgeFence(plan.items, plan.land, frame).map((it) => it.id));
   let n = 0;
   for (const it of plan.items) {
+    if (fence.has(it.id)) continue;
     const pts = it.path?.length ? it.path : it.at ? [it.at] : [];
     if (pts.some((p) => !onTheLand(frame, p))) n++;
   }

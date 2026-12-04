@@ -91,6 +91,13 @@ export interface UndoPlan {
   ties: { id: string; to: string; key: "companionOf" | "partnerOf" }[];
   /** the land as it was (its size, its line, its gate, its picture's scale), when the change was to the land */
   land?: Step;
+  /**
+   * The items as they stood before a change to the land. A change to the line
+   * takes the living fence and the gate with it, and may move what it left
+   * outside (shared/wedding/land.ts, fitToLine), so undo puts the land back
+   * first and then sets every item back to this.
+   */
+  before?: Item[];
 }
 
 type LandSet = Extract<Step, { step: "land.set" }>;
@@ -121,7 +128,8 @@ export function landBack(before: Land, step: Step): LandSet | null {
     back.boundarySoft = !!before.boundarySoft;
     any = true;
   }
-  if (step.gate !== undefined && before.gate) {
+  // a change to the line or the frame may move the gate onto the new line, so its way back carries the gate as it was
+  if ((step.gate !== undefined || step.boundary !== undefined || step.widthM !== undefined || step.depthM !== undefined) && before.gate) {
     back.gate = before.gate;
     any = true;
   }
@@ -174,7 +182,15 @@ export const isEmptyPlan = (p: UndoPlan) => !p.added.length && !p.removed.length
  * changed or removed meanwhile are left as they are. Answers how many steps
  * went through.
  */
-export async function runUndo(p: UndoPlan, current: Item[], act: (step: Step) => Promise<ActResult>): Promise<number> {
+export async function runUndo(p: UndoPlan, current: Item[], act: (step: Step) => Promise<ActResult>, read?: () => Promise<Item[]>): Promise<number> {
+  if (p.land && p.before) {
+    // the land goes back first (its frame may need to grow before the items fit it), then every item is set back to how it stood
+    let done = (await act(p.land)) ? 1 : 0;
+    const now = read ? await read() : current;
+    const rest = undoPlanFor(p.before, now);
+    done += await runUndo(rest, now, act);
+    return done;
+  }
   const here = new Set(current.map((i) => i.id));
   let done = 0;
   if (p.land && (await act(p.land))) done++;

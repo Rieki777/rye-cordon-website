@@ -548,6 +548,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     return { runs, wide, held };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, corners, plan.land.boundarySoft, gate.x, gate.y, u, w, d]);
+  // lane 2: the fence rows that keep their own band, because the hedge along the line does not reach them
+  const fenceRows = model.rows.filter((it) => (it.role === "fence-shrub" || it.role === "fence-tree") && it.at && it.row).length;
+  const ownBands = model.rows.filter((it) => (it.role === "fence-shrub" || it.role === "fence-tree") && it.at && it.row && !(hedge && hedge.held.has(it.id))).length;
   const env = { season, ink, w, d, art, dry, edge, pole, fall };
   const feetOf = (it: Item) => model.byId.get(it.id)!;
   // a family tree that stands in a family grove is marked by the trodden ground under it
@@ -654,7 +657,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         )}
       </g>
       {hedge && <HedgeBand runs={hedge.runs} wide={hedge.wide} season={season} ink={ink} u={u} />}
-      <g className="wr-layer-rows">
+      {/* lane 2: how many fence rows the one hedge does not reach and so keep a band of their own (a stray hedge when it is not 0), for the checks */}
+      <g className="wr-layer-rows" data-wr-fence-rows={fenceRows} data-wr-own-bands={ownBands}>
         {model.rows.map((it) => (
           <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
         ))}

@@ -96,6 +96,7 @@ import {
   summarySize,
   undoPoint,
   withThe,
+  edgeWords,
   editedLineStep,
   softShapeStep,
   tracedLineStep,
@@ -361,6 +362,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [scalePins, setScalePins] = useState<Point[]>([]);
   const [draw, setDraw] = useState<Point[]>([]);
   const [corner, setCorner] = useState<number | null>(null);
+  // lane 2: "Draw my own" over a line that is already there taps fresh corners; the line stays as it is until the new one is closed
+  const [fresh, setFresh] = useState(false);
   const [stamp, setStamp] = useState<Item | null>(null);
   const [stamped, setStamped] = useState(0);
   const [naming, setNaming] = useState<string | null>(null);
@@ -410,14 +413,28 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   // the freshest values, so the map's handlers can stay the same function between renders
   const walk = useWalk(plan.id, plan.land);
-  const live = useRef({ tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide });
-  live.current = { tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide };
+  const live = useRef({ tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide, fresh });
+  live.current = { tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide, fresh };
 
   /* ---------- undo: every change to what stands on the land can be taken back once ---------- */
 
   const pending = useRef<{ before: Item[]; said: string } | null>(null);
   // the layer "What is it?" was last asked for, in this run of placing
   const asked = useRef<Layer | null>(null);
+  /** the design as it stands once a change has come back (the answer may draw it a moment after the step is answered) */
+  const nextPlan = useCallback(
+    (from: Plan) =>
+      new Promise<Plan>((resolve) => {
+        const t0 = Date.now();
+        const tick = () => {
+          const now = live.current.plan;
+          if (now !== from || Date.now() - t0 > 2500) resolve(now);
+          else window.setTimeout(tick, 25);
+        };
+        tick();
+      }),
+    [],
+  );
   const designAct = useCallback<DesignAct>(async (step: Step, line?: string) => {
     const before = live.current.plan.items;
     const land = live.current.plan.land;
@@ -432,12 +449,21 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       const words = line ?? saidFor(step, before);
       setSaid(words);
       if (step.step === "land.set") {
-        // the land's own way back is known at once: what it was before
+        // the land's own way back is known at once: what it was before. A change to the line takes the fence, the gate and
+        // anything left outside with it (lane 2), so the items as they stood go with it, and undo sets them all back together.
         const back = landBack(land, step);
         pending.current = null;
         if (back) {
-          setUndo({ said: words, plan: { added: [], removed: [], changed: [], ties: [], land: back }, at: Date.now() });
+          setUndo({ said: words, plan: { added: [], removed: [], changed: [], ties: [], land: back, before }, at: Date.now() });
           setUndoFresh(true);
+        }
+        // once the change has landed, say what it did to the edge: the fence laid along the new line, the gate, what moved inside
+        if (step.boundary !== undefined || step.widthM !== undefined || step.depthM !== undefined || step.gate !== undefined) {
+          const gateAsked = step.gate !== undefined && step.boundary === undefined && step.widthM === undefined && step.depthM === undefined;
+          void nextPlan(p).then((now) => {
+            const more = edgeWords(p, now.land, { gateAsked });
+            if (more) setSaid(`${words} ${more}`);
+          });
         }
       } else {
         // the new design may already be here (the answer drew it before this line ran), or may come a moment later
@@ -485,7 +511,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setPastLine(null);
     setUndoing(true);
     try {
-      const n = await runUndo(u.plan, live.current.plan.items, (s) => live.current.act(s));
+      const from = live.current.plan;
+      const n = await runUndo(u.plan, from.items, (s) => live.current.act(s), () => nextPlan(from).then((now) => now.items));
       setSaid(n ? `Taken back: ${u.said.charAt(0).toLowerCase()}${u.said.slice(1)}` : "There was nothing left to take back.");
     } finally {
       setUndoing(false);
@@ -814,7 +841,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         return setSaid(`Pin ${pins2.length + 1} is down.`);
       }
       if (t === "boundary") {
-        if (p.land.boundary) return setCorner(null);
+        if (p.land.boundary && !live.current.fresh) return setCorner(null);
         const next = cornerAdd(pts, at);
         setDraw(next);
         return setSaid(`Corner ${next.length} added.`);
@@ -921,6 +948,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setScalePins([]);
     setDraw([]);
     setCorner(null);
+    setFresh(false);
     setStamp(null);
     setStamped(0);
     setRowStart(null);
@@ -955,10 +983,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const showMap = () => {
     if (live.current.wide) mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
-  const startLandTool = (t: "scale" | "boundary" | "walk") => {
+  const startLandTool = (t: "scale" | "boundary" | "walk", opts: { fresh?: boolean } = {}) => {
     setTool(t);
     clearDrawing();
-    setSaid("");
+    // "Draw my own" taps fresh corners even over a line that is already there
+    if (t === "boundary" && opts.fresh && live.current.plan.land.boundary) setFresh(true);
+    setSaid(t === "boundary" && opts.fresh && live.current.plan.land.boundary ? "Tap each corner of your land in turn. Your line stays as it is until you close the new one." : "");
     setDetails(false);
     showMap();
   };
@@ -1012,6 +1042,22 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setSaid(REMEMBRANCE.tap);
     if (!wide) setPhoneTab("plant");
     showMap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  // lane 2: "Draw my own" in "What the land tells us" opens this stage with ?tool=boundary: the map, the Land tab, and the
+  // line tool tapping fresh corners (over the line that is there, which stays until the new one is closed)
+  const toldLine = useRef(false);
+  useEffect(() => {
+    if (toldLine.current || new URLSearchParams(search).get("tool") !== "boundary") return;
+    toldLine.current = true;
+    navigate(here, { replace: true });
+    // the map shows even before the design has begun: drawing the land comes first
+    setBare(true);
+    setMode("map");
+    if (wide) setSideTab("land");
+    else setPhoneTab("land");
+    startLandTool("boundary", { fresh: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
@@ -1085,6 +1131,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     saveBoundary: (_c: Point[]): Promise<unknown> => Promise.resolve(null),
     closeBoundary: () => {},
     changeBoundary: (_n: Point[] | null, _s: number | null) => {},
+    moveGate: (_g: Point): Promise<unknown> => Promise.resolve(null),
   });
   const closeBoundary = async () => {
     const pts = live.current.draw;
@@ -1092,6 +1139,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const r = await designAct(tracedLineStep(pts), "Set the property line.");
     if (r) {
       setDraw([]);
+      setFresh(false);
       setSaid("The property line is set. Its corners are handles now: drag one to move it.");
     }
   };
@@ -1104,6 +1152,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     saveBoundary: (corners: Point[]) => designAct(editedLineStep(live.current.plan.land, corners), "Moved a corner of the line."),
     closeBoundary: () => void closeBoundary(),
     changeBoundary: (n, s) => void changeBoundary(n, s),
+    // lane 2: the gate is dragged along the line; the rules put it on the line and open the fence there
+    moveGate: (g: Point) => designAct({ step: "land.set", gate: g }, "Moved the gate along the line."),
   };
   const finishLine = async () => {
     const { draw: pts, choice: c, plan: p } = live.current;
@@ -1120,7 +1170,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /** "Done": a line with enough points is kept, a property line with enough corners is closed, and one too short to keep is asked about, never thrown away silently */
   const doneTool = () => {
     const { tool: t, draw: pts, plan: p } = live.current;
-    const means = doneMeans(t, pts.length, !!p.land.boundary);
+    const means = doneMeans(t, pts.length, !!p.land.boundary && !live.current.fresh);
     if (means === "finish") return void finishLine();
     if (means === "close") return void closeBoundary().then(() => setTool("select"));
     if (means === "ask") return setDropAsk(true);
@@ -1203,7 +1253,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /* ---------- what the map draws on top: memoized, so typing elsewhere never redraws the map ---------- */
 
   const w = plan.land.widthM;
-  const editingLine = tool === "boundary" && !!plan.land.boundary;
+  const editingLine = tool === "boundary" && !!plan.land.boundary && !fresh;
   const walkOverlay = tool === "walk" ? walk.overlay : null;
   const welcomeItem = welcome ? plan.items.find((i) => i.id === welcome.id) : undefined;
   const welcomeFoot = useMemo(() => (welcomeItem ? footOf(welcomeItem, years, plan.land.widthM, plan.land.depthM) : null), [welcomeItem, years, plan.land.widthM, plan.land.depthM]);
@@ -1221,6 +1271,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
             onCommit={(c) => ops.current.saveBoundary(c)}
             onInsert={(i) => plan.land.boundary && ops.current.changeBoundary(cornerInsert(plan.land.boundary, i), i + 1)}
             onSaid={setSaid}
+            gate={plan.land.gate}
+            onGate={(g) => ops.current.moveGate(g)}
           />
         ) : (
           <DraftLine points={draw} landW={w} closing onFirst={() => ops.current.closeBoundary()} firstLabel="Close the line at the first corner" />
@@ -1245,7 +1297,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         {hello}
       </>
     );
-  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, choice, welcome, welcomeFoot, wide, sideTab, phoneTab]);
+  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, choice, welcome, welcomeFoot, wide, sideTab, phoneTab, fresh]);
 
   if (!began) {
     return (
@@ -1382,7 +1434,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       <BoundaryControls
         key="boundary"
         drawn={draw.length}
-        editing={!!plan.land.boundary}
+        editing={!!plan.land.boundary && !fresh}
+        replacing={fresh && !!plan.land.boundary}
+        onDrawNew={() => {
+          setDraw([]);
+          setCorner(null);
+          setFresh(true);
+          setSaid("Tap each corner of your land in turn. Your line stays as it is until you close the new one.");
+        }}
+        onEditInstead={() => {
+          setDraw([]);
+          setFresh(false);
+          setSaid("Drag a corner of your line to move it, or drag the gate along it.");
+        }}
         corners={plan.land.boundary?.length ?? 0}
         corner={corner}
         onClose={() => void closeBoundary()}

@@ -2,9 +2,13 @@
 /*
  * "The shape of your land": five shapes to pick from, each drawn small from the
  * real outline for this design, and "Draw my own". Picking sends one land.set
- * with the new line, the way it is drawn, and the gate moved onto it. When
- * things are already placed and some would end up outside the new line, it says
- * how many and asks first. Nothing is ever moved or deleted.
+ * with the new line, the way it is drawn, and the gate moved onto it. The rules
+ * of change take the living fence along the new line, and move anything the
+ * new line would leave outside just inside it (shared/wedding/land.ts,
+ * fitToLine). When things are already placed and some would end up outside,
+ * it says how many and asks first, and afterwards it says what moved.
+ *
+ * It is used in the design's Land tab and in "What the land tells us" (lane 2).
  *
  * "Try another" gives a different outline of the same kind; its counter lives
  * in this browser tab only.
@@ -15,7 +19,7 @@ import { Button, Notice } from "@/components/wedding/kit";
 import { useDesignAct } from "./undo";
 import { landOutline, shapeIsSoft, softPath, type LandShape } from "@shared/wedding/geometry";
 import type { Land, Plan, Point } from "@shared/wedding/types";
-import { BEGAN_AS, SHAPE_CARDS, kindOf, outlineSeed, pickPlan, readTries, shapeNow, shapeStep, wordsFor, writeTries, type ShapeTries } from "./helpers";
+import { BEGAN_AS, SHAPE_CARDS, edgeWords, kindOf, outlineSeed, pickPlan, readTries, shapeNow, shapeStep, wordsFor, writeTries, type ShapeTries } from "./helpers";
 
 export interface ShapePickerProps {
   plan: Plan;
@@ -42,7 +46,16 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
   const [tries, setTries] = useState<ShapeTries>({});
   const [ask, setAsk] = useState<{ shape: LandShape; n: number; count: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState("");
+  // what picking said, kept with the line it was said of: once the line is changed some other way (a corner dragged), it no longer shows
+  const [saidRaw, setSaid] = useState<{ text: string; line: string; from?: Plan } | null>(null);
+  const lineKey = JSON.stringify(land.boundary ?? null);
+  const said = saidRaw && saidRaw.line === lineKey ? saidRaw.text : "";
+  // once the new line has come back, add what it did to the edge and to what stood near it
+  useEffect(() => {
+    if (!saidRaw?.from || saidRaw.line !== lineKey) return;
+    const more = edgeWords(saidRaw.from, land);
+    setSaid({ text: more ? `${saidRaw.text} ${more}` : saidRaw.text, line: saidRaw.line });
+  }, [saidRaw, lineKey, land]);
   const askRef = useRef<HTMLDivElement>(null);
   // the question comes into view, in a tall panel or a short one
   useEffect(() => {
@@ -60,10 +73,12 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
     setBusy(true);
     setAsk(null);
     try {
-      const r = await act(shapeStep(land, plan.id, shape, n));
+      const step = shapeStep(land, plan.id, shape, n);
+      const r = await act(step);
       if (r) {
         const name = SHAPE_CARDS.find((c) => c.shape === shape)!.name.toLowerCase();
-        setSaid(`Your land is now ${shape === "oblong" || shape === "oval" ? "an" : "a"} ${name}.`);
+        const line = JSON.stringify(step.step === "land.set" ? (step.boundary ?? null) : null);
+        setSaid({ text: `Your land is now ${shape === "oblong" || shape === "oval" ? "an" : "a"} ${name}.`, line, from: plan });
         if (n > 0 || (tries[shape] ?? 0) > 0) {
           const next = { ...tries, [shape]: Math.max(n, tries[shape] ?? 0) };
           setTries(next);
@@ -78,7 +93,7 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
   /** pick a shape, or ask first when it would leave things outside the line */
   const choose = (shape: LandShape, n: number) => {
     if (busy) return;
-    setSaid("");
+    setSaid(null);
     const { outside } = pickPlan(plan, shape, n);
     if (outside > 0) setAsk({ shape, n, count: outside });
     else void send(shape, n);
@@ -119,7 +134,7 @@ export function ShapeAsk({ count, onChange, onKeep }: { count: number; onChange:
   return (
     <Notice tone="ask" title={false}>
       <p className="m-0">
-        {count === 1 ? "1 thing you placed would be outside the new line." : `${count} things you placed would be outside the new line.`} They stay where they are, and you can move them.
+        {count === 1 ? "1 thing you placed would be outside the new line. I will move it just inside the line, and tell you what moved." : `${count} things you placed would be outside the new line. I will move them just inside the line, and tell you what moved.`} The living fence follows the line.
       </p>
       <div className="wr-btnrow">
         <Button onClick={onChange}>Change the shape anyway</Button>
