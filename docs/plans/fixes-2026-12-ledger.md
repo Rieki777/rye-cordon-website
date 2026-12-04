@@ -41,13 +41,13 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 
 | Lane | Work | Model | Wave | State |
 |---|---|---|---|---|
-| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | proposed as a card, not started |
-| 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | proposed as a card, not started |
-| 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | proposed as a card, not started |
-| 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a section for houses, water and earthworks | Opus | 2, after lane 2 lands | held on lane 2 and Q1, Q2 |
-| 5 item-panel | R10, R11 | Opus | 2 | held on machine room; builds on defaults Q5, Q6 |
-| 6a charts-practical | R13 to R16, no outside service | Opus | 2 | held on machine room; builds on default Q4 |
-| 6b reading | R12 | Opus | 3 | held on Q3 (a key and a privacy change are Rye's) |
+| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | running since 2026-12-04, session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
+| 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | running since 2026-12-04, session `local_d34ee72f-4b31-41ab-b875-d9363407600c` |
+| 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | running since 2026-12-04, session `local_b6dac5e9-4b05-4dbb-9b89-44ac1fc76000` |
+| 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a Custom features section (R-1) with houses, water, earthworks and the healing whole (R-2) | Opus | 2, after lane 2 lands | held on lane 2 landing |
+| 5 item-panel | R10, R11 (R-5, R-6) | Opus | 2 | held on machine room; starts when lane 1 or 3 finishes |
+| 6a charts-practical | R13 to R16, no outside service (R-4) | Opus | 1b | running since 2026-12-04, session `local_0b1bcfba-ac39-44cf-901c-da60b5bb0b85` |
+| 6b reading | R12 (R-3) | Opus | 3 | held on lane 6a landing; the key is `ANTHROPIC_API_KEY` on the Railway `multiplayer-earth` service, set by Rye |
 | 7 closing-proof | walks the live site as Rye did; wrote none of it | Sonnet | after each wave | not started |
 
 ## File ownership (two names on one file means named, disjoint hunks)
@@ -69,7 +69,9 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 
 - **Ports (measured 2026-12-04: 3026, 3153, 3307 in use by other work).** Lane 1: 3411. Lane 2: 3412. Lane 3: 3413. Lane 4: 3414. Lane 5: 3415. Lane 6: 3416. Lane 7: 3417. A lane owns its port and its own process ids and nothing else.
 - **Machine (measured 2026-12-04).** Commit charge 68.5 of 91.1 GB, 2.2 GB of RAM free, 23 node processes, an Amora session running. Ceiling for this round: three writing lanes at once.
+- **Machine, second measure (2026-12-04, three lanes running).** Commit charge 71.3 of 91.1 GB, 9.2 GB of RAM free, 25 node processes. Ceiling raised to four writing lanes on that measure; re-measure before a fifth.
 - **Disk.** 31 GB free on C; 108 git worktrees on this repository.
+- **New files this round, so two lanes never invent the same one.** Lane 6: `client/src/styles/love.css`, `scripts/love-e2e.mjs`, and its own "start the site again" and run steps in `.github/workflows/checks.yml` (lane 1 may add one step there too; whoever lands second rebases).
 
 ## Gates (enumerate `.github/workflows/`, never trust this list: one file there today, `checks.yml`)
 
@@ -91,7 +93,17 @@ Each lane opens a pull request and does not merge. The coordinator reads CI on t
 - R-0 (2026-11-25, standing): [you don't need permission for PR's and pushes to live on my own site, build directly and freely.] Covers code and deploys on multiplayer.earth. Not money, messages, credentials or other sites.
 - R-0a (2026-12-04): [Your job is just the coordinator and you'll be sending lower level lanes on the fixes (opus or sonnet depending on the tasks).]
 
+- R-1 (2026-12-04, answers Q1): [GO with suggestions except:] and nothing said against Q1. Stands as proposed: a new palette section named Custom features that holds the ruling body picker and the free drawn things.
+- R-2 (2026-12-04, answers Q2, "healing wholes"): [it's basically a miyazaki forest but where we dig a whole and add our own humanure and compost to the center so our microbiology is in the soil]. Coordinator's readings, flagged: "miyazaki forest" is the Miyawaki method (a small, very dense planting of native trees); the thing is placed as a free drawn shape with a pit at its centre; it keeps his name for it; the app names humanure and compost as what goes in the centre and gives no instructions on handling humanure (health advice stays out of this app by his earlier rule).
+- R-3 (2026-12-04, answers Q3): [We can add a key I have one for Anthropic right now - tell me where to put it.] The rest of the default stands: opt in per couple, never the birth date, time or town, built last. The key goes on the Railway `multiplayer-earth` service as `ANTHROPIC_API_KEY`, set by Rye himself; no lane or coordinator handles the key's value.
+- R-4 (2026-12-04, answers Q4): [Get rid of the "lens not a verdict" line and just keep to talking personally about the read and how it relates to co-creating a space of love.] The rest of the default stands: speak to the person directly, both line names on every sphere including Attraction, Core and EQ, health and money claims stay out. Coordinator's reading, flagged: this also removes the hedging sentences already on the page ("It is not my claim, and it is not advice about...", "is said to"), and the credits to Richard Rudd, genekeys.com and Ra Uru Hu stay as short attribution because he ruled on 2026-11-26 [ship the text and give a link to this site for more details.]
+- R-5 (2026-12-04, answers Q5): stands as proposed. The registry tab shows on a wedding, and on an open design with a planting day (named for the planting day); hidden on an open design with none.
+- R-6 (2026-12-04, answers Q6): stands as proposed. A wedding is offered the same starters a land design gets.
+- R-7 (2026-12-04): [Yes at the end let's clean up worktrees and set up a skill that we always clean up our worktree when done.] Closing step of this round: a listed cleanup of this repository's worktrees (only clean ones whose commits are reachable from a pushed ref; node_modules junctions unlinked first), and a skill that makes it the last step of every lane.
+
 ## Open questions to Rye, each with the default the build proceeds on
+
+All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 
 - Q1. "Custom features": the coordinator's reading is a new palette section named Custom features that holds the ruling body picker and the free drawn things (R8). Default: build that.
 - Q2. "healing wholes": not a term in the code or the plans. Default: a free drawn shape a person names themselves, so it covers whatever he means.
@@ -112,3 +124,4 @@ None.
 ## Changelog
 
 - 2026-12-04: ledger opened at `0b9fd60`. Four read only scouts reported. Wave 1 (lanes 1, 2, 3) proposed as cards for Rye to start; nothing is running.
+- 2026-12-04, later: Rye started lanes 1, 2 and 3 and answered all six questions (R-1 to R-7). Lane 6a started on the second machine measure.
