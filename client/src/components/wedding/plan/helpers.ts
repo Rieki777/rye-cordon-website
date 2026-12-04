@@ -7,7 +7,7 @@
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
-import { edgeChange, edgeFence, forLandDesign, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -232,6 +232,9 @@ export function singleLabel(info: PlantInfo, at: Point, plan: Pick<Plan, "items"
   return `the ${info.word} ${whereWords(at, plan)}`;
 }
 
+/** A name of the living fence, in parts: "other " or "further ", the plant's plural, and the rest ("along the north fence, west end"). */
+const EDGE_PARTS = /^the ((?:other |further ))?(.+?) ((?:between the .+ )?along the [a-z]+ fence(?:, .+)?|of the [a-z]+ hedge(?:, .+)?)$/;
+
 /** "the hazels by the east fence": a row. */
 export function rowLabel(info: PlantInfo, a: Point, b: Point, plan: Pick<Plan, "items" | "land">): string {
   const ea = edgeWord(a, plan.land, 5);
@@ -261,6 +264,12 @@ export const clipLabel = (s: string, max = 120) => (s.length > max ? s.slice(0, 
 export function autoLabel(item: Item, plan: Pick<Plan, "items" | "land">): string | null {
   const info = plantInfo(item);
   if (!info || !item.at) return null;
+  // a row of the living fence keeps its edge form with the plant's name in it ("the birches along the north fence, west end"),
+  // so a plant change renames it and it stays part of the fence; a row a person drew keeps the "by the fence" form below
+  if (isEdgeRow(item)) {
+    const m = item.label.match(EDGE_PARTS);
+    if (m) return clipLabel(`the ${m[1] ?? ""}${info.plural} ${m[3]}`);
+  }
   const others = { items: plan.items.filter((i) => i.id !== item.id), land: plan.land };
   if (item.row) return clipLabel(rowLabel(info, item.at, item.row, others));
   if (item.role === "child-tree" && item.childName !== undefined) return clipLabel(childLabel(info, item.childName, item.at, others));
@@ -1058,7 +1067,7 @@ export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan
     else if (c.removed) out.push(`The fence is shorter now, so I took away ${stretches(c.removed)} no guest had promised. ${keepTip}`);
   }
   // rows with no stretch along the line stay near where they stood, and are counted
-  if (c.left) out.push(`${c.left === 1 ? "1 stretch of the living fence had no place along the line, so it stays near where it stood." : `${c.left} stretches of the living fence had no place along the line, so they stay near where they stood.`}`);
+  if (c.left) out.push(`${c.left === 1 ? "1 stretch of the living fence had no place along the line, so I left it where it stood, or brought it inside if the line left it out." : `${c.left} stretches of the living fence had no place along the line, so I left them where they stood, or brought them inside where the line left them out.`}`);
   if (c.gateMoved && !(opts.gateAsked && !opts.gate)) out.push("The gate moved onto the line.");
   const pulled = c.pulled.filter((n) => !c.outside.includes(n));
   if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);

@@ -2124,18 +2124,22 @@ function gateRefit(land: Land, beforeGate: Point, gate: Point, rows: Item[], hel
   return { kept, added, removed, opened, closed };
 }
 
+/** The stretches of fence the layout would make for this land, less those where a row the couple named already stands (theirs: no row of the living fence is laid over it). */
+function fenceSlots(land: Land, gate: Point, own: Pick<Item, "at" | "row">[]): Draft[] {
+  const mineThere = (d: Draft) => {
+    const pts = rowPoints(d.it);
+    return pts.filter((p) => own.some((o) => rowDist(p, o) <= 1.2)).length * 2 >= pts.length;
+  };
+  return fenceDrafts(land, tierOf(land), fenceInset(land), gate).filter((d) => !mineThere(d));
+}
+
 /**
  * Lay the given fence rows along the land's line: the stretches the layout
  * would make for it, each given to a kept row in the order the fence is walked.
  * Null when no fence fits this land at all (then the rows are left as they are).
  */
 function refitRows(land: Land, gate: Point, rows: Item[], own: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }, count: number): { kept: Item[]; added: Item[]; removed: string[]; left: string[] } | null {
-  // a stretch where a row the couple named already stands is theirs: no row of the living fence is laid over it
-  const mineThere = (d: Draft) => {
-    const pts = rowPoints(d.it);
-    return pts.filter((p) => own.some((o) => rowDist(p, o) <= 1.2)).length * 2 >= pts.length;
-  };
-  const drafts = fenceDrafts(land, tierOf(land), fenceInset(land), gate).filter((d) => !mineThere(d));
+  const drafts = fenceSlots(land, gate, own);
   if (!drafts.length) return null;
   const key = walkKey(land, landCenter(land));
   const kept: Item[] = [];
@@ -2324,12 +2328,16 @@ export function edgeChange(before: Pick<Plan, "land" | "items">, after: Pick<Pla
   }
   const target = asked ?? before.land.gate;
   const troubled = !!lineOf(after.land) && !!lineTrouble(loop, !!after.land.boundarySoft);
-  const stand = rows.map((r) => now.get(r.id)).filter((x): x is Item => !!x);
+  // rows left where they stood, by the rule's own reckoning (fitToLine): the fence did not fit the new line, and the land has no
+  // stretch for any row. (Promised rows past the last stretch are the rule's other case; it cannot arise while a stretch can be split.)
+  const own = ownFence(before.items);
+  const afterGate = gateOnEdge(after.land, after.land.gate);
+  const left = troubled || atGate || !rows.length || fenceFits(after.land, afterGate, rows, own) || fenceSlots(after.land, afterGate, own).length ? 0 : rows.filter((r) => now.has(r.id)).length;
   return {
     fence,
     sameLine,
     away: movedRows.filter((r) => away.has(r.id) && now.has(r.id)).length,
-    left: troubled ? 0 : awayFrom(after.land, stand).length,
+    left,
     troubled,
     atGate,
     closed,

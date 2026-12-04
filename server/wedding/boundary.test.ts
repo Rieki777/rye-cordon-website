@@ -20,12 +20,12 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyStep } from "../../shared/wedding/apply";
-import { booksLayout, fenceOffLine, fitToLine, isEdgeRow, lineTrouble, plantsFor, reshape } from "../../shared/wedding/land";
+import { booksLayout, edgeChange, fenceOffLine, fitToLine, isEdgeRow, lineTrouble, plantsFor, reshape } from "../../shared/wedding/land";
 import { PLANTS } from "../../shared/wedding/plants";
 import { LAND_SHAPES, inPoly, landCorners, landOutline, shapeIsSoft } from "../../shared/wedding/geometry";
 import type { Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Item, type Land, type Point } from "../../shared/wedding/types";
-import { edgeWords, editedLineStep, lineTroubleWords, rowItem, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
+import { autoLabel, edgeWords, editedLineStep, lineTroubleWords, rowItem, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
 import { BoundaryControls } from "../../client/src/components/wedding/plan/LandTools";
 import { atAlong, onLoop } from "../../client/src/components/wedding/plan/LandOverlays";
 import { changedMeanwhile, landBack, landUndoWords, runLandUndo, runUndo } from "../../client/src/components/wedding/plan/undo";
@@ -804,19 +804,44 @@ describe("follow-up 1: a row a person draws is theirs, never mistaken for the li
       expect(edgeProblems(e)).toEqual([]);
     }
   });
-  it("a row drawn before this change still carries the old name: it is part of the living fence, and if it is taken away I say no guest promised it and how to keep a stretch", () => {
+  it("a row drawn before this change still carries the old name: it is part of the living fence and is laid on the new line with the rest", () => {
     let d = started();
     const item = { ...drawn(d), label: "the hazels along the east fence" };
     d = go(d, { step: "item.add", item });
     const old = d.plan.items[d.plan.items.length - 1];
     expect(isEdgeRow(old)).toBe(true);
-    const e = go(d, shapeStep(d.plan.land, PLAN_ID, "square"));
-    const words = edgeWords(d.plan, e.plan);
-    const there = e.plan.items.find((i) => i.id === old.id);
-    if (there) expect(rowPoints(there).every((p) => loopDist(p, landCorners(e.plan.land)) <= FENCE_M), "laid on the line with the rest").toBe(true);
-    else expect(words).toMatch(/took away \d+ stretch(es)? no guest had promised\. A stretch with a name of its own is never taken away\./);
+    // the oval needs more stretches than there are rows, so no row is taken away: this one is laid on the line
+    const e = go(d, shapeStep(d.plan.land, PLAN_ID, "oval"));
+    expect(d.plan.items.filter((i) => !e.plan.items.some((x) => x.id === i.id))).toEqual([]);
+    const there = e.plan.items.find((i) => i.id === old.id)!;
+    expect(there.at).not.toEqual(old.at);
+    expect(rowPoints(there).every((p) => inside(p, landCorners(e.plan.land)) && loopDist(p, landCorners(e.plan.land)) <= FENCE_M)).toBe(true);
     expect(edgeProblems(e)).toEqual([]);
   });
+
+  it("a plant change renames a row of the living fence in its edge form, and a drawn row in its own form", () => {
+    let d = started();
+    const W = d.plan.land.widthM;
+    // a row of the living fence (as the layout names it, with and without the end it is at) and a row drawn by the fence
+    const edgeRow = (label: string, y: number) => ({ role: "fence-shrub" as const, plantId: "hazel", label, at: { x: W * 0.3, y }, row: { x: W * 0.6, y }, qty: 9, when: "day" as const, gift: { open: true } });
+    d = go(d, { step: "item.add", item: edgeRow("the hazels along the north fence", 1.6) });
+    d = go(d, { step: "item.add", item: edgeRow("the other hazels of the north hedge, west end", 2.4) });
+    d = go(d, { step: "item.add", item: drawn(d) });
+    const [fence, hedge, mine] = d.plan.items.slice(-3);
+    expect(mine.label).toBe("the hazels by the east fence");
+    const renamed = (it: Item) => {
+      const was = autoLabel(it, d.plan);
+      return was !== null && was === it.label ? autoLabel({ ...it, plantId: "elderberry" }, d.plan) : null;
+    };
+    expect(renamed(fence)).toBe("the elderberries along the north fence");
+    expect(renamed(hedge)).toBe("the other elderberries of the north hedge, west end");
+    expect(renamed(mine)).toBe("the elderberries by the east fence");
+    // the drawn row's new name still cannot be taken for the living fence
+    expect(isEdgeRow({ ...mine, label: renamed(mine)! })).toBe(false);
+    // a name the couple changed is theirs: no rename
+    expect(renamed({ ...fence, label: "Grandmother Ines's hazels" })).toBeNull();
+  });
+
   it("whenever stretches are taken away, the sentence says no guest promised them and how to keep one", () => {
     const d = started();
     const e = go(d, shapeStep(d.plan.land, PLAN_ID, "square"));
@@ -826,23 +851,30 @@ describe("follow-up 1: a row a person draws is theirs, never mistaken for the li
 });
 
 describe("follow-up 2: a row of the living fence left where it stood is said, with a count", () => {
-  it("rows with no place along the new line are counted", () => {
+  it("a line too small for any stretch: every row stays near where it stood, brought inside, and the sentence counts them from the rule", () => {
     const d = started();
-    // as if the rules had found no stretch for any row: the line changed, every row stayed
-    const square = landOutline("square", d.plan.land.widthM * 0.6, d.plan.land.depthM * 0.6, PLAN_ID).map((p) => ({ x: p.x + 10, y: p.y + 10 }));
-    const after = { ...d.plan, land: { ...d.plan.land, boundary: square } };
-    const rows = d.plan.items.filter(isFence).length;
-    expect(edgeWords(d.plan, after)).toContain(`${rows} stretches of the living fence had no place along the line, so they stay near where they stood.`);
-  });
-  it("in the rule itself, a row left where it stood is brought inside if the line leaves it out", () => {
-    // a promised row on a land whose fence has no stretch for it is left, never laid over another row
-    let d = started();
     const rows = d.plan.items.filter(isFence);
-    d = promise(d, rows.map((r) => r.id));
-    const e = go(d, tracedLineStep([{ x: 30, y: 30 }, { x: 34, y: 30 }, { x: 34, y: 33 }, { x: 30, y: 33 }]));
-    const fit = fitToLine(d.plan.land, e.plan.land, d.plan.items, (id) => (rows.some((r) => r.id === id) ? 1 : 0), { id: () => "x", by: "a", at: "" });
-    for (const it of e.plan.items.filter(isFence)) expect(rowPoints(it).every((p) => inside(p, landCorners(e.plan.land))), it.label).toBe(true);
-    if (fit.report.left) expect(edgeWords(d.plan, e.plan)).toMatch(/had no place along the line/);
+    const step = tracedLineStep([{ x: 30, y: 30 }, { x: 31.5, y: 30 }, { x: 31.5, y: 31.5 }, { x: 30, y: 31.5 }]);
+    const e = go(d, step);
+    const fit = fitToLine(d.plan.land, e.plan.land, d.plan.items, () => 0, { id: () => "x", by: "a", at: "" });
+    expect(fit.report.left).toBe(rows.length);
+    // none taken away; each brought in toward the middle (a row longer than the land is wide stops at the middle)
+    const mid = { x: 30.75, y: 30.75 };
+    for (const r of rows) {
+      const now = e.plan.items.find((i) => i.id === r.id);
+      expect(now, r.label).toBeTruthy();
+      const len = Math.hypot((r.row ?? r.at!).x - r.at!.x, (r.row ?? r.at!).y - r.at!.y);
+      if (len < 1) expect(rowPoints(now!).every((p) => inside(p, landCorners(e.plan.land))), r.label).toBe(true);
+      expect(Math.hypot(now!.at!.x - mid.x, now!.at!.y - mid.y), r.label).toBeLessThan(Math.hypot(r.at!.x - mid.x, r.at!.y - mid.y));
+    }
+    expect(edgeChange(d.plan, e.plan).left).toBe(fit.report.left);
+    expect(edgeWords(d.plan, e.plan)).toContain(`${rows.length} stretches of the living fence had no place along the line, so I left them where they stood, or brought them inside where the line left them out.`);
+  });
+  it("a line the fence fits leaves no row behind, and says none", () => {
+    const d = started();
+    const e = go(d, shapeStep(d.plan.land, PLAN_ID, "square"));
+    expect(edgeChange(d.plan, e.plan).left).toBe(0);
+    expect(edgeWords(d.plan, e.plan)).not.toMatch(/had no place/);
   });
 });
 
