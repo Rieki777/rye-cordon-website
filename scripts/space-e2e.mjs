@@ -44,6 +44,7 @@ import {
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
   refuseLiveWrites,
 } from "./e2e-kit.mjs";
+import { checkTools } from "./e2e-tools.mjs";
 
 refuseLiveWrites();
 
@@ -2008,6 +2009,7 @@ async function rowan() {
     await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
     noCspRefusal(pg, "Rowan's pages");
   });
+  await checkTools({ ctx, page: pg, sid }, "rowan land");
 }
 
 /* ------------------------------------------------------------------ the run */
