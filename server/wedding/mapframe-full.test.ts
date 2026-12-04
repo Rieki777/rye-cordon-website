@@ -1,5 +1,7 @@
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { claimMapFull } from "../../client/src/components/wedding/map/MapFrame";
+import MapFrame, { claimMapFull } from "../../client/src/components/wedding/map/MapFrame";
 
 /** a stand-in for the page's root: only the attribute matters */
 const root = () => {
@@ -41,5 +43,38 @@ describe("the page-wide mark of a full screen map", () => {
     const again = claimMapFull(html as never);
     expect(html.attrs.has("data-wr-map-full")).toBe(true);
     again();
+  });
+});
+
+describe("full screen from outside the frame", () => {
+  const land = { widthM: 100, upIs: "N" as const };
+  const slot = h("p", { id: "tools" }, "my tools");
+  const frame = (props: Record<string, unknown>) => renderToStaticMarkup(h(MapFrame, { land, ...props } as never, h("svg")));
+
+  it("draws nothing extra when no one asks: no slot, no full screen layer", () => {
+    const html = frame({ fullSlot: slot });
+    expect(html).not.toContain("my tools");
+    expect(html).not.toContain("wr-frame-full");
+    expect(html).not.toContain("data-wr-full-slot");
+  });
+
+  it("draws the parent's slot inside the layer, named, when the parent says it is full", () => {
+    const html = frame({ full: true, fullSlot: slot });
+    expect(html).toContain("wr-frame wr-frame-full");
+    expect(html).toMatch(/<aside class="wr-frame-aside" data-wr-full-slot="" aria-label="Map tools"><p id="tools">my tools<\/p><\/aside>/);
+    expect(html.indexOf("wr-frame-full")).toBeLessThan(html.indexOf("my tools"));
+    expect(frame({ full: true, fullSlot: slot, fullSlotLabel: "The palette" })).toContain('aria-label="The palette"');
+  });
+
+  it("is full without a slot when the parent gives none, and the Close button is there", () => {
+    const html = frame({ full: true });
+    expect(html).toContain("wr-frame-full");
+    expect(html).not.toContain("data-wr-full-slot");
+    expect(html).toContain('aria-label="Close full screen map"');
+  });
+
+  it("keeps the Full screen button when the parent owns the state, and shows none when full screen is off", () => {
+    expect(frame({ full: false })).toContain('aria-label="Full screen map"');
+    expect(frame({ fullscreen: false })).not.toContain('aria-label="Full screen map"');
   });
 });

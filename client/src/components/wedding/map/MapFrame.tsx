@@ -45,6 +45,21 @@ export interface MapFrameProps {
   className?: string;
   /** a full screen button in the bar under the map. On wherever a person studies a map; off for a map that is only a picture. */
   fullscreen?: boolean;
+  /**
+   * Control or watch full screen from outside. Give `full` and the parent owns it (the button, Close and Escape ask by `onFullChange`);
+   * give only `onFullChange` and the frame owns it and tells the parent; give neither and nothing is different. The map keeps its place,
+   * view and selection however full screen was asked for.
+   */
+  full?: boolean;
+  onFullChange?: (full: boolean) => void;
+  /**
+   * Whatever the parent wants shown inside the full screen layer, beside the map (to its right from 900px wide, under it on a narrower
+   * screen), in a box of its own that scrolls. Drawn only while full screen is open, and not at all when it is left out. It is part of the
+   * layer, so it is never inert, Tab moves into it after the map, and Escape closes full screen from it. The frame does not know what it is.
+   */
+  fullSlot?: ReactNode;
+  /** the name a screen reader hears for the slot's box (default "Map tools") */
+  fullSlotLabel?: string;
   children: ReactNode;
 }
 
@@ -82,7 +97,7 @@ export function claimMapFull(root: Pick<Element, "setAttribute" | "removeAttribu
   };
 }
 
-export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, children }: MapFrameProps) {
+export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, full: fullProp, onFullChange, fullSlot, fullSlotLabel = "Map tools", children }: MapFrameProps) {
   const lnd = land ?? plan?.land ?? { widthM: 100, upIs: "N" as Compass };
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(WHOLE);
@@ -93,7 +108,19 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   const frame = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const closer = useRef<HTMLButtonElement>(null);
-  const [full, setFull] = useState(false);
+  const [fullOwn, setFullOwn] = useState(false);
+  const full = fullProp ?? fullOwn;
+  const fullNow = useRef(full);
+  fullNow.current = full;
+  const onFullChangeRef = useRef(onFullChange);
+  onFullChangeRef.current = onFullChange;
+  const setFull = useCallback(
+    (v: boolean) => {
+      if (fullProp === undefined) setFullOwn(v);
+      onFullChangeRef.current?.(v);
+    },
+    [fullProp],
+  );
   const [said, setSaid] = useState("");
   // the view and the size of the box at the moment full screen opened, to put back
   const before = useRef<{ v: View; w: number; h: number } | null>(null);
@@ -102,7 +129,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   // the page's scroll when it opened: taking the map out of the page's flow can move it
   const scrollAt = useRef({ x: 0, y: 0 });
   // the room the frame took in the page: kept empty while it is full screen, so nothing behind it moves
-  const [room, setRoom] = useState(0);
+  const room = useRef(0);
 
   const commit = useCallback((v: View) => {
     viewRef.current = v;
@@ -148,6 +175,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       const moved = was.w > 0 && was.h > 0 && now.w > 0 && now.h > 0 && (Math.abs(was.w - now.w) > 0.5 || Math.abs(was.h - now.h) > 0.5);
       commit(clamp(moved ? rescale(viewRef.current, was, now) : viewRef.current));
       if (now.w > 0 && now.h > 0) size.current = now;
+      if (!fullNow.current && frame.current) room.current = frame.current.offsetHeight;
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -187,15 +215,30 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     if (!el) return;
     before.current = { v: viewRef.current, w: el.clientWidth, h: el.clientHeight };
     scrollAt.current = { x: window.scrollX, y: window.scrollY };
-    setRoom(frame.current?.offsetHeight ?? 0);
-    setSaid("The map is full screen. Press Escape to close it.");
+    room.current = frame.current?.offsetHeight ?? room.current;
     setFull(true);
   };
 
-  const close = useCallback(() => {
-    setSaid("The map is back in the page.");
-    setFull(false);
-  }, []);
+  const close = useCallback(() => setFull(false), [setFull]);
+
+  // what a screen reader is told, whoever asked (the button, Close, Escape or the parent)
+  const wasFullSaid = useRef(false);
+  useEffect(() => {
+    if (wasFullSaid.current === full) return;
+    wasFullSaid.current = full;
+    setSaid(full ? "The map is full screen. Press Escape to close it." : "The map is back in the page.");
+  }, [full]);
+
+  // the page's scroll while the map is in the page, for putting it back (a parent can open full screen without the button)
+  useEffect(() => {
+    if (full) return;
+    const note = () => {
+      scrollAt.current = { x: window.scrollX, y: window.scrollY };
+    };
+    note();
+    window.addEventListener("scroll", note, { passive: true });
+    return () => window.removeEventListener("scroll", note);
+  }, [full]);
 
   // right after the box changes size for full screen: keep the part in sight when opening, put the old view back when closing
   useLayoutEffect(() => {
@@ -209,6 +252,8 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       commit(clamp(same ? was.v : rescale(was.v, was, now)));
       size.current = now;
     } else if (full && size.current.w > 0 && size.current.h > 0 && now.w > 0 && now.h > 0) {
+      // opened by the parent, not by the button: the view and size from just before are still the ones in hand
+      if (!before.current) before.current = { v: viewRef.current, w: size.current.w, h: size.current.h };
       commit(clamp(rescale(viewRef.current, size.current, now)));
       size.current = now;
     }
@@ -365,30 +410,37 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   const moved = view.s > 1.01;
 
   return (
-    <div className="wr-frame-slot" style={full && room > 0 ? { height: room } : undefined}>
+    <div className="wr-frame-slot" style={full && room.current > 0 ? { height: room.current } : undefined}>
       <div
         ref={frame}
         className={full ? "wr-frame wr-frame-full" : ["wr-frame", className].filter(Boolean).join(" ")}
         role={full ? "region" : undefined}
         aria-label={full ? "Map, full screen" : undefined}
       >
-        <div
-          ref={box}
-          className="wr-frame-view"
-          // full screen is the whole page's job: one finger moves the map, nothing scrolls under it
-          style={{ touchAction: moved || full ? "none" : "pan-y", cursor: moved ? "grab" : undefined }}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-          onClickCapture={clickCapture}
-        >
+        <div className="wr-frame-body">
           <div
-            className="wr-frame-content"
-            style={{ transform: view.s === 1 && view.x === 0 && view.y === 0 ? undefined : `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
+            ref={box}
+            className="wr-frame-view"
+            // full screen is the whole page's job: one finger moves the map, nothing scrolls under it
+            style={{ touchAction: moved || full ? "none" : "pan-y", cursor: moved ? "grab" : undefined }}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onClickCapture={clickCapture}
           >
-            <MapViewContext.Provider value={ctx}>{children}</MapViewContext.Provider>
+            <div
+              className="wr-frame-content"
+              style={{ transform: view.s === 1 && view.x === 0 && view.y === 0 ? undefined : `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
+            >
+              <MapViewContext.Provider value={ctx}>{children}</MapViewContext.Provider>
+            </div>
           </div>
+          {full && fullSlot ? (
+            <aside className="wr-frame-aside" data-wr-full-slot="" aria-label={fullSlotLabel}>
+              {fullSlot}
+            </aside>
+          ) : null}
         </div>
 
         <div className="wr-frame-bar">
