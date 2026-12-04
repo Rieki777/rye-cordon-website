@@ -9,16 +9,20 @@
  * it says how many and asks first, and afterwards it says what moved.
  *
  * It is used in the design's Land tab and in "What the land tells us" (lane 2).
+ * In the design the stage's own undo takes a pick back; outside it (What the
+ * land tells us) the picker keeps its own one way back, "Put my land back as
+ * it was", which takes back only what the pick did.
  *
  * "Try another" gives a different outline of the same kind; its counter lives
  * in this browser tab only.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/wedding/kit";
-import { useDesignAct } from "./undo";
+import { DesignActContext, keptWords, landBack, runLandUndo, useDesignAct } from "./undo";
 import { landOutline, shapeIsSoft, softPath, type LandShape } from "@shared/wedding/geometry";
-import type { Land, Plan, Point } from "@shared/wedding/types";
+import type { Step } from "@shared/wedding/steps";
+import type { Item, Land, Plan, Point } from "@shared/wedding/types";
 import { BEGAN_AS, SHAPE_CARDS, edgeWords, kindOf, outlineSeed, pickPlan, readTries, shapeNow, shapeStep, wordsFor, writeTries, type ShapeTries } from "./helpers";
 
 export interface ShapePickerProps {
@@ -41,6 +45,11 @@ export function Outline({ line, soft, w, h, dashed }: { line: Point[]; soft: boo
 
 export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps) {
   const act = useDesignAct();
+  // outside the design stage there is no undo, so the picker keeps its own way back
+  const inStage = useContext(DesignActContext) !== null;
+  const [back, setBack] = useState<{ land: Step; before: Item[]; after?: Item[]; line: string } | null>(null);
+  const latest = useRef(plan);
+  latest.current = plan;
   const words = wordsFor(kindOf(plan));
   const land = plan.land;
   const [tries, setTries] = useState<ShapeTries>({});
@@ -53,9 +62,12 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
   // once the new line has come back, add what it did to the edge and to what stood near it
   useEffect(() => {
     if (!saidRaw?.from || saidRaw.line !== lineKey) return;
-    const more = edgeWords(saidRaw.from, land);
+    const more = edgeWords(saidRaw.from, plan);
     setSaid({ text: more ? `${saidRaw.text} ${more}` : saidRaw.text, line: saidRaw.line });
-  }, [saidRaw, lineKey, land]);
+    setBack((b) => (b && b.line === lineKey && b.before === saidRaw.from!.items ? { ...b, after: plan.items } : b));
+  }, [saidRaw, lineKey, plan]);
+  // the way back is for the line the pick made: once the line is changed some other way, it goes
+  const showBack = !inStage && !!back && back.line === lineKey;
   const askRef = useRef<HTMLDivElement>(null);
   // the question comes into view, in a tall panel or a short one
   useEffect(() => {
@@ -79,6 +91,8 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
         const name = SHAPE_CARDS.find((c) => c.shape === shape)!.name.toLowerCase();
         const line = JSON.stringify(step.step === "land.set" ? (step.boundary ?? null) : null);
         setSaid({ text: `Your land is now ${shape === "oblong" || shape === "oval" ? "an" : "a"} ${name}.`, line, from: plan });
+        const way = landBack(land, step);
+        if (!inStage && way) setBack({ land: way, before: plan.items, line });
         if (n > 0 || (tries[shape] ?? 0) > 0) {
           const next = { ...tries, [shape]: Math.max(n, tries[shape] ?? 0) };
           setTries(next);
@@ -101,6 +115,29 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
 
   const canTryAnother = !!now && shapeIsSoft(now.shape);
 
+  /** the design as it stands once a change has come back, or as it is after a short wait */
+  const nextPlan = (from: Plan) =>
+    new Promise<Plan>((resolve) => {
+      const t0 = Date.now();
+      const tick = () => (latest.current !== from || Date.now() - t0 > 2500 ? resolve(latest.current) : void window.setTimeout(tick, 25));
+      tick();
+    });
+  const putBack = async () => {
+    const b = back;
+    if (!b || busy) return;
+    setBusy(true);
+    setBack(null);
+    try {
+      const from = latest.current;
+      const r = await runLandUndo({ added: [], removed: [], changed: [], ties: [], land: b.land, before: b.before, after: b.after }, from.items, act, () => nextPlan(from).then((p) => p.items));
+      const text = r.refused ? "I could not put your land back as it was." : `Your land is back as it was.${r.kept.length ? ` ${keptWords(r.kept)}` : ""}`;
+      // said of the line it went back to, so it shows once that line is here
+      setSaid({ text, line: JSON.stringify(b.land.step === "land.set" ? (b.land.boundary ?? null) : null) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-2">
       <h3 id="shape-head" className="wr-eyebrow m-0">
@@ -115,11 +152,18 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
         </div>
       ) : null}
 
-      {canTryAnother ? (
-        <div>
-          <Button variant="outline" disabled={busy} onClick={() => choose(now!.shape, now!.n + 1)}>
-            Try another
-          </Button>
+      {canTryAnother || showBack ? (
+        <div className="wr-btnrow">
+          {canTryAnother ? (
+            <Button variant="outline" disabled={busy} onClick={() => choose(now!.shape, now!.n + 1)}>
+              Try another
+            </Button>
+          ) : null}
+          {showBack ? (
+            <Button variant="quiet" disabled={busy} onClick={() => void putBack()}>
+              Put my land back as it was
+            </Button>
+          ) : null}
         </div>
       ) : null}
       <p className="m-0 text-[13px] text-[var(--wr-soft)]" aria-live="polite">

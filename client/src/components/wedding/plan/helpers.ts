@@ -7,7 +7,7 @@
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
-import { edgeFence, fitToLine, forLandDesign, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { edgeChange, edgeFence, forLandDesign, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -1008,45 +1008,50 @@ export const tracedLineStep = (corners: Point[]): Step => ({ step: "land.set", b
 export const editedLineStep = (land: Pick<Land, "boundarySoft">, corners: Point[]): Step => ({ step: "land.set", boundary: corners, ...(land.boundarySoft ? { boundarySoft: true } : {}) });
 
 /** "the pond", "the pond and the house", "the pond, the house and 3 more". */
-function namesWords(names: string[]): string {
+export function namesWords(names: string[]): string {
   const list = names.map((n) => n.trim()).filter(Boolean);
   if (list.length <= 1) return list[0] ?? "";
   if (list.length <= 3) return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
   return `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
 }
 
+/** Why a line cannot be the land's line, in my own words, or empty when it can. Said before anything is sent. */
+export function lineTroubleWords(line: Point[]): string {
+  const t = lineTrouble(line);
+  if (t === "crosses") return "That line crosses itself, so I cannot tell which side is your land. Move a corner so the line goes round once.";
+  if (t === "no-room") return "That line leaves no room inside it. Spread the corners out so there is land between them.";
+  return "";
+}
+
+const stretches = (n: number) => (n === 1 ? "1 stretch" : `${n} stretches`);
+
 /**
- * What a change to the land's line did to the edge and to what stood near it,
- * in my own words: the living fence laid along the new line, the gate moved
- * onto it, and what was moved inside. Worked out by the same rule the server
- * runs (shared/wedding/land.ts, fitToLine), from the design as it stood before
- * and the land as it is now. Empty when the change moved nothing.
+ * What a change to the land did to the edge and to what stood near it, in my
+ * own words: the living fence laid along the new line (or opened and closed
+ * for the gate), what was added and what was taken away, the gate moved onto
+ * the line, and what was moved inside. Read from the design before the change
+ * and after it, so it says what was done (shared/wedding/land.ts, edgeChange).
+ * Empty when the change moved nothing.
  */
-export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Land, "widthM" | "depthM" | "boundary" | "boundarySoft" | "gate"> & Partial<Land>, opts: { gateAsked?: boolean } = {}): string {
-  const land = { ...before.land, ...after } as Land;
-  const fit = fitToLine(before.land, land, before.items, () => 0, { id: () => "", by: "a", at: "" });
-  const r = fit.report;
-  const sameLine = JSON.stringify(before.land.boundary ?? null) === JSON.stringify(after.boundary ?? null) && before.land.widthM === after.widthM && before.land.depthM === after.depthM;
+export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan, "items" | "land">, opts: { gateAsked?: boolean; gate?: Point } = {}): string {
+  const c = edgeChange(before, after, opts.gateAsked ? opts.gate : undefined);
   const out: string[] = [];
-  if (r.fence === "moved") {
-    out.push(
-      sameLine && opts.gateAsked && !r.stray
-        ? "I opened the living fence where the gate now stands."
-        : sameLine
-          ? "I put the living fence back on your line."
-          : r.stray
-            ? "I moved the living fence onto the new line, with the stretches that still followed an earlier line."
-            : "I moved the living fence onto the new line.",
-    );
-    if (r.handMade && !(sameLine && opts.gateAsked)) out.push("You had changed the fence by hand, so look it over.");
-    if (r.added > 0 && !r.removed.length) out.push("The fence is longer now, so I added stretches of the same plants.");
-    else if (r.removed.length && !r.added) out.push("The fence is shorter now, so I took away stretches nobody had chosen.");
+  if (c.fence === "moved") {
+    if (c.atGate) out.push(c.closed ? "I opened the living fence where the gate now stands, and closed it where the gate stood." : "I opened the living fence where the gate now stands.");
+    else if (c.sameLine) out.push("I put the living fence back on your line.");
+    else if (c.stray) out.push("I moved the living fence onto the new line, with the stretches that still followed an earlier line.");
+    else out.push("I moved the living fence onto the new line.");
+    if (c.handMade) out.push("You had changed the fence by hand, so look it over.");
+    const added = c.atGate ? 0 : c.added;
+    if (c.atGate && c.removed) out.push(c.removed === 1 ? "I took away the stretch that stood where the gate now is, since nobody had chosen it." : `I took away the ${c.removed} stretches that stood where the gate now is, since nobody had chosen them.`);
+    else if (added && c.removed) out.push(`I added ${stretches(added)} of the same plants and took away ${stretches(c.removed)} that nobody had chosen.`);
+    else if (added) out.push(`The fence is longer now, so I added ${stretches(added)} of the same plants.`);
+    else if (c.removed) out.push(`The fence is shorter now, so I took away ${stretches(c.removed)} that nobody had chosen.`);
   }
-  const g = before.land.gate;
-  if (!opts.gateAsked && (Math.abs(fit.gate.x - g.x) > 0.5 || Math.abs(fit.gate.y - g.y) > 0.5)) out.push("The gate moved onto the line.");
-  const pulled = r.pulled.filter((n) => !r.outside.includes(n));
+  if (c.gateMoved && !(opts.gateAsked && !opts.gate)) out.push("The gate moved onto the line.");
+  const pulled = c.pulled.filter((n) => !c.outside.includes(n));
   if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);
-  if (r.outside.length) out.push(`${cap(namesWords(r.outside))} ${r.outside.length === 1 ? "is" : "are"} too big to fit inside the line, so ${r.outside.length === 1 ? "it reaches" : "they reach"} past it.`);
+  if (c.outside.length) out.push(`${cap(namesWords(c.outside))} ${c.outside.length === 1 ? "is" : "are"} too big to fit inside the line, so ${c.outside.length === 1 ? "it reaches" : "they reach"} past it.`);
   return out.join(" ");
 }
 

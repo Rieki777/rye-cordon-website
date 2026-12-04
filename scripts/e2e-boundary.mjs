@@ -280,8 +280,22 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     if (await done.count()) await press(page, done.first());
   });
 
-  await check(`${tag} lane 2: What the land tells us has the shape cards: Oval there follows the same rules, and Draw my own opens the line tool`, page, async () => {
+  await check(`${tag} lane 2: a line that crosses itself is not sent, and I say why`, page, async () => {
+    await openLandPanel(page);
+    const before = await plan();
+    await press(page, page.locator('#land-body button[data-shape="own"]'));
+    for (const [x, y] of [[0.2, 0.2], [0.8, 0.8], [0.8, 0.2], [0.2, 0.8]]) await tapMap(page, x, y);
+    await press(page, page.getByRole("button", { name: "Close the line", exact: true }));
+    await page.getByText(/That line crosses itself, so I cannot tell which side is your land\./).first().waitFor();
+    await page.waitForTimeout(500);
+    must(JSON.stringify((await plan()).land.boundary) === JSON.stringify(before.land.boundary), "a line that crosses itself was kept");
+    await shot(page, "4-crossing-refused");
+    await press(page, page.getByRole("button", { name: "Cancel", exact: true }).first());
+  });
+
+  await check(`${tag} lane 2: What the land tells us has the shape cards: Oval there follows the same rules, has a way back, and Draw my own opens the line tool`, page, async () => {
     await goStage(page, "place");
+    const was = await plan();
     const cards = page.getByRole("group", { name: "The shape of your land" });
     await cards.waitFor();
     await cards.evaluate((e) => e.scrollIntoView({ block: "center" }));
@@ -293,6 +307,13 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await shot(page, "5-place-shapes");
     await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the oval");
     await edge("after Oval in What the land tells us");
+    // the way back, here where there is no undo: the line, the fence, the gate and what moved, as they were
+    await press(page, page.getByRole("button", { name: "Put my land back as it was", exact: true }));
+    await until(async () => JSON.stringify((await plan()).land.boundary) === JSON.stringify(was.land.boundary), 8000, "the line to come back");
+    await until(async () => geometry(await plan()) === geometry(was), 8000, "the fence and everything that moved to come back");
+    await page.getByText(/Your land is back as it was\./).first().waitFor();
+    await shot(page, "5-place-put-back");
+    await edge("after Put my land back as it was");
     await press(page, cards.locator('button[data-shape="own"]'));
     await page.waitForURL(/\/design/);
     await page.getByText("Your line stays as it is until you close the new one").first().waitFor();

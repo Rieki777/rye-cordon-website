@@ -92,12 +92,13 @@ export interface UndoPlan {
   /** the land as it was (its size, its line, its gate, its picture's scale), when the change was to the land */
   land?: Step;
   /**
-   * The items as they stood before a change to the land. A change to the line
-   * takes the living fence and the gate with it, and may move what it left
-   * outside (shared/wedding/land.ts, fitToLine), so undo puts the land back
-   * first and then sets every item back to this.
+   * The items either side of a change to the land. A change to the line takes
+   * the living fence and the gate with it, and may move what it left outside
+   * (shared/wedding/land.ts, fitToLine), so undo puts the land back first and
+   * then takes back only what the change did (`landUndoSteps`).
    */
   before?: Item[];
+  after?: Item[];
 }
 
 type LandSet = Extract<Step, { step: "land.set" }>;
@@ -178,19 +179,133 @@ export function undoPlanFor(before: Item[], after: Item[]): UndoPlan {
 export const isEmptyPlan = (p: UndoPlan) => !p.added.length && !p.removed.length && !p.changed.length && !p.land;
 
 /**
+ * The steps that take back a change to the land, once the land itself is back,
+ * and only what that change did. A change to the line takes the living fence,
+ * the gate and anything left outside with it (shared/wedding/land.ts,
+ * fitToLine); putting the land back runs the same rule again. So, item by item:
+ *
+ * - a row the change added goes, and one it took away comes back;
+ * - a field the change set is set back, unless someone has changed that field
+ *   since (then theirs stays);
+ * - a row the way back itself added (laying the fence along the old line) goes,
+ *   since the rows that stood there come back as they were;
+ * - anything someone added, changed or removed since is left as it is now.
+ *
+ * `before` and `after` are the items either side of the change, `current` as
+ * they stood when undo was pressed, and `now` once the land is back.
+ */
+export function landUndoSteps(before: Item[], after: Item[], current: Item[], now: Item[]): { remove: string[]; add: Item[]; update: { id: string; patch: Partial<ItemIn> }[] } {
+  const B = new Map(before.map((i) => [i.id, i]));
+  const A = new Map(after.map((i) => [i.id, i]));
+  const C = new Map(current.map((i) => [i.id, i]));
+  const N = new Map(now.map((i) => [i.id, i]));
+  const remove: string[] = [];
+  const add: Item[] = [];
+  const update: { id: string; patch: Partial<ItemIn> }[] = [];
+  const ids = new Set<string>([...Array.from(B.keys()), ...Array.from(A.keys()), ...Array.from(C.keys()), ...Array.from(N.keys())]);
+  for (const id of Array.from(ids)) {
+    const b = B.get(id);
+    const a = A.get(id);
+    const c = C.get(id);
+    const n = N.get(id);
+    if (a && !b) {
+      // the change added it: it goes
+      if (n) remove.push(id);
+    } else if (b && !a) {
+      // the change took it away: it comes back as it was
+      if (!n) add.push(b);
+    } else if (b && a) {
+      if (!c) continue; // someone removed it since: it stays away
+      // field by field: what the change set goes back, what someone changed since stays theirs
+      const want: Record<string, unknown> = {};
+      for (const f of FIELDS) want[f] = same(c[f], a[f]) ? b[f] : (n ?? c)[f];
+      if (!n) {
+        const back = { ...c } as Record<string, unknown>;
+        for (const f of FIELDS) if (want[f] === undefined) delete back[f];
+        else back[f] = want[f];
+        add.push(back as unknown as Item);
+        continue;
+      }
+      const patch: Record<string, unknown> = {};
+      for (const f of FIELDS) {
+        if (same(n[f], want[f])) continue;
+        if (want[f] !== undefined) patch[f] = want[f];
+        else if (f in EMPTY) patch[f] = EMPTY[f];
+      }
+      if (Object.keys(patch).length) update.push({ id, patch: patch as Partial<ItemIn> });
+    } else if (!c && n) {
+      // the way back made it (a row laid along the old line): the rows that stood there come back instead
+      remove.push(id);
+    } else if (c && !n) {
+      // someone added it since, and the way back took it: it comes back as they left it
+      add.push(c);
+    }
+  }
+  return { remove, add, update };
+}
+
+/** A land change taken back as far as it could be: how many steps went through, and the names of what had to stay (someone is bringing plants for it). */
+export interface UndoOutcome {
+  done: number;
+  kept: string[];
+  /** the land itself could not be put back */
+  refused: boolean;
+}
+
+/**
+ * Take back a change to the land: the land first (its frame may need to grow
+ * before the items fit it), then only what the change did to the items
+ * (`landUndoSteps`), so what the other partner did meanwhile stays. A row that
+ * someone has since promised plants for cannot be taken away, and a count
+ * cannot drop below what is promised: those stay, and are named.
+ */
+export async function runLandUndo(p: UndoPlan & { land: Step; before: Item[] }, current: Item[], act: (step: Step) => Promise<ActResult>, read: () => Promise<Item[]>): Promise<UndoOutcome> {
+  const out: UndoOutcome = { done: 0, kept: [], refused: false };
+  if (!(await act(p.land))) {
+    out.refused = true;
+    return out;
+  }
+  out.done++;
+  const now = await read();
+  const steps = landUndoSteps(p.before, p.after ?? current, current, now);
+  const name = (id: string) => now.find((i) => i.id === id)?.label ?? current.find((i) => i.id === id)?.label ?? "it";
+  for (const id of steps.remove) {
+    if (await act({ step: "item.remove", id })) out.done++;
+    else out.kept.push(name(id));
+  }
+  if (steps.add.length) {
+    for (let k = 0; k < steps.add.length; k += BULK) {
+      const here = new Set(now.map((i) => i.id));
+      const items = steps.add.slice(k, k + BULK).map((old) => {
+        const item = asItemIn(old);
+        if (item.companionOf && !here.has(item.companionOf)) delete item.companionOf;
+        if (item.partnerOf && !here.has(item.partnerOf)) delete item.partnerOf;
+        return item;
+      });
+      if (await act({ step: "item.addMany", items })) out.done++;
+    }
+  }
+  for (const u of steps.update) {
+    if (await act({ step: "item.update", id: u.id, patch: u.patch })) {
+      out.done++;
+      continue;
+    }
+    // more plants are promised than it held before: it goes back to its place, and keeps the count it has
+    if (u.patch.qty === undefined) continue;
+    const { qty: _qty, ...rest } = u.patch;
+    if (Object.keys(rest).length && (await act({ step: "item.update", id: u.id, patch: rest }))) out.done++;
+    out.kept.push(name(u.id));
+  }
+  return out;
+}
+
+/**
  * Put it back. Each step goes out in turn; things that someone else has
  * changed or removed meanwhile are left as they are. Answers how many steps
  * went through.
  */
 export async function runUndo(p: UndoPlan, current: Item[], act: (step: Step) => Promise<ActResult>, read?: () => Promise<Item[]>): Promise<number> {
-  if (p.land && p.before) {
-    // the land goes back first (its frame may need to grow before the items fit it), then every item is set back to how it stood
-    let done = (await act(p.land)) ? 1 : 0;
-    const now = read ? await read() : current;
-    const rest = undoPlanFor(p.before, now);
-    done += await runUndo(rest, now, act);
-    return done;
-  }
+  if (p.land && p.before) return (await runLandUndo({ ...p, land: p.land, before: p.before }, current, act, read ?? (async () => current))).done;
   const here = new Set(current.map((i) => i.id));
   let done = 0;
   if (p.land && (await act(p.land))) done++;
@@ -273,4 +388,13 @@ export function saidFor(step: Step, items: Item[]): string {
     default:
       return "";
   }
+}
+
+/** What stayed when a change to the land was taken back, because someone is already bringing plants for it, in my own words. */
+export function keptWords(names: string[]): string {
+  const list = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+  if (!list.length) return "";
+  const named = list.length === 1 ? list[0] : list.length <= 3 ? `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}` : `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
+  const Named = named.charAt(0).toUpperCase() + named.slice(1);
+  return list.length === 1 ? `${Named} stays as it is, because someone is already bringing plants for it.` : `${Named} stay as they are, because someone is already bringing plants for them.`;
 }

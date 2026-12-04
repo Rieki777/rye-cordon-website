@@ -20,15 +20,16 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { applyStep } from "../../shared/wedding/apply";
-import { booksLayout, fenceOffLine, fitToLine, reshape } from "../../shared/wedding/land";
+import { booksLayout, fenceOffLine, fitToLine, lineTrouble, plantsFor, reshape } from "../../shared/wedding/land";
+import { PLANTS } from "../../shared/wedding/plants";
 import { LAND_SHAPES, inPoly, landCorners, landOutline, shapeIsSoft } from "../../shared/wedding/geometry";
 import type { Step } from "../../shared/wedding/steps";
-import type { Actor, Docs, Item, Land, Point } from "../../shared/wedding/types";
-import { edgeWords, editedLineStep, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
+import { LIMITS, type Actor, type Docs, type Item, type Land, type Point } from "../../shared/wedding/types";
+import { edgeWords, editedLineStep, lineTroubleWords, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
 import { BoundaryControls } from "../../client/src/components/wedding/plan/LandTools";
 import { atAlong, onLoop } from "../../client/src/components/wedding/plan/LandOverlays";
-import { landBack, runUndo } from "../../client/src/components/wedding/plan/undo";
-import { PA, freshWedding, hh, makeCtx } from "./testkit";
+import { keptWords, landBack, runLandUndo, runUndo } from "../../client/src/components/wedding/plan/undo";
+import { PA, PB, freshWedding, hh, makeCtx } from "./testkit";
 
 /** a fence row stands on the line when every point of it is inside and no further in than this (the layout sets it 1 to 2 m in) */
 const FENCE_M = 2.6;
@@ -355,14 +356,14 @@ describe("lane 2: what the app says, and the controls", () => {
     const d = started();
     const step = shapeStep(d.plan.land, PLAN_ID, "oval");
     const after = go(d, step);
-    const words = edgeWords(d.plan, after.plan.land);
+    const words = edgeWords(d.plan, after.plan);
     expect(words).toContain("I moved the living fence onto the new line.");
     expect(words).not.toMatch(/[–—!]/);
     // a gate moved along the line opens the fence where it now stands
     const line = after.plan.land.boundary!;
     const g = { x: Math.round(((line[2].x + line[3].x) / 2) * 10) / 10, y: Math.round(((line[2].y + line[3].y) / 2) * 10) / 10 };
     const moved = go(after, { step: "land.set", gate: g });
-    expect(edgeWords(after.plan, moved.plan.land, { gateAsked: true })).toContain("I opened the living fence where the gate now stands.");
+    expect(edgeWords(after.plan, moved.plan, { gateAsked: true, gate: g })).toMatch(/^I opened the living fence where the gate now stands(, and closed it where the gate stood)?\./);
   });
 
   it("names what it moved inside the line, and says when something is too big to fit", () => {
@@ -374,11 +375,11 @@ describe("lane 2: what the app says, and the controls", () => {
     const after = go(d, tracedLineStep(small));
     const fit = fitToLine(d.plan.land, after.plan.land, d.plan.items, () => 0, { id: () => "x", by: "a", at: "" });
     expect(fit.report.pulled).toContain("the little house");
-    expect(edgeWords(d.plan, after.plan.land)).toMatch(/I moved .+ inside the line\./);
+    expect(edgeWords(d.plan, after.plan)).toMatch(/I moved .+ inside the line\./);
     expect(edgeProblems(after)).toEqual([]);
     // one thing alone is named
     const one = go(d, tracedLineStep([{ x: 0.5, y: 0.5 }, { x: W * 0.9, y: 0.5 }, { x: W * 0.9, y: D - 0.5 }, { x: 0.5, y: D - 0.5 }]));
-    const said = edgeWords(d.plan, one.plan.land);
+    const said = edgeWords(d.plan, one.plan);
     if (/inside the line/.test(said)) expect(said).toMatch(/the little house/);
   });
 
@@ -390,7 +391,7 @@ describe("lane 2: what the app says, and the controls", () => {
     for (const it of d.plan.items.filter((i) => isFence(i) && i.label.endsWith(where))) d = go(d, { step: "item.remove", id: it.id });
     const step = shapeStep(d.plan.land, PLAN_ID, "bean");
     const after = go(d, step);
-    expect(edgeWords(d.plan, after.plan.land)).toContain("You had changed the fence by hand, so look it over.");
+    expect(edgeWords(d.plan, after.plan)).toContain("You had changed the fence by hand, so look it over.");
     expect(edgeProblems(after)).toEqual([]);
   });
 
@@ -419,5 +420,287 @@ describe("lane 2: what the app says, and the controls", () => {
     expect(atAlong(loop, onLoop(g, loop).along + 1)).toEqual({ x: 5, y: 0 });
     // back past the first corner: up the last side
     expect(atAlong(loop, onLoop(g, loop).along - 5)).toEqual({ x: 0, y: 1 });
+  });
+});
+
+/* ---------------- the review of PR 52: each finding reproduced, then held to ---------------- */
+
+/** a design from the books on a land of about this many square meters, its line a soft coast */
+function sized(area: number): Docs {
+  let d = freshWedding(makeCtx());
+  const W = Math.round(Math.sqrt((area * 1.36) / 0.74) * 10) / 10;
+  const D = Math.round((W / 1.36) * 10) / 10;
+  const r = reshape({ widthM: W, depthM: D }, PLAN_ID, "coast");
+  d = go(d, { step: "land.set", widthM: W, depthM: D, boundary: r.boundary!, boundarySoft: true, gate: r.gate });
+  return go(d, { step: "items.replace", items: booksLayout(d.plan.land) });
+}
+const promise = (d: Docs, ids: string[], qty = 1): Docs => {
+  let e = go(d, { step: "household.add", name: "The Larsens", praise: "They share their harvest with everyone." });
+  const hid = e.circle.households[e.circle.households.length - 1].id;
+  for (const id of ids) e = go(e, { step: "claim.add", itemId: id, qty, name: "Rosa Lindqvist" }, hh(hid, "gA"));
+  return e;
+};
+/** a step a person takes later than the layout was made, as every real edit is */
+const later = (d: Docs, step: Step, actor: Actor = PA) => applyStep(d, step, actor, { ...ctx, now: "2026-11-26T09:30:00.000Z" }).docs;
+/** a line a good way inside the land's frame, so things near the edge must come in */
+const smaller = (d: Docs) => {
+  const W = d.plan.land.widthM;
+  const D = d.plan.land.depthM;
+  return tracedLineStep([{ x: W * 0.2, y: D * 0.2 }, { x: W * 0.8, y: D * 0.2 }, { x: W * 0.8, y: D * 0.8 }, { x: W * 0.2, y: D * 0.8 }]);
+};
+const placeKey = (it: Item) => JSON.stringify([it.id, it.at, it.row, it.qty]);
+/** the act of the design stage, run on a design held here: a refused step answers null, as the store does */
+const actOn = (get: () => Docs, set: (d: Docs) => void, actor: Actor = PA) => async (s: Step) => {
+  try {
+    set(go(get(), s, actor));
+    return {};
+  } catch {
+    return null;
+  }
+};
+
+describe("review 1: undo of a land change takes back only what it did", () => {
+  it("A changes the line, B adds and edits things, A undoes: B's work stays, the edge goes back", async () => {
+    let d = started();
+    const before = d;
+    const step = smaller(d);
+    d = go(d, step);
+    const after = d.plan.items;
+    // B adds a bench, renames something the change did not touch, and renames something the change moved inside
+    const W = d.plan.land.widthM;
+    const D = d.plan.land.depthM;
+    d = go(d, { step: "item.add", item: { role: "seat", label: "B's bench", at: { x: W / 2, y: D / 2 }, qty: 1, when: "day", gift: { open: false } } }, PB);
+    const untouched = d.plan.items.find((i) => !isFence(i) && i.at && JSON.stringify(before.plan.items.find((b) => b.id === i.id)) === JSON.stringify(i))!;
+    d = go(d, { step: "item.update", id: untouched.id, patch: { label: "B renamed this" } }, PB);
+    const moved = after.find((i) => !isFence(i) && i.at && JSON.stringify(before.plan.items.find((b) => b.id === i.id)?.at) !== JSON.stringify(i.at))!;
+    expect(moved, "the square moved something inside").toBeTruthy();
+    d = go(d, { step: "item.update", id: moved.id, patch: { label: "B's name for it" } }, PB);
+    const plan = { added: [], removed: [], changed: [], ties: [], land: landBack(before.plan.land, step)!, before: before.plan.items, after };
+    const r = await runLandUndo(plan, d.plan.items, actOn(() => d, (x) => (d = x)), async () => d.plan.items);
+    expect(r.refused).toBe(false);
+    expect(r.kept).toEqual([]);
+    expect(d.plan.items.some((i) => i.label === "B's bench"), "B's bench stays").toBe(true);
+    expect(d.plan.items.find((i) => i.id === untouched.id)?.label, "B's rename stays").toBe("B renamed this");
+    const back = d.plan.items.find((i) => i.id === moved.id)!;
+    expect(back.label, "B's name stays on what the change moved").toBe("B's name for it");
+    expect(back.at, "and it goes back to where it stood").toEqual(before.plan.items.find((i) => i.id === moved.id)!.at);
+    expect(d.plan.land.boundary).toEqual(before.plan.land.boundary);
+    expect(d.plan.land.gate).toEqual(before.plan.land.gate);
+    // the fence is as it was before the change: every row back in its place
+    const fenceKey = (it: Item) => JSON.stringify([it.role, it.plantId, it.label, it.at, it.row, it.qty]);
+    expect(d.plan.items.filter(isFence).map(fenceKey).sort()).toEqual(before.plan.items.filter(isFence).map(fenceKey).sort());
+    expect(edgeProblems(d)).toEqual([]);
+  });
+
+  it("B removes something the change moved: it stays removed", async () => {
+    let d = started();
+    const before = d;
+    const step = smaller(d);
+    d = go(d, step);
+    const after = d.plan.items;
+    const moved = after.find((i) => !isFence(i) && i.at && JSON.stringify(before.plan.items.find((b) => b.id === i.id)?.at) !== JSON.stringify(i.at))!;
+    d = go(d, { step: "item.remove", id: moved.id }, PB);
+    await runLandUndo({ added: [], removed: [], changed: [], ties: [], land: landBack(before.plan.land, step)!, before: before.plan.items, after }, d.plan.items, actOn(() => d, (x) => (d = x)), async () => d.plan.items);
+    expect(d.plan.items.some((i) => i.id === moved.id || i.label === moved.label)).toBe(false);
+  });
+
+  it("a row the change added that a guest has since promised stays, and I say so", async () => {
+    let d = started();
+    const before = d;
+    const step = shapeStep(d.plan.land, PLAN_ID, "oval");
+    d = go(d, step);
+    const after = d.plan.items;
+    const added = after.filter((i) => isFence(i) && !before.plan.items.some((b) => b.id === i.id));
+    expect(added.length).toBeGreaterThan(0);
+    d = promise(d, [added[0].id]);
+    const r = await runLandUndo({ added: [], removed: [], changed: [], ties: [], land: landBack(before.plan.land, step)!, before: before.plan.items, after }, d.plan.items, actOn(() => d, (x) => (d = x)), async () => d.plan.items);
+    expect(r.refused).toBe(false);
+    expect(r.kept).toEqual([added[0].label]);
+    expect(d.plan.items.some((i) => i.id === added[0].id)).toBe(true);
+    // everything else went back
+    expect(d.plan.land.boundary).toEqual(before.plan.land.boundary);
+    expect(d.plan.items.filter((i) => isFence(i) && i.id !== added[0].id).length).toBe(before.plan.items.filter(isFence).length);
+    const said = keptWords(r.kept);
+    expect(said).toMatch(/stays as it is, because someone is already bringing plants for it\.$/);
+    expect(said).not.toMatch(/[–—!]/);
+  });
+});
+
+describe("review 2: a line with no room inside, or one that crosses itself, is refused", () => {
+  const cases: [string, Point[]][] = [
+    ["three corners in a row", [{ x: 5, y: 5 }, { x: 20, y: 5 }, { x: 40, y: 5 }]],
+    ["a sliver 0.4 m wide", [{ x: 5, y: 5 }, { x: 40, y: 5 }, { x: 40, y: 5.4 }, { x: 5, y: 5.4 }]],
+    ["a line that crosses itself", [{ x: 5, y: 5 }, { x: 40, y: 30 }, { x: 40, y: 5 }, { x: 5, y: 30 }]],
+  ];
+  for (const [name, line] of cases) {
+    it(`${name}: the rules refuse it, the design is untouched, and the design says why before sending`, () => {
+      const d = started();
+      expect(() => go(d, tracedLineStep(line))).toThrow(/bad/);
+      expect(() => go(d, editedLineStep(d.plan.land, line))).toThrow(/bad/);
+      const words = lineTroubleWords(line);
+      expect(words).toMatch(/^That line (crosses itself|leaves no room inside it)[,.]/);
+      expect(words).not.toMatch(/[–—!]/);
+    });
+  }
+  it("a strip a meter wide and every line the app makes are still taken", () => {
+    const d = started();
+    const strip = [{ x: 5, y: 5 }, { x: 40, y: 5 }, { x: 40, y: 6.1 }, { x: 5, y: 6.1 }];
+    expect(lineTrouble(strip)).toBeNull();
+    for (const c of changes(d)) if (c.step.step === "land.set" && c.step.boundary) expect(lineTrouble(c.step.boundary), c.name).toBeNull();
+  });
+  it("a smaller frame may not squeeze a line with room into one with none", () => {
+    let d = started();
+    d = go(d, tracedLineStep([{ x: 2, y: 2 }, { x: 60, y: 2 }, { x: 60, y: 30 }, { x: 2, y: 30 }]));
+    expect(() => go(d, { step: "land.set", widthM: 2.2, depthM: 40 })).toThrow(/bad/);
+  });
+});
+
+describe("review 3: a promised row keeps its own plant's spacing and is never laid over another row", () => {
+  it("a promised tree row on a land that has only a hedge", () => {
+    let d = started();
+    const trees = d.plan.items.filter((i) => isFence(i) && i.role === "fence-tree");
+    d = promise(d, [trees[0].id, trees[3].id], 2);
+    const r = reshape({ widthM: 30, depthM: 22 }, PLAN_ID, "oval");
+    const e = go(d, { step: "land.set", widthM: 30, depthM: 22, boundary: r.boundary!, boundarySoft: true, gate: r.gate });
+    for (const t of [trees[0], trees[3]]) {
+      const now = e.plan.items.find((i) => i.id === t.id)!;
+      expect(now, t.label).toBeTruthy();
+      const len = Math.hypot(now.row!.x - now.at!.x, now.row!.y - now.at!.y);
+      const gap = Math.min(4, Math.max(1.5, PLANTS.find((p) => p.id === now.plantId)!.spacingM / 2));
+      // its own spacing: one more tree than the gaps that fit, and no more (unless more are promised)
+      expect(now.qty, `${t.label} at its own spacing`).toBe(Math.max(2, Math.round(len / gap) + 1));
+      // no other fence row lies along it
+      for (const o of e.plan.items.filter((i) => isFence(i) && i.id !== now.id)) {
+        const overlap = rowPoints(o).filter((p) => segDist(p, now.at!, now.row ?? now.at!) < 0.3).length;
+        expect(overlap, `${o.label} lies over ${t.label}`).toBeLessThan(2);
+      }
+    }
+    expect(edgeProblems(e)).toEqual([]);
+  });
+  it("a kept row of another plant is spaced for its own plant", () => {
+    let d = started();
+    const tree = d.plan.items.find((i) => isFence(i) && i.role === "fence-tree")!;
+    // the couple chose a different tree for this row
+    const other = PLANTS.find((p) => p.id !== tree.plantId && plantsFor("fence-tree", d.plan.land).some((q) => q.id === p.id) && Math.abs(p.spacingM - PLANTS.find((q) => q.id === tree.plantId)!.spacingM) >= 2);
+    if (!other) return;
+    d = go(d, { step: "item.update", id: tree.id, patch: { plantId: other.id } });
+    const e = go(d, shapeStep(d.plan.land, PLAN_ID, "oval"));
+    const now = e.plan.items.find((i) => i.id === tree.id)!;
+    const len = Math.hypot(now.row!.x - now.at!.x, now.row!.y - now.at!.y);
+    const gap = Math.min(4, Math.max(1.5, other.spacingM / 2));
+    expect(Math.abs(len - (now.qty - 1) * gap)).toBeLessThan(0.2);
+  });
+});
+
+describe("review 4: what I say is what was done", () => {
+  it("never says stretches were taken away when none were", () => {
+    let d = started();
+    d = promise(d, d.plan.items.filter(isFence).map((i) => i.id));
+    const r = reshape({ widthM: 30, depthM: 22 }, PLAN_ID, "oval");
+    const e = go(d, { step: "land.set", widthM: 30, depthM: 22, boundary: r.boundary!, boundarySoft: true, gate: r.gate });
+    expect(d.plan.items.filter((i) => !e.plan.items.some((x) => x.id === i.id))).toEqual([]);
+    expect(edgeWords(d.plan, e.plan)).not.toMatch(/took away/);
+  });
+  it("says how many were added and how many taken away, when both happen", () => {
+    const d = started();
+    const e = go(d, shapeStep(d.plan.land, PLAN_ID, "square"));
+    const gone = d.plan.items.filter((i) => isFence(i) && !e.plan.items.some((x) => x.id === i.id));
+    expect(gone.length).toBeGreaterThan(0);
+    // the same design, with one new row besides: as if the change had both added and taken away
+    const extra = { ...e.plan.items.find(isFence)!, id: "new-row" };
+    const both = { ...e.plan, items: [...e.plan.items, extra] };
+    const words = edgeWords(d.plan, both);
+    expect(words).toContain(`I added 1 stretch of the same plants and took away ${gone.length} stretches that nobody had chosen.`);
+    expect(edgeWords(d.plan, e.plan)).toContain(`took away ${gone.length} stretches that nobody had chosen.`);
+  });
+});
+
+describe("review 5: what a person changed by hand", () => {
+  const gateOn = (d: Docs, i: number) => {
+    const line = d.plan.land.boundary!;
+    const a = line[i];
+    const b = line[(i + 1) % line.length];
+    return { x: Math.round(((a.x + b.x) / 2) * 10) / 10, y: Math.round(((a.y + b.y) / 2) * 10) / 10 };
+  };
+  it("a row moved well inside by hand stays where it was put, through a gate drag and a new line", () => {
+    let d = started();
+    const row = d.plan.items.find((i) => isFence(i) && i.role === "fence-tree")!;
+    const c = { x: d.plan.land.widthM / 2, y: d.plan.land.depthM / 2 };
+    const inward = (p: Point) => ({ x: Math.round((p.x + (c.x - p.x) * 0.3) * 10) / 10, y: Math.round((p.y + (c.y - p.y) * 0.3) * 10) / 10 });
+    d = later(d, { step: "item.update", id: row.id, patch: { at: inward(row.at!), row: inward(row.row!) } });
+    const mine = d.plan.items.find((i) => i.id === row.id)!;
+    const e = go(d, { step: "land.set", gate: gateOn(d, 5) });
+    expect(e.plan.items.find((i) => i.id === row.id)!.at, "a gate drag leaves it").toEqual(mine.at);
+    expect(edgeWords(d.plan, e.plan, { gateAsked: true, gate: gateOn(d, 5) })).not.toMatch(/back on your line|earlier line/);
+    const f = go(d, shapeStep(d.plan.land, PLAN_ID, "oval"));
+    const there = f.plan.items.find((i) => i.id === row.id)!;
+    if (rowPoints(mine).every((p) => inside(p, landCorners(f.plan.land)))) expect(there.at, "a new line leaves it, while it is inside").toEqual(mine.at);
+  });
+  it("a row moved a little off the line by hand is told as changed by hand, not as an earlier line", () => {
+    let d = started();
+    const row = d.plan.items.find((i) => isFence(i) && i.role === "fence-tree")!;
+    const c = { x: d.plan.land.widthM / 2, y: d.plan.land.depthM / 2 };
+    const toward = (p: Point) => {
+      const k = 1.3 / Math.hypot(c.x - p.x, c.y - p.y);
+      return { x: Math.round((p.x + (c.x - p.x) * k) * 10) / 10, y: Math.round((p.y + (c.y - p.y) * k) * 10) / 10 };
+    };
+    d = later(d, { step: "item.update", id: row.id, patch: { at: toward(row.at!), row: toward(row.row!) } });
+    const e = go(d, shapeStep(d.plan.land, PLAN_ID, "bean"));
+    const words = edgeWords(d.plan, e.plan);
+    expect(words).toContain("You had changed the fence by hand, so look it over.");
+    expect(words).not.toMatch(/earlier line/);
+  });
+  it("a second hedge a person added near the line, under their own name, is never taken away", () => {
+    let d = sized(1200);
+    const hr = d.plan.items.find(isFence)!;
+    const nudge = (p: Point) => ({ x: Math.round((p.x + 0.6) * 10) / 10, y: Math.round((p.y + 0.6) * 10) / 10 });
+    d = later(d, { step: "item.add", item: { role: "fence-shrub", plantId: hr.plantId, label: "our second hedge", at: nudge(hr.at!), ...(hr.row ? { row: nudge(hr.row) } : {}), qty: 5, when: "day", gift: { open: true } } });
+    const mine = d.plan.items[d.plan.items.length - 1];
+    for (const shape of LAND_SHAPES) {
+      const e = go(d, shapeStep(d.plan.land, PLAN_ID, shape));
+      expect(e.plan.items.find((i) => i.id === mine.id)?.label, shape).toBe("our second hedge");
+    }
+  });
+  it("a gate drag moves no row that stood on the line away from either gate, and takes none away", () => {
+    for (const d of [started(), sized(1200), sized(300)]) {
+      for (const i of [2, 5, 9, 13]) {
+        const g = gateOn(d, i);
+        const e = go(d, { step: "land.set", gate: g });
+        expect(edgeProblems(e), `side ${i}`).toEqual([]);
+        const far = (it: Item) => [d.plan.land.gate, e.plan.land.gate].every((q) => segDist(q, it.at!, it.row ?? it.at!) > 8.5);
+        for (const it of d.plan.items.filter((x) => isFence(x) && far(x))) {
+          const now = e.plan.items.find((x) => x.id === it.id);
+          expect(now && placeKey(now), `side ${i}: ${it.label}`).toBe(placeKey(it));
+        }
+        // only a row that stood wholly in the new gateway, and that nobody chose, is taken away
+        const gone = d.plan.items.filter((x) => !e.plan.items.some((y) => y.id === x.id));
+        for (const x of gone) expect(rowPoints(x).every((p) => Math.hypot(p.x - g.x, p.y - g.y) < 2.6), `side ${i}: ${x.label} was not in the gateway`).toBe(true);
+        if (gone.length) expect(edgeWords(d.plan, e.plan, { gateAsked: true, gate: g })).toMatch(/stood where the gate now is, since nobody had chosen/);
+      }
+    }
+  });
+});
+
+describe("review: the same change sent twice changes nothing the second time", () => {
+  it("for every change the app can send, on three sizes", () => {
+    for (const d of [started(), sized(1200), sized(300)]) {
+      for (const c of changes(d)) {
+        const a = go(d, c.step);
+        const b = go(a, c.step);
+        expect(b.plan.items.map(placeKey), c.name).toEqual(a.plan.items.map(placeKey));
+        expect(b.plan.land.gate, c.name).toEqual(a.plan.land.gate);
+      }
+    }
+  });
+  it("when the item limit cuts the rows a refit would add", () => {
+    let d = started();
+    const room = LIMITS.items - d.plan.items.length - 3;
+    const pile = Array.from({ length: room }, (_, k) => ({ role: "seat" as const, label: `seat ${k}`, at: { x: 40 + (k % 30), y: 30 + Math.floor(k / 30) * 0.5 }, qty: 1, when: "day" as const, gift: { open: false } }));
+    for (let k = 0; k < pile.length; k += 400) d = go(d, { step: "item.addMany", items: pile.slice(k, k + 400) });
+    const step = shapeStep(d.plan.land, PLAN_ID, "oval");
+    const a = go(d, step);
+    expect(a.plan.items.length).toBeLessThanOrEqual(LIMITS.items);
+    const b = go(a, step);
+    expect(b.plan.items.map(placeKey)).toEqual(a.plan.items.map(placeKey));
   });
 });

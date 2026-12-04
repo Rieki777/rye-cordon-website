@@ -80,7 +80,7 @@ import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
 import { useRulingTags } from "./ruling";
 import AroundHome from "./AroundHome";
-import { DesignActContext, UNDOABLE, isEmptyPlan, landBack, runUndo, saidFor, undoPlanFor, type DesignAct, type UndoPlan } from "./undo";
+import { DesignActContext, UNDOABLE, isEmptyPlan, keptWords, landBack, runLandUndo, runUndo, saidFor, undoPlanFor, type DesignAct, type UndoPlan } from "./undo";
 import {
   addPoint,
   cap,
@@ -97,6 +97,7 @@ import {
   undoPoint,
   withThe,
   edgeWords,
+  lineTroubleWords,
   editedLineStep,
   softShapeStep,
   tracedLineStep,
@@ -461,7 +462,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         if (step.boundary !== undefined || step.widthM !== undefined || step.depthM !== undefined || step.gate !== undefined) {
           const gateAsked = step.gate !== undefined && step.boundary === undefined && step.widthM === undefined && step.depthM === undefined;
           void nextPlan(p).then((now) => {
-            const more = edgeWords(p, now.land, { gateAsked });
+            // the items as the change left them: undo takes back only what it did, and leaves what came after it
+            setUndo((u) => (u && u.plan.before === before ? { ...u, plan: { ...u.plan, after: now.items } } : u));
+            const more = edgeWords(p, now, { gateAsked, gate: step.step === "land.set" ? step.gate : undefined });
             if (more) setSaid(`${words} ${more}`);
           });
         }
@@ -512,8 +515,15 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setUndoing(true);
     try {
       const from = live.current.plan;
-      const n = await runUndo(u.plan, from.items, (s) => live.current.act(s), () => nextPlan(from).then((now) => now.items));
-      setSaid(n ? `Taken back: ${u.said.charAt(0).toLowerCase()}${u.said.slice(1)}` : "There was nothing left to take back.");
+      const taken = `Taken back: ${u.said.charAt(0).toLowerCase()}${u.said.slice(1)}`;
+      if (u.plan.land && u.plan.before) {
+        // a change to the land: the land goes back, then only what that change did, so the other person's work since stays
+        const r = await runLandUndo({ ...u.plan, land: u.plan.land, before: u.plan.before }, from.items, (s) => live.current.act(s), () => nextPlan(from).then((now) => now.items));
+        setSaid(r.refused ? "I could not put the land back as it was." : r.kept.length ? `${taken} ${keptWords(r.kept)}` : taken);
+      } else {
+        const n = await runUndo(u.plan, from.items, (s) => live.current.act(s), () => nextPlan(from).then((now) => now.items));
+        setSaid(n ? taken : "There was nothing left to take back.");
+      }
     } finally {
       setUndoing(false);
     }
@@ -1136,6 +1146,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const closeBoundary = async () => {
     const pts = live.current.draw;
     if (pts.length < 3) return;
+    const trouble = lineTroubleWords(pts);
+    if (trouble) return void setSaid(trouble);
     const r = await designAct(tracedLineStep(pts), "Set the property line.");
     if (r) {
       setDraw([]);
@@ -1145,11 +1157,21 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   };
   const changeBoundary = async (next: Point[] | null, select: number | null) => {
     if (!next) return;
+    const trouble = lineTroubleWords(next);
+    if (trouble) return void setSaid(trouble);
     const r = await designAct(editedLineStep(live.current.plan.land, next));
     if (r) setCorner(select);
   };
   ops.current = {
-    saveBoundary: (corners: Point[]) => designAct(editedLineStep(live.current.plan.land, corners), "Moved a corner of the line."),
+    // a corner moved so the line crosses itself, or leaves no room, is not sent: it goes back, and I say why
+    saveBoundary: (corners: Point[]) => {
+      const trouble = lineTroubleWords(corners);
+      if (trouble) {
+        setSaid(trouble);
+        return Promise.resolve(null);
+      }
+      return designAct(editedLineStep(live.current.plan.land, corners), "Moved a corner of the line.");
+    },
     closeBoundary: () => void closeBoundary(),
     changeBoundary: (n, s) => void changeBoundary(n, s),
     // lane 2: the gate is dragged along the line; the rules put it on the line and open the fence there
