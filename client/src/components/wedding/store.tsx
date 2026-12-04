@@ -92,11 +92,26 @@ export interface WeddingCtx {
    * reached: fall back to our own plants. The sample is always offline.
    */
   library: (q: string, layer?: number) => Promise<LibraryAnswer>;
+  /** lane 6b: the written reading (partners only): whether it is set up here, and asking for one. The sample has none. */
+  reading: ReadingApi;
   /** true in the sample wedding: everything works, nothing is saved */
   sample: boolean;
   /** the start of every address in this wedding: "/w/abc123" or "/games/wedding/sample" */
   base: string;
 }
+
+/** lane 6b: the written reading's route (server/wedding/reading.ts). */
+export interface ReadingApi {
+  /** null when it could not be asked */
+  status: () => Promise<{ setUp: boolean; written: number; ever: number; perDay: number } | null>;
+  /** ask for a reading from these charts; on success the view it returns is taken. `refused` is a READING.refused key. */
+  write: (charts: { a: unknown; b?: unknown }) => Promise<{ ok: true } | { ok: false; refused: string }>;
+}
+
+const NO_READING: ReadingApi = {
+  status: async () => ({ setUp: false, written: 0, ever: 0, perDay: 0 }),
+  write: async () => ({ ok: false, refused: "not-set-up" }),
+};
 
 const Ctx = createContext<WeddingCtx | null>(null);
 
@@ -416,12 +431,41 @@ export function WeddingProvider({
     [sid, take],
   );
 
+  const reading = useMemo<ReadingApi>(
+    () => ({
+      status: async () => {
+        const r = await call<{ setUp: boolean; written: number; ever: number; perDay: number }>("GET", "/reading", sid);
+        return r.ok ? r.data : null;
+      },
+      write: async (charts) => {
+        try {
+          // a reading takes about a minute: no keepalive, and the server's own time limit ends it
+          const res = await fetch("/api/w/reading", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-Wedding": sid },
+            body: JSON.stringify({ charts }),
+          });
+          const data = (await res.json().catch(() => ({}))) as { view?: View; refused?: string };
+          if (res.ok && data.view) {
+            take(data.view);
+            return { ok: true as const };
+          }
+          return { ok: false as const, refused: data.refused ?? (res.status === 429 ? "day-limit" : "unavailable") };
+        } catch {
+          return { ok: false as const, refused: "offline" };
+        }
+      },
+    }),
+    [sid, take],
+  );
+
   const value = useMemo<WeddingCtx | null>(
     () =>
       view
-        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh: async () => void (await refresh()), pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sample: false, base: `/w/${sid}` }
+        ? { view, act, busy: busy > 0, error, clearError: () => setError(null), links, refresh: async () => void (await refresh()), pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, reading, sample: false, base: `/w/${sid}` }
         : null,
-    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, sid],
+    [view, act, busy, error, links, refresh, pace, ground, setGround, library, findPlace, share, neighbors, addPhoto, photoUrl, reading, sid],
   );
 
   if (status === "closed" || status === "resting" || status === "gone") return <>{fallback(status)}</>;
@@ -534,6 +578,8 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       links: async () => ({ me: "sample-link", elder: "sample-elder-link", guest: "sample-guest-link", households: {} }),
       refresh: async () => {},
       pace: () => () => {},
+      // the sample has no server, so it cannot ask for a reading
+      reading: NO_READING,
       sample: true,
       base,
     }),

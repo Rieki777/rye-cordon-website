@@ -1,0 +1,172 @@
+/** @jsxRuntime automatic @jsxImportSource react */
+/*
+ * The written reading (lane 6b): a tab of the charts. Before anything is sent
+ * it says, in plain words, what would be sent, to whom and what is kept, and
+ * shows the whole message, built here by the same pure function the server
+ * sends (shared/wedding/love/reading.ts). Each partner says yes on their own
+ * phone; a reading of the two is written only when both have. The reading is
+ * shown as plain text, never as HTML.
+ */
+
+import { useEffect, useMemo, useState } from "react";
+import { Button, ButtonRow } from "@/components/wedding/kit";
+import { useWedding } from "@/components/wedding/store";
+import { READING } from "@shared/wedding/love/copy";
+import { nameOf, readingInput, readingMessage } from "@shared/wedding/love/reading";
+import type { Chart } from "@shared/wedding/love/geneKeys";
+import { readingYeses } from "@shared/wedding/love/story";
+import type { Seat } from "@shared/wedding/types";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const dayOf = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+};
+
+export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; charts: { a: Chart | null; b: Chart | null } }) {
+  const { view, act, reading: api } = useWedding();
+  const plan = view.plan;
+  const love = plan.couple.love;
+  const them: Seat = me === "a" ? "b" : "a";
+  const theirName = nameOf(plan, them);
+  const yeses = readingYeses(love, solo);
+  const mineYes = me === "a" ? yeses.a : yeses.b;
+  const theirYes = me === "a" ? yeses.b : yeses.a;
+  const ready = !!charts.a && (solo || !!charts.b);
+  const kept = love?.reading;
+
+  const [status, setStatus] = useState<{ setUp: boolean; written: number; ever: number; perDay: number } | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.status().then((s) => live && setStatus(s));
+    return () => {
+      live = false;
+    };
+  }, [api, kept?.at]);
+
+  // exactly what the server would send, built from the same charts, names and story
+  const msg = useMemo(() => (ready ? readingMessage(readingInput(plan, { a: charts.a!, b: charts.b }, solo)) : null), [ready, plan, charts.a, charts.b, solo]);
+
+  const yes = async (v: boolean) => {
+    setSaid(null);
+    await act({ step: "love.reading", yes: v });
+  };
+  const remove = async () => {
+    setSaid(null);
+    if (await act({ step: "love.reading", remove: true })) setSaid(READING.removed);
+  };
+  const write = async () => {
+    if (!charts.a) return;
+    setSaid(null);
+    setWriting(true);
+    const r = await api.write(solo ? { a: charts.a } : { a: charts.a, b: charts.b! });
+    setWriting(false);
+    if (!r.ok) setSaid(r.refused === "needs-yes" && solo ? READING.needsYesSolo : (READING.refused[r.refused] ?? READING.refused.unavailable));
+  };
+
+  const canWrite = !!status?.setUp && yeses.enough && status.written < status.ever;
+
+  return (
+    <div className="lv-reading" data-love-reading>
+      <h3 className="lv-h">{READING.title(solo)}</h3>
+      <p className="lv-lead">{READING.lead(solo)}</p>
+
+      {kept ? (
+        <article className="lv-card lv-reading-text" data-reading-text aria-label={READING.title(solo)}>
+          {kept.text.split(/\n\s*\n/).map((para, i) => (
+            <p key={i}>{para.trim()}</p>
+          ))}
+          <p className="lv-hint m-0">{READING.keptOn(dayOf(kept.at), kept.by === me ? "you" : theirName)}</p>
+        </article>
+      ) : null}
+
+      {!ready ? (
+        <p className="lv-hint" data-reading-waiting>
+          {READING.needsBirths(solo)}
+        </p>
+      ) : (
+        <>
+          <section className="lv-card lv-consent" aria-label={READING.sentTitle} data-reading-consent>
+            <h4 className="lv-h">{READING.sentTitle}</h4>
+            {READING.sent(solo).map((p, i) => (
+              <p key={i} className="m-0">
+                {p}
+              </p>
+            ))}
+            <p className="m-0">
+              {READING.terms}{" "}
+              {READING.termsLinks.map((l, i) => (
+                <span key={l.url}>
+                  {i ? " and " : ""}
+                  <a href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.label}
+                  </a>
+                </span>
+              ))}
+              .
+            </p>
+            {msg ? (
+              <details className="lv-details" data-reading-sent>
+                <summary>{READING.showSent}</summary>
+                <p className="lv-hint">{READING.showSentLead}</p>
+                <pre className="lv-sent" data-sent="system" tabIndex={0} aria-label={READING.sentSystem}>
+                  {msg.system}
+                </pre>
+                <pre className="lv-sent" data-sent="user" tabIndex={0} aria-label={READING.sentUser}>
+                  {msg.user}
+                </pre>
+              </details>
+            ) : null}
+            <div className="lv-yes" data-reading-yes={mineYes ? "given" : "not-yet"}>
+              {mineYes ? (
+                <>
+                  <p className="m-0">{READING.yesGiven}</p>
+                  <ButtonRow>
+                    <Button variant="quiet" onClick={() => yes(false)}>
+                      {READING.takeBack}
+                    </Button>
+                  </ButtonRow>
+                </>
+              ) : (
+                <ButtonRow>
+                  <Button onClick={() => yes(true)}>{READING.yes}</Button>
+                </ButtonRow>
+              )}
+              {solo ? null : <p className="lv-hint m-0" data-reading-their-yes={theirYes ? "given" : "not-yet"}>{theirYes ? READING.theirYes(theirName) : READING.theirNotYet(theirName)}</p>}
+            </div>
+          </section>
+
+          {status && !status.setUp ? (
+            <p className="lv-hint" data-reading-not-set-up>
+              {READING.notSetUp}
+            </p>
+          ) : null}
+          {canWrite ? (
+            <ButtonRow>
+              <Button onClick={write} disabled={writing} data-reading-write>
+                {kept ? READING.again : READING.write(solo)}
+              </Button>
+              {kept ? (
+                <Button variant="quiet" onClick={remove} disabled={writing}>
+                  {READING.remove}
+                </Button>
+              ) : null}
+            </ButtonRow>
+          ) : kept ? (
+            <ButtonRow>
+              <Button variant="quiet" onClick={remove}>
+                {READING.remove}
+              </Button>
+            </ButtonRow>
+          ) : null}
+          {status ? <p className="lv-hint">{READING.limits(status.written, status.ever, status.perDay)}</p> : null}
+        </>
+      )}
+      <p className="lv-hint" aria-live="polite" data-reading-said>
+        {writing ? READING.writing : said}
+      </p>
+    </div>
+  );
+}

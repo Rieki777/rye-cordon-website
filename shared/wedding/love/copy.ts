@@ -20,7 +20,7 @@ export const MEETING_CANON: CanonPanel = {
 
 export const LOVE = {
   title: "Our love story",
-  lead: "Every part is yours to fill or to leave. Only the two of you see any of it: never your elders, the households, the guests, or a shared copy of the design. It keeps itself as you type.",
+  lead: "Every part is yours to fill or to leave. Only the two of you see any of it: never your elders, the households, the guests, or a shared copy of the design. If you both ask for a written reading, its words go to write it, and the charts show you exactly which first. It keeps itself as you type.",
   timeline: "Our story, in time",
   timelineEmpty: "As you fill in the parts below, they gather here in the order they happened.",
   undated: "Some time along the way",
@@ -79,9 +79,9 @@ export const CHARTS = {
   title: "Human Design and Gene Keys",
   soloTitle: "My Human Design and Gene Keys",
   privacy:
-    "Each of you adds your own birth date, time and town; nobody can add it for the other. Only the two of you see it, and each of you can remove your own at any time, which takes the chart away for both of you. The charts are worked out on this phone, and no other service is asked. The design keeps only the birth details.",
+    "Each of you adds your own birth date, time and town; nobody can add it for the other. Only the two of you see it, and each of you can remove your own at any time, which takes the chart away for both of you. The charts are worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless both of you ask for a written reading, and then only what the reading tab shows you first, never a birth date, time or town.",
   soloPrivacy:
-    "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and no other service is asked. The design keeps only the birth details.",
+    "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless you ask for a written reading, and then only what the reading tab shows you first, never a birth date, time or town.",
   intro:
     "Human Design and the Gene Keys each read the sky at a birth. Here is what that read says about each of you, where you meet, and what to do with it while you make your space of love together.",
   soloIntro:
@@ -140,6 +140,7 @@ export const CHARTS = {
   tabTogether: "Together",
   tabPractice: "What to do",
   tabSolo: "Your chart",
+  tabReading: "A reading",
   profileEyebrow: (code: string) => `Profile ${code}`,
   over: "over",
   gkProfile: (a: string, b: string) => `In the Gene Keys: ${a} over ${b}`,
@@ -224,6 +225,67 @@ export const CHARTS = {
   /* sources */
   sources: "Sources",
   you: "you",
+};
+
+/**
+ * lane 6b: the written reading. Everything the consent screen says: what is
+ * sent, to whom, what is kept, and a plain sentence for every refusal. The
+ * words the reading itself must keep to are checked on the server
+ * (server/wedding/reading.ts).
+ */
+export const READING = {
+  title: (solo: boolean) => (solo ? "A reading written for you" : "A reading of the two of you"),
+  lead: (solo: boolean) =>
+    solo
+      ? "Ask for a reading of your chart and what you have written, by Claude, an AI model made by Anthropic. It is drawn only from what your chart says here and from your own words, and it is written for the land you hope for."
+      : "Ask for a reading of your love story and your two charts, written for the two of you by Claude, an AI model made by Anthropic. It is drawn only from what your charts say here and from your own story, and it is about making your space of love together.",
+  notSetUp: "Written readings are not set up on this site yet.",
+  checking: "Checking whether readings are set up here.",
+  needsBirths: (solo: boolean) => (solo ? "Add your birth details first, and you can ask for a reading here." : "When both of you have added your birth details, you can ask for a reading here."),
+  sentTitle: "What is sent, and to whom",
+  sent: (solo: boolean) => [
+    solo ? "Nothing is sent until you say yes." : "Nothing is sent until both of you have said yes, each on your own phone.",
+    `When ${solo ? "you then ask" : "one of you then asks"}, ${solo ? "your phone sends your chart" : "your phone sends the two charts"} to this site as numbers: 26 gates and lines ${solo ? "in all" : "each"}. The site's server builds the message below from them and sends it to Anthropic, the company that makes Claude, which writes the reading.`,
+    `What is in it: what ${solo ? "your chart says of you" : "your charts say of each of you and of the two of you"}, the ${solo ? "name you go by here" : "names you show each other"}, the words of your ${solo ? "own story" : "love story"}, and passages from the books this app already holds. Never a birth date, time, town or time zone, never where your land is, and never anyone else's name.`,
+    `What is kept: the reading, with your design, for ${solo ? "you" : "the two of you"} only. It is never in a shared copy. It goes when ${solo ? "you remove it, take back your yes, or change or remove your birth details" : "either of you removes it, takes back your yes, or changes or removes your birth details"}.`,
+    "If the first draft breaks one of this app's rules, it is asked for once more with a note of which rule, and nothing else is added.",
+  ],
+  terms: "What Anthropic does with what it receives is set out in its own terms:",
+  termsLinks: [
+    { label: "Anthropic's commercial terms", url: "https://www.anthropic.com/legal/commercial-terms" },
+    { label: "Anthropic's privacy policy", url: "https://www.anthropic.com/legal/privacy" },
+  ],
+  showSent: "Everything that would be sent",
+  sentSystem: "The instructions that would be sent",
+  sentUser: "The message that would be sent",
+  showSentLead: "First the instructions, then the one message. This is built on your phone from the same facts and the same words the site would send.",
+  yes: "Yes, I agree to send this",
+  yesGiven: "You have said yes.",
+  takeBack: "Take back my yes",
+  theirYes: (them: string) => `${them} has said yes.`,
+  theirNotYet: (them: string) => `${them} has not said yes yet. ${them} says it on their own phone.`,
+  write: (solo: boolean) => (solo ? "Write my reading" : "Write our reading"),
+  writing: "Writing your reading. It takes about a minute.",
+  again: "Write it again",
+  remove: "Remove this reading",
+  removed: "Removed.",
+  keptOn: (date: string, by: string) => `Written ${date}, asked for by ${by}.`,
+  limits: (written: number, ever: number, perDay: number) => `A design can ask for ${perDay} readings in a day and have ${ever} in all. This one has had ${written}.`,
+  refused: {
+    "bad-ask": "That request was not one this site can read, so nothing was sent.",
+    "not-set-up": "Written readings are not set up on this site yet.",
+    "needs-births": "Both birth dates are needed before a reading can be written.",
+    "needs-yes": "Both of you need to say yes first, each on your own phone.",
+    busy: "Your reading is already being written. It takes about a minute.",
+    "day-limit": "That is three readings asked for today. Try again tomorrow.",
+    "total-limit": "This design has had all ten of its readings.",
+    "site-limit": "Readings are resting for today across the whole site. Try again tomorrow.",
+    "could-not": "I could not write one that kept to my rules, so nothing was kept. You can try again later.",
+    unavailable: "The reading could not be written just now, and nothing was kept. Try again in a little while.",
+    changed: "Something changed while it was being written, a yes or a birth date, so it was not kept. Ask again when you are ready.",
+    offline: "No signal just now. Nothing was sent.",
+  } as Record<string, string>,
+  needsYesSolo: "Say yes first.",
 };
 
 /** How a person designing alone is spoken to in "Who I hope to meet". */

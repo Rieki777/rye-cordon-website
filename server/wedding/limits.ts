@@ -43,6 +43,8 @@ export type Bucket =
   | "openMiss"
   | "photo"
   | "place"
+  // lane 6b: written readings asked for, per design, in a day
+  | "reading"
   | "report"
   | "share"
   | "shareAddr"
@@ -75,6 +77,8 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   openMiss: 240,
   photo: 30,
   place: 20,
+  /** lane 6b: written readings per design per day (each one costs Rye money: server/wedding/reading.ts) */
+  reading: 3,
   report: 5,
   share: 10,
   /** shares from one address in a day */
@@ -98,6 +102,7 @@ const DAY = 24 * HOUR;
 /** buckets that count over something other than an hour */
 export const WINDOWS: Partial<Record<Bucket, number>> = {
   mailTo: 15 * MINUTE,
+  reading: DAY,
   shareAddr: DAY,
 };
 

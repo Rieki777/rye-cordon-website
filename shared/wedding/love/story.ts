@@ -20,7 +20,7 @@
 
 import { z } from "zod";
 import { stripHidden } from "../text";
-import type { Birth, LoveStory, Plan, Seat } from "../types";
+import type { Birth, KeptReading, LoveStory, Plan, Seat } from "../types";
 import { LOVE, SEASONS, type Season } from "./copy";
 
 /* ---------------- limits ---------------- */
@@ -183,11 +183,18 @@ export const LOVE_STEPS = [
   }),
   /** a partner's own birth details, or null to remove them. `seat` must be the sender's own. */
   sl("love.birth", { seat: z.enum(["a", "b"]), birth: birthIn.nullable() }),
+  /**
+   * lane 6b: the written reading. `yes` gives or takes back the sender's own
+   * yes (taking it back removes the kept reading too); `remove` removes the
+   * kept reading. Writing one is the server's /reading route, never a step.
+   */
+  sl("love.reading", { yes: z.boolean().optional(), remove: z.literal(true).optional() }),
 ] as const;
 
 export type LoveSetStep = z.infer<(typeof LOVE_STEPS)[0]>;
 export type LoveBirthStep = z.infer<(typeof LOVE_STEPS)[1]>;
-export type LoveStep = LoveSetStep | LoveBirthStep;
+export type LoveReadingStep = z.infer<(typeof LOVE_STEPS)[2]>;
+export type LoveStep = LoveSetStep | LoveBirthStep | LoveReadingStep;
 
 /** Why a love step was refused, in the reducer's own codes. */
 export class LoveRefusal extends Error {
@@ -235,9 +242,30 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
     else delete couple.love;
     return couple;
   }
+  if (step.step === "love.reading") {
+    if (step.yes === undefined && !step.remove) throw new LoveRefusal("bad", "nothing to do");
+    const love: LoveStory = { ...(couple.love ?? {}) };
+    if (step.yes !== undefined) {
+      const yes = { ...(love.readingYes ?? {}) };
+      if (step.yes) yes[me] = today;
+      else {
+        delete yes[me];
+        // a reading was written with this yes: it goes with it
+        delete love.reading;
+      }
+      if (Object.keys(yes).length) love.readingYes = yes;
+      else delete love.readingYes;
+    }
+    if (step.remove) delete love.reading;
+    if (Object.keys(love).length) couple.love = love;
+    else delete couple.love;
+    return couple;
+  }
   // love.birth: only one's own, set or removed
   if (step.seat !== me) throw new LoveRefusal("not-allowed", "only their own birth details");
   const love: LoveStory = { ...(couple.love ?? {}) };
+  // a reading was written from the charts as they were: any change to a birth takes it away, for both
+  delete love.reading;
   const births = { ...(love.birth ?? {}) };
   if (step.birth) {
     const b = step.birth;
@@ -256,6 +284,23 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
   else delete love.birth;
   if (Object.keys(love).length) couple.love = love;
   else delete couple.love;
+  return couple;
+}
+
+/* ---------------- lane 6b: the written reading ---------------- */
+
+/** Who has said yes to a reading, and whether that is everyone it needs: both partners, or the one designing alone. */
+export function readingYeses(love: LoveStory | undefined, solo: boolean): { a: boolean; b: boolean; enough: boolean } {
+  const a = !!love?.readingYes?.a, b = !!love?.readingYes?.b;
+  return { a, b, enough: solo ? a : a && b };
+}
+
+/** Keep a reading the server has written and checked. Mutates and returns `couple`; counts it, for the design's lifetime limit. */
+export function keepReading(couple: Plan["couple"], reading: KeptReading): Plan["couple"] {
+  const love: LoveStory = { ...(couple.love ?? {}) };
+  love.reading = reading;
+  love.readingsWritten = (love.readingsWritten ?? 0) + 1;
+  couple.love = love;
   return couple;
 }
 

@@ -9,9 +9,16 @@
  * the 26 places in the sky, the cards that turn over, the two of
  * you together with its six lines and its findings, the practical topics and
  * the deck of things to try, and the credits with Sources behind a control.
- * Each screen gets axe and, on the phone, the sideways scroll check. Last, one
- * person designing land alone sees their own chart, worded for one.
+ * Each screen gets axe and, on the phone, the sideways scroll check. Then the
+ * written reading (lane 6b): what would be sent, each partner's own yes, the
+ * reading written and read by both, the refusals, a public copy without it,
+ * and its removal. Last, one person designing land alone sees their own
+ * chart, worded for one, and asks for their own reading.
  *
+ * Start the server with READING_FAKE=1 (and the memory store): the reading is
+ * then a canned text built from the facts, and no outside service is called.
+ *
+ *   READING_FAKE=1 WEDDING_STORE=memory node dist/index.js
  *   node scripts/love-e2e.mjs http://localhost:3416
  *
  * Set LOVE_SHOTS to a folder to keep a screenshot of each screen there.
@@ -292,6 +299,134 @@ async function walkPractice(page, charts, tag, them) {
   });
 }
 
+/* ================================================== the written reading (lane 6b) */
+
+const api = (ctx, page) => ({
+  post: (url, data) => ctx.request.post(`${BASE}/api/w${url}`, { headers: { "X-Wedding": sidOf(page), "Content-Type": "application/json" }, data }),
+  get: (url) => ctx.request.get(`${BASE}/api/w${url}`, { headers: { "X-Wedding": sidOf(page) } }),
+});
+const BIRTH_WORDS = ["1988-04-09", "1991-11-23", "10:15", "21:40", "Denver", "Lisbon", "Boulder", "America/", "Europe/"];
+
+async function readingTab(page) {
+  await goStage(page, "story");
+  const charts = page.locator("[data-love-charts]");
+  await charts.locator("[data-chart]").first().waitFor({ timeout: 20000 });
+  await press(page, tab(charts, "A reading"));
+  const panel = charts.locator("[data-panel='reading']");
+  await panel.locator("[data-love-reading]").waitFor();
+  return panel;
+}
+
+async function walkReading() {
+  await check("a reading: before any yes, the tab says what would be sent and to whom, shows all of it, and holds no birth detail", pa, async () => {
+    const panel = await readingTab(pa);
+    await panel.locator("[data-reading-consent]").waitFor({ timeout: 15000 });
+    const said = await panel.innerText();
+    must(/What is sent, and to whom/i.test(said), "no heading for what is sent");
+    must(/Anthropic, the company that makes Claude/.test(said), "it does not say to whom");
+    must(/Never a birth date, time, town or time zone/.test(said), "it does not say what is never sent");
+    must(/What is kept: the reading/.test(said), "it does not say what is kept");
+    must(/Nothing is sent until both of you have said yes, each on your own phone/.test(said), "it does not say both must say yes");
+    await press(pa, panel.locator("[data-reading-sent] summary"));
+    const sent = await panel.locator("[data-reading-sent]").innerText();
+    must(sent.includes("Write the reading for Asha and Ben."), "the message shown is not for Asha and Ben");
+    must(/<their_story>/.test(sent), "the message shown has no story block");
+    for (const w of BIRTH_WORDS) must(!sent.includes(w), `the message shown holds ${w}`);
+    must((await panel.locator("[data-reading-write]").count()) === 0, "a write button before any yes");
+    // and the server holds to it: nothing leaves without both yeses
+    const r = await api(A.ctx, pa).post("/reading", { charts: {} });
+    must(r.status() === 409 && (await r.json()).refused === "needs-yes", `before any yes the server answered ${r.status()}`);
+    await press(pa, panel.getByRole("button", { name: "Yes, I agree to send this" }));
+    await until(async () => /You have said yes/.test(await panel.innerText()), 8000, "Asha's yes");
+    must(/Ben has not said yes yet\. Ben says it on their own phone/.test(await panel.innerText()), "it does not say Ben has not said yes");
+    const still = await api(A.ctx, pa).post("/reading", { charts: {} });
+    must((await still.json()).refused === "needs-yes", "one yes was enough for the server");
+    cleanWords(said, "reading consent");
+    cleanWords(await heard(panel), "reading consent (what a screen reader hears)");
+    await shot(pa, "reading-consent", panel);
+    await scan(pa, "desktop reading consent");
+  });
+
+  let first = "";
+  await check("phone: Ben says yes on his own phone, asks for the reading, and reads it as plain text", pb, async () => {
+    const panel = await readingTab(pb);
+    await until(async () => /Asha has said yes/.test(await panel.innerText()), 10000, "Asha's yes, seen by Ben");
+    await press(pb, panel.getByRole("button", { name: "Yes, I agree to send this" }));
+    const write = panel.getByRole("button", { name: "Write our reading" });
+    await write.waitFor({ timeout: 10000 });
+    await press(pb, write);
+    const text = panel.locator("[data-reading-text]");
+    await text.waitFor({ timeout: 30000 });
+    first = await text.innerText();
+    must(/Asha and Ben/.test(first), "the reading does not speak to Asha and Ben");
+    must((await text.locator(":scope > *:not(p)").count()) === 0, "the reading is not plain paragraphs");
+    must(/asked for by you/.test(first), "the reading does not say who asked");
+    for (const w of BIRTH_WORDS) must(!first.includes(w), `the reading holds ${w}`);
+    cleanWords(first, "the reading");
+    await shot(pb, "reading", panel);
+    await scan(pb, "phone reading");
+  });
+
+  await check("desktop: Asha reads the same reading, asked for by Ben", pa, async () => {
+    const panel = await readingTab(pa);
+    const text = panel.locator("[data-reading-text]");
+    await text.waitFor({ timeout: 15000 });
+    const hers = await text.innerText();
+    must(/asked for by Ben/.test(hers), "Asha's copy does not say Ben asked");
+    must(hers.split("\n")[0] === first.split("\n")[0], "Asha and Ben read different readings");
+  });
+
+  await check("a public copy of the design carries no reading", pa, async () => {
+    const v = await viewOf(A.ctx, sidOf(pa));
+    const para = v.plan.couple.love.reading.text.split(/\n\s*\n/)[0];
+    must(para.length > 40, "no reading kept to look for");
+    const shared = await api(A.ctx, pa).post("/share", { title: "A small orchard by the river" });
+    must(shared.ok(), `sharing answered ${shared.status()}`);
+    const id = (await shared.json()).view.plan.shared.id;
+    const pub = await A.ctx.request.get(`${BASE}/api/space/designs/${id}`);
+    must(pub.ok(), `the public copy answered ${pub.status()}`);
+    const body = await pub.text();
+    must(!body.includes(para.slice(0, 40)), "the public copy holds the reading");
+    must(!/readingYes|readingsWritten|"reading"/.test(body), "the public copy holds a reading field");
+    must((await api(A.ctx, pa).post("/share", { off: true })).ok(), "the design did not go private again");
+  });
+
+  await check("the reading goes when either partner removes it, or takes back their yes", pa, async () => {
+    const panel = await readingTab(pa);
+    await press(pa, panel.getByRole("button", { name: "Remove this reading" }));
+    await until(async () => (await panel.locator("[data-reading-text]").count()) === 0, 8000, "the reading to go");
+    must(/Removed\./.test(await panel.innerText()), "no word that it was removed");
+    // Ben asks again, then takes back his yes: the reading goes with it
+    const ben = await readingTab(pb);
+    await press(pb, ben.getByRole("button", { name: "Write our reading" }));
+    await ben.locator("[data-reading-text]").waitFor({ timeout: 30000 });
+    await press(pb, ben.getByRole("button", { name: "Take back my yes" }));
+    await until(async () => (await ben.locator("[data-reading-text]").count()) === 0, 8000, "the reading to go with Ben's yes");
+    const v = await viewOf(B.ctx, sidOf(pb));
+    must(!v.plan.couple.love.reading && !v.plan.couple.love.readingYes?.b, "the reading or Ben's yes is still kept");
+  });
+
+  await check("the refusals are plain sentences: three readings a day", pb, async () => {
+    const ben = await readingTab(pb);
+    await press(pb, ben.getByRole("button", { name: "Yes, I agree to send this" }));
+    await press(pb, ben.getByRole("button", { name: "Write our reading" }));
+    await ben.locator("[data-reading-text]").waitFor({ timeout: 30000 });
+    // the fourth of the day
+    await press(pb, ben.getByRole("button", { name: "Write it again" }));
+    await until(async () => /That is three readings asked for today\. Try again tomorrow\./.test(await ben.locator("[data-reading-said]").innerText()), 15000, "the day's limit, said plainly");
+    must((await ben.locator("[data-reading-text]").count()) === 1, "the kept reading went when a fourth was refused");
+  });
+
+  await check("the reading goes, for both, when a partner removes their birth details", pb, async () => {
+    const r = await api(B.ctx, pb).post("/do", { step: "love.birth", seat: "b", birth: null });
+    must(r.ok(), `removing the birth answered ${r.status()}`);
+    const v = await viewOf(A.ctx, sidOf(pa));
+    must(!v.plan.couple.love?.reading, "the reading outlived Ben's birth details");
+    const again = await api(A.ctx, pa).post("/reading", { charts: {} });
+    must((await again.json()).refused === "needs-births", "a reading could still be asked for without Ben's birth");
+  });
+}
+
 /* ================================================== two partners */
 
 const A = await person(DESK, "love-a");
@@ -377,6 +512,7 @@ if (ca && cb) {
       console.log(`    ${name}: ${n} targets, numbers at ${px.toFixed(1)}px, drawing ${box.width.toFixed(0)}px wide`);
     }
   });
+  await walkReading();
 }
 
 /* ================================================== one person alone */
@@ -395,7 +531,7 @@ await check("one person designing land alone reads their own chart, worded for o
   must(await keepLink(pl, 15000), "the new design's first screen never showed (no private link card)");
   const charts = await enterBirth(pl, { date: "1979-07-30", time: "06:05", town: "Boulder", solo: true });
   const names = await charts.getByRole("tablist", { name: "The charts" }).getByRole("tab").allInnerTexts();
-  must(names.join("|") === "Your chart|What to do", `the tabs are ${names.join(", ")}`);
+  must(names.join("|") === "Your chart|What to do|A reading", `the tabs are ${names.join(", ")}`);
   const said = await charts.innerText();
   must(!/\b(we|us|our)\b|the two of you/i.test(said), "the solo chart says we, us, our or the two of you");
   cleanWords(said, "solo");
@@ -404,6 +540,23 @@ await check("one person designing land alone reads their own chart, worded for o
   must(/pace of your own clarity/.test(await charts.locator("[data-panel='practice']").innerText()), "the solo land topic is not for one");
   await shot(pl, "solo", charts);
   await scan(pl, "solo chart");
+});
+await check("one person designing alone asks for their own reading with their own yes", pl, async () => {
+  const charts = pl.locator("[data-love-charts]");
+  await press(pl, tab(charts, "A reading"));
+  const panel = charts.locator("[data-panel='reading']");
+  await panel.locator("[data-reading-consent]").waitFor({ timeout: 15000 });
+  must(/Nothing is sent until you say yes/.test(await panel.innerText()), "the solo consent is not worded for one");
+  await press(pl, panel.locator("[data-reading-sent] summary"));
+  must((await panel.locator("[data-reading-sent]").innerText()).includes("who is designing land alone"), "the solo message is not for one");
+  await press(pl, panel.getByRole("button", { name: "Yes, I agree to send this" }));
+  await press(pl, panel.getByRole("button", { name: "Write my reading" }));
+  const text = panel.locator("[data-reading-text]");
+  await text.waitFor({ timeout: 30000 });
+  const said = await text.innerText();
+  must(/Cai/.test(said) && !/\b(we|us|our)\b/i.test(said.replace(/asked for by you/, "")), "the solo reading is not for Cai alone");
+  cleanWords(said, "solo reading");
+  await scan(pl, "solo reading");
 });
 
 await finish("Love charts");

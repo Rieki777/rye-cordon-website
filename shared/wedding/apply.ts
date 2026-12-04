@@ -1239,7 +1239,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     // lane LOVE: the love story, and each partner's own birth details (shared/wedding/love/story.ts)
     case "love.set":
-    case "love.birth": {
+    case "love.birth":
+    case "love.reading": {
       try {
         applyLove(mut("plan").couple, step, seat(), ctx.now.slice(0, 10));
       } catch (e) {

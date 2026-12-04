@@ -735,3 +735,44 @@
   height: 0.9rem;
   border-radius: 50%;
 }
+
+/* ---------------- lane 6b: the written reading ---------------- */
+
+.lv-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.lv-reading-text p {
+  margin: 0 0 0.9rem;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+.lv-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.lv-consent a {
+  color: var(--wr-river-deep);
+  text-decoration: underline;
+}
+.lv-sent {
+  margin: 0.5rem 0 0;
+  padding: 0.75rem;
+  max-height: 22rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--wr-mono);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  background: var(--wr-paper);
+  border: 1px solid var(--wr-line);
+  border-radius: 12px;
+}
+.lv-yes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}

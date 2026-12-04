@@ -575,6 +575,8 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     }
     // lane SEC3: the day they met, and the three days, written out
     for (const t of [love.metOn, love.daysFrom, love.daysTo]) for (const f of dateForms(t)) add(f, "how we met", 8);
+    // lane 6b: the written reading, each of its paragraphs
+    for (const para of (love.reading?.text ?? "").split(/\n\s*\n/)) add(para, "our reading", 24);
   }
   add(plan.settings.forWhom, "who the land is for");
   for (const p of plan.land.places) {

@@ -16,7 +16,7 @@ import { Router } from "wouter";
 import { describe, expect, it, vi } from "vitest";
 import { applyStep, newDocs } from "../../shared/wedding/apply";
 import { leaks, privateStrings, publicCopy } from "../../shared/wedding/commons";
-import { CHARTS, LOVE } from "../../shared/wedding/love/copy";
+import { CHARTS, LOVE, READING } from "../../shared/wedding/love/copy";
 import { liftOld, loveTelling, looseKey, looseWords, parseLoose, readLove, timeline } from "../../shared/wedding/love/story";
 import { stepSchema, STEP_ROLES, StepError, type Step } from "../../shared/wedding/steps";
 import { viewFor } from "../../shared/wedding/view";
@@ -406,6 +406,41 @@ describe("the charts", () => {
     expect(credits).toContain("<summary>Sources</summary>");
     const before = credits.slice(0, credits.indexOf("<details"));
     expect(before.match(/<p /g)?.length).toBe(2);
+  });
+
+  it("lane 6b: promise both kinds of people the truth: worked out on this phone, and nothing sent unless a reading is asked for", () => {
+    // someone who never asks for a reading
+    for (const p of [CHARTS.privacy, CHARTS.soloPrivacy]) {
+      expect(p).toContain("worked out on this phone");
+      expect(p).toMatch(/Nothing is sent to any other service unless (both of you|you) ask for a written reading/);
+      expect(p).toContain("never a birth date, time or town");
+      expect(p).not.toMatch(/no other service is asked/);
+    }
+    expect(LOVE.lead).toContain("If you both ask for a written reading");
+    // someone who asks: what is sent, to whom, and what is kept, before any yes
+    for (const solo of [false, true]) {
+      const said = READING.sent(solo).join(" ");
+      expect(said).toContain("Anthropic, the company that makes Claude");
+      expect(said).toContain("Never a birth date, time, town or time zone");
+      expect(said).toContain("What is kept: the reading");
+      expect(said).toContain("never in a shared copy");
+      expect(said).toMatch(solo ? /until you say yes/ : /until both of you have said yes, each on your own phone/);
+    }
+    expect(READING.termsLinks.map((l) => l.url)).toEqual(["https://www.anthropic.com/legal/commercial-terms", "https://www.anthropic.com/legal/privacy"]);
+  });
+
+  it("lane 6b: show the reading tab with what would be sent, built from the charts, and no birth detail in it", () => {
+    const html = render(viewFor(lovedDocs(), PA), h(Charts));
+    expect(html).toContain('data-tab="reading"');
+    expect(html).toContain(READING.sentTitle);
+    const sent = html.slice(html.indexOf("data-reading-sent"), html.indexOf("</details>", html.indexOf("data-reading-sent")));
+    expect(sent).toContain("Write the reading for John and Sarah.");
+    expect(sent).toContain("&lt;their_story&gt;");
+    for (const s of ["1990", "1995", "14:30", "14:54", "New_York", "New York", "Tokyo"]) expect(sent, s).not.toContain(s);
+    // nothing kept yet, so nothing to read, and neither has said yes
+    expect(html).not.toContain("data-reading-text");
+    expect(html).toContain('data-reading-yes="not-yet"');
+    expect(html).toContain(READING.theirNotYet("Sarah"));
   });
 
   it("wait for the other, and never offer to fill in someone else's", () => {
