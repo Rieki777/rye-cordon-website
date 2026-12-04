@@ -72,6 +72,19 @@ jobs:
       - name: The love story's charts, end to end (two partners, desktop and an emulated iPhone 13, and one person alone)
         timeout-minutes: 8
         run: node scripts/love-e2e.mjs http://localhost:3000
+      - name: Start the site again for a shared design taken into a wedding
+        run: |
+          kill "$(cat server.pid)" || true
+          sleep 2
+          JWT_SECRET="$(openssl rand -hex 32)" WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js > server-shared.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
+      - name: A shared design taken into a wedding, end to end (R-13, from the library, desktop and an emulated iPhone 13)
+        timeout-minutes: 5
+        run: node scripts/e2e-shared-into-wedding.mjs http://localhost:3000
+      - name: Server log, a shared design taken into a wedding
+        if: failure()
+        run: cat server-shared.log 2>/dev/null || true
       - name: Keep the failure screenshots
         if: failure()
         uses: actions/upload-artifact@v4

@@ -226,3 +226,105 @@ function fromStepsAll(from: PublicDesign): Step[] {
     ...itemSteps(from.items.map(itemFromPublic)),
   ];
 }
+
+/* ---------------- R-13: a shared design taken into a wedding ---------------- */
+
+/*
+ * "Use it in my wedding", from a shared design's page or the library. The app
+ * knows a person's weddings only by what this browser remembers (the designs
+ * opened here, `wr-designs`), so the choice is made from that list: none, one
+ * or several. The wedding's own empty design then offers the shared design the
+ * way a pasted library address does, so the same ask about the land, the same
+ * rule for land tied to the ground and the same run with its stopped notices
+ * apply. A design that already has things on its land is never laid over.
+ */
+
+/** A design this browser remembers, as far as taking a shared design into it needs. */
+export interface TakeTarget {
+  id: string;
+  sid: string;
+  key: string;
+  title: string;
+  kind: "wedding" | "together" | "land";
+}
+
+export type TakeChoice<T extends TakeTarget = TakeTarget> = { state: "none" } | { state: "one"; design: T } | { state: "many"; designs: T[] };
+
+/** Which of this browser's designs a shared design can go into: its weddings and the designs of couples already together, never a land design, each design once. */
+export function takeChoices<T extends TakeTarget>(list: readonly T[]): TakeChoice<T> {
+  const seen = new Set<string>();
+  const designs = list.filter((d) => d.kind !== "land" && !seen.has(d.id) && (seen.add(d.id), true));
+  if (!designs.length) return { state: "none" };
+  if (designs.length === 1) return { state: "one", design: designs[0] };
+  return { state: "many", designs };
+}
+
+/** The button's words for one kind. A couple already together never reads the word wedding. */
+export const takeLabel = (kind: TakeTarget["kind"]) => (kind === "together" ? "Use it in my Space of Love" : "Use it in my wedding");
+
+/** The words of the library's link for this browser's designs: none when it holds no wedding and no Space of Love. */
+export function libraryTakeLabel(list: readonly TakeTarget[]): string | null {
+  const c = takeChoices(list);
+  if (c.state === "none") return null;
+  const kinds = new Set((c.state === "one" ? [c.design] : c.designs).map((d) => d.kind));
+  if (kinds.size > 1) return "Use it in my wedding or my Space of Love";
+  return takeLabel(c.state === "one" ? c.design.kind : c.designs[0].kind);
+}
+
+/** Where a shared design goes once a design is chosen: its own design stage, which reads `from`. */
+export const takeHref = (sid: string, sharedId: string) => `/w/${encodeURIComponent(sid)}/design?from=${encodeURIComponent(sharedId)}`;
+
+/** A shared design waiting for a wedding that is still to be begun, in this browser tab only. */
+export const PENDING_TAKE = "wr-take-from";
+/** How long a waiting design is kept for the wedding being begun, and how far the two clocks may differ. */
+export const PENDING_KEEP_MS = 2 * 60 * 60 * 1000;
+const CLOCK_SKEW_MS = 2 * 60 * 1000;
+
+/** What "Begin a new one from it" keeps in the tab: the design, and when, so only a wedding begun after it is offered it. */
+export const pendingTake = (sharedId: string, now: number) => JSON.stringify({ id: sharedId, at: now });
+
+/**
+ * A design waiting in the tab, read for one design: its id when that design was begun after the person pressed
+ * "Begin a new one from it" (and not too long after). An older wedding opened later in the same tab is never offered
+ * it. `keep` says whether the waiting entry still has a use: false once it is taken, expired or unreadable.
+ */
+export function pendingFor(pending: string | null, planCreatedAt: string | undefined, now: number): { id: string | null; keep: boolean } {
+  if (!pending) return { id: null, keep: false };
+  let rec: { id?: unknown; at?: unknown };
+  try {
+    rec = JSON.parse(pending) as { id?: unknown; at?: unknown };
+  } catch {
+    return { id: null, keep: false };
+  }
+  if (typeof rec.id !== "string" || !COMMONS_ID.test(rec.id) || typeof rec.at !== "number" || now - rec.at > PENDING_KEEP_MS) return { id: null, keep: false };
+  const made = planCreatedAt ? Date.parse(planCreatedAt) : NaN;
+  if (Number.isFinite(made) && made >= rec.at - CLOCK_SKEW_MS) return { id: rec.id, keep: false };
+  return { id: null, keep: true };
+}
+
+/** The address with only `from` taken out, so a reload does not offer the design again and nothing else is lost. */
+export function withoutFrom(pathname: string, search: string, hash: string): string {
+  const q = new URLSearchParams(search);
+  q.delete("from");
+  const rest = q.toString();
+  return `${pathname}${rest ? `?${rest}` : ""}${hash}`;
+}
+
+/** This browser's flag for a design that chose "Start with bare land" (the design stage keeps it under this name). */
+export const bareKey = (planId: string) => `wr-bare-${planId}`;
+
+/**
+ * What a chosen design is, read from its own view: empty (the starting page will offer the shared design), or
+ * holding things already, which a shared design never replaces (its claims included).
+ */
+export function takeVerdict(view: { plan: { items: readonly unknown[] } }): { empty: true } | { empty: false; things: number } {
+  const n = view.plan.items.length;
+  return n === 0 ? { empty: true } : { empty: false, things: n };
+}
+
+/** The shared design an empty design is offered: from its address (`?from=`), else one waiting in this tab for a design begun after it. */
+export function takeOffered(search: string, pending: { id: string | null }): string | null {
+  const q = new URLSearchParams(search).get("from");
+  if (q && COMMONS_ID.test(q)) return q;
+  return pending.id;
+}

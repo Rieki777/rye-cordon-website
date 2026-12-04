@@ -27,7 +27,7 @@
  * to guests; the registry opens them, one by one or the first planting at once.
  */
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, Card, Field, Notice } from "@/components/wedding/kit";
 import { COMMONS_ID, type PublicDesign } from "@shared/wedding/commons";
 import type { Step } from "@shared/wedding/steps";
@@ -35,7 +35,7 @@ import { getDesign } from "@/pages/wedding/commonsApi";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { STARTERS, type Starter } from "@shared/wedding/starters";
 import { kindOf } from "@/components/wedding/plan/helpers";
-import { fromSteps, laidSoFar, landAsBegun, landTied, sendSteps, starterOnLandSteps, starterSteps } from "./newBody";
+import { PENDING_TAKE, fromSteps, laidSoFar, landAsBegun, landTied, pendingFor, sendSteps, starterOnLandSteps, starterSteps, takeOffered, withoutFrom } from "./newBody";
 import StarterPicture from "./StarterPicture";
 
 const CLIMATE_SAYS: Record<string, string> = { cold: "cold", temperate: "temperate", mediterranean: "Mediterranean", subtropical: "subtropical", tropical: "tropical", arid: "dry" };
@@ -210,8 +210,8 @@ export default function WeddingStarters() {
     says: `${d.title} brings its own land.`,
     steps: () => fromSteps(d, plan.land),
   });
-  const look = async () => {
-    const id = sharedIdFrom(addr);
+  const look = async (text = addr) => {
+    const id = sharedIdFrom(text);
     if (!id) {
       setFound({ state: "gone" });
       return;
@@ -220,6 +220,33 @@ export default function WeddingStarters() {
     const r = await getDesign(id);
     setFound(r.ok ? { state: "ok", design: r.data } : { state: "gone" });
   };
+
+  // R-13: a shared design taken from the library ("Use it in my wedding") arrives here, as if its address had been
+  // pasted: the part opens with it found, and "Begin from it" goes the same way (the ask, tied land, the run)
+  const sharedPart = useRef<HTMLDetailsElement>(null);
+  const [cameWith, setCameWith] = useState(false);
+  useEffect(() => {
+    // a design waiting in this tab is for a wedding begun after "Begin a new one from it": an older one is not offered it,
+    // and the entry stays for the new one until it is taken or too old
+    let pending: { id: string | null } = { id: null };
+    try {
+      const p = pendingFor(window.sessionStorage.getItem(PENDING_TAKE), plan.createdAt, Date.now());
+      if (!p.keep) window.sessionStorage.removeItem(PENDING_TAKE);
+      pending = p;
+    } catch {
+      /* storage can be blocked */
+    }
+    const id = takeOffered(window.location.search, pending);
+    if (new URLSearchParams(window.location.search).has("from")) window.history.replaceState(window.history.state, "", withoutFrom(window.location.pathname, window.location.search, window.location.hash));
+    if (!id) return;
+    const text = `${window.location.origin}/space/d/${id}`;
+    setAddr(text);
+    setCameWith(true);
+    if (sharedPart.current) sharedPart.current.open = true;
+    window.setTimeout(() => sharedPart.current?.scrollIntoView?.({ block: "center" }), 0);
+    if (!landTied(plan.land)) void look(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <Card as="section" aria-labelledby="start-starters" className="flex flex-col gap-3 md:col-span-2" data-wedding-starters>
@@ -253,7 +280,7 @@ export default function WeddingStarters() {
           </button>
         ))}
       </div>
-      <details className="rounded-xl border border-[var(--wr-line)] p-3" data-wedding-from-shared>
+      <details ref={sharedPart} className="rounded-xl border border-[var(--wr-line)] p-3" data-wedding-from-shared>
         <summary className="flex min-h-[44px] cursor-pointer items-center font-medium">Or begin from a design someone shared</summary>
         <p className="m-0 mt-1 text-[15px] text-[var(--wr-soft)]">
           Find one you love in the{" "}
@@ -262,6 +289,11 @@ export default function WeddingStarters() {
           </a>
           , copy its address and put it here. You get its land and its plants as a copy of your own. They begin closed to guests: open any of them in its registry tab, or the whole first planting at once in the registry.
         </p>
+        {cameWith ? (
+          <p className="m-0 mt-2 font-medium" data-came-with>
+            You came from the library with a design to use here.
+          </p>
+        ) : null}
         {tied ? (
           <p className="m-0 mt-2 text-[15px]" data-shared-tied>
             Your land is tied to the real ground {tiedBy}, and a shared design brings someone else&apos;s land, so I do not lay one onto yours. The library can begin a new land design from it instead.
