@@ -133,7 +133,10 @@ export async function waitNoText(page, needle, ms) {
  * A page where the stage's heading has rendered. The quiet "opening" screen has a heading of its own, so it
  * is told apart by the data-opening mark the app puts on it (Shell.tsx, Enter.tsx), never by its words: its
  * words were "Opening your wedding" once and "Opening your Space of Love" since, and a check that goes by
- * them stops waiting the day they change. The wording is a second guard, for the day the mark goes missing.
+ * them stops waiting the day they change. Two guards stand behind the mark, for the day it goes missing: every
+ * loading screen wraps its heading in a role="status" region (a stage's heading never sits in one), and the wording.
+ * "The stage has rendered" is the stage's own heading: the shell has none, and each stage draws its own when its
+ * code has arrived, so no list of stages is needed.
  */
 export async function ready(page) {
   await page.waitForFunction(
@@ -141,7 +144,7 @@ export async function ready(page) {
       if (document.querySelector("[data-opening]")) return false;
       const h = document.querySelector("#main-content h1");
       const t = h?.textContent?.trim() ?? "";
-      return t && !/^Opening your /.test(t);
+      return !!t && !h.closest("[data-opening], [role=status]") && !/^Opening your /.test(t);
     },
     null,
     { timeout: 15000 },
