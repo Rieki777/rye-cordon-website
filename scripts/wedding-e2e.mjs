@@ -202,7 +202,9 @@ async function weddingX() {
   await pa.reload(); // a full load clears the stale seed the check above leaves behind
   await ready(pa);
   await check("a rename in the list view shows on the other partner's screen within 6 seconds", pa, async () => {
-    await showList(pa);
+    // 30 s, not 10: on a starved runner the List button needed up to 10 s to be ready to click after a reload (measured at 6 to 12 times CPU throttle)
+    await pa.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }).click({ timeout: 30000 });
+    await pa.getByRole("button", { name: /^Edit / }).first().waitFor({ timeout: 30000 });
     await press(pa, pa.getByRole("button", { name: "Edit the family cedar" }));
     const field = pa.getByLabel("What we call it", { exact: true });
     await field.fill("the grandmother cedar");
@@ -1251,7 +1253,7 @@ async function landDesigner(opts, label) {
     await goStage(pg, "design");
     // a land design opens straight on its map: there is no "Start with bare land" step any more
     must((await pg.getByRole("button", { name: "Start with bare land" }).count()) === 0, "a land design still offers to start with bare land");
-    await mapSvg(pg).waitFor();
+    await mapSvg(pg).waitFor({ timeout: 30000 }); // 30 s, not 10: on a starved runner the map took up to 9.7 s to show (measured at 12 times CPU throttle)
     must((await items()).length === 0, "bare land has items");
     const land = await landOf();
     must(land.boundary?.length >= 3, "a new design has no property line to begin with");
