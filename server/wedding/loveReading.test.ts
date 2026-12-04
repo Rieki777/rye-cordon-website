@@ -194,6 +194,8 @@ describe("what a reading must keep to before it is kept", () => {
 
 /* ---------------- the steps ---------------- */
 
+const M1 = "a".repeat(64), M2 = "b".repeat(64);
+
 describe("each partner's own yes, and removal", () => {
   const ctx = makeCtx(500);
   const withBirths = () => couple().plan && couple();
@@ -201,17 +203,17 @@ describe("each partner's own yes, and removal", () => {
   it("a yes is the sender's own, covers one marked message, and taking it back takes the kept reading with it", () => {
     let d = withBirths();
     expect(() => run(d, { step: "love.reading", yes: true }, PA, ctx)).toThrow();
-    d = run(d, { step: "love.reading", yes: true, mark: "abcdef123" }, PA, ctx).docs;
-    expect(readingYeses(d.plan.couple.love, false, "abcdef123")).toMatchObject({ a: true, b: false, enough: false });
-    d = run(d, { step: "love.reading", yes: true, mark: "abcdef123" }, PB, ctx).docs;
-    expect(readingYeses(d.plan.couple.love, false, "abcdef123").enough).toBe(true);
+    d = run(d, { step: "love.reading", yes: true, mark: M1 }, PA, ctx).docs;
+    expect(readingYeses(d.plan.couple.love, false, M1)).toMatchObject({ a: true, b: false, enough: false });
+    d = run(d, { step: "love.reading", yes: true, mark: M1 }, PB, ctx).docs;
+    expect(readingYeses(d.plan.couple.love, false, M1).enough).toBe(true);
     // a yes given for other words does not count, and says so
-    expect(readingYeses(d.plan.couple.love, false, "zzzzzz999")).toMatchObject({ enough: false, stale: { a: true, b: true } });
+    expect(readingYeses(d.plan.couple.love, false, M2)).toMatchObject({ enough: false, stale: { a: true, b: true } });
     keepReading(d.plan.couple, { text: "A reading.", at: "2026-12-04T10:00:00.000Z", by: "a", model: "test" });
     countAsk(d.plan.couple, "2026-12-04");
     d = run(d, { step: "love.reading", yes: false }, PB, ctx).docs;
     expect(d.plan.couple.love?.reading).toBeUndefined();
-    expect(d.plan.couple.love?.readingYes).toEqual({ a: { on: expect.any(String), mark: "abcdef123" } });
+    expect(d.plan.couple.love?.readingYes).toEqual({ a: { on: expect.any(String), mark: M1, seen: expect.any(String) } });
     // the count of readings asked for stays: it is the design's lifetime limit
     expect(asksOf(d.plan.couple.love, "2026-12-04")).toEqual({ ever: 1, today: 1 });
     expect(asksOf(d.plan.couple.love, "2026-12-05")).toEqual({ ever: 1, today: 0 });
@@ -219,8 +221,8 @@ describe("each partner's own yes, and removal", () => {
 
   it("any change to a birth clears both yeses: what would be sent has changed", () => {
     let d = withBirths();
-    d = run(d, { step: "love.reading", yes: true, mark: "abcdef123" }, PA, ctx).docs;
-    d = run(d, { step: "love.reading", yes: true, mark: "abcdef123" }, PB, ctx).docs;
+    d = run(d, { step: "love.reading", yes: true, mark: M1 }, PA, ctx).docs;
+    d = run(d, { step: "love.reading", yes: true, mark: M1 }, PB, ctx).docs;
     d = run(d, { step: "love.birth", seat: "b", birth: { date: "1993-11-02", zone: "Europe/Lisbon" } }, PB, ctx).docs;
     expect(d.plan.couple.love?.readingYes).toBeUndefined();
   });
@@ -242,7 +244,7 @@ describe("each partner's own yes, and removal", () => {
     const d = withBirths();
     keepReading(d.plan.couple, { text: "The reading of John and Sarah, kept for them.", at: "2026-12-04T10:00:00.000Z", by: "a", model: "test" });
     for (const actor of [ELDER, GUEST]) {
-      expect(() => run(d, { step: "love.reading", yes: true, mark: "abcdef123" }, actor, ctx)).toThrow();
+      expect(() => run(d, { step: "love.reading", yes: true, mark: M1 }, actor, ctx)).toThrow();
       expect(() => run(d, { step: "love.reading", remove: true }, actor, ctx)).toThrow();
       expect(JSON.stringify(viewFor(d, actor))).not.toContain("kept for them");
     }
@@ -356,6 +358,11 @@ async function markOf(c: { a: Browser; sidA: string }) {
   const v = (await c.a.raw("POST", "/api/w/do", { sid: c.sidA, json: { step: "love.set" } })).body.view ?? (await c.a.raw("GET", "/api/w/me", { sid: c.sidA })).body;
   return messageMark(readingMessage(readingInput(v.plan, CHARTS, false)));
 }
+/** the mark another phone would make, if it worked one chart out a little differently */
+async function otherMarkOf(c: { a: Browser; sidA: string }) {
+  const v = (await c.a.raw("GET", "/api/w/me", { sid: c.sidA })).body;
+  return messageMark(readingMessage(readingInput(v.plan, OTHER_CHARTS, false)));
+}
 async function yesOf(w: Browser, sid: string, mark: string) {
   return w.raw("POST", "/api/w/do", { sid, json: { step: "love.reading", yes: true, mark } });
 }
@@ -365,6 +372,11 @@ async function bothYes(c: { a: Browser; sidA: string; b: Browser; sidB: string }
   await yesOf(c.b, c.sidB, mark);
 }
 const CHARTS = { a: chartAt(zonedToUtc(1987, 3, 21, 6, 45, "America/Denver")), b: chartAt(zonedToUtc(1993, 11, 2, 22, 10, "Europe/Lisbon")) };
+/** the same two charts as a phone with other time zone data might work them out: Sarah's Sun one line on, so her profile differs */
+const OTHER_CHARTS = {
+  a: CHARTS.a,
+  b: { ...CHARTS.b, personality: { ...CHARTS.b.personality, Sun: { ...CHARTS.b.personality.Sun, line: (CHARTS.b.personality.Sun.line % 6) + 1 } } },
+};
 const ask = (w: Browser, sid: string, charts: unknown = CHARTS) => w.raw("POST", "/api/w/reading", { sid, json: { charts } });
 
 describe("the reading route, not set up", () => {
@@ -471,6 +483,25 @@ describe("the reading route, with a fake writer", () => {
     expect(ok.status).toBe(200);
     expect(S.calls.at(-1)!.user).toContain("Sarah fixed the chain");
     expect(READING.refused["needs-yes-again"]).toMatch(/changed since a yes was given/);
+  });
+
+  it("two phones that work a chart out differently: says so, and the way out is a yes on the phone that asks", async () => {
+    const c = await readyCouple(S.base, false);
+    expect(await otherMarkOf(c)).not.toBe(await markOf(c));
+    // John's phone works the charts out as CHARTS, Sarah's as OTHER_CHARTS; each says yes to what their own phone shows
+    await yesOf(c.a, c.sidA, await markOf(c));
+    await yesOf(c.b, c.sidB, await otherMarkOf(c));
+    for (const [w, sid, charts] of [
+      [c.a, c.sidA, CHARTS],
+      [c.b, c.sidB, OTHER_CHARTS],
+    ] as const) {
+      const r = await ask(w, sid, charts);
+      expect(r).toMatchObject({ status: 409, body: { refused: "phones-differ" } });
+    }
+    expect(READING.refused["phones-differ"]).toMatch(/open your own link on the phone that will ask, say yes there, and ask from it/);
+    // the way out: Sarah opens her own link on John's phone and says yes there, to the words that phone shows
+    await yesOf(c.b, c.sidB, await markOf(c));
+    expect((await ask(c.a, c.sidA, CHARTS)).status).toBe(200);
   });
 
   it("carries a name like the story: it cannot close a tag of ours", async () => {
@@ -583,6 +614,15 @@ describe("the people a reading names", () => {
     expect(nameOf(d.plan, "a")).toBe("John");
     d.plan.couple.seats.b.name = undefined;
     expect(nameOf(d.plan, "b")).toBe("The Goddess");
+  });
+});
+
+describe("the mark of a message", () => {
+  it("is SHA-256 of the whole text, the same as Node's own", async () => {
+    const { createHash } = await import("crypto");
+    const m = readingMessage(readingInput(couple().plan, { a: skies[0], b: skies[1] }, false));
+    expect(await messageMark(m)).toBe(createHash("sha256").update(`${m.system}\u0000${m.user}`).digest("hex"));
+    expect(await messageMark({ ...m, user: `${m.user} ` })).not.toBe(await messageMark(m));
   });
 });
 

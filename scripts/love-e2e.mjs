@@ -324,7 +324,8 @@ async function walkReading() {
     const said = await panel.innerText();
     must(/What is sent, and to whom/i.test(said), "no heading for what is sent");
     must(/Anthropic, the company that makes Claude/.test(said), "it does not say to whom");
-    must(/Nothing is taken from your birth details or from the rest of your design/.test(said), "it does not say what is never taken");
+    must(/No birth date, time, town or time zone is written in it/.test(said), "it does not say what is never written in");
+    must(/could work out roughly when each of you was born from it/.test(said), "it does not say what a chart can tell, before the yes");
     must(/Your own story is sent as you wrote it, so read it first/.test(said), "it does not say the story is sent as written");
     must(/What is kept: the reading/.test(said), "it does not say what is kept");
     must(/Nothing is sent until both of you have said yes, each on your own phone/.test(said), "it does not say both must say yes");

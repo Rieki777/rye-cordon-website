@@ -18,8 +18,9 @@
  * refuses anything else). What is kept is the birth date, time, zone and town;
  * the chart is worked out here, every time. Nothing is sent anywhere unless the
  * partners each say yes to a written reading (./Reading, lane 6b): then the
- * two charts go to this site as numbers, never a birth detail, and the reading
- * tab shows first exactly what the site would send on.
+ * two charts go to this site as numbers, never a birth date, time or town (a
+ * chart can still tell roughly when someone was born, and the reading tab says
+ * so), and the reading tab shows first exactly what the site would send on.
  *
  * Rebuilt by lane 6a (2026-12-04): the page is four tabs (you, your partner,
  * the two of you, what to do), and every word on it comes from one pure

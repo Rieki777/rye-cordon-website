@@ -556,6 +556,8 @@ export interface LoveStory {
 export interface ReadingYes {
   on: string;
   mark: string;
+  /** what the words were made of apart from the charts, when the yes was given (`wordsKey`); not a security mark */
+  seen?: string;
 }
 
 /** lane 6b: a reading written from the charts and the love story (shared/wedding/love/reading.ts). Plain text. */

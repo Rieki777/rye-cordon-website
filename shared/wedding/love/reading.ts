@@ -6,8 +6,9 @@
  *
  * What goes in (Rye's rulings R-3 and R-4, 2026-12-04, and the coordinator's
  * brief): the facts `pairFacts` states about the two charts (gates, lines,
- * types and our own sentences; never a birth date, time, zone or town), the
- * names the partners show each other, the words of their own love story, and
+ * types and our own sentences; never a birth date, time, zone or town, though
+ * a chart is worked out from a birth and so can tell roughly when someone was
+ * born, which the consent screen says), the names the partners show each other, the words of their own love story, and
  * the parts of the books this app already holds as paraphrases with book and
  * chapter. Never the land's place, never a guest, never the couple's answers
  * to the seven conditions. The phone sends the server only the two charts as
@@ -255,22 +256,17 @@ export function readingMessage(input: ReadingInput): ReadingMessage {
 }
 
 /**
- * A short mark of one exact message: a yes is given for the message it was
- * shown with, and counts only while what would be sent still has that mark.
- * Two 32 bit hashes of the whole text, in base 36; pure, the same on the phone
- * and on the server.
+ * The mark of one exact message: a yes is given for the message it was shown
+ * with, and counts only while what would be sent still has that mark. SHA-256
+ * of the whole text, as 64 hex characters, through the platform's own Web
+ * Crypto: the phone's browser (`crypto.subtle`, on the page that shows the
+ * words) and Node's built in `globalThis.crypto.subtle` on the server (the
+ * route, before anything is sent).
  */
-export function messageMark(msg: ReadingMessage): string {
-  const text = `${msg.system}\u0000${msg.user}`;
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    h1 = Math.imul(h1 ^ c, 2654435761);
-    h2 = Math.imul(h2 ^ c, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (h2 >>> 0).toString(36).padStart(7, "0") + (h1 >>> 0).toString(36).padStart(7, "0");
+export async function messageMark(msg: ReadingMessage): Promise<string> {
+  const bytes = new TextEncoder().encode(`${msg.system}\u0000${msg.user}`);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 /** Every gate number the pack names: a reading may name only these. */

@@ -14,7 +14,7 @@ import { useWedding } from "@/components/wedding/store";
 import { READING } from "@shared/wedding/love/copy";
 import { messageMark, nameOf, readingInput, readingMessage } from "@shared/wedding/love/reading";
 import type { Chart } from "@shared/wedding/love/geneKeys";
-import { readingYeses } from "@shared/wedding/love/story";
+import { readingYeses, wordsKey } from "@shared/wedding/love/story";
 import type { Seat } from "@shared/wedding/types";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -33,12 +33,23 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
   const kept = love?.reading;
   // exactly what the server would send, built from the same charts, names and story; a yes covers this and nothing else
   const msg = useMemo(() => (ready ? readingMessage(readingInput(plan, { a: charts.a!, b: charts.b }, solo)) : null), [ready, plan, charts.a, charts.b, solo]);
-  const mark = msg ? messageMark(msg) : undefined;
-  const yeses = readingYeses(love, solo, mark);
+  // SHA-256 through this browser's own Web Crypto; until it is ready, no yes is offered
+  const [mark, setMark] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    setMark(undefined);
+    if (msg) messageMark(msg).then((m) => live && setMark(m));
+    return () => {
+      live = false;
+    };
+  }, [msg]);
+  const yeses = readingYeses(love, solo, mark, wordsKey(plan.couple));
   const mineYes = me === "a" ? yeses.a : yeses.b;
   const theirYes = me === "a" ? yeses.b : yeses.a;
   const mineStale = me === "a" ? yeses.stale.a : yeses.stale.b;
   const theirStale = me === "a" ? yeses.stale.b : yeses.stale.a;
+  const theirOtherPhone = me === "a" ? yeses.otherPhone.b : yeses.otherPhone.a;
+  const mineOtherPhone = me === "a" ? yeses.otherPhone.a : yeses.otherPhone.b;
 
   const [status, setStatus] = useState<{ setUp: boolean; asked: number; today: number; ever: number; perDay: number } | null>(null);
   const [writing, setWriting] = useState(false);
@@ -53,6 +64,7 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
 
   const yes = async (v: boolean) => {
     setSaid(null);
+    if (v && !mark) return;
     await act(v ? { step: "love.reading", yes: true, mark: mark! } : { step: "love.reading", yes: false });
   };
   const remove = async () => {
@@ -135,17 +147,25 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
                 <>
                   {mineStale ? (
                     <p className="m-0" data-reading-stale>
-                      {READING.yesStale}
+                      {mineOtherPhone ? READING.yesOtherPhone : READING.yesStale}
                     </p>
                   ) : null}
                   <ButtonRow>
-                    <Button onClick={() => yes(true)}>{READING.yes}</Button>
+                    <Button onClick={() => yes(true)} disabled={!mark}>
+                      {READING.yes}
+                    </Button>
                   </ButtonRow>
                 </>
               )}
               {solo ? null : (
-                <p className="lv-hint m-0" data-reading-their-yes={theirYes ? "given" : theirStale ? "stale" : "not-yet"}>
-                  {theirYes ? READING.theirYes(theirName) : theirStale ? READING.theirYesStale(theirName) : READING.theirNotYet(theirName)}
+                <p className="lv-hint m-0" data-reading-their-yes={theirYes ? "given" : theirOtherPhone ? "other-phone" : theirStale ? "stale" : "not-yet"}>
+                  {theirYes
+                    ? READING.theirYes(theirName)
+                    : theirOtherPhone
+                      ? READING.theirYesOtherPhone(theirName)
+                      : theirStale
+                        ? READING.theirYesStale(theirName)
+                        : READING.theirNotYet(theirName)}
                 </p>
               )}
             </div>

@@ -32,7 +32,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Request, RequestHandler, Response, Router } from "express";
 import { ENV } from "../_core/env";
-import { asksOf, countAsk, keepReading, readingYeses } from "../../shared/wedding/love/story";
+import { asksOf, countAsk, keepReading, readingYeses, wordsKey } from "../../shared/wedding/love/story";
 import { messageMark, packGates, readingAsk, readingInput, readingMessage, type ReadingInput, type ReadingMessage } from "../../shared/wedding/love/reading";
 import { designingAlone } from "../../shared/wedding/terms";
 import type { Actor, Docs } from "../../shared/wedding/types";
@@ -61,7 +61,7 @@ export const READING_LIMITS = {
 export const READING_HOST = "api.anthropic.com";
 export const DEFAULT_READING_MODEL = "claude-opus-5-5";
 
-export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "busy" | "day-limit" | "total-limit" | "site-limit" | "could-not" | "unavailable" | "changed";
+export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "phones-differ" | "busy" | "day-limit" | "total-limit" | "site-limit" | "could-not" | "unavailable" | "changed";
 
 const STATUS: Record<ReadingRefusal, number> = {
   "bad-ask": 400,
@@ -69,6 +69,7 @@ const STATUS: Record<ReadingRefusal, number> = {
   "needs-births": 409,
   "needs-yes": 409,
   "needs-yes-again": 409,
+  "phones-differ": 409,
   busy: 409,
   "day-limit": 429,
   "total-limit": 429,
@@ -297,9 +298,13 @@ export function mountReading(d: ReadingDeps) {
       // each yes covers exactly the words it was given for: what would be sent now must be what each one saw
       const input = readingInput(plan, { a: ask.data.charts.a, b: solo ? null : ask.data.charts.b }, solo);
       const msg = readingMessage(input);
-      const mark = messageMark(msg);
-      const yes = readingYeses(love, solo, mark);
-      if (!yes.enough) return refuse(res, yes.stale.a || yes.stale.b ? "needs-yes-again" : "needs-yes");
+      const mark = await messageMark(msg);
+      const yes = readingYeses(love, solo, mark, wordsKey(plan.couple));
+      if (!yes.enough) {
+        // the words are still the words a yes was given for, yet the marks differ: the phones worked the charts out differently
+        if (yes.otherPhone.a || yes.otherPhone.b) return refuse(res, "phones-differ");
+        return refuse(res, yes.stale.a || yes.stale.b ? "needs-yes-again" : "needs-yes");
+      }
       const day = today();
       const asks = asksOf(love, day);
       if (asks.ever >= READING_LIMITS.perDesignEver) return refuse(res, "total-limit");

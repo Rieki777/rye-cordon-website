@@ -79,9 +79,9 @@ export const CHARTS = {
   title: "Human Design and Gene Keys",
   soloTitle: "My Human Design and Gene Keys",
   privacy:
-    "Each of you adds your own birth date, time and town; nobody can add it for the other. Only the two of you see it, and each of you can remove your own at any time, which takes the chart away for both of you. The charts are worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless both of you ask for a written reading, and then only what the reading tab shows you first, never your birth details.",
+    "Each of you adds your own birth date, time and town; nobody can add it for the other. Only the two of you see it, and each of you can remove your own at any time, which takes the chart away for both of you. The charts are worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless both of you ask for a written reading, and then only what the reading tab shows you first: never a birth date, time or town, though what your charts say could let someone who knows these systems work out roughly when you were born.",
   soloPrivacy:
-    "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless you ask for a written reading, and then only what the reading tab shows you first, never your birth details.",
+    "Only you see this. Nobody you give a link to is ever sent it, and you can remove it at any time. The chart is worked out on this phone, and the design keeps only the birth details. Nothing is sent to any other service unless you ask for a written reading, and then only what the reading tab shows you first: never a birth date, time or town, though what your chart says could let someone who knows these systems work out roughly when you were born.",
   intro:
     "Human Design and the Gene Keys each read the sky at a birth. Here is what that read says about each of you, where you meet, and what to do with it while you make your space of love together.",
   soloIntro:
@@ -246,7 +246,9 @@ export const READING = {
   sent: (solo: boolean) => [
     solo ? "Nothing is sent until you say yes." : "Nothing is sent until both of you have said yes, each on your own phone.",
     `When ${solo ? "you then ask" : "one of you then asks"}, ${solo ? "your phone sends your chart" : "your phone sends the two charts"} to this site as numbers: 26 gates and lines ${solo ? "in all" : "each"}. The site's server builds the message below from them and sends it to Anthropic, the company that makes Claude, which writes the reading.`,
-    `What is in it: what ${solo ? "your chart says of you" : "your charts say of each of you and of the two of you"}, the ${solo ? "name you go by here" : "names you show each other"}, the words of your ${solo ? "own story" : "love story"}, and passages from the books this app already holds. Nothing is taken from your birth details or from the rest of your design: no birth date, time, town or time zone, and not where your land is. Your own story is sent as you wrote it, so read it first: if it names a place or another person, that goes too.`,
+    `What is in it: what ${solo ? "your chart says of you" : "your charts say of each of you and of the two of you"}, the ${solo ? "name you go by here" : "names you show each other"}, the words of your ${solo ? "own story" : "love story"}, and passages from the books this app already holds. No birth date, time, town or time zone is written in it, and not where your land is.`,
+    `But what your ${solo ? "chart says is" : "charts say is"} sent, and a chart is worked out from a birth, so someone who knows these systems could work out roughly when ${solo ? "you were" : "each of you was"} born from it.`,
+    "Your own story is sent as you wrote it, so read it first: if it names a place or another person, that goes too.",
     solo ? "Your yes covers exactly the words below. If they change, because your story or your birth details change, you are asked to say yes again." : "Each yes covers exactly the words below. If they change, because your story, your names or a birth date change, each of you is asked to say yes again.",
     `What is kept: the reading, with your design, for ${solo ? "you" : "the two of you"} only. It is never in a shared copy. It goes when ${solo ? "you remove it, take back your yes, or change or remove your birth details" : "either of you removes it, takes back your yes, or changes or removes your birth details"}.`,
     "If the first draft breaks one of this app's rules, it is asked for once more with a note of which rule, and nothing else is added.",
@@ -264,6 +266,10 @@ export const READING = {
   yesGiven: "You have said yes.",
   yesStale: "Your yes was for earlier words. What would be sent has changed since, so read it again and say yes again if you agree.",
   theirYesStale: (them: string) => `${them}'s yes was for earlier words. ${them} says yes again on their own phone.`,
+  yesOtherPhone: "You said yes on a phone that works the charts out a little differently from this one, so the words here are not quite the same. Read them and say yes again on this phone to ask from it.",
+  /** the words did not change, but two phones work the charts out a little differently (time zone data, say) */
+  theirYesOtherPhone: (them: string) =>
+    `${them} said yes on a phone that works the charts out a little differently from this one, so the words are not quite the same. To ask from this phone, ${them} opens their own link here and says yes on it.`,
   takeBack: "Take back my yes",
   theirYes: (them: string) => `${them} has said yes.`,
   theirNotYet: (them: string) => `${them} has not said yes yet. ${them} says it on their own phone.`,
@@ -280,6 +286,7 @@ export const READING = {
     "needs-births": "Both birth dates are needed before a reading can be written.",
     "needs-yes": "Both of you need to say yes first, each on your own phone.",
     "needs-yes-again": "What would be sent has changed since a yes was given, so the words below need a new yes before anything is sent.",
+    "phones-differ": "Your two phones work the charts out a little differently, so the words each of you said yes to are not quite the same, and nothing was sent. To ask, both of you say yes on the same phone: open your own link on the phone that will ask, say yes there, and ask from it.",
     busy: "Your reading is already being written. It takes about a minute.",
     "day-limit": "That is three readings asked for today. Try again tomorrow.",
     "total-limit": "This design has asked for all ten of its readings, kept or not. There are no more to ask for.",
