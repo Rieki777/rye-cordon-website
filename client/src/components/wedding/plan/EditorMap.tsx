@@ -32,7 +32,8 @@ export interface EditorMapProps {
   pins: Pin[];
   rowStart: Point | null;
   draftAt: Point | null;
-  onItem: (id: string) => void;
+  /** a tap on a thing; `at` is where on the land the tap fell, when it came from a pointer */
+  onItem: (id: string, at?: Point) => void;
   onLand: (p: Point) => void;
   /** save a move; resolves when the plan has the new place */
   onMove: (id: string, to: { at: Point; row?: Point; path?: Point[] }) => Promise<unknown>;
@@ -133,12 +134,15 @@ function EditorMapBase(props: EditorMapProps) {
   const itemTap = useCallback(
     (id: string) => {
       const t = toolRef.current;
-      if (!tapOnItemPlaces(t)) return onItem(id);
-      // With something chosen to place, or a line being drawn, a tap is always a tap on the land at that spot, even on
-      // top of something already there: a shrub goes under a canopy tree. The tool stays on for the next one.
       const svg = wrap.current?.querySelector("svg.wr-map") as SVGSVGElement | null;
       const down = lastDown.current;
-      if (svg && down && Date.now() - down.t < 1500) return onLand(clientToLand(svg, down.x, down.y));
+      const tapped = svg && down && Date.now() - down.t < 1500 ? clientToLand(svg, down.x, down.y) : undefined;
+      // A note tapped onto a thing is about the thing, and keeps the spot the finger chose: a phone moves a tap that
+      // falls near a thing onto it, and "this spot on the land" must still mean the spot that was tapped.
+      if (!tapOnItemPlaces(t)) return onItem(id, t === "talk" ? tapped : undefined);
+      // With something chosen to place, or a line being drawn, a tap is always a tap on the land at that spot, even on
+      // top of something already there: a shrub goes under a canopy tree. The tool stays on for the next one.
+      if (tapped) return onLand(tapped);
       // from the keyboard (Enter on a focused thing): place at that thing's own spot
       const item = planRef.current.items.find((i) => i.id === id);
       const at = item?.at ?? item?.path?.[0];

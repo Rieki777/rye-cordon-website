@@ -195,6 +195,47 @@ function writeBare(id: string, on: boolean) {
 }
 
 const isStr = (v: unknown): v is string => typeof v === "string";
+
+/** What a tool that holds plants says when a place is chosen and it is put away. */
+const PUT_AWAY: Record<string, string> = {
+  row: "A row is made of plants, so I put the row away.",
+  area: "An area holds plants or a named area, so I put the area away.",
+  child: "A child's tree is a tree, so I put that tool away.",
+};
+
+/** The size set while placing an area, kept inside the land and to a tenth of a meter; null when none was set. */
+function areaFits(size: { w: number; h: number } | null, land: Pick<Land, "widthM" | "depthM">): { w: number; h: number } | null {
+  if (!size || !Number.isFinite(size.w) || !Number.isFinite(size.h)) return null;
+  const fit = (v: number, most: number) => Math.round(Math.min(Math.max(v, 1.5), Math.max(1.5, most)) * 10) / 10;
+  return { w: fit(size.w, land.widthM), h: fit(size.h, land.depthM) };
+}
+
+/** How wide and how long an area is, set before it is placed: two number fields, in meters. */
+function AreaSize({ size, onSize }: { size: { w: number; h: number }; onSize: (s: { w: number; h: number }) => void }) {
+  const field = (key: "w" | "h", label: string) => (
+    <label className="flex min-w-0 flex-1 flex-col gap-1 text-[14px]">
+      <span>{label}</span>
+      <input
+        className="wr-input !min-h-11"
+        type="number"
+        inputMode="decimal"
+        min={1.5}
+        step={0.5}
+        value={size[key]}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          if (Number.isFinite(v) && v > 0) onSize({ ...size, [key]: v });
+        }}
+      />
+    </label>
+  );
+  return (
+    <div className="flex gap-2" data-area-size>
+      {field("w", "How wide, in meters")}
+      {field("h", "How long, in meters")}
+    </div>
+  );
+}
 const selKey = (id: string) => `wr-design-sel:${id}`;
 
 /* ---------------- the line that says who is working beside you ---------------- */
@@ -404,6 +445,14 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [sunShow, setSunShow] = useState<{ n: number } | null>(null);
   // an area about to be placed: a rounded oval shows where, and a tap elsewhere moves it
   const [areaAt, setAreaAt] = useState<Point | null>(null);
+  // its size, set while placing it: the usual size until a number is changed, and kept for the next one
+  const [areaSize, setAreaSize] = useState<{ w: number; h: number } | null>(null);
+  /** show where an area would sit, at the size set so far (or `usual`) */
+  const showArea = (at: Point, usual: { w: number; h: number }) => {
+    setAreaAt(at);
+    setAreaSize((s) => s ?? usual);
+    setSaid("The oval shows where it would sit. Set its size, or tap again to move it, then press Place it here.");
+  };
   // one level of undo, the question before going past the line, and the welcome for something new
   const [undo, setUndo] = useState<{ said: string; plan: UndoPlan; at: number } | null>(null);
   const [undoFresh, setUndoFresh] = useState(false);
@@ -895,15 +944,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           if (r?.id) setWelcome({ id: r.id, n: Date.now() });
         });
       }
-      if (!c) return setSaid("Choose something from the palette first.");
-      if (t === "place") return guard([at], () => putChoice(c, at, p));
-      if (t === "area" && c.kind === "place" && c.role === "zone") {
-        setAreaAt(at);
-        return setSaid("The oval shows where it would sit. Tap again to move it, or place it here.");
-      }
-      // a child's tree brings its own tree when the palette holds something else, so it is never turned away below
+      // a child's tree brings its own tree when the palette holds nothing or something else, so it is never turned away
       if (t === "child") {
-        const tree = c.kind === "plant" && plantsFor("child-tree", p.land).some((x) => x.id === c.plantId) ? c : { kind: "plant" as const, role: "child-tree" as ItemRole, plantId: plantsFor("child-tree", p.land)[0]?.id ?? "" };
+        const tree = c?.kind === "plant" && plantsFor("child-tree", p.land).some((x) => x.id === c.plantId) ? c : { kind: "plant" as const, role: "child-tree" as ItemRole, plantId: plantsFor("child-tree", p.land)[0]?.id ?? "" };
         return guard([at], async () => {
           const r = await addItem(childItem(tree, childName.current, at, p));
           if (r) {
@@ -912,6 +955,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           }
         });
       }
+      if (!c) return setSaid("Choose something from the palette first.");
+      if (t === "place") return guard([at], () => putChoice(c, at, p));
+      if (t === "area" && c.kind === "place" && c.role === "zone") return showArea(at, placeArea("zone", p.land));
       if (!isPlantChoice(c)) return setSaid("Rows and areas are for plants. Choose a plant first.");
       if (t === "row") {
         if (!rs) {
@@ -923,23 +969,23 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           if (r) setRowStart(null);
         });
       }
-      if (t === "area") {
-        setAreaAt(at);
-        return setSaid("The oval shows where it would sit. Tap again to move it, or place it here.");
-      }
+      if (t === "area") return showArea(at, areaDefault(c.role, p.land));
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [addItem, putChoice, guard, designAct],
   );
 
-  const onMapItem = useCallback((id: string) => {
+  const onMapItem = useCallback((id: string, tapped?: Point) => {
     const { tool: t, plan: p } = live.current;
     if (t === "talk") {
+      // about the thing, at the spot the finger chose (the note is pinned to the thing's middle unless "this spot" is picked)
       const it = p.items.find((i) => i.id === id);
-      if (it?.at) setDraft({ at: it.at, itemId: id });
+      const at = tapped ? clampPoint(tapped, p.land) : it?.at;
+      if (at) setDraft({ at, itemId: id });
       return;
     }
-    // The rule: a placing tool stays on until Done, Select, or a tap on something already there.
-    // That tap selects the thing and puts the tool away, so nothing is ever placed on top of it.
+    // A placing tool sends a tap on a thing to the land (EditorMap's itemTap: a shrub goes under a canopy tree), so this
+    // is reached by a tool that does not place, or from outside the map. It selects the thing and puts that tool away.
     if (t !== "select") {
       const it = p.items.find((i) => i.id === id);
       setTool("select");
@@ -972,6 +1018,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setStamped(0);
     setRowStart(null);
     setAreaAt(null);
+    setAreaSize(null);
     setPastLine(null);
   };
   const chooseTool = (t: Tool) => {
@@ -980,8 +1027,14 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     clearDrawing();
     // leaving a walk is said, never silent
     setSaid(was === "walk" && t !== "walk" ? "Walking the land is closed, and I stopped watching where you are. Open it again from the Land tab." : "");
-    // a line is drawn as a path unless a creek or a swale was chosen
+    // every tool opens ready to use: a line is a path unless a creek or a swale was chosen; a row is a hedge of the
+    // living fence unless a plant was chosen; an area is a named area unless a plant was chosen
     if (t === "line" && choice?.kind !== "line") setChoice({ kind: "line", role: "path" });
+    if (t === "row" && !isPlantChoice(choice)) {
+      const first = [...(groups.find((g) => g.id === "fence")?.entries ?? []), ...(groups.find((g) => g.id === "fruit")?.entries ?? [])].find((e) => isPlantChoice(e.choice));
+      if (first) setChoice(first.choice);
+    }
+    if (t === "area" && !isPlantChoice(choice) && !(choice?.kind === "place" && choice.role === "zone" && !choice.grove)) setChoice({ kind: "place", role: "zone" });
   };
   const endTool = () => {
     setTool("select");
@@ -993,11 +1046,15 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     asked.current = null;
     setChoice(c);
     clearDrawing();
+    let words = "";
     if (c.kind === "line") setTool("line");
     else if (c.kind === "place" && c.role === "zone" && !c.grove) setTool("area");
     else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "corner") setTool("place");
-    else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) setTool("place");
-    setSaid("");
+    else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) {
+      setTool("place");
+      if (c.kind !== "gift") words = `${PUT_AWAY[tool]} Tap the land to place ${withThe(choiceName(c, design).toLowerCase())}.`;
+    }
+    setSaid(words);
   };
   const showMap = () => {
     if (live.current.wide) mapTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -1090,17 +1147,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     showMap();
   };
 
-  /** "Place it here": the area the soft oval showed, with its size set, a little longer than wide */
+  /** "Place it here": the area the soft oval showed, at the size set while placing it */
   const putArea = () => {
     const { choice: c, plan: p } = live.current;
     if (!c || !areaAt) return;
     const at = areaAt;
-    const item = c.kind === "place" && c.role === "zone" ? placeItem("zone", at, p) : isPlantChoice(c) ? areaItem(c, at, p) : null;
+    const size = areaFits(areaSize, p.land);
+    const zone = c.kind === "place" && c.role === "zone" ? placeItem("zone", at, p) : null;
+    const item = zone ? (size ? { ...zone, area: size } : zone) : isPlantChoice(c) ? areaItem(c, at, p, size ?? undefined) : null;
     guard([at], async () => {
       const r = await addItem(item);
       if (r) {
         setAreaAt(null);
-        setSaid(`Placed. ${wide ? "Its details are beside the map" : "Its details are open below"}, and you can change its size there.`);
+        setSaid(`Placed. ${wide ? "Its details are beside the map" : "Its details are open below"}, and you can change its size there too.`);
       }
     });
   };
@@ -1317,7 +1376,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     // being worked on: over the property line, the scale pins or a walk they only hide what the hand is reaching for
     const landWork = tool === "boundary" || tool === "scale" || tool === "walk" || (wide ? sideTab === "land" : phoneTab === "land");
     const shownMarks = landWork ? [] : Object.values(marks);
-    const ghost = tool === "area" && areaAt && choice ? (choice.kind === "place" && choice.role === "zone" ? placeArea("zone", plan.land) : isPlantChoice(choice) ? areaDefault(choice.role, plan.land) : null) : null;
+    const usual = tool === "area" && areaAt && choice ? (choice.kind === "place" && choice.role === "zone" ? placeArea("zone", plan.land) : isPlantChoice(choice) ? areaDefault(choice.role, plan.land) : null) : null;
+    const ghost = usual ? (areaFits(areaSize, plan.land) ?? usual) : null;
     const hello = welcome && welcomeFoot ? <Welcome key={welcome.n} at={{ x: welcomeFoot.cx, y: welcomeFoot.cy }} r={Math.max(welcomeFoot.rx, welcomeFoot.ry)} landW={w} /> : null;
     if (!toolOverlay && !shownMarks.length && !(ghost && areaAt) && !hello) return undefined;
     return (
@@ -1328,7 +1388,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         {hello}
       </>
     );
-  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, choice, welcome, welcomeFoot, wide, sideTab, phoneTab, fresh]);
+  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, areaSize, choice, welcome, welcomeFoot, wide, sideTab, phoneTab, fresh]);
 
   if (!began) {
     return (
@@ -1345,9 +1405,14 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const what = choice ? choiceName(choice, design).toLowerCase() : null;
   const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "walk";
+  // every tool says what to do next in this line, from the moment it opens; the land tools say it beside the map
   const hint =
-    landTool
+    tool === "line"
+      ? "Tap point after point along it. Press Done when it is drawn."
+      : landTool
       ? ""
+      : tool === "child"
+        ? "Give the child's name if you like, then tap the land where their tree goes."
       : tool === "select"
       ? keys
         ? "Tap something on the land. Drag it to move it, or use the arrow keys, and Shift for bigger steps."
@@ -1364,12 +1429,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               ? rowStart
                 ? "Tap where the row ends."
                 : isPlantChoice(choice)
-                  ? `Tap where the row of ${what} starts.`
+                  ? `Tap where the row of ${what} starts. Any plant in the palette can make the row.`
                   : "A row is for plants. Choose a plant from the palette first."
               : tool === "area"
                 ? choice?.kind === "place" && choice.role === "zone"
-                  ? "Tap the land where the area goes. A soft oval shows its place, and you name it and set its size after."
-                  : `Tap the land where the area of ${what} goes. A soft oval shows its place, and you can set its size after.`
+                  ? "Tap the land where the area goes. A soft oval shows its place, and you set its size before you place it."
+                  : `Tap the land where the area of ${what} goes. A soft oval shows its place, and you set its size before you place it.`
                 : `Tap the land to plant a tree for a child.`;
 
   /* ---------- the line under the map: what just happened, the tool that is on, Undo and Done ---------- */
@@ -1416,6 +1481,22 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           </div>
         </div>
       ) : null}
+      {/* on a wide screen the area's size and Place it here sit with Done above the map, in sight after the tap */}
+      {wide && tool === "area" && areaAt ? (
+        <div className="flex flex-wrap items-end gap-2 rounded-xl bg-[var(--wr-card)] px-3 py-2 ring-1 ring-[var(--wr-line-strong)]">
+          {areaSize ? (
+            <div className="min-w-[16rem] flex-1">
+              <AreaSize size={areaSize} onSize={setAreaSize} />
+            </div>
+          ) : null}
+          <div className="wr-btnrow">
+            <Button onClick={putArea}>Place it here</Button>
+            <Button variant="quiet" onClick={() => setAreaAt(null)}>
+              Not there
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <Here />
     </div>
   );
@@ -1441,13 +1522,16 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         <WalkControls walk={walk} land={plan.land} chosen={choice ? choiceName(choice, design).toLowerCase() : null} onPut={putHere} onDone={endTool} />
       </div>,
     );
-  if (tool === "area" && areaAt)
+  if (tool === "area" && areaAt && !wide)
     toolControls.push(
-      <div key="area" className="wr-btnrow">
-        <Button onClick={putArea}>Place it here</Button>
-        <Button variant="quiet" onClick={() => setAreaAt(null)}>
-          Not there
-        </Button>
+      <div key="area" className="flex flex-col gap-2">
+        {areaSize ? <AreaSize size={areaSize} onSize={setAreaSize} /> : null}
+        <div className="wr-btnrow">
+          <Button onClick={putArea}>Place it here</Button>
+          <Button variant="quiet" onClick={() => setAreaAt(null)}>
+            Not there
+          </Button>
+        </div>
       </div>,
     );
   if (rowStart)
