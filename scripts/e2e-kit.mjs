@@ -661,6 +661,34 @@ const tapItem = (page, loc) => (page.__phone ? loc.tap({ force: true, timeout: S
 const go = (page, loc) => (page.__phone ? loc.tap({ timeout: SLOW }) : loc.click({ timeout: SLOW }));
 
 /**
+ * A press, a slide and a release at a spot of the map, as a finger on a phone (real touch events, so the page sees pointerType "touch")
+ * or as a mouse on a desktop. `fx` and `fy` are fractions of the map's box.
+ */
+export async function slideOnMap(page, fx, fy, dx, dy, steps = 4) {
+  const svg = mapSvg(page);
+  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const b = await svg.boundingBox();
+  const x = b.x + b.width * fx;
+  const y = b.y + b.height * fy;
+  if (page.__phone) {
+    const cdp = await page.context().newCDPSession(page);
+    const at = (i) => [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+    for (let i = 1; i <= steps; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(i) });
+    // a finger that stops before it lifts: lifted at speed, a synthetic drag starts a fling, and the browser spends the next tap stopping it
+    await page.waitForTimeout(250);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach();
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps });
+    await page.mouse.up();
+  }
+  await page.waitForTimeout(200);
+}
+
+/**
  * Full screen on the design map, on whichever device `page` is. Twice: closed with the Close button, and closed with Escape. Each time:
  * opening fills at least 95 percent of the screen, covers the site's bar, locks the page, moves focus in and says so; the map pans and
  * zooms and a tap still selects; a phone's item sheet is above the map; and closing puts back the same zoom, place, size, selection,

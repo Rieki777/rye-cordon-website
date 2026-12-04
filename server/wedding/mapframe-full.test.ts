@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import MapFrame, { claimMapFull, viewKeeper } from "../../client/src/components/wedding/map/MapFrame";
+import MapFrame, { TAP_SLOP, claimMapFull, startsDrag, viewKeeper } from "../../client/src/components/wedding/map/MapFrame";
 
 /** a stand-in for the page's root: only the attribute matters */
 const root = () => {
@@ -109,5 +109,24 @@ describe("the view that is put back when full screen closes", () => {
     const k = viewKeeper();
     expect(k.opened(at(-40))).toEqual(at(-40));
     expect(k.closed()).toEqual(at(-40));
+  });
+});
+
+describe("when a press starts to move the map", () => {
+  it("never does when the whole land is in view: a slide of any size is a tap there", () => {
+    expect(startsDrag(8, 1)).toBe(false);
+    expect(startsDrag(40, 1)).toBe(false);
+    expect(startsDrag(300, 1.005)).toBe(false);
+  });
+
+  it("does once zoomed in, past the slop, and not before", () => {
+    expect(startsDrag(8, 2)).toBe(false);
+    expect(startsDrag(TAP_SLOP, 2)).toBe(false);
+    expect(startsDrag(TAP_SLOP + 1, 2)).toBe(true);
+    expect(startsDrag(40, 2)).toBe(true);
+  });
+
+  it("lets a 8 px slip be a tap everywhere", () => {
+    expect(TAP_SLOP).toBeGreaterThan(8);
   });
 });

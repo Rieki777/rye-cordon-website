@@ -97,6 +97,17 @@ export function claimMapFull(root: Pick<Element, "setAttribute" | "removeAttribu
   };
 }
 
+/** How far a press may wander and still be a tap, in px. The width of a thumb's slip on glass, and of an unsteady click. */
+export const TAP_SLOP = 10;
+/**
+ * Does a press that has travelled `travelPx` start to move the map? Only when the map is zoomed in: whole, there is nothing to move, so a
+ * slide of any small size is a tap and goes through to the land or the thing under it. Zoomed in, a press that wanders less than the slop is
+ * still a tap, and a longer one pans, and the click that ends it is not a tap.
+ */
+export function startsDrag(travelPx: number, zoom: number): boolean {
+  return zoom > 1.01 && travelPx > TAP_SLOP;
+}
+
 export interface KeptView {
   v: View;
   w: number;
@@ -401,7 +412,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       return;
     }
     travel.current += Math.hypot(now.x - prev.x, now.y - prev.y);
-    if (!dragging.current && travel.current > 6) {
+    if (!dragging.current && startsDrag(travel.current, viewRef.current.s)) {
       dragging.current = true;
       swallow.current = true;
       // only now does the frame take the pointer, so a plain tap reaches the item under it
