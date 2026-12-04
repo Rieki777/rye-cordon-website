@@ -653,7 +653,11 @@ async function itemInSight(page, not) {
   }
   return null;
 }
-const tapItem = (page, loc) => (page.__phone ? loc.tap({ force: true }) : loc.click({ force: true }));
+// A full screen map is the heaviest thing the pages paint, and a shared CI machine paints it slowly (a click was seen waiting more than
+// 10 seconds for the page to be still): every step of this check gets a minute, and what it waits for gets a good part of one.
+const SLOW = 60000;
+const tapItem = (page, loc) => (page.__phone ? loc.tap({ force: true, timeout: SLOW }) : loc.click({ force: true, timeout: SLOW }));
+const go = (page, loc) => (page.__phone ? loc.tap({ timeout: SLOW }) : loc.click({ timeout: SLOW }));
 
 /**
  * Full screen on the design map, on whichever device `page` is. Twice: closed with the Close button, and closed with Escape. Each time:
@@ -669,23 +673,23 @@ export async function fullScreenRoundTrip(page) {
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
 
   // the start: the whole land, something selected, then zoomed in twice
-  if (await whole.first().isEnabled()) await press(page, whole.first());
+  if (await whole.first().isEnabled()) await go(page, whole.first());
   const first = await itemInSight(page, null);
   must(first, "no item of the design is in sight to select");
   await tapItem(page, first.loc);
-  await until(async () => (await frameState(page)).halo, 4000, "the selected item to show its halo");
-  await press(page, zoomIn);
-  await press(page, zoomIn);
+  await until(async () => (await frameState(page)).halo, 20000, "the selected item to show its halo");
+  await go(page, zoomIn);
+  await go(page, zoomIn);
   await page.waitForTimeout(300);
   const before = await frameState(page);
   must(before.s > 2, `the map did not zoom in before full screen (zoom ${before.s})`);
   must(!before.full && !before.locked, "the page starts out as full screen");
-  await opener.waitFor();
+  await opener.waitFor({ timeout: SLOW });
 
   for (const how of ["the Close button", "Escape"]) {
     const at = `full screen, closed with ${how}`;
-    await press(page, opener);
-    await until(async () => (await frameState(page)).full, 3000, `${at}: the map to open full screen`);
+    await go(page, opener);
+    await until(async () => (await frameState(page)).full, 20000, `${at}: the map to open full screen`);
     await page.waitForTimeout(300);
     const open = await frameState(page);
     const area = (open.box.w * open.box.h) / (open.vw * open.vh);
@@ -702,12 +706,12 @@ export async function fullScreenRoundTrip(page) {
     );
     must(top.every(Boolean), `${at}: something of the page lies over the map's edges (${top.join(", ")})`);
 
-    // the view moves: one more step in, then a drag
+    // the view moves: one step out (lighter to paint than further in), then a drag
     const v0 = await frameState(page);
-    await press(page, zoomIn);
+    await go(page, page.getByRole("button", { name: "Zoom out", exact: true }));
     await page.waitForTimeout(250);
     const v1 = await frameState(page);
-    must(v1.s > v0.s + 0.01 || v0.s >= 5.9, `${at}: zoom in did nothing (${v0.s} then ${v1.s})`);
+    must(v1.s < v0.s - 0.01, `${at}: zoom out did nothing (${v0.s} then ${v1.s})`);
     const vb = await view.boundingBox();
     await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
     await page.mouse.down();
@@ -720,7 +724,7 @@ export async function fullScreenRoundTrip(page) {
 
     // a tap still selects (the second time round), and what opens over a phone's map is above it
     if (how === "Escape") {
-      await press(page, whole.first());
+      await go(page, whole.first());
       await page.waitForTimeout(250);
       const other = await itemInSight(page, first.id);
       must(other, `${at}: no other item is in sight to tap`);
@@ -747,9 +751,9 @@ export async function fullScreenRoundTrip(page) {
         await page.waitForTimeout(350);
       }
     } else {
-      await press(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
+      await go(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
     }
-    await until(async () => !(await frameState(page)).full, 3000, `${at}: the map to leave full screen`);
+    await until(async () => !(await frameState(page)).full, 20000, `${at}: the map to leave full screen`);
     await page.waitForTimeout(400);
     const after = await frameState(page);
     must(!after.locked, `${at}: the page behind is still locked`);

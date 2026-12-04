@@ -1596,7 +1596,8 @@ async function landDesigner(opts, label) {
   });
   await check(`the map opens full screen on a ${phone ? "phone" : "desktop"} and comes back as it was: Close and Escape, pan, zoom, a tap, the sheet above it`, pg, async () => {
     await goStage(pg, "design");
-    await mapSvg(pg).waitFor();
+    // the page can still be painting its first map on a slow machine (the loading heading is easy to mistake for the page): give the map a minute
+    await mapSvg(pg).waitFor({ timeout: 60000 });
     await closeDetails(pg).catch(() => {});
     await fullScreenRoundTrip(pg);
   });
