@@ -301,7 +301,8 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
     );
   }
   return (
-    <div className="wr pt-24 md:pt-28" role={status === "loading" ? "status" : undefined}>
+    // data-opening marks the quiet "opening" screen, so a script can tell it from the page it gives way to without reading its words
+    <div className="wr pt-24 md:pt-28" role={status === "loading" ? "status" : undefined} data-opening={status === "loading" ? "" : undefined}>
       {body}
     </div>
   );

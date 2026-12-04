@@ -129,13 +129,19 @@ export async function waitNoText(page, needle, ms) {
   });
 }
 
-/** A page where the stage's heading has rendered. */
+/**
+ * A page where the stage's heading has rendered. The quiet "opening" screen has a heading of its own, so it
+ * is told apart by the data-opening mark the app puts on it (Shell.tsx, Enter.tsx), never by its words: its
+ * words were "Opening your wedding" once and "Opening your Space of Love" since, and a check that goes by
+ * them stops waiting the day they change. The wording is a second guard, for the day the mark goes missing.
+ */
 export async function ready(page) {
   await page.waitForFunction(
     () => {
+      if (document.querySelector("[data-opening]")) return false;
       const h = document.querySelector("#main-content h1");
       const t = h?.textContent?.trim() ?? "";
-      return t && !/^Opening your wedding$/.test(t);
+      return t && !/^Opening your /.test(t);
     },
     null,
     { timeout: 15000 },

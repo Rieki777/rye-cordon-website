@@ -31,7 +31,7 @@ const loadWedding = () => import("./Wedding");
 function Opening() {
   useTitle("Opening your Space of Love");
   return (
-    <div className="wr pt-16" role="status">
+    <div className="wr pt-16" role="status" data-opening>
       <Page title="Opening your Space of Love" lead="One moment." />
     </div>
   );
