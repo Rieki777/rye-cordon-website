@@ -1055,9 +1055,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     clearDrawing();
     // leaving a walk is said, never silent
     setSaid(was === "walk" && t !== "walk" ? "Walking the land is closed, and I stopped watching where you are. Open it again from the Land tab." : "");
-    // every tool opens ready to use: a line is a path unless a creek or a swale was chosen; a row is a row of berry
-    // bushes (food, at a size that fits a yard or a hectare, and never taken for the living fence) unless a plant was
-    // chosen, then fruit trees, then the fence; an area is a named area unless a plant was chosen
+    // every tool opens ready to use: a line is a path unless a creek or a swale was chosen; an area is a named area
+    // unless a plant was chosen; a row, unless a plant was chosen, is a row of berry bushes (food, at a size that fits
+    // a yard or a hectare), or of fruit trees, or of fence plants where the land suits no berry bush. A row drawn here
+    // is the person's own, whatever its plant: it stays where it was drawn when the land's line changes
     if (t === "line" && choice?.kind !== "line") setChoice({ kind: "line", role: "path" });
     if (t === "row" && !isPlantChoice(choice)) {
       const entries = (id: string) => groups.find((g) => g.id === id)?.entries ?? [];
@@ -1466,7 +1467,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               ? rowStart
                 ? "Tap where the row ends."
                 : isPlantChoice(choice)
-                  ? `Tap where the row of ${what} starts. Any plant in the palette can make the row.`
+                  ? `Tap where the row of ${what} starts. For a row of another plant, pick it in the palette.`
                   : "A row is for plants. Choose a plant from the palette first."
               : tool === "area"
                 ? choice?.kind === "place" && choice.role === "zone"
