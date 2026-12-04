@@ -41,11 +41,11 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 
 | Lane | Work | Model | Wave | State |
 |---|---|---|---|---|
-| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | running since 2026-12-04, session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
+| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | CODED: PR #51 at `097ea17`, CI running; coordinator read the diff and the report. Session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
 | 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | running since 2026-12-04, session `local_d34ee72f-4b31-41ab-b875-d9363407600c` |
 | 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | running since 2026-12-04, session `local_b6dac5e9-4b05-4dbb-9b89-44ac1fc76000` |
 | 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a Custom features section (R-1) with houses, water, earthworks and the healing whole (R-2) | Opus | 2, after lane 2 lands | held on lane 2 landing |
-| 5 item-panel | R10, R11 (R-5, R-6) | Opus | 2 | held on machine room; starts when lane 1 or 3 finishes |
+| 5 item-panel | R10, R11 (R-5, R-6) | Opus | 2 | running since 2026-12-04, session `local_0b16cee4-850a-4279-97d6-4d32ba455b37`. Does not touch the palette: `paletteFor` and `plan/Palette.tsx` go to lane 4 whole |
 | 6a charts-practical | R13 to R16, no outside service (R-4) | Opus | 1b | running since 2026-12-04, session `local_0b1bcfba-ac39-44cf-901c-da60b5bb0b85` |
 | 6b reading | R12 (R-3) | Opus | 3 | held on lane 6a landing; the key is `ANTHROPIC_API_KEY` on the Railway `multiplayer-earth` service, set by Rye |
 | 7 closing-proof | walks the live site as Rye did; wrote none of it | Sonnet | after each wave | not started |
@@ -56,11 +56,12 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 |---|---|
 | `client/index.html`, `client/src/index.css`, `client/src/components/ParallaxPage.tsx`, `client/src/components/Layout.tsx`, `server/layoutCss.test.ts`, `scripts/a11y.mjs` | 1 |
 | `shared/wedding/land.ts`, `shared/wedding/apply.ts`, `plan/ShapePicker.tsx`, `plan/corner.ts`, `plan/LandPanel.tsx`, `journey/PlaceStage.tsx`, `map/places.tsx`, `map/LandMap.tsx`, `map/model.ts` | 2 (lane 4 takes them over after lane 2 lands) |
-| `plan/helpers.ts` | 2: the land and boundary steps. 5 (wave 2): `paletteFor`, `startLayout`, `noGifts` |
+| `plan/helpers.ts` | 2: the land and boundary steps. 5: `startLayout`, `noGifts`. 4: `paletteFor` |
 | `plan/DesignStage.tsx` | 2: boundary tool and `onStart("boundary")` only. 3: none (CSS only; if a label must change, report it). 4 and 5 in wave 2 |
 | `map/MapFrame.tsx`, `client/src/styles/wedding.css` | 3 |
 | `plan/ToolPicker.tsx`, `plan/EditorMap.tsx`, `shared/wedding/types.ts`, `shared/wedding/steps.ts` | 4 |
-| `plan/ItemPanel.tsx`, `plan/StageTabs.tsx`, `plan/ListView.tsx`, `pages/wedding/New.tsx`, `circle/Registry.tsx` | 5 |
+| `plan/ItemPanel.tsx`, `plan/DetailSheet.tsx`, `plan/GuildSheet.tsx`, `plan/StageTabs.tsx`, `plan/ListView.tsx`, `pages/wedding/New.tsx`, `journey/newBody.ts`, `shared/wedding/starters.ts`, `circle/Registry.tsx`, new `client/src/styles/item-panel.css`; in `plan/DesignStage.tsx` the `Starting` component and the `began` line | 5 |
+| `plan/Palette.tsx`, `plan/ruling.tsx` | 4 |
 | `client/src/components/wedding/love/**`, `shared/wedding/love/**`, `server/wedding/love*.test.ts` | 6 |
 | `server/wedding/plan.test.ts` | shared: each lane adds its own `describe` block at the end and edits only assertions its change breaks |
 | `scripts/space-e2e.mjs`, `scripts/wedding-e2e.mjs`, `scripts/e2e-kit.mjs` | shared: each lane adds its own checks; lane 2 owns boundary checks, lane 3 the map frame, lane 4 the tools |
@@ -120,9 +121,11 @@ None.
 ## What the coordinator got wrong
 
 - Briefed a scout that the nav emoji was a clapper; it is a film projector. No effect on the work.
+- Lane 1 corrected two things: `/games` is a night route and so was never a clean control for the background; and with the painting visible again two blog text colours fell just under the contrast line, which it fixed in two files outside its list (`Blog.tsx`, `BlogPost.tsx`), in a commit of its own. Ratified: no other lane holds those files.
 - Told Rye wave 1 was starting before the start calls returned. The app refused them (a turn begun by a background event cannot start sessions), so the lanes are cards until he starts them.
 
 ## Changelog
 
 - 2026-12-04: ledger opened at `0b9fd60`. Four read only scouts reported. Wave 1 (lanes 1, 2, 3) proposed as cards for Rye to start; nothing is running.
 - 2026-12-04, later: Rye started lanes 1, 2 and 3 and answered all six questions (R-1 to R-7). Lane 6a started on the second machine measure.
+- 2026-12-04, later still: lane 1 reported (PR #51, `097ea17`); its new painting check failed 12 times on `0b9fd60` and passes on the fix. Rye set `ANTHROPIC_API_KEY` on the Railway service (the name was confirmed present and non empty; the value was not read out). Ruling R-8 recorded. Lane 5 started.
