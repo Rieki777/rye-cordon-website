@@ -35,7 +35,7 @@ import { getDesign } from "@/pages/wedding/commonsApi";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { STARTERS, type Starter } from "@shared/wedding/starters";
 import { kindOf } from "@/components/wedding/plan/helpers";
-import { PENDING_TAKE, fromSteps, laidSoFar, landAsBegun, landTied, sendSteps, starterOnLandSteps, starterSteps, takeOffered } from "./newBody";
+import { PENDING_TAKE, fromSteps, laidSoFar, landAsBegun, landTied, pendingFor, sendSteps, starterOnLandSteps, starterSteps, takeOffered, withoutFrom } from "./newBody";
 import StarterPicture from "./StarterPicture";
 
 const CLIMATE_SAYS: Record<string, string> = { cold: "cold", temperate: "temperate", mediterranean: "Mediterranean", subtropical: "subtropical", tropical: "tropical", arid: "dry" };
@@ -226,15 +226,18 @@ export default function WeddingStarters() {
   const sharedPart = useRef<HTMLDetailsElement>(null);
   const [cameWith, setCameWith] = useState(false);
   useEffect(() => {
-    let pending: string | null = null;
+    // a design waiting in this tab is for a wedding begun after "Begin a new one from it": an older one is not offered it,
+    // and the entry stays for the new one until it is taken or too old
+    let pending: { id: string | null } = { id: null };
     try {
-      pending = window.sessionStorage.getItem(PENDING_TAKE);
-      window.sessionStorage.removeItem(PENDING_TAKE);
+      const p = pendingFor(window.sessionStorage.getItem(PENDING_TAKE), plan.createdAt, Date.now());
+      if (!p.keep) window.sessionStorage.removeItem(PENDING_TAKE);
+      pending = p;
     } catch {
       /* storage can be blocked */
     }
     const id = takeOffered(window.location.search, pending);
-    if (window.location.search.includes("from=")) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.hash);
+    if (new URLSearchParams(window.location.search).has("from")) window.history.replaceState(window.history.state, "", withoutFrom(window.location.pathname, window.location.search, window.location.hash));
     if (!id) return;
     const text = `${window.location.origin}/space/d/${id}`;
     setAddr(text);

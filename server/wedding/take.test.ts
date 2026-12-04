@@ -4,13 +4,14 @@
  * taking a design copies only its public land and plants: nothing private of
  * the design it came from, and nothing that makes the wedding public.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { privateStrings, publicCopy } from "../../shared/wedding/commons";
 import { demoDocs } from "../../shared/wedding/demo";
 import type { Shared } from "../../shared/wedding/types";
-import { fromSteps, libraryTakeLabel, takeChoices, takeHref, takeLabel, takeOffered, takeVerdict, type TakeTarget } from "../../client/src/components/wedding/journey/newBody";
+import { PENDING_KEEP_MS, bareKey, fromSteps, libraryTakeLabel, pendingFor, pendingTake, takeChoices, takeHref, takeLabel, takeOffered, takeVerdict, withoutFrom, type TakeTarget } from "../../client/src/components/wedding/journey/newBody";
 import TakeIntoWedding from "../../client/src/components/wedding/journey/TakeIntoWedding";
 
 const t = (id: string, kind: TakeTarget["kind"], title = `Design ${id}`): TakeTarget => ({ id, sid: `s${id}`.padEnd(10, "x"), key: `k${id}`.padEnd(20, "k"), title, kind });
@@ -45,10 +46,30 @@ describe("R-13: which wedding a shared design goes into", () => {
     expect(takeVerdict({ plan: { items: [] } })).toEqual({ empty: true });
     expect(takeVerdict({ plan: { items: [1, 2, 3] } })).toEqual({ empty: false, things: 3 });
     // the address beats a design waiting in the tab; anything that is not a library id is ignored
-    expect(takeOffered("?from=abcdefghijkl", "zzzzzzzzzzzz")).toBe("abcdefghijkl");
-    expect(takeOffered("", "zzzzzzzzzzzz")).toBe("zzzzzzzzzzzz");
-    expect(takeOffered("?from=../../x", null)).toBeNull();
-    expect(takeOffered("?from=abc", "not an id")).toBeNull();
+    expect(takeOffered("?from=abcdefghijkl", { id: "zzzzzzzzzzzz" })).toBe("abcdefghijkl");
+    expect(takeOffered("", { id: "zzzzzzzzzzzz" })).toBe("zzzzzzzzzzzz");
+    expect(takeOffered("?from=../../x", { id: null })).toBeNull();
+    expect(takeOffered("?from=abc", { id: null })).toBeNull();
+    // only `from` leaves the address: anything else it carries stays
+    expect(withoutFrom("/w/AbCdEfGhIj/design", "?from=abcdefghijkl&tab=land", "#x")).toBe("/w/AbCdEfGhIj/design?tab=land#x");
+    expect(withoutFrom("/w/AbCdEfGhIj/design", "?from=abcdefghijkl", "")).toBe("/w/AbCdEfGhIj/design");
+    // the design stage keeps the bare land choice under this name: the two must not drift apart
+    expect(bareKey("plan1")).toBe("wr-bare-plan1");
+    expect(readFileSync(new URL("../../client/src/components/wedding/plan/DesignStage.tsx", import.meta.url), "utf8")).toContain("const bareKey = (id: string) => `wr-bare-${id}`;");
+  });
+
+  it("offers a design waiting in the tab only to a wedding begun after it, and lets it go once taken or too old", () => {
+    const now = Date.parse("2026-12-04T12:00:00.000Z");
+    const waiting = pendingTake("abcdefghijkl", now);
+    // the wedding begun after "Begin a new one from it": offered, and the entry is done
+    expect(pendingFor(waiting, "2026-12-04T12:03:00.000Z", now + 5 * 60_000)).toEqual({ id: "abcdefghijkl", keep: false });
+    // an older wedding opened later in the same tab: not offered, and the entry waits for the new one
+    expect(pendingFor(waiting, "2026-11-20T09:00:00.000Z", now + 60_000)).toEqual({ id: null, keep: true });
+    // too old, unreadable, or not a library id: not offered, and let go
+    expect(pendingFor(waiting, "2026-12-04T15:00:00.000Z", now + PENDING_KEEP_MS + 1)).toEqual({ id: null, keep: false });
+    expect(pendingFor("abcdefghijkl", "2026-12-04T12:03:00.000Z", now)).toEqual({ id: null, keep: false });
+    expect(pendingFor(JSON.stringify({ id: "../x", at: now }), "2026-12-04T12:03:00.000Z", now)).toEqual({ id: null, keep: false });
+    expect(pendingFor(null, "2026-12-04T12:03:00.000Z", now)).toEqual({ id: null, keep: false });
   });
 
   it("copies only the shared design's public land and plants: none of the private things of the design it came from", () => {

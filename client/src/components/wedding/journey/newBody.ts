@@ -276,6 +276,42 @@ export const takeHref = (sid: string, sharedId: string) => `/w/${encodeURICompon
 
 /** A shared design waiting for a wedding that is still to be begun, in this browser tab only. */
 export const PENDING_TAKE = "wr-take-from";
+/** How long a waiting design is kept for the wedding being begun, and how far the two clocks may differ. */
+export const PENDING_KEEP_MS = 2 * 60 * 60 * 1000;
+const CLOCK_SKEW_MS = 2 * 60 * 1000;
+
+/** What "Begin a new one from it" keeps in the tab: the design, and when, so only a wedding begun after it is offered it. */
+export const pendingTake = (sharedId: string, now: number) => JSON.stringify({ id: sharedId, at: now });
+
+/**
+ * A design waiting in the tab, read for one design: its id when that design was begun after the person pressed
+ * "Begin a new one from it" (and not too long after). An older wedding opened later in the same tab is never offered
+ * it. `keep` says whether the waiting entry still has a use: false once it is taken, expired or unreadable.
+ */
+export function pendingFor(pending: string | null, planCreatedAt: string | undefined, now: number): { id: string | null; keep: boolean } {
+  if (!pending) return { id: null, keep: false };
+  let rec: { id?: unknown; at?: unknown };
+  try {
+    rec = JSON.parse(pending) as { id?: unknown; at?: unknown };
+  } catch {
+    return { id: null, keep: false };
+  }
+  if (typeof rec.id !== "string" || !COMMONS_ID.test(rec.id) || typeof rec.at !== "number" || now - rec.at > PENDING_KEEP_MS) return { id: null, keep: false };
+  const made = planCreatedAt ? Date.parse(planCreatedAt) : NaN;
+  if (Number.isFinite(made) && made >= rec.at - CLOCK_SKEW_MS) return { id: rec.id, keep: false };
+  return { id: null, keep: true };
+}
+
+/** The address with only `from` taken out, so a reload does not offer the design again and nothing else is lost. */
+export function withoutFrom(pathname: string, search: string, hash: string): string {
+  const q = new URLSearchParams(search);
+  q.delete("from");
+  const rest = q.toString();
+  return `${pathname}${rest ? `?${rest}` : ""}${hash}`;
+}
+
+/** This browser's flag for a design that chose "Start with bare land" (the design stage keeps it under this name). */
+export const bareKey = (planId: string) => `wr-bare-${planId}`;
 
 /**
  * What a chosen design is, read from its own view: empty (the starting page will offer the shared design), or
@@ -286,9 +322,9 @@ export function takeVerdict(view: { plan: { items: readonly unknown[] } }): { em
   return n === 0 ? { empty: true } : { empty: false, things: n };
 }
 
-/** The shared design an empty design is offered: from its address (`?from=`), else one waiting in this tab. */
-export function takeOffered(search: string, pending: string | null): string | null {
+/** The shared design an empty design is offered: from its address (`?from=`), else one waiting in this tab for a design begun after it. */
+export function takeOffered(search: string, pending: { id: string | null }): string | null {
   const q = new URLSearchParams(search).get("from");
   if (q && COMMONS_ID.test(q)) return q;
-  return pending && COMMONS_ID.test(pending) ? pending : null;
+  return pending.id;
 }

@@ -21,20 +21,29 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Button, ButtonRow, Notice } from "@/components/wedding/kit";
+import { Button, ButtonRow } from "@/components/wedding/kit";
 import { call } from "@/components/wedding/api";
 import type { PublicDesign } from "@shared/wedding/commons";
 import { deviceDesigns, type DeviceDesign } from "./linkMemory";
-import { PENDING_TAKE, takeChoices, takeHref, takeLabel, takeVerdict } from "./newBody";
+import { PENDING_TAKE, bareKey, pendingTake, takeChoices, takeHref, takeLabel, takeVerdict } from "./newBody";
 
 export const TAKE_ANCHOR = "use-in-wedding";
 
-type Said = { state: "idle" } | { state: "looking" } | { state: "signed-out"; d: DeviceDesign } | { state: "has-things"; d: DeviceDesign; things: number } | { state: "failed" } | { state: "none" };
+type Said = { state: "idle" } | { state: "looking" } | { state: "signed-out"; d: DeviceDesign } | { state: "has-things"; d: DeviceDesign; things: number } | { state: "failed" } | { state: "none" } | { state: "bare"; d: DeviceDesign };
 
 const KIND_WORDS: Record<DeviceDesign["kind"], string> = { wedding: "a wedding", together: "a Space of Love", land: "a land design" };
 
 /** Leave the page for `href` (a whole load: the design opens fresh in its own shell). */
 const go = (href: string) => window.location.assign(href);
+
+/** Whether this browser holds the "Start with bare land" choice for a design: its starting page is then put away. */
+const choseBare = (planId: string) => {
+  try {
+    return window.localStorage.getItem(bareKey(planId)) === "1";
+  } catch {
+    return false;
+  }
+};
 
 export default function TakeIntoWedding({ design }: { design: PublicDesign }) {
   // read after the first paint, so a page drawn on the server (or in a test) never differs from the browser's first draw
@@ -66,12 +75,23 @@ export default function TakeIntoWedding({ design }: { design: PublicDesign }) {
     const r = await call<{ plan: { items: unknown[] } }>("GET", "/me", chosen.sid, undefined, { timeoutMs: 15_000 });
     if (!r.ok) return setSaid(r.status === 401 || r.status === 403 || r.status === 404 || r.error === "closed" ? { state: "signed-out", d: chosen } : { state: "failed" });
     const v = takeVerdict(r.data);
-    if (v.empty) go(takeHref(chosen.sid, design.id));
-    else setSaid({ state: "has-things", d: chosen, things: v.things });
+    if (!v.empty) return setSaid({ state: "has-things", d: chosen, things: v.things });
+    // an empty design that chose bare land shows no starting page, so it could not offer this design: say what happens
+    if (choseBare(chosen.id)) return setSaid({ state: "bare", d: chosen });
+    go(takeHref(chosen.sid, design.id));
+  };
+  /** Bare land with nothing on it: its starting page comes back, with this design ready to begin from. */
+  const goBare = (d: DeviceDesign) => {
+    try {
+      window.localStorage.removeItem(bareKey(d.id));
+    } catch {
+      /* storage can be blocked: then it was never remembered either */
+    }
+    go(takeHref(d.sid, design.id));
   };
   const beginNew = () => {
     try {
-      window.sessionStorage.setItem(PENDING_TAKE, design.id);
+      window.sessionStorage.setItem(PENDING_TAKE, pendingTake(design.id, Date.now()));
     } catch {
       /* storage can be blocked: the new wedding then simply does not offer it */
     }
@@ -108,37 +128,43 @@ export default function TakeIntoWedding({ design }: { design: PublicDesign }) {
           {label}
         </Button>
       </ButtonRow>
-      <div role="status">
+      {/* the live region holds only the words; the ways on sit beside it */}
+      <div role="status" data-take-said>
         {said.state === "looking" ? (
           <p className="wr-hint m-0">Looking at your design.</p>
         ) : said.state === "none" ? (
-          <Notice tone="ask" title={false}>
-            <p className="m-0">
-              I do not see a wedding of yours in this browser. If you have one, open it here once with its private link, then come back to this page. Or begin a new one: its empty design will offer {design.title} to begin from.
-            </p>
-            <ButtonRow className="mt-2">
-              <Button onClick={beginNew}>Begin a new one from it</Button>
-            </ButtonRow>
-          </Notice>
+          <p className="m-0">
+            I do not see a wedding of yours in this browser. If you have one, open it here once with its private link, then come back to this page. Or begin a new one: its empty design will offer {design.title} to begin from.
+          </p>
         ) : said.state === "signed-out" ? (
-          <Notice tone="ask" title={false}>
-            <p className="m-0">This browser is no longer signed in to {said.d.title}. Open it with its private link, then come back to this page.</p>
-            <ButtonRow className="mt-2">
-              <Button href={`/w#${said.d.key}`} target="_self">
-                Open {said.d.title}
-              </Button>
-            </ButtonRow>
-          </Notice>
+          <p className="m-0">This browser is no longer signed in to {said.d.title}. Open it with its private link, then come back to this page.</p>
+        ) : said.state === "bare" ? (
+          <p className="m-0" data-take-bare>
+            {said.d.title} began as bare land and has nothing on it yet. Its starting page comes back, with {design.title} ready to begin from. If you would rather keep it bare, choose Start with bare land there again.
+          </p>
         ) : said.state === "has-things" ? (
-          <Notice tone="care" title={false}>
-            <p className="m-0" data-take-has-things>
-              {said.d.title} already has {said.things} {said.things === 1 ? "thing" : "things"} on its land. I lay a shared design only onto an empty design, so I leave yours as it is and nothing of it changes. You can open the two side by side and place what you like from this one by hand, or start a new design from it above.
-            </p>
-          </Notice>
+          <p className="m-0" data-take-has-things>
+            {said.d.title} already has {said.things} {said.things === 1 ? "thing" : "things"} on its land. I lay a shared design only onto an empty design, so I leave yours as it is and nothing of it changes. You can open the two side by side and place what you like from this one by hand, or start a new design from it above.
+          </p>
         ) : said.state === "failed" ? (
           <p className="m-0">I could not reach your design just now. Please try again in a moment.</p>
         ) : null}
       </div>
+      {said.state === "none" ? (
+        <ButtonRow>
+          <Button onClick={beginNew}>Begin a new one from it</Button>
+        </ButtonRow>
+      ) : said.state === "signed-out" ? (
+        <ButtonRow>
+          <Button href={`/w#${said.d.key}`} target="_self">
+            Open {said.d.title}
+          </Button>
+        </ButtonRow>
+      ) : said.state === "bare" ? (
+        <ButtonRow>
+          <Button onClick={() => goBare(said.d)}>Go to {said.d.title}</Button>
+        </ButtonRow>
+      ) : null}
     </div>
   );
 }

@@ -6,9 +6,9 @@
  * browser with no wedding is told so; a couple already together never reads
  * the word wedding on the button.
  *
- * It makes four designs (one shared land design, two weddings and a couple
- * already together), so it runs on its own fresh server: the two big scripts
- * already use the five new designs an address may make in an hour.
+ * It makes five designs (one shared land design, three weddings and a couple
+ * already together), the most one address may make in an hour, so it runs on
+ * its own fresh server: the two big scripts already use their five.
  *
  *   node scripts/e2e-shared-into-wedding.mjs http://localhost:3415
  */
@@ -109,6 +109,44 @@ export async function sharedIntoWedding() {
     await takeFromLibrary(P.page, P.ctx, m.sid, pub, "phone");
   });
 
+  const T = await person(DESK, "r13-together");
+  await check("R-13: a couple already together reads Use it in my Space of Love, and no wedding on it", T.page, async () => {
+    await createWedding(T.page, { a: "God", b: "Goddess", nameA: "Rumi", nameB: "Lale", way: "together" });
+    await T.page.goto(`${BASE}/space/library`);
+    await T.page.getByRole("link", { name: `Use it in my Space of Love: ${TITLE}`, exact: true }).waitFor({ timeout: 15000 });
+    await T.page.goto(`${BASE}/space/d/${pub.id}`);
+    const part = T.page.locator("[data-take-into-wedding]");
+    await part.getByRole("button", { name: "Use it in my Space of Love", exact: true }).waitFor();
+    must(!/wedding/i.test(await part.innerText()), `the part says wedding to a couple already together: ${await part.innerText()}`);
+  });
+
+  await check("R-13: a design that chose Start with bare land and has nothing on it is told what happens, and its starting page comes back with the shared design", T.page, async () => {
+    const sid = (await deviceList(T.page)).find((d) => d.kind === "together")?.sid;
+    must(sid, "this browser does not remember the Space of Love");
+    await T.page.goto(`${BASE}/w/${sid}/design`);
+    await ready(T.page);
+    await press(T.page, T.page.getByRole("button", { name: "Start with bare land", exact: true }));
+    await T.page.getByRole("group", { name: "See the design as" }).waitFor({ timeout: 15000 });
+    must((await viewOf(T.ctx, sid)).plan.items.length === 0, "bare land is not empty");
+    await T.page.goto(`${BASE}/space/d/${pub.id}`);
+    const part = T.page.locator("[data-take-into-wedding]");
+    await press(T.page, part.getByRole("button", { name: "Use it in my Space of Love", exact: true }));
+    const said = part.locator("[data-take-bare]");
+    await said.waitFor({ timeout: 15000 });
+    must(/began as bare land and has nothing on it yet\. Its starting page comes back/.test(await said.innerText()), `the page says: ${await said.innerText()}`);
+    must((await part.locator("[role=status] button").count()) === 0, "a button sits inside the live region");
+    await press(T.page, part.getByRole("button", { name: /^Go to / }));
+    await T.page.waitForURL(new RegExp(`/w/${sid}/design`), { timeout: 20000 });
+    await ready(T.page);
+    const from = T.page.locator("[data-wedding-from-shared]");
+    await from.locator("[data-came-with]").waitFor({ timeout: 15000 });
+    await from.getByText(`${TITLE}, a design shared by`).waitFor({ timeout: 15000 });
+    await press(T.page, from.getByRole("button", { name: "Begin from it", exact: true }));
+    await T.page.getByRole("group", { name: "See the design as" }).waitFor({ timeout: 20000 });
+    const plan = (await viewOf(T.ctx, sid)).plan;
+    must(plan.items.length === pub.items, `the Space of Love holds ${plan.items.length} things, the shared design ${pub.items}`);
+  });
+
   const N = await person(DESK, "r13-none");
   await check("R-13: a browser with no wedding gets no library link, and the button says so and offers to begin one", N.page, async () => {
     await N.page.goto(`${BASE}/space/library`);
@@ -121,15 +159,21 @@ export async function sharedIntoWedding() {
     must((await part.getByRole("button", { name: "Begin a new one from it", exact: true }).count()) === 1, "no way to begin a wedding from it");
   });
 
-  const T = await person(DESK, "r13-together");
-  await check("R-13: a couple already together reads Use it in my Space of Love, and no wedding on it", T.page, async () => {
-    await createWedding(T.page, { a: "God", b: "Goddess", nameA: "Rumi", nameB: "Lale", way: "together" });
-    await T.page.goto(`${BASE}/space/library`);
-    await T.page.getByRole("link", { name: `Use it in my Space of Love: ${TITLE}`, exact: true }).waitFor({ timeout: 15000 });
-    await T.page.goto(`${BASE}/space/d/${pub.id}`);
-    const part = T.page.locator("[data-take-into-wedding]");
-    await part.getByRole("button", { name: "Use it in my Space of Love", exact: true }).waitFor();
-    must(!/wedding/i.test(await part.innerText()), `the part says wedding to a couple already together: ${await part.innerText()}`);
+  await check("R-13: Begin a new one from it, followed through: the new wedding's empty design offers the shared design and takes it", N.page, async () => {
+    await press(N.page, N.page.locator("[data-take-into-wedding]").getByRole("button", { name: "Begin a new one from it", exact: true }));
+    await N.page.waitForURL(/\/w\/new/, { timeout: 15000 });
+    // the fifth design this script makes: the most one address may make in an hour
+    const m = await createWedding(N.page, { a: "Goddess", b: "Goddess", nameA: "Ila", nameB: "Sana" });
+    await N.page.goto(`${BASE}/w/${m.sid}/design`);
+    await ready(N.page);
+    const from = N.page.locator("[data-wedding-from-shared]");
+    await from.locator("[data-came-with]").waitFor({ timeout: 15000 });
+    await from.getByText(`${TITLE}, a design shared by`).waitFor({ timeout: 15000 });
+    await press(N.page, from.getByRole("button", { name: "Begin from it", exact: true }));
+    await N.page.getByRole("group", { name: "See the design as" }).waitFor({ timeout: 20000 });
+    const plan = (await viewOf(N.ctx, m.sid)).plan;
+    must(plan.items.length === pub.items, `the new wedding holds ${plan.items.length} things, the shared design ${pub.items}`);
+    must(!(await N.page.evaluate(() => sessionStorage.getItem("wr-take-from"))), "the waiting design stays in the tab after it was taken");
   });
 }
 
