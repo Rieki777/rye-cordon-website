@@ -759,7 +759,7 @@ async function hectare() {
     // the details panel of a land design has no "As a gift" switch of its own
     must((await pg.getByRole("checkbox", { name: "Guests can bring this" }).count()) === 0, "a land design shows the wedding's gift switch");
   });
-  await check("lane 5: once the planting day is called, an item has its own Planting day tab with the circle's fields, and Design details has none", pg, async () => {
+  await check("lane 5: once the planting day is called, an item has its own Planting day tab with the circle's fields, and Design details has none; called off, the keyboard in that tab goes to Design details", pg, async () => {
     await goStage(pg, "design");
     const it = (await items()).find((i) => i.at && !i.row && i.role !== "zone");
     await showListOf(pg);
@@ -775,6 +775,22 @@ async function hectare() {
     must((await panel.getByRole("link", { name: "See it in the circle", exact: true }).count()) === 1, "the Planting day tab has no way to the circle");
     must(!/wedding|guest|gift/i.test(await panel.innerText()), "the Planting day tab says wedding, guest or gift");
     await press(pg, tabs.getByRole("tab", { name: "Design details", exact: true }));
+    // the review's smaller point: the Planting day tab goes (the day called off) while it holds the keyboard, and the keyboard lands in Design details
+    await pg.keyboard.press("ArrowRight");
+    must(await tab.evaluate((el) => el === document.activeElement), "the Planting day tab did not take the keyboard");
+    const send = (on) => ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "plan.plantingDay", on } });
+    must((await send(false)).ok(), "the planting day could not be called off");
+    try {
+      await until(async () => (await rail.getByRole("tablist", { name: /^About / }).count()) === 0, 20000, "the item's tabs to go once the day is called off");
+      const where = await pg.evaluate(() => {
+        const a = document.activeElement;
+        return a === document.body || !a ? "the bare page" : a.closest('[data-item-panel="design"]') ? "design" : a.outerHTML.slice(0, 80);
+      });
+      must(where === "design", `the keyboard went to ${where}`);
+    } finally {
+      must((await send(true)).ok(), "the planting day could not be called again");
+      await until(async () => (await rail.getByRole("tablist", { name: /^About / }).count()) === 1, 20000, "the item's tabs to come back");
+    }
     await showMap(pg);
   });
   await check("the household claims a plant from the circle, and the design's circle shows the name", pg, async () => {

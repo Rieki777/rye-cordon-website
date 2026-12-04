@@ -74,7 +74,7 @@ import CornerPanel from "./CornerPanel";
 import { cornerItem, cornersOf } from "./corner";
 import { WalkControls, useWalk, whereToPut } from "./WalkTool";
 import DetailSheet, { type SheetHeight } from "./DetailSheet";
-import WeddingStarters from "@/components/wedding/journey/WeddingStarters";
+import WeddingStarters, { useStarterRunHeld } from "@/components/wedding/journey/WeddingStarters";
 import { PHONE_TABS, SIDE_TABS, TabBar, TabPanels, usePhoneTab, useSideTab, type PhoneTab, type SideTab } from "./StageTabs";
 import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
@@ -513,8 +513,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan.id]);
 
-  // a land design chose how to begin when it was made (a starter, or bare land), so it is never asked again
-  const began = plan.items.length > 0 || bare || kindOf(plan) === "land";
+  // a land design chose how to begin when it was made (a starter, or bare land), so it is never asked again.
+  // A starter still laying out, or stopped part way, keeps this page until its last call lands or the person says.
+  const began = !useStarterRunHeld(plan.id) && (plan.items.length > 0 || bare || kindOf(plan) === "land");
   const selected = selectedId ? plan.items.find((i) => i.id === selectedId) : undefined;
   const naming_item = naming ? plan.items.find((i) => i.id === naming) : undefined;
   // while the fade slider moves, the map shows it before it is sent

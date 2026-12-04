@@ -137,6 +137,42 @@ export function starterSteps(starter: Starter, climate: Climate, opts: { kind?: 
 }
 
 /**
+ * A starter laid onto land that is tied to the real ground: by a walk (its fit) or by a picture of the land laid
+ * under the map. Its size and line are the real land's, so the starter brings none of its own, only its things,
+ * laid out for this land. A wedding's things are the books' layout for its land, with the pot its own.
+ */
+export function starterOnLandSteps(starter: Starter, land: Land, kind: StarterKind): Step[] {
+  return itemSteps(starterItems(starter, land, kind));
+}
+
+/** Land tied to the real ground: walked (a fit) or with a picture of it laid under the map. A starter's own size would not match it. */
+export const landTied = (land: Land) => !!(land.fit || land.image);
+
+/** How many things the steps before `next` laid out, and how many all the steps hold. */
+export function laidSoFar(steps: readonly Step[], next: number): { laid: number; total: number } {
+  let laid = 0;
+  let total = 0;
+  steps.forEach((s, i) => {
+    const n = "items" in s && Array.isArray(s.items) ? s.items.length : 0;
+    total += n;
+    if (i < next) laid += n;
+  });
+  return { laid, total };
+}
+
+/**
+ * Sends the steps from `from` on, one after another, until one is refused. Answers the first step not sent:
+ * `steps.length` once every step has landed. `onStep` hears each step that lands.
+ */
+export async function sendSteps(steps: readonly Step[], from: number, act: (s: Step) => Promise<unknown>, onStep?: (next: number) => void): Promise<number> {
+  for (let i = from; i < steps.length; i++) {
+    if (!(await act(steps[i]))) return i;
+    onStep?.(i + 1);
+  }
+  return steps.length;
+}
+
+/**
  * Whether a design's land is still the one it began with: the soft hectare
  * every new design is given, with no picture laid under it and not tied to the
  * earth. A starter can take its place without asking. Any other land is the

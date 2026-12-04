@@ -65,7 +65,9 @@ export function itemTabs(plan: GiftPlan & { couple?: { together?: boolean } }): 
 
 /** What a tree that could hold a guild says before its plant is chosen. */
 export const GUILD_POINTER = "It can be the heart of a guild: a ring of helpers around it, each with a job.";
-export const GUILD_STEP = "Choose which plant it is, and I will offer its guild.";
+export const GUILD_STEP = "Choose which plant it is. If I know helpers for it that suit your land, I will offer its guild.";
+/** Said once a plant is chosen for a guild's heart and none of the helpers I know suit it on this land. */
+export const noGuildLine = (name: string) => `I have no guild for ${name} on your land yet: none of the helpers I know suit it here. You can still ring it with helpers of your own from the plants beside the map.`;
 
 export interface ItemPanelProps {
   item: Item;
@@ -125,7 +127,8 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const helpers = tied.filter((i) => i.role === "layer-plant");
   const mine = notes.filter((n) => n.itemId === item.id && !n.id.startsWith("guild:"));
   // a guild is offered for a tree or large shrub of ours. A plant from the open library has no jobs on file yet.
-  const guild = onGuild && (item.plantId || item.custom) && isGuildCenter(item) ? (isOpenLibrary(item) ? "library" : guildFor(item, land, { items: plan.items }) ? "ours" : null) : null;
+  const chosenCenter = !!onGuild && !!(item.plantId || item.custom) && isGuildCenter(item);
+  const guild = chosenCenter ? (isOpenLibrary(item) ? "library" : guildFor(item, land, { items: plan.items }) ? "ours" : "none") : null;
   // a tree with no plant chosen yet could still be the heart of one: say so, and what one step gets it. The helpers
   // depend on the tree (one that fixes its own nitrogen, a walnut's roots), so the guild waits for its plant.
   const pointer = !!onGuild && !item.plantId && !item.custom && isGuildCenter(item);
@@ -138,6 +141,29 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const { tabs, names } = itemTabs(plan);
   const [tab, setTab] = useState<ItemTab>("design");
   const shown: ItemTab = tabs.includes(tab) ? tab : "design";
+  // a registry tab that goes (a planting day called off) while it holds the keyboard gives it to Design details, not to the bare page
+  const two = tabs.length > 1;
+  const inRegistry = useRef(false);
+  const designPanel = useRef<HTMLDivElement>(null);
+  const hadTwo = useRef(two);
+  useEffect(() => {
+    if (hadTwo.current && !two && inRegistry.current) {
+      const a = document.activeElement;
+      if (!a || a === document.body) designPanel.current?.focus({ preventScroll: true });
+    }
+    if (!two) inRegistry.current = false;
+    hadTwo.current = two;
+  }, [two]);
+  const watchFocus = {
+    onFocusCapture: (e: React.FocusEvent) => {
+      const t = e.target as Element;
+      inRegistry.current = !!t.closest?.('[data-item-panel="registry"]') || t.id === tabIds(idBase, "registry").tab;
+    },
+    // a removed tab sends no blur in every browser, so only focus that went somewhere real counts as leaving
+    onBlurCapture: (e: React.FocusEvent) => {
+      if (e.relatedTarget) inRegistry.current = false;
+    },
+  };
   const idBase = `item-${bare ? "s" : "r"}-${item.id.replace(/[^\w-]/g, "")}`;
   const claims = view.circle.claims.filter((c) => c.itemId === item.id);
   const guildName = (() => {
@@ -267,6 +293,10 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
         </div>
       ) : guild === "library" ? (
         <p className="m-0 mt-3 text-[13px] text-[var(--wr-soft)]">Guild suggestions come from my own library for now, so I have none for a plant from the open library.</p>
+      ) : guild === "none" ? (
+        <p className="m-0 mt-3 text-[13px] text-[var(--wr-soft)]" data-guild-none>
+          {noGuildLine(guildName)}
+        </p>
       ) : pointer && plants.length ? (
         <div className="mt-3 flex flex-col gap-2 rounded-xl border-[1.5px] border-[var(--wr-gold)] bg-[var(--wr-gold-pale)] px-3 py-2" data-guild-pointer>
           <p className="m-0 text-[15px]">{GUILD_POINTER}</p>
@@ -499,15 +529,16 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
     </>
   );
 
-  const both = tabs.length > 1;
+  const both = two;
   const panel = (t: ItemTab, body: ReactNode) => {
     const ids = tabIds(idBase, t);
+    const ref = t === "design" ? designPanel : undefined;
     return both ? (
-      <div key={t} role="tabpanel" id={ids.panel} aria-labelledby={ids.tab} hidden={t !== shown} tabIndex={-1} data-item-panel={t} className="flex flex-col gap-1 outline-none">
+      <div key={t} ref={ref} role="tabpanel" id={ids.panel} aria-labelledby={ids.tab} hidden={t !== shown} tabIndex={-1} data-item-panel={t} className="flex flex-col gap-1 outline-none" {...watchFocus}>
         {body}
       </div>
     ) : (
-      <div key={t} data-item-panel={t} className="flex flex-col gap-1">
+      <div key={t} ref={ref} tabIndex={-1} data-item-panel={t} className="flex flex-col gap-1 outline-none">
         {body}
       </div>
     );
@@ -516,7 +547,11 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   return (
     <Frame bare={bare} label={cap(item.label)}>
       {bare ? null : <h2 className="m-0 text-xl font-semibold leading-tight">{cap(item.label)}</h2>}
-      {both ? <TabBar tabs={tabs} value={shown} onChange={setTab} label={`About ${cap(item.label)}`} look="bar" idBase={idBase} names={names} className="mb-1 mt-1" /> : null}
+      {both ? (
+        <div {...watchFocus}>
+          <TabBar tabs={tabs} value={shown} onChange={setTab} label={`About ${cap(item.label)}`} look="bar" idBase={idBase} names={names} className="mb-1 mt-1" />
+        </div>
+      ) : null}
       {panel("design", details)}
       {both ? panel("registry", registry) : null}
 

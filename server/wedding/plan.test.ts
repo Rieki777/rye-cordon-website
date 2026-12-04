@@ -3090,11 +3090,13 @@ describe("tiles from the map's own painting", () => {
 
 /* ---------------- lane 5: the item's own tabs, the guild pointer, starters for a wedding ---------------- */
 
-import { GUILD_POINTER, itemTabs } from "../../client/src/components/wedding/plan/ItemPanel";
-import { landAsBegun, starterSteps } from "../../client/src/components/wedding/journey/newBody";
-import { STARTERS, starterById } from "../../shared/wedding/starters";
+import { GUILD_POINTER, GUILD_STEP, itemTabs, noGuildLine } from "../../client/src/components/wedding/plan/ItemPanel";
+import { laidSoFar, landAsBegun, landTied, sendSteps, starterOnLandSteps, starterSteps } from "../../client/src/components/wedding/journey/newBody";
+import { letRunGo, runStarter, stoppedWords } from "../../client/src/components/wedding/journey/WeddingStarters";
+import { STARTERS, starterById, starterItems } from "../../shared/wedding/starters";
 import { defaultLand } from "../../shared/wedding/land";
-import { ROLE_KIND as LANE5_KIND } from "../../shared/wedding/types";
+import { ROLE_KIND as LANE5_KIND, type Land } from "../../shared/wedding/types";
+import type { Step } from "../../shared/wedding/steps";
 
 describe("lane 5: an item's design details and its registry", () => {
   const kinds = () => {
@@ -3235,6 +3237,84 @@ describe("lane 5: an item's design details and its registry", () => {
     expect(landAsBegun(fresh, d.plan.id)).toBe(true);
     expect(landAsBegun({ ...fresh, widthM: fresh.widthM + 3 }, d.plan.id)).toBe(false);
     expect(landAsBegun({ ...fresh, boundary: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }] }, d.plan.id)).toBe(false);
+  });
+});
+
+describe("lane 5: a starter that stops part way says so, and the young garden is a gift too", () => {
+  const ok = async () => ({});
+  it("sends the steps in order and stops at the first one refused", async () => {
+    const sent: string[] = [];
+    const steps = [{ step: "land.set" }, { step: "items.replace", items: [1, 2, 3] }, { step: "item.addMany", items: [4, 5] }] as unknown as Step[];
+    const next = await sendSteps(steps, 0, async (s) => (sent.push(s.step), s.step === "item.addMany" ? null : {}));
+    expect(next).toBe(2);
+    expect(sent).toEqual(["land.set", "items.replace", "item.addMany"]);
+    expect(await sendSteps(steps, 2, ok)).toBe(3);
+    expect(laidSoFar(steps, 2)).toEqual({ laid: 3, total: 5 });
+  });
+
+  it("tells the person how far it got, and never says nothing is lost once something changed", () => {
+    const steps = [{ step: "land.set" }, { step: "items.replace", items: new Array(400).fill(0) }, { step: "item.addMany", items: new Array(50).fill(0) }] as unknown as Step[];
+    const name = "A full hectare";
+    expect(stoppedWords({ name, steps, next: 0 }).says).toBe("I could not lay out A full hectare just now. Nothing on your design changed.");
+    expect(stoppedWords({ name, steps, next: 1 }).says).toBe("Your land now has the size and shape of A full hectare, but I could not lay out its things yet.");
+    const part = stoppedWords({ name, steps, next: 2 });
+    expect(part.says).toBe("I laid out 400 of the 450 things in A full hectare, then a call did not go through. The other 50 are not on your land yet.");
+    for (const n of [1, 2]) expect(stoppedWords({ name, steps, next: n }).says).not.toMatch(/nothing is lost|nothing on your design changed/i);
+  });
+
+  it("keeps the starting page, with its notice and the ways on, after a run stops part way, though things are already on the land", async () => {
+    const d = demoDocs();
+    d.circle.claims = [];
+    const steps = starterSteps(starterById("hectare")!, d.plan.land.climate, { kind: "wedding", base: d.plan.land });
+    let calls = 0;
+    await runStarter(d.plan.id, "A full hectare", [...steps, ...steps.slice(1).map((s) => ({ ...s, step: "item.addMany" }) as Step)], 0, async () => (++calls <= 2 ? {} : null));
+    try {
+      // the demo design already has things on it: without the run held, it would open on the map
+      expect(d.plan.items.length).toBeGreaterThan(0);
+      const t = tx(drawFor(h(DesignStage), d));
+      expect(t).toContain("Or begin with a starter");
+      expect(t).toMatch(/I laid out \d+ of the \d+ things in A full hectare, then a call did not go through\./);
+      for (const b of ["Finish laying it out", "Start it again", "Keep what is there"]) expect(t).toContain(b);
+      expect(t).not.toMatch(/nothing is lost/i);
+    } finally {
+      letRunGo(d.plan.id);
+    }
+    // once the person says, the design opens as it is
+    expect(tx(drawFor(h(DesignStage), d))).not.toContain("Or begin with a starter");
+  });
+
+  it("lays the young forest garden out as a gift in a wedding, as every plant of the starter is, and closed in an open design", () => {
+    const d = demoDocs();
+    for (const kind of ["wedding", "together", "land"] as const) {
+      const items = starterSteps(starterById("hectare")!, "temperate", { kind, base: d.plan.land }).flatMap((s) => ("items" in s ? s.items : []));
+      const young = items.filter((i) => i.style === "young-forest");
+      expect(young.length, kind).toBe(1);
+      expect(young[0].gift.open, kind).toBe(kind !== "land");
+    }
+  });
+
+  it("keeps the place a couple found when a starter brings its size, and keeps land tied to the ground as it is", () => {
+    const d = demoDocs();
+    const found = { ...d.plan.land, ...defaultLand(d.plan.id), places: [], image: undefined, fit: undefined, hemisphere: "S" as const, zone: 9, facts: { zone: 9 } as Land["facts"] };
+    expect(landAsBegun(found, d.plan.id)).toBe(true);
+    const [set] = starterSteps(starterById("yard")!, found.climate, { kind: "wedding", base: found });
+    expect(set.step).toBe("land.set");
+    // only the size, the line and the gate go: the hemisphere and the zone of the place found stay
+    expect(set).not.toHaveProperty("hemisphere");
+    expect(set).not.toHaveProperty("zone");
+    expect((set as { climate?: string }).climate).toBe(found.climate);
+    // walked or pictured land is the real land: a starter lays only its things on it, and asks first
+    const walked = { ...found, fit: { v: 1, lat0: 0, lon0: 0, mx: 1, my: 1, k: 1, theta: 0, sepM: 10, at: "2026-12-01" } } as Land;
+    expect(landTied(walked)).toBe(true);
+    expect(landAsBegun(walked, d.plan.id)).toBe(false);
+    const on = starterOnLandSteps(starterById("hectare")!, walked, "wedding");
+    expect(on.map((s) => s.step)).toEqual(["items.replace"]);
+    expect(on.flatMap((s) => ("items" in s ? s.items : []))).toEqual(starterItems(starterById("hectare")!, walked, "wedding"));
+  });
+
+  it("promises a guild only where I know one, and says plainly when I do not", () => {
+    expect(GUILD_STEP).toMatch(/^Choose which plant it is\. If I know helpers for it that suit your land, I will offer its guild\.$/);
+    expect(noGuildLine("pawpaw")).toBe("I have no guild for pawpaw on your land yet: none of the helpers I know suit it here. You can still ring it with helpers of your own from the plants beside the map.");
   });
 });
 

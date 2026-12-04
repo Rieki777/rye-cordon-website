@@ -232,14 +232,18 @@ export type StarterKind = "wedding" | "together" | "land";
  * spot (the work parties, the feast, the music, the crown), the same as
  * "Start from the layout in the books"; a couple already together gets that
  * with no wedding in any name or note. The pot's tree and the plant at its feet
- * are gifts in a wedding too, the way every plant of the books' layout is.
+ * are gifts in a wedding too, the way every plant of the books' layout is, and
+ * so is the young forest garden laid between the fruit trees.
  */
 export function starterItems(starter: Pick<Starter, "id" | "itemsFor">, land: Land, kind: StarterKind = "land"): ItemIn[] {
   if (kind === "land") return starter.itemsFor(land);
   if (starter.id === "bare") return [];
   if (starter.id === "pot") return onePot(land).map((i) => ({ ...i, gift: { open: true } }));
   const laid = booksLayout(withZone(land));
-  return withYoungGarden(land, kind === "together" ? forTogether(laid) : laid);
+  const base = kind === "together" ? forTogether(laid) : laid;
+  // the young forest garden is plants, like the books' trees and rows: in a wedding it is a gift guests can bring
+  // (for the fall, when it is planted), not the one thing of the starter's plants left closed
+  return withYoungGarden(land, base).map((i, n) => (n < base.length ? i : { ...i, gift: { open: true } }));
 }
 
 export const starterById = (id: string | null | undefined): Starter | undefined => STARTERS.find((s) => s.id === id);

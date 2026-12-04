@@ -875,12 +875,33 @@ async function weddingY() {
     await pa.emulateMedia({ media: "screen" });
   });
 
-  await check("lane 5: Y (already together) meets the starters on its empty design, begins from A full hectare, and its things are gifts", pa, async () => {
+  await check("lane 5: Y (already together) meets the starters on its empty design, begins from A full hectare, is told when a call fails part way and finishes it, and its things are gifts", pa, async () => {
     await goStage(pa, "design");
     const card = await lane5Starters(pa);
     // the hectare: the API setup after this places a tree 40 m in, which a smaller land would not hold
+    // lane 5 review: the call that lays its things out fails once, after the land has taken the hectare's size
+    let cut = 0;
+    const failLaying = async (route) => {
+      if (!cut && route.request().postDataJSON()?.step === "items.replace") {
+        cut++;
+        return route.abort("connectionfailed");
+      }
+      return route.continue();
+    };
+    await pa.route("**/api/w/do", failLaying);
     await press(pa, card.getByRole("button", { name: "Begin with A full hectare", exact: true }));
+    const stopped = pa.locator("[data-starter-stopped]");
+    await stopped.waitFor({ timeout: 15000 });
+    await pa.unroute("**/api/w/do", failLaying);
+    const said = (await stopped.innerText()).replace(/\s+/g, " ");
+    must(/Your land now has the size and shape of A full hectare, but I could not lay out its things yet\./.test(said), `a failed laying out says: ${said}`);
+    must(!/nothing is lost/i.test(said), "a failed laying out says nothing is lost after the land changed");
+    const half = (await viewOf(A.ctx, made.sid)).plan;
+    must(half.land.widthM > 90 && half.items.length === 0, `the design is not the half laid hectare the notice describes: ${half.land.widthM} m, ${half.items.length} things`);
+    must((await pa.locator("section[aria-labelledby=start-starters]").count()) === 1, "the starters left the page before the person was told");
+    await press(pa, stopped.getByRole("button", { name: "Finish laying it out", exact: true }));
     await pa.getByRole("group", { name: "See the design as" }).waitFor({ timeout: 15000 });
+
     const p = (await viewOf(A.ctx, made.sid)).plan;
     must(p.items.length > 5, `the hectare laid out ${p.items.length} things`);
     must(p.land.widthM > 90 && p.items.some((i) => i.role === "feast"), `the land is ${p.land.widthM} m wide, or has no feast: not the hectare laid out for a day with guests`);
