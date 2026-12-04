@@ -84,7 +84,7 @@ A lane runs: types, its own test files, the two copy rule tests, and the end to 
 
 ## Landing queue
 
-**Main is now `6526d0c`** (PR #51 as `af8b5e3`, then PR #56). Every lane rebases on it before opening or updating a pull request.
+**Main is now `ac27974`** (PR #51 as `af8b5e3`, PR #56 as `6526d0c`, then PR #57). Every lane rebases on it before opening or updating a pull request.
 
 1. Lane 1 (touches nothing the others touch).
 2. Lane 3.
@@ -122,6 +122,7 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 
 ## Blockers
 
+- **Closed 2026-12-04: the flaky checks.** Fixed by PR #57 (merge `ac27974`). Kept below for the record; from now on a failure of the list view rename, the elders checks or the bare land map is real.
 - **The flaky checks have a cause (found by lane 1, checked by the coordinator at `af8b5e3`).** `ready()` in `scripts/e2e-kit.mjs` lines 133 to 143 waits for a heading that is not "Opening your wedding"; the app's loading heading has been "Opening your Space of Love" since `21d8d47` (`shared/wedding/copy.ts:791`, `journey/Shell.tsx:237`, `pages/wedding/Enter.tsx:32`). So `ready()` returns on the loading screen and the next step races the page: on CI the [X desktop] list view rename and the two elders checks after it (main: 3 red in 13 runs). Lane 1's evidence: six alternating local runs, old `0b9fd60` and new `097ea17`, show none of CI's failures on either; with the CPU throttled six times the stall reproduces on the old build 4 of 6; with its patch 0 of 8 against 4 of 8. PR #51 changed no wedding chunk (built chunks compared). Fix in flight: lane 1, a pull request of its own, on a data attribute for the loading state and not on wording; it lands before anything else. The four [land phone] failures of PR #51's second attempt are not yet explained; re-measure once the fix is in. Until it lands: when ONLY these fail, re-run the failed job once.
 
 ## What the coordinator got wrong
@@ -151,3 +152,4 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
   - **PR #53 (lane 6a) at `44eb188`: MERGE AFTER FOUR FIXES.** Tables (9 centers, 64 gates, 36 channels), type and authority, the together logic, privacy and the rewritten tests confirmed. To fix: gate tap targets and 7px numbers on a phone; a gate in several channels names only one; a "you" on the partner's chart; two generic "try this" lines. The 18 Attraction, EQ and Core lines extracted for Rye (R-8).
   - **PR #52 (lane 2) at `f0814fa`: FIX FIRST.** Undo reverts the other partner's edits made in between; a line with no inside (collinear, sliver, self crossing) drags everything to one point and is not refused; a promised fence tree row on a small land is laid over the hedge with one tree per meter; the sentence is re-simulated without claims and can be untrue, and removals can go unsaid; a generated row moved by hand is pulled back, even by a gate drag; no undo for a shape picked in "What the land tells me". Claims, read only opening, determinism, Draw my own and the gate handle sound.
   - All findings are from reading; each lane reproduces before fixing and may refuse one with evidence.
+- 2026-12-04 about 21:25 UTC: PR #57 green on `ec6f747` (run 47417293599, all 22 steps), mergeable CLEAN read in the same breath, merged as `ac27974`. New build served about 80 seconds later; `/health` ok, `/`, `/games/wedding`, `/space`, `/w/new` answer 200. The `data-opening` attribute was not looked for in the served lazy chunks (no reader sees it; CI is its proof). All four lanes told main moved. Open PR heads at that moment, all green on their own stale bases: #52 `f0814fa`, #53 `44eb188`, #54 `801186a`, #55 `dcc161f`; each is back with its lane for the review fixes.
