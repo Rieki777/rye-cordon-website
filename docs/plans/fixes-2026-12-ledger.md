@@ -112,6 +112,7 @@ Each lane opens a pull request and does not merge. The coordinator reads CI on t
 - R-10 (2026-12-04, coordinator's ratification of a wider zone): lane 1 may edit `scripts/e2e-kit.mjs` lines 133 to 143, and add one data attribute each in `client/src/components/wedding/journey/Shell.tsx` and `client/src/pages/wedding/Enter.tsx`, for the `ready()` fix. Lanes 2, 3, 5 and 6a were told the same day.
 - R-11 (2026-12-04): shown all eighteen Attraction, EQ and Core lines as they read at `44eb188` (each with its Human Design line name, the Gene Keys pattern pair such as "Sterility / Fertility", and a sentence ending in "What helps:") and asked whether to keep the wording or send edits: [Keep the wording]. PR #53 is no longer held on him.
 - R-12 (2026-12-04): told that on desktop the palette sits outside the map so full screen cannot pick a new plant, and that the default was for the tools lane to make full screen the whole editor: [Yes, make full screen the whole editor]. Lane 4 owns it (the palette, the item panel and the tools reachable inside full screen on the design stage, desktop and phone). Lane 3 keeps full screen as it is for the read only maps and exposes the seam lane 4 needs.
+- R-13 (2026-12-04): told the shared library page offers only "Begin from this design" as a new land design: [Yes, add a "use it in my wedding" button]. Lane 5, as a pull request of its own after PR #55 lands, through the same path as the pasted address on an empty design.
 
 ## Open questions to Rye, each with the default the build proceeds on
 
