@@ -15,6 +15,7 @@
 import { createContext, useContext } from "react";
 import { useWedding } from "@/components/wedding/store";
 import type { ItemIn, Step } from "@shared/wedding/steps";
+import { isEdgeRow } from "@shared/wedding/land";
 import { DEFAULT_BUILDING_LOOK, type Item, type Land } from "@shared/wedding/types";
 
 /** What `act` answers: the new id, or null when the step was refused. */
@@ -189,6 +190,52 @@ export function sameItems(a: Item[], b: Item[]): boolean {
   });
 }
 
+/** Fields a change cannot clear once set (no empty value to send): an item that must lose one is put back whole. */
+const CLEAR_ONLY = ["row", "area", "path"] as const;
+
+/** What was changed after the change (by anyone) that the fence, laid on the line again, then moved or re-counted. */
+function laterRelaid(after: Item[], current: Item[], now: Item[]): string[] {
+  const was = new Map(after.map((i) => [i.id, i]));
+  const then = new Map(now.map((i) => [i.id, i]));
+  const out: string[] = [];
+  for (const c of current) {
+    const a = was.get(c.id);
+    const n = then.get(c.id);
+    const later = !a || FIELDS.some((f) => !same(a[f], c[f]));
+    if (!later) continue;
+    if (!n || !same(n.at, c.at) || !same(n.row, c.row) || n.qty !== c.qty) out.push(c.label);
+  }
+  return out;
+}
+
+/**
+ * Whether, once the land is back, something changed that neither the change
+ * nor the rule of the line touches: an item the change left alone and that is
+ * not a row of the living fence, now different from before or gone, or a new
+ * item that is not a row of the living fence. That is someone else's work,
+ * done while the undo ran.
+ */
+export function changedMeanwhile(before: Item[], after: Item[], now: Item[]): boolean {
+  const B = new Map(before.map((i) => [i.id, i]));
+  const A = new Map(after.map((i) => [i.id, i]));
+  const N = new Map(now.map((i) => [i.id, i]));
+  const touched = (id: string) => {
+    const b = B.get(id);
+    const a = A.get(id);
+    return !b || !a || FIELDS.some((f) => !same(a[f], b[f]));
+  };
+  for (const n of now) {
+    const b = B.get(n.id);
+    if (!b) {
+      if (!A.has(n.id) && !isEdgeRow(n)) return true;
+      continue;
+    }
+    if (!touched(n.id) && !isEdgeRow(n) && FIELDS.some((f) => !same(n[f], b[f]))) return true;
+  }
+  for (const b of before) if (!touched(b.id) && !isEdgeRow(b) && !N.has(b.id)) return true;
+  return false;
+}
+
 /** A land change taken back: how far it went, and what to tell the person. */
 export interface UndoOutcome {
   done: number;
@@ -234,17 +281,7 @@ export async function runLandUndo(p: UndoPlan & { land: Step; before: Item[] }, 
       return out;
     }
     out.done++;
-    const now = await read();
-    // what was changed after the change, by anyone, that the fence laid on the line again moved or re-counted
-    const was = new Map(after.map((i) => [i.id, i]));
-    const then = new Map(now.map((i) => [i.id, i]));
-    for (const c of current) {
-      const a = was.get(c.id);
-      const n = then.get(c.id);
-      const later = !a || FIELDS.some((f) => !same(a[f], c[f]));
-      if (!later) continue;
-      if (!n || !same(n.at, c.at) || !same(n.row, c.row) || n.qty !== c.qty) out.relaid.push(c.label);
-    }
+    out.relaid = laterRelaid(after, current, await read());
     return out;
   }
   // nothing has changed since: first the rows the change added, so the old line's fence is laid from the rows that stood there
@@ -259,14 +296,36 @@ export async function runLandUndo(p: UndoPlan & { land: Step; before: Item[] }, 
     return out;
   }
   out.done++;
-  // then every item as it stood before: what the way back moved is set back, and what it added goes
+  // then every item as it stood before: what the way back moved is set back, and what it added goes. First one more look: if
+  // anything the rule does not touch changed while this ran (someone elsewhere), it is not patched over: the line is back,
+  // and this becomes the other case
   const now = await read();
+  if (changedMeanwhile(p.before, after, now)) {
+    out.exact = false;
+    out.relaid = laterRelaid(after, current, now);
+    return out;
+  }
   const rest = undoPlanFor(p.before, now);
   for (const id of rest.added) {
     if (await act({ step: "item.remove", id })) out.done++;
     else out.kept.push(name(now, id));
   }
+  // a row, an area or a path the way back gave something that had none cannot be cleared by a change: it is put back whole
+  const was = new Map(p.before.map((i) => [i.id, i]));
+  const whole: Item[] = [];
+  const patches: typeof rest.changed = [];
   for (const c of rest.changed) {
+    const b = was.get(c.id);
+    const n = now.find((i) => i.id === c.id);
+    if (b && n && CLEAR_ONLY.some((f) => b[f] === undefined && n[f] !== undefined)) {
+      if (await act({ step: "item.remove", id: c.id })) {
+        out.done++;
+        whole.push(b);
+      } else out.kept.push(n.label);
+    } else patches.push(c);
+  }
+  rest.removed.push(...whole);
+  for (const c of patches) {
     if (await act({ step: "item.update", id: c.id, patch: c.patch })) {
       out.done++;
       continue;

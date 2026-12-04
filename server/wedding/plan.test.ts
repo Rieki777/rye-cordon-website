@@ -185,7 +185,7 @@ describe("labels", () => {
     const p: Plan = { ...plan(), items: [], land: SQUARE() };
     const info = plantInfo({ plantId: "hazel" })!;
     expect(edgeWord({ x: 98, y: 40 }, p.land)).toBe("east");
-    expect(rowLabel(info, { x: 98, y: 10 }, { x: 98, y: 90 }, p)).toBe("the hazels along the east fence");
+    expect(rowLabel(info, { x: 98, y: 10 }, { x: 98, y: 90 }, p)).toBe("the hazels by the east fence");
   });
 
   it("follows which way is up", () => {

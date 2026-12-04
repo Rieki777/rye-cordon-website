@@ -232,11 +232,12 @@ export function singleLabel(info: PlantInfo, at: Point, plan: Pick<Plan, "items"
   return `the ${info.word} ${whereWords(at, plan)}`;
 }
 
-/** "the hazels along the east fence": a row. */
+/** "the hazels by the east fence": a row. */
 export function rowLabel(info: PlantInfo, a: Point, b: Point, plan: Pick<Plan, "items" | "land">): string {
   const ea = edgeWord(a, plan.land, 5);
   const eb = edgeWord(b, plan.land, 5);
-  if (ea && ea === eb) return `the ${info.plural} along the ${ea} fence`;
+  // "by", never "along": a row a person draws is theirs, and the rules know the living fence by "along the ... fence" (land.ts, EDGE_NAME)
+  if (ea && ea === eb) return `the ${info.plural} by the ${ea} fence`;
   const near = nearestLandmark(a, plan.items);
   if (near) return `the ${info.plural} in a row by the ${near.word}`;
   return `the ${info.plural} in a row in the ${regionWord({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, plan.land)}`.replace("in the middle", "through the middle");
@@ -1036,6 +1037,14 @@ const stretches = (n: number) => (n === 1 ? "1 stretch" : `${n} stretches`);
 export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan, "items" | "land">, opts: { gateAsked?: boolean; gate?: Point } = {}): string {
   const c = edgeChange(before, after, opts.gateAsked ? opts.gate : undefined);
   const out: string[] = [];
+  if (c.troubled) {
+    // a line saved before lines were checked: the rules move only the gate onto it
+    const t = lineTrouble(after.land.boundary ?? [], !!after.land.boundarySoft);
+    out.push(`Your line ${t === "crosses" ? "crosses itself" : "leaves no room inside it"}, so I moved only the gate onto it. Draw the line again and the living fence will follow it.`);
+    return out.join(" ");
+  }
+  // a stretch taken away was no guest's promise; one the couple drew or named under a name of its own is never taken away
+  const keepTip = "A stretch with a name of its own is never taken away.";
   if (c.fence === "moved") {
     if (c.atGate) out.push(c.closed ? "I opened the living fence where the gate now stands, and closed it where the gate stood." : "I opened the living fence where the gate now stands.");
     else if (c.sameLine) out.push("I put the living fence back on your line.");
@@ -1043,11 +1052,13 @@ export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan
     // a row moved off the line keeps its place only under a name of its own: say how many went back, and how to keep one
     if (c.away && !c.atGate) out.push(`${c.away === 1 ? "1 stretch of the living fence stood" : `${c.away} stretches of the living fence stood`} away from the line, and I laid ${c.away === 1 ? "it" : "them"} back on it. To keep a stretch where you put it, give it a name of its own.`);
     const added = c.atGate ? 0 : c.added;
-    if (c.atGate && c.removed) out.push(c.removed === 1 ? "I took away the stretch that stood where the gate now is, since nobody had chosen it." : `I took away the ${c.removed} stretches that stood where the gate now is, since nobody had chosen them.`);
-    else if (added && c.removed) out.push(`I added ${stretches(added)} of the same plants and took away ${stretches(c.removed)} that nobody had chosen.`);
+    if (c.atGate && c.removed) out.push(`${c.removed === 1 ? "I took away the stretch that stood where the gate now is, since no guest had promised it." : `I took away the ${c.removed} stretches that stood where the gate now is, since no guest had promised them.`} ${keepTip}`);
+    else if (added && c.removed) out.push(`I added ${stretches(added)} of the same plants and took away ${stretches(c.removed)} no guest had promised. ${keepTip}`);
     else if (added) out.push(`The fence is longer now, so I added ${stretches(added)} of the same plants.`);
-    else if (c.removed) out.push(`The fence is shorter now, so I took away ${stretches(c.removed)} that nobody had chosen.`);
+    else if (c.removed) out.push(`The fence is shorter now, so I took away ${stretches(c.removed)} no guest had promised. ${keepTip}`);
   }
+  // rows with no stretch along the line stay near where they stood, and are counted
+  if (c.left) out.push(`${c.left === 1 ? "1 stretch of the living fence had no place along the line, so it stays near where it stood." : `${c.left} stretches of the living fence had no place along the line, so they stay near where they stood.`}`);
   if (c.gateMoved && !(opts.gateAsked && !opts.gate)) out.push("The gate moved onto the line.");
   const pulled = c.pulled.filter((n) => !c.outside.includes(n));
   if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);
