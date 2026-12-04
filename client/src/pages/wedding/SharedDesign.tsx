@@ -23,6 +23,7 @@ import { gardenWords } from "@shared/wedding/polyculture";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
 import { DEFAULT_GARDEN_STYLE, LAYERS, ROLE_KIND, type Layer, type Years } from "@shared/wedding/types";
 import { getDesign, pictureUrl, reportDesign } from "./commonsApi";
+import TakeIntoWedding from "@/components/wedding/journey/TakeIntoWedding";
 import "@/styles/wedding.css";
 
 const COMPASS_WORD: Record<string, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
@@ -300,6 +301,7 @@ export default function SharedDesign() {
             Report this design
           </Button>
         </ButtonRow>
+        <TakeIntoWedding design={design} />
         {reporting ? (
           <Card className="mt-3">
             {reported === "sent" ? (

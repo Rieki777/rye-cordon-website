@@ -9,6 +9,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { deviceDesigns } from "@/components/wedding/journey/linkMemory";
+import { libraryTakeLabel } from "@/components/wedding/journey/newBody";
+import { TAKE_ANCHOR } from "@/components/wedding/journey/TakeIntoWedding";
 import { Link, useLocation, useSearch } from "wouter";
 import { Button, ButtonRow, Card, Chip, Eyebrow, Field, Select } from "@/components/wedding/kit";
 import { LAYER_LEAF } from "@/components/wedding/map/palette";
@@ -78,9 +81,9 @@ export function Thumbnail({ thumb }: { thumb: Thumb | null }) {
 
 /* ---------------- tab one: designs ---------------- */
 
-function DesignCard({ d }: { d: IndexEntry & { thumb: Thumb | null } }) {
+function DesignCard({ d, take }: { d: IndexEntry & { thumb: Thumb | null }; take?: string | null }) {
   return (
-    <li>
+    <li className="flex flex-col gap-1">
       <Link href={`/space/d/${d.id}`} className="block min-h-[44px] overflow-hidden rounded-2xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] text-[var(--wr-ink)] no-underline hover:border-[var(--wr-forest)]">
         <div className="aspect-[4/3] w-full border-b border-[var(--wr-line)]">
           <Thumbnail thumb={d.thumb} />
@@ -99,6 +102,12 @@ function DesignCard({ d }: { d: IndexEntry & { thumb: Thumb | null } }) {
           </p>
         </div>
       </Link>
+      {/* R-13: a browser that holds a wedding of its own can take this design into it, from the design's own page */}
+      {take ? (
+        <Link href={`/space/d/${d.id}#${TAKE_ANCHOR}`} className="wr-btn wr-btn-quiet self-start" aria-label={`${take}: ${d.title}`} data-take-link>
+          {take}
+        </Link>
+      ) : null}
     </li>
   );
 }
@@ -111,6 +120,9 @@ function Designs() {
   const [page, setPage] = useState(1);
   const [got, setGot] = useState<{ state: "loading" } | { state: "offline" } | { state: "ok"; list: DesignList }>({ state: "loading" });
   const top = useRef<HTMLHeadingElement>(null);
+  // R-13: read after the first paint, as the designs on this device always are
+  const [take, setTake] = useState<string | null>(null);
+  useEffect(() => setTake(libraryTakeLabel(deviceDesigns())), []);
 
   useEffect(() => {
     let alive = true;
@@ -188,7 +200,7 @@ function Designs() {
       {got.state === "ok" && got.list.designs.length ? (
         <ul className="mt-3 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2">
           {got.list.designs.map((d) => (
-            <DesignCard key={d.id} d={d} />
+            <DesignCard key={d.id} d={d} take={take} />
           ))}
         </ul>
       ) : null}
