@@ -545,7 +545,7 @@ function togetherFacts(you: Who, them: Who, ca: Chart, cb: Chart, a: PersonFacts
       const [d, o] = da.has(c) ? [you, them] : [them, you];
       state = d.you ? "you" : "them";
       kind = "carried-center";
-      about = `${name}, ${cw.what}: ${subj(d)} ${vb(d, "have", "has")} it defined and ${subj(o)} ${vb(o, "have", "has")} it open, so ${subj(o)} ${vb(o, "take", "takes")} in ${poss(d)} ${cw.short} and may feel ${cw.short === "moods" ? "them" : "it"} more strongly than ${subj(d)} ${vb(d, "do", "does")}. ${cw.between}`;
+      about = `${name}, ${cw.what}: ${subj(d)} ${vb(d, "have", "has")} it defined and ${subj(o)} ${vb(o, "have", "has")} it open, so ${subj(o)} ${vb(o, "take", "takes")} in ${poss(d)} ${cw.short} and may feel ${cw.short === "moods" ? "them" : "it"} more strongly than ${subj(d)} ${vb(d, "do", "does")}. ${o.you ? cw.between : cw.between.replace(/The open one/g, cap(mid(o.name))).replace(/the open one/g, mid(o.name))}`;
     } else if (both.centers.includes(c)) {
       state = "together";
       kind = "together-center";

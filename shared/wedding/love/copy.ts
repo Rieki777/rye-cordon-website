@@ -178,7 +178,7 @@ export const CHARTS = {
   /* the two of us */
   pairTitle: "The two of you",
   pairHeld: (n: number) => `Between you, ${n} of the 6 lines are held.`,
-  pairOpenLines: (open: number[]) => `Still open: line ${open.join(" and ")}.`,
+  pairOpenLines: (open: number[]) => (open.length === 1 ? `Still open: line ${open[0]}.` : `Still open: lines ${open.slice(0, -1).join(", ")} and ${open[open.length - 1]}.`),
   pairAllHeld: "All six are held.",
   linesTitle: "The six lines between you",
   linesLead: "Read from the bottom up, like a hexagram. Turn a line over to see what it brings, or what to do while it is open.",
