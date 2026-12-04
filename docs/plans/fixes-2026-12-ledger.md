@@ -71,6 +71,7 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 - **Ports (measured 2026-12-04: 3026, 3153, 3307 in use by other work).** Lane 1: 3411. Lane 2: 3412. Lane 3: 3413. Lane 4: 3414. Lane 5: 3415. Lane 6: 3416. Lane 7: 3417. A lane owns its port and its own process ids and nothing else.
 - **Machine (measured 2026-12-04).** Commit charge 68.5 of 91.1 GB, 2.2 GB of RAM free, 23 node processes, an Amora session running. Ceiling for this round: three writing lanes at once.
 - **Machine, second measure (2026-12-04, three lanes running).** Commit charge 71.3 of 91.1 GB, 9.2 GB of RAM free, 25 node processes. Ceiling raised to four writing lanes on that measure; re-measure before a fifth.
+- **Machine, third measure (2026-12-04 18:10 UTC, five sessions working).** Commit charge 80.0 of 91.1 GB, 5.1 GB of RAM free, 43 node processes. That is 88 percent of the commit limit: no further lane starts until one finishes, and an out of memory failure in any tool is the machine, not the code.
 - **Disk.** 31 GB free on C; 108 git worktrees on this repository.
 - **New files this round, so two lanes never invent the same one.** Lane 6: `client/src/styles/love.css`, `scripts/love-e2e.mjs`, and its own "start the site again" and run steps in `.github/workflows/checks.yml` (lane 1 may add one step there too; whoever lands second rebases).
 
@@ -102,6 +103,7 @@ Each lane opens a pull request and does not merge. The coordinator reads CI on t
 - R-6 (2026-12-04, answers Q6): stands as proposed. A wedding is offered the same starters a land design gets.
 - R-7 (2026-12-04): [Yes at the end let's clean up worktrees and set up a skill that we always clean up our worktree when done.] Closing step of this round: a listed cleanup of this repository's worktrees (only clean ones whose commits are reachable from a pushed ref; node_modules junctions unlinked first), and a skill that makes it the last step of every lane.
 - R-8 (2026-12-04): asked whether to show the Gene Keys line words hidden until now for Attraction, Core and EQ ("Sterility", "Frigidity", "Promiscuity", "Shame", "Meanness" and the like) as patterns to work with, after being told what the words are: [Yes, show them]. They are shown as the name Gene Keys gives a pattern, beside the Human Design line name and a plain, kind sentence, never as a bare label next to a person's name. Lane 6a sends the exact text for each before its pull request merges.
+- R-9 (2026-12-04): [change the emoji headings to Media too]. The home page strip heading and the reel page h1 become the word Media. Sent to lane 1's session as a second small pull request cut from main, not onto PR #51.
 
 ## Open questions to Rye, each with the default the build proceeds on
 
@@ -130,3 +132,4 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 - 2026-12-04, later: Rye started lanes 1, 2 and 3 and answered all six questions (R-1 to R-7). Lane 6a started on the second machine measure.
 - 2026-12-04, later still: lane 1 reported (PR #51, `097ea17`); its new painting check failed 12 times on `0b9fd60` and passes on the fix. Rye set `ANTHROPIC_API_KEY` on the Railway service (the name was confirmed present and non empty; the value was not read out). Ruling R-8 recorded. Lane 5 started.
 - 2026-12-04: PR #51 CI attempt 1 failed on the flaky check above only (211 other checks ok in that step); re-run started. Landing bar is no worse than main, and main fails this same set.
+- 2026-12-04 18:10 UTC, measured in each worktree: lane 2 has PR #52 open at `f0814fa` (2 commits, clean tree, CI running, session still working); lane 6a has 2 commits at `b808fba` and 5 files in progress; lane 3 has 12 changed files and no commit (asked to commit); lane 5 has just begun; PR #51 CI attempt 2 in progress. R-9 recorded and sent.
