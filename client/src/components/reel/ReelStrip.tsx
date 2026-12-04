@@ -29,8 +29,7 @@ export default function ReelStrip() {
                 Fresh from the studio
               </p>
               <h2 id="reel-strip-title" className="mpe-display text-4xl md:text-5xl mt-1">
-                <span aria-hidden="true">📽️ &amp; 📜</span>
-                <span className="sr-only">Videos and writings</span>
+                Media
               </h2>
               <p className="mpe-soft mt-2 max-w-xl">Every video I publish shows up here, next to everything I've written.</p>
             </div>
