@@ -22,6 +22,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonRow, Notice } from "@/components/wedding/kit";
+import { call } from "@/components/wedding/api";
 import type { PublicDesign } from "@shared/wedding/commons";
 import { deviceDesigns, type DeviceDesign } from "./linkMemory";
 import { PENDING_TAKE, takeChoices, takeHref, takeLabel, takeVerdict } from "./newBody";
@@ -61,16 +62,12 @@ export default function TakeIntoWedding({ design }: { design: PublicDesign }) {
     if (choice.state === "none") return setSaid({ state: "none" });
     if (!chosen) return;
     setSaid({ state: "looking" });
-    try {
-      const res = await fetch("/api/w/me", { credentials: "same-origin", headers: { "X-Wedding": chosen.sid } });
-      if (res.status === 401 || res.status === 403 || res.status === 404) return setSaid({ state: "signed-out", d: chosen });
-      if (!res.ok) return setSaid({ state: "failed" });
-      const v = takeVerdict((await res.json()) as { plan: { items: unknown[] } });
-      if (v.empty) go(takeHref(chosen.sid, design.id));
-      else setSaid({ state: "has-things", d: chosen, things: v.things });
-    } catch {
-      setSaid({ state: "failed" });
-    }
+    // the chosen design's own view, read with this browser's own session for it (the same call its pages make)
+    const r = await call<{ plan: { items: unknown[] } }>("GET", "/me", chosen.sid, undefined, { timeoutMs: 15_000 });
+    if (!r.ok) return setSaid(r.status === 401 || r.status === 403 || r.status === 404 || r.error === "closed" ? { state: "signed-out", d: chosen } : { state: "failed" });
+    const v = takeVerdict(r.data);
+    if (v.empty) go(takeHref(chosen.sid, design.id));
+    else setSaid({ state: "has-things", d: chosen, things: v.things });
   };
   const beginNew = () => {
     try {
