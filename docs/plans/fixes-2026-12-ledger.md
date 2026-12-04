@@ -41,7 +41,7 @@ Everything below was measured on 2026-12-04 at `0b9fd60` (origin/main, live). A 
 
 | Lane | Work | Model | Wave | State |
 |---|---|---|---|---|
-| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | CODED: PR #51 at `097ea17`, CI running; coordinator read the diff and the report. Session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
+| 1 site-shell | R1, R2, plus a check that a page's painting is visible | Sonnet | 1 | HELD: PR #51 at `097ea17`, CI red twice (see Blockers); the diff and the report read sound. Session `local_b1ca9617-ac03-4338-bdd9-b814c19bf0a9` |
 | 2 boundary | R5, R6, R7, Draw my own | Opus | 1 | running since 2026-12-04, session `local_d34ee72f-4b31-41ab-b875-d9363407600c` |
 | 3 map-frame | R3 (every long label), R4 | Sonnet | 1 | running since 2026-12-04, session `local_b6dac5e9-4b05-4dbb-9b89-44ac1fc76000` |
 | 4 placing | R8, R9: the five tools pressed end to end, then free drawn shapes and a Custom features section (R-1) with houses, water, earthworks and the healing whole (R-2) | Opus | 2, after lane 2 lands | held on lane 2 landing |
@@ -124,6 +124,7 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 
 - Briefed a scout that the nav emoji was a clapper; it is a film projector. No effect on the work.
 - Lane 1 corrected two things: `/games` is a night route and so was never a clean control for the background; and with the painting visible again two blog text colours fell just under the contrast line, which it fixed in two files outside its list (`Blog.tsx`, `BlogPost.tsx`), in a commit of its own. Ratified: no other lane holds those files.
+- Called PR #51's first CI failure a known flake and told Rye I would merge on a green re-run, from one sample. Attempt 2 failed 7 checks, 4 of them ([land phone]: the map never visible on a bare land design, and three that follow) outside main's failure set. Two reds in two attempts against a baseline of 2 in 12 is not explained by the flake alone. PR #51 is HELD on a paired measurement (a control re-run of main's run 46593355976 and attempt 3 on the PR in CI; old against new builds locally by lane 1). Also: a red step 13 skips steps 14 to 16, so PR #51 has never had tapmap or space-e2e run.
 - Told Rye wave 1 was starting before the start calls returned. The app refused them (a turn begun by a background event cannot start sessions), so the lanes are cards until he starts them.
 
 ## Changelog
@@ -133,3 +134,4 @@ All six were answered on 2026-12-04; see R-1 to R-6. Kept here as asked.
 - 2026-12-04, later still: lane 1 reported (PR #51, `097ea17`); its new painting check failed 12 times on `0b9fd60` and passes on the fix. Rye set `ANTHROPIC_API_KEY` on the Railway service (the name was confirmed present and non empty; the value was not read out). Ruling R-8 recorded. Lane 5 started.
 - 2026-12-04: PR #51 CI attempt 1 failed on the flaky check above only (211 other checks ok in that step); re-run started. Landing bar is no worse than main, and main fails this same set.
 - 2026-12-04 18:10 UTC, measured in each worktree: lane 2 has PR #52 open at `f0814fa` (2 commits, clean tree, CI running, session still working); lane 6a has 2 commits at `b808fba` and 5 files in progress; lane 3 has 12 changed files and no commit (asked to commit); lane 5 has just begun; PR #51 CI attempt 2 in progress. R-9 recorded and sent.
+- 2026-12-04 18:25 UTC: PR #51 attempt 2 red with a wider set. Control on main and attempt 3 started. Lane 1 asked for paired local runs ahead of its other two follow-ups.
