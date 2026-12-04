@@ -119,22 +119,33 @@
   line-height: 1.2;
   text-transform: uppercase;
   text-decoration: none;
-  /* a mono-caps label never breaks onto a second line; a label too long for a pill uses the quiet link instead */
-  white-space: nowrap;
+  /*
+   * A label that fits stays on one line. A label wider than its column (a long word group in a narrow card, a
+   * phone, a larger text size) breaks between words onto balanced lines and the pill grows taller: words are never
+   * cut off at the pill's edges. A word wider than the pill breaks rather than spill (overflow-wrap).
+   */
+  white-space: normal;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  padding-top: 8px;
+  padding-bottom: 8px;
   max-width: 100%;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 .wr-btn-large {
   min-height: 54px;
-  padding: 0 28px;
+  padding-left: 28px;
+  padding-right: 28px;
   font-size: 0.875rem;
 }
 /* the wedding day's thumb-sized pills: the same primary and outline pills, full width, 56 px and up */
 .wr-btn-day {
   width: 100%;
   min-height: 56px;
-  padding: 0 16px;
+  padding-left: 16px;
+  padding-right: 16px;
   font-size: 0.875rem;
 }
 .wr-btn-day-huge {
@@ -949,6 +960,62 @@ textarea.wr-input {
 .wr-tool[aria-disabled="true"] {
   opacity: 0.45;
   cursor: default;
+}
+/*
+ * Full screen: the same frame, in place, fixed over the whole visible screen (100dvh follows a phone's moving
+ * address bar). The picture fills the box and keeps its shape (the svg's own "meet"), the bar stays at the bottom
+ * and a Close pill sits at the top right. Above the site's bar (z 50) and below the page's own sheets, which the
+ * page lifts above it by the attribute MapFrame puts on the page while it is open.
+ */
+.wr-frame-full {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overscroll-behavior: contain;
+}
+.wr-frame-full .wr-frame-view {
+  flex: 1 1 0;
+  min-height: 0;
+  touch-action: none;
+}
+.wr-frame-full .wr-frame-content {
+  width: 100%;
+  height: 100%;
+}
+.wr-frame-full .wr-frame-content > svg {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto !important;
+}
+/* the bar goes to the top, with the Close pill at its end: a phone's item sheet rises from the bottom and must never cover them */
+.wr-frame-full .wr-frame-bar {
+  order: -1;
+  border-top: 0;
+  border-bottom: 1.5px solid var(--wr-line);
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+  padding-left: calc(8px + env(safe-area-inset-left, 0px));
+  padding-right: calc(8px + env(safe-area-inset-right, 0px));
+}
+.wr-frame-full .wr-frame-tools {
+  margin-left: auto;
+}
+.wr-frame-close {
+  flex: none;
+}
+/* the item's details rise over a full screen map: they come from the page, outside the frame */
+html[data-wr-map-full] section[role="region"].wr-noprint.fixed {
+  /* important: this file is in the components layer, and the sheet's own z-40 is a utility */
+  z-index: 70 !important;
 }
 .wr-north {
   display: flex;

@@ -40,7 +40,7 @@
 
 import {
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
-  mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
+  mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
   refuseLiveWrites, detailSheet,
 } from "./e2e-kit.mjs";
@@ -178,6 +178,26 @@ async function weddingX() {
     must(await keepLink(pb, 15000), "the invited partner is not shown their private link on the first screen");
     const cookies = await B.ctx.cookies();
     must(cookies.some((c) => c.name === `mpe_w_${sidOf(pb)}`), "no session cookie for this wedding");
+  });
+  // the card that offers the books' layout has the longest label of any pill in a two column card: 34 capital letters
+  await check("the Start from the layout in the books card keeps every word inside its pill at desktop, tablet, phone and small phone widths", pb, async () => {
+    await goStage(pb, "design");
+    const books = pb.getByRole("button", { name: "Start from the layout in the books" });
+    await books.waitFor();
+    const was = pb.viewportSize();
+    try {
+      for (const [w, h] of [[1280, 800], [1024, 800], [820, 1000], [768, 1000], [390, 800], [360, 740], [320, 700]]) {
+        await pb.setViewportSize({ width: w, height: h });
+        await pb.waitForTimeout(250);
+        // every pill on the screen, and then this one by name
+        await noClippedLabels(pb, `${w}px the books layout card`);
+        const m = await books.evaluate((b) => ({ over: b.scrollWidth - b.clientWidth, w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }));
+        must(m.over <= 1, `at ${w}px the books layout button is ${m.w}px wide and its words run ${m.over}px past it`);
+        must(m.h < 120, `at ${w}px the books layout button has grown ${Math.round(m.h)}px tall`);
+      }
+    } finally {
+      await pb.setViewportSize(was);
+    }
   });
   // The first partner is still in the page that made the wedding (never reloaded), moving by the in-page links.
   await check("one partner starts from the books' layout; the other sees the trees within 6 seconds", pa, async () => {
@@ -1068,6 +1088,7 @@ async function weddingZ() {
     await noSideways(pa);
     await goStage(pa, "design");
     await noSideways(pa);
+    await noClippedLabels(pa, "390px the books layout card, on a phone");
     await startFromBooks(pa);
     await pa.waitForTimeout(400);
     await noSideways(pa);
@@ -1572,6 +1593,12 @@ async function landDesigner(opts, label) {
     await until(async () => (await written()).some((t) => t.toLowerCase().includes(wanted.toLowerCase())), 6000, `"${wanted}" written on the map (texts: ${(await written()).join(" | ").slice(0, 400)}; items ${(await items()).length}; zoom ${await mapSvg(pg).evaluate((e) => e.getBoundingClientRect().width)})`);
     const texts = (await written()).join(" | ");
     must(/Moonberry/i.test(texts), `the second plant's name is not on the map: ${texts.slice(0, 300)}`);
+  });
+  await check(`the map opens full screen on a ${phone ? "phone" : "desktop"} and comes back as it was: Close and Escape, pan, zoom, a tap, the sheet above it`, pg, async () => {
+    await goStage(pg, "design");
+    await mapSvg(pg).waitFor();
+    await closeDetails(pg).catch(() => {});
+    await fullScreenRoundTrip(pg);
   });
   /* ---- the design stage's tabs ---- */
   if (phone) {

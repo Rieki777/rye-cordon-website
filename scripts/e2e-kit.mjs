@@ -156,8 +156,64 @@ export async function noSideways(page) {
   must(w.sw <= w.iw + 1, `sideways scroll: page is ${w.sw}px wide in a ${w.iw}px window`);
 }
 
+/** What the clipping check has looked at in this run, so a run that measured nothing cannot pass. */
+export const clipStats = { screens: 0, buttons: 0, fewest: Infinity };
+
+/**
+ * No button or link has words wider than its own box. `noSideways` only sees the page scroll sideways, which a label
+ * cut off inside its own card never makes it do. For each visible button, link and button-like element this compares
+ * `scrollWidth` with `clientWidth` (words running past the pill) and the real width of the words with the element's
+ * box (so an inline link is measured too). Hidden and zero size elements are skipped, so the number measured is
+ * counted, and a screen that shows fewer than 2 fails: a check that looked at nothing proves nothing.
+ */
+export async function noClippedLabels(page, where) {
+  const r = await page.evaluate(() => {
+    const sel = "button, a[href], [role=button], [role=link], [role=tab], [role=menuitem], summary, input[type=button], input[type=submit], .wr-btn";
+    let measured = 0;
+    const bad = [];
+    for (const el of new Set(document.querySelectorAll(sel))) {
+      if (el.closest("svg")) continue; // a map's own places are drawn, not set in a pill: text boxes of drawn shapes mean nothing
+      const box = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      // not drawn, or there only for a screen reader or on focus (a skip link is 1px until it is focused)
+      if (box.width < 3 || box.height < 3 || cs.visibility === "hidden" || cs.display === "none" || cs.opacity === "0") continue;
+      const label = (el.innerText || el.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+      measured++;
+      if (!label) continue;
+      // a label cut short with an ellipsis on purpose (a long name in a chip) is the app saying so
+      if (cs.textOverflow === "ellipsis") continue;
+      const over = el.scrollWidth - el.clientWidth;
+      // the box the words take: only words that are drawn (text for a screen reader is 1px and does not count)
+      let left = Infinity, right = -Infinity;
+      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.nodeValue.trim()) continue;
+        const p = n.parentElement.getBoundingClientRect();
+        if (p.width < 3 || p.height < 3 || ((q) => { for (let a = q.parentElement; a && a !== el; a = a.parentElement) if (/absolute|fixed/.test(getComputedStyle(a).position)) return true; return false; })(n)) continue;
+        const rg = document.createRange();
+        rg.selectNodeContents(n);
+        const rr = rg.getBoundingClientRect();
+        left = Math.min(left, rr.left);
+        right = Math.max(right, rr.right);
+      }
+      const text = { width: right - left };
+      const spill = right > left ? Math.max(box.left - left, right - box.right) : 0;
+      if ((cs.display !== "inline" && over > 1) || spill > 1) {
+        bad.push(`"${label.slice(0, 60)}" is ${Math.round(text.width)}px of words in a box ${Math.round(box.width)}px wide (scrollWidth ${el.scrollWidth}, clientWidth ${el.clientWidth}) at ${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 3).join(".")}`);
+      }
+    }
+    return { measured, bad };
+  });
+  clipStats.screens++;
+  clipStats.buttons += r.measured;
+  clipStats.fewest = Math.min(clipStats.fewest, r.measured);
+  must(r.measured >= 2, `${where}: the clipping check measured only ${r.measured} buttons, so it proved nothing`);
+  must(!r.bad.length, `${where}: a label is wider than its box: ${r.bad.slice(0, 4).join("; ")}${r.bad.length > 4 ? ` (and ${r.bad.length - 4} more)` : ""}`);
+}
+
 export async function axeScan(page, label, width) {
   await page.waitForTimeout(1000); // let a screen that has just opened settle (fades, the reader opening): a fade caught half way fails the contrast check
+  await noClippedLabels(page, `${width}px ${label}`);
   await page.addScriptTag({ content: AXE });
   const res = await page.evaluate(async () =>
     // @ts-ignore axe is injected above
@@ -550,11 +606,173 @@ export async function beginReady(page, name) {
 /** Run `fn` as a named lane: the lines it prints carry the name. */
 export const lane = (name, fn) => scopes.run(name, fn);
 
+/* ------------------------------------------------------------ the map's full screen */
+
+/** The first map frame on the page as it is drawn: its box, the zoom and place of the picture, and what full screen did to the page. */
+export async function frameState(page) {
+  return page.evaluate(() => {
+    const fr = document.querySelector(".wr-frame");
+    if (!fr) return null;
+    const r = fr.getBoundingClientRect();
+    const m = new DOMMatrix(getComputedStyle(fr.querySelector(".wr-frame-content")).transform);
+    return {
+      box: { x: r.x, y: r.y, w: r.width, h: r.height },
+      vw: innerWidth,
+      vh: innerHeight,
+      s: m.a,
+      tx: m.e,
+      ty: m.f,
+      full: fr.classList.contains("wr-frame-full"),
+      halo: document.querySelector(".wr-sel-halo")?.getAttribute("data-halo") ?? null,
+      haloAt: (() => {
+        const h = document.querySelector(".wr-sel-halo")?.getBoundingClientRect();
+        return h ? { x: h.x + h.width / 2, y: h.y + h.height / 2 } : null;
+      })(),
+      locked: getComputedStyle(document.documentElement).overflow === "hidden" && getComputedStyle(document.body).overflow === "hidden",
+      scrollY: Math.round(scrollY),
+      focus: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? "",
+      said: [...fr.querySelectorAll("[role=status]")].map((e) => e.textContent).join(" "),
+    };
+  });
+}
+
+const sameView = (a, b) => a && b && Math.abs(a.s - b.s) < 0.01 && Math.abs(a.tx - b.tx) < 1.5 && Math.abs(a.ty - b.ty) < 1.5 && Math.abs(a.box.w - b.box.w) < 1.5 && Math.abs(a.box.h - b.box.h) < 1.5;
+const showView = (v) => `zoom ${v.s.toFixed(2)} at ${Math.round(v.tx)}, ${Math.round(v.ty)} in a ${Math.round(v.box.w)} by ${Math.round(v.box.h)} box`;
+
+/** A hit target of an item that is in sight in the frame's view, other than `not`. */
+async function itemInSight(page, not) {
+  const hits = page.locator('svg[aria-label^="Map of the land"] [data-hit]');
+  const n = await hits.count();
+  const view = await page.locator(".wr-frame-view").first().boundingBox();
+  for (let i = 0; i < n; i++) {
+    const h = hits.nth(i);
+    const id = await h.getAttribute("data-hit");
+    if (id === not) continue;
+    const b = await h.boundingBox();
+    if (b && b.width > 8 && b.height > 8 && b.x > view.x + 4 && b.y > view.y + 4 && b.x + b.width < view.x + view.width - 4 && b.y + b.height < view.y + view.height - 4) return { id, loc: h };
+  }
+  return null;
+}
+const tapItem = (page, loc) => (page.__phone ? loc.tap({ force: true }) : loc.click({ force: true }));
+
+/**
+ * Full screen on the design map, on whichever device `page` is. Twice: closed with the Close button, and closed with Escape. Each time:
+ * opening fills at least 95 percent of the screen, covers the site's bar, locks the page, moves focus in and says so; the map pans and
+ * zooms and a tap still selects; a phone's item sheet is above the map; and closing puts back the same zoom, place, size, selection,
+ * focus on the button and the page's scroll.
+ */
+export async function fullScreenRoundTrip(page) {
+  const phone = !!page.__phone;
+  const opener = page.getByRole("button", { name: "Full screen map", exact: true });
+  const view = page.locator(".wr-frame-view").first();
+  const whole = page.getByRole("button", { name: "See the whole land", exact: true });
+  const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
+
+  // the start: the whole land, something selected, then zoomed in twice
+  if (await whole.first().isEnabled()) await press(page, whole.first());
+  const first = await itemInSight(page, null);
+  must(first, "no item of the design is in sight to select");
+  await tapItem(page, first.loc);
+  await until(async () => (await frameState(page)).halo, 4000, "the selected item to show its halo");
+  await press(page, zoomIn);
+  await press(page, zoomIn);
+  await page.waitForTimeout(300);
+  const before = await frameState(page);
+  must(before.s > 2, `the map did not zoom in before full screen (zoom ${before.s})`);
+  must(!before.full && !before.locked, "the page starts out as full screen");
+  await opener.waitFor();
+
+  for (const how of ["the Close button", "Escape"]) {
+    const at = `full screen, closed with ${how}`;
+    await press(page, opener);
+    await until(async () => (await frameState(page)).full, 3000, `${at}: the map to open full screen`);
+    await page.waitForTimeout(300);
+    const open = await frameState(page);
+    const area = (open.box.w * open.box.h) / (open.vw * open.vh);
+    must(area >= 0.95, `${at}: the map covers ${(area * 100).toFixed(0)} percent of the screen (${Math.round(open.box.w)} by ${Math.round(open.box.h)} in ${open.vw} by ${open.vh})`);
+    must(open.locked, `${at}: the page behind can still scroll`);
+    must(open.focus === "Close full screen map", `${at}: the focus is on "${open.focus}", not on the Close button`);
+    must(/full screen/i.test(open.said), `${at}: a screen reader is told nothing ("${open.said}")`);
+    must(await page.getByRole("region", { name: "Map, full screen" }).count(), `${at}: the full screen map is not a named region`);
+    must(await page.getByRole("button", { name: "Close full screen map", exact: true }).isVisible(), `${at}: no visible Close button`);
+    // nothing of the page lies over the map: the site's bar at the top, the page's tabs under it
+    // (a phone's item sheet is meant to be over the map's lower part, so it counts as the map's own)
+    const top = await page.evaluate(() =>
+      [[innerWidth / 2, 3], [innerWidth / 2, innerHeight - 3], [3, innerHeight / 2]].map(([x, y]) => !!document.elementFromPoint(x, y)?.closest(".wr-frame-full, section[role=region].fixed")),
+    );
+    must(top.every(Boolean), `${at}: something of the page lies over the map's edges (${top.join(", ")})`);
+
+    // the view moves: one more step in, then a drag
+    const v0 = await frameState(page);
+    await press(page, zoomIn);
+    await page.waitForTimeout(250);
+    const v1 = await frameState(page);
+    must(v1.s > v0.s + 0.01 || v0.s >= 5.9, `${at}: zoom in did nothing (${v0.s} then ${v1.s})`);
+    const vb = await view.boundingBox();
+    await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(vb.x + vb.width / 2 - 70, vb.y + vb.height / 2 - 50, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    const v2 = await frameState(page);
+    must(Math.abs(v2.tx - v1.tx) > 5 || Math.abs(v2.ty - v1.ty) > 5, `${at}: a drag did not pan the map (${showView(v1)} then ${showView(v2)})`);
+    must(v2.full, `${at}: the drag closed full screen`);
+
+    // a tap still selects (the second time round), and what opens over a phone's map is above it
+    if (how === "Escape") {
+      await press(page, whole.first());
+      await page.waitForTimeout(250);
+      const other = await itemInSight(page, first.id);
+      must(other, `${at}: no other item is in sight to tap`);
+      await tapItem(page, other.loc);
+      await page.waitForTimeout(500);
+      const picked = await frameState(page);
+      must(picked.full, `${at}: a tap on an item closed full screen`);
+      must(picked.halo, `${at}: a tap on an item did not select it`);
+    }
+    if (phone) {
+      const over = await page.evaluate(() => {
+        const sheet = document.querySelector("section[role=region].fixed");
+        if (!sheet) return "no sheet";
+        const r = sheet.getBoundingClientRect();
+        return sheet.contains(document.elementFromPoint(innerWidth / 2, r.top + 24)) ? "above" : "behind";
+      });
+      must(over === "above", `${at}: the item's sheet is ${over} the full screen map`);
+    }
+
+    if (how === "Escape") {
+      // a sheet or a name card that is open takes the first Escape; the map takes the next
+      for (let i = 0; i < 3 && (await frameState(page)).full; i++) {
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(350);
+      }
+    } else {
+      await press(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
+    }
+    await until(async () => !(await frameState(page)).full, 3000, `${at}: the map to leave full screen`);
+    await page.waitForTimeout(400);
+    const after = await frameState(page);
+    must(!after.locked, `${at}: the page behind is still locked`);
+    must(after.focus === "Full screen map", `${at}: the focus is on "${after.focus}", not back on the Full screen button`);
+    must(/back in the page/i.test(after.said), `${at}: a screen reader is not told it closed ("${after.said}")`);
+    // what was open before comes back as it was: same zoom, place and size
+    const back = await frameState(page);
+    must(sameView(back, before), `${at}: the view is not as it was: ${showView(before)} before, ${showView(back)} after`);
+    must(Math.abs(back.scrollY - before.scrollY) <= 2, `${at}: the page scrolled from ${before.scrollY} to ${back.scrollY}`);
+    // the selection of the first round is what is left after it; the second round selected another item, so only the first round is compared
+    if (how !== "Escape") {
+      must(back.halo === before.halo && back.haloAt && before.haloAt, `${at}: the selection is not as it was (${before.halo} before, ${back.halo} after)`);
+      must(Math.abs(back.haloAt.x - before.haloAt.x) < 2 && Math.abs(back.haloAt.y - before.haloAt.y) < 2, `${at}: the selected item's halo moved from ${JSON.stringify(before.haloAt)} to ${JSON.stringify(back.haloAt)}`);
+    }
+  }
+}
+
 /** Close every browser context, print the tally and exit 1 when anything failed. Call it once, last. */
 export async function finish(title) {
   for (const c of opened) await c.close().catch(() => {});
   await browser.close();
   const secs = ((Date.now() - t0) / 1000).toFixed(0);
+  console.log(`The clipping check measured ${clipStats.buttons} buttons and links on ${clipStats.screens} screens (fewest on one screen: ${clipStats.screens ? clipStats.fewest : 0}).`);
   if (failed.length) {
     console.error(`\n${title}: ${failed.length} failed, ${passed} passed, in ${secs}s. Screenshots are in e2e-failures/.`);
     for (const f of failed) console.error(`  - [${f.scope}] ${f.name}\n      ${f.url}\n      ${f.msg.replace(/\n/g, "\n      ")}`);

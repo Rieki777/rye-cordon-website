@@ -1,15 +1,24 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * MapFrame: zoom and pan for any map. Pinch and drag with pointer events,
- * wheel zoom on a desktop, and three real buttons (zoom in, zoom out, see the
- * whole land) for keyboard and screen reader users. Dragging never counts as
- * a tap, and a plain tap on an item or on the land still goes straight
- * through to the map. It also shows a small north arrow, which follows
- * `land.upIs`, and a scale bar in meters.
+ * wheel zoom on a desktop, and real buttons (zoom in, zoom out, see the whole
+ * land, full screen) for keyboard and screen reader users. Dragging never
+ * counts as a tap, and a plain tap on an item or on the land still goes
+ * straight through to the map. It also shows a small north arrow, which
+ * follows `land.upIs`, and a scale bar in meters.
+ *
+ * Full screen. The base is a fixed layer that fills the visible screen (it is
+ * the same frame, in place, so the map keeps its state, its selection and its
+ * tool, and a tap still places or selects): that is the only kind iPhone
+ * Safari allows for an ordinary element. Where a real full screen exists and
+ * there is room and a mouse (a desktop), the browser is asked for it as well,
+ * so the page's own chrome goes away too. The view (zoom and place) is kept
+ * when it opens and put back exactly when it closes, with the Close button,
+ * the Escape key, or the browser's own way out.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { Compass, Point } from "@shared/wedding/types";
 import { MapViewContext, zoomByButton, zoomFocus, zoomStep } from "./view";
 
@@ -32,6 +41,8 @@ export interface MapFrameProps {
   /** wheel zoom on a desktop. Scrolling the page still works when the map is whole. */
   wheelZoom?: boolean;
   className?: string;
+  /** a full screen button in the bar under the map. On wherever a person studies a map; off for a map that is only a picture. */
+  fullscreen?: boolean;
   children: ReactNode;
 }
 
@@ -44,12 +55,39 @@ interface View {
 }
 const WHOLE: View = { s: 1, x: 0, y: 0 };
 
-export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, children }: MapFrameProps) {
+/** the same view in a box of another size: the picture keeps the same part in sight */
+function rescale(v: View, from: { w: number; h: number }, to: { w: number; h: number }): View {
+  return { s: v.s, x: (v.x * to.w) / from.w, y: (v.y * to.h) / from.h };
+}
+
+/** a real full screen of the browser: a desktop with room and a mouse. A phone or a tablet keeps the fixed layer only, so the sheets that open over the map stay above it. */
+function wantsNative(el: HTMLElement | null): boolean {
+  if (!el || typeof el.requestFullscreen !== "function" || typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(min-width: 1024px) and (pointer: fine)").matches;
+}
+
+export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, children }: MapFrameProps) {
   const lnd = land ?? plan?.land ?? { widthM: 100, upIs: "N" as Compass };
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(WHOLE);
   const viewRef = useRef<View>(WHOLE);
   const [frameW, setFrameW] = useState(390);
+
+  /* ---------- full screen ---------- */
+  const frame = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+  const [full, setFull] = useState(false);
+  const [said, setSaid] = useState("");
+  const native = useRef(false);
+  // the view and the size of the box at the moment full screen opened, to put back
+  const before = useRef<{ v: View; w: number; h: number } | null>(null);
+  const size = useRef({ w: 0, h: 0 });
+  const wasFull = useRef(false);
+  // the page's scroll when it opened: taking the map out of the page's flow can move it
+  const scrollAt = useRef({ x: 0, y: 0 });
+  // the room the frame took in the page: kept empty while it is full screen, so nothing behind it moves
+  const [room, setRoom] = useState(0);
 
   const commit = useCallback((v: View) => {
     viewRef.current = v;
@@ -89,7 +127,12 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
       setFrameW(el.clientWidth || 390);
-      commit(clamp(viewRef.current));
+      // a box that changes size (the window turns, full screen comes or goes) keeps the same part of the picture in sight
+      const was = size.current;
+      const now = { w: el.clientWidth, h: el.clientHeight };
+      const moved = was.w > 0 && was.h > 0 && now.w > 0 && now.h > 0 && (Math.abs(was.w - now.w) > 0.5 || Math.abs(was.h - now.h) > 0.5);
+      commit(clamp(moved ? rescale(viewRef.current, was, now) : viewRef.current));
+      if (now.w > 0 && now.h > 0) size.current = now;
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -121,6 +164,117 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [wheelZoom, zoomAt]);
+
+  /* ---------- full screen: opening, closing, and what goes with them ---------- */
+
+  const open = () => {
+    const el = box.current;
+    if (!el) return;
+    before.current = { v: viewRef.current, w: el.clientWidth, h: el.clientHeight };
+    scrollAt.current = { x: window.scrollX, y: window.scrollY };
+    setRoom(frame.current?.offsetHeight ?? 0);
+    setSaid("The map is full screen. Press Escape to close it.");
+    setFull(true);
+    if (wantsNative(frame.current)) {
+      frame.current!.requestFullscreen().then(
+        () => {
+          native.current = true;
+        },
+        () => {
+          /* the browser said no: the fixed layer is enough */
+        },
+      );
+    }
+  };
+
+  const close = useCallback(() => {
+    if (native.current && typeof document !== "undefined" && document.fullscreenElement) {
+      native.current = false;
+      void document.exitFullscreen().catch(() => {});
+    }
+    native.current = false;
+    setSaid("The map is back in the page.");
+    setFull(false);
+  }, []);
+
+  // right after the box changes size for full screen: keep the part in sight when opening, put the old view back when closing
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const now = { w: el.clientWidth, h: el.clientHeight };
+    const was = before.current;
+    if (!full && was) {
+      before.current = null;
+      const same = Math.abs(was.w - now.w) < 1.5 && Math.abs(was.h - now.h) < 1.5;
+      commit(clamp(same ? was.v : rescale(was.v, was, now)));
+      size.current = now;
+    } else if (full && size.current.w > 0 && size.current.h > 0 && now.w > 0 && now.h > 0) {
+      commit(clamp(rescale(viewRef.current, size.current, now)));
+      size.current = now;
+    }
+  }, [full, clamp, commit]);
+
+  // while it is full screen: the page behind does not scroll, Escape and the browser's own way out close it, focus goes in and comes back
+  useEffect(() => {
+    if (!full) {
+      if (wasFull.current) opener.current?.focus({ preventScroll: true });
+      wasFull.current = false;
+      return;
+    }
+    wasFull.current = true;
+    const html = document.documentElement;
+    const body = document.body;
+    const kept = { html: html.style.overflow, body: body.style.overflow, over: html.style.overscrollBehavior };
+    const at = scrollAt.current;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    html.style.overscrollBehavior = "none";
+    // a pinned bar (it sticks) or a wrapper with a z-index of its own around the map is a layer of its own, and the
+    // map's layer cannot rise out of it over the site's bar: lift those wrappers themselves while the map is open
+    const lifted: Array<[HTMLElement, string]> = [];
+    for (let a = frame.current?.parentElement ?? null; a && a !== body; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.position === "sticky" || (cs.position !== "static" && cs.zIndex !== "auto")) {
+        lifted.push([a, a.style.zIndex]);
+        a.style.zIndex = "56";
+      }
+    }
+    html.setAttribute("data-wr-map-full", "");
+    closer.current?.focus({ preventScroll: true });
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target instanceof Element ? e.target : null;
+      // a dialog that is open over the map takes its own Escape
+      if (t?.closest("dialog, [role=dialog]") || document.querySelector("dialog[open]")) return;
+      // let a sheet or a name card that closes on Escape go first: it says so with preventDefault, so look after it has
+      window.setTimeout(() => {
+        if (!e.defaultPrevented) close();
+      }, 0);
+    };
+    const onNative = () => {
+      // the browser took its full screen away by itself (its own Escape): the layer goes too
+      if (native.current && !document.fullscreenElement) {
+        native.current = false;
+        setSaid("The map is back in the page.");
+        setFull(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onNative);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onNative);
+      html.style.overflow = kept.html;
+      body.style.overflow = kept.body;
+      html.style.overscrollBehavior = kept.over;
+      html.removeAttribute("data-wr-map-full");
+      for (const [el, z] of lifted) el.style.zIndex = z;
+      window.scrollTo(at.x, at.y);
+      if (native.current && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      native.current = false;
+    };
+  }, [full, close]);
 
   /* ---------- pointers: drag with one, pinch with two ---------- */
 
@@ -210,49 +364,72 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   const moved = view.s > 1.01;
 
   return (
-    <div className={["wr-frame", className].filter(Boolean).join(" ")}>
+    <div className="wr-frame-slot" style={full && room > 0 ? { height: room } : undefined}>
       <div
-        ref={box}
-        className="wr-frame-view"
-        style={{ touchAction: moved ? "none" : "pan-y", cursor: moved ? "grab" : undefined }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-        onClickCapture={clickCapture}
+        ref={frame}
+        className={full ? "wr-frame wr-frame-full" : ["wr-frame", className].filter(Boolean).join(" ")}
+        role={full ? "region" : undefined}
+        aria-label={full ? "Map, full screen" : undefined}
       >
         <div
-          className="wr-frame-content"
-          style={{ transform: view.s === 1 && view.x === 0 && view.y === 0 ? undefined : `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
+          ref={box}
+          className="wr-frame-view"
+          // full screen is the whole page's job: one finger moves the map, nothing scrolls under it
+          style={{ touchAction: moved || full ? "none" : "pan-y", cursor: moved ? "grab" : undefined }}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+          onClickCapture={clickCapture}
         >
-          <MapViewContext.Provider value={ctx}>{children}</MapViewContext.Provider>
+          <div
+            className="wr-frame-content"
+            style={{ transform: view.s === 1 && view.x === 0 && view.y === 0 ? undefined : `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
+          >
+            <MapViewContext.Provider value={ctx}>{children}</MapViewContext.Provider>
+          </div>
         </div>
-      </div>
 
-      <div className="wr-frame-bar">
-      <div className="wr-north" style={{ fontSize: 12.5 }} role="img" aria-label={lnd.upIs === "N" ? "North is at the top of the map" : `North arrow. The top of the map faces ${WORD[lnd.upIs]}`}>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ transform: `rotate(${northTurn}deg)` }}>
-          <path d="M12 2 L18 20 L12 16 L6 20 Z" fill="#2B2419" />
-        </svg>
-        <span aria-hidden="true">N</span>
-      </div>
+        <div className="wr-frame-bar">
+        <div className="wr-north" style={{ fontSize: 12.5 }} role="img" aria-label={lnd.upIs === "N" ? "North is at the top of the map" : `North arrow. The top of the map faces ${WORD[lnd.upIs]}`}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" style={{ transform: `rotate(${northTurn}deg)` }}>
+            <path d="M12 2 L18 20 L12 16 L6 20 Z" fill="#2B2419" />
+          </svg>
+          <span aria-hidden="true">N</span>
+        </div>
 
-      <div className="wr-scale" style={{ fontSize: 12.5 }} role="img" aria-label={`Scale bar: ${bar} meters`}>
-        <span className="wr-scale-bar" style={{ width: barPx }} aria-hidden="true" />
-        <span aria-hidden="true">{bar} m</span>
-      </div>
-      <div className="wr-frame-tools" role="group" aria-label="Map zoom">
-        <button type="button" className="wr-tool" aria-label="Zoom in" aria-disabled={view.s >= maxZoom} onClick={() => button(1.6)}>
-          <ZoomIn aria-hidden size={20} />
-        </button>
-        <button type="button" className="wr-tool" aria-label="Zoom out" aria-disabled={view.s <= 1} onClick={() => button(1 / 1.6)}>
-          <ZoomOut aria-hidden size={20} />
-        </button>
-        <button type="button" className="wr-tool" aria-label="See the whole land" aria-disabled={!moved} onClick={() => commit(WHOLE)}>
-          <Maximize2 aria-hidden size={18} />
-        </button>
-      </div>
+        <div className="wr-scale" style={{ fontSize: 12.5 }} role="img" aria-label={`Scale bar: ${bar} meters`}>
+          <span className="wr-scale-bar" style={{ width: barPx }} aria-hidden="true" />
+          <span aria-hidden="true">{bar} m</span>
+        </div>
+        <div className="wr-frame-tools" role="group" aria-label="Map controls">
+          <button type="button" className="wr-tool" aria-label="Zoom in" aria-disabled={view.s >= maxZoom} onClick={() => button(1.6)}>
+            <ZoomIn aria-hidden size={20} />
+          </button>
+          <button type="button" className="wr-tool" aria-label="Zoom out" aria-disabled={view.s <= 1} onClick={() => button(1 / 1.6)}>
+            <ZoomOut aria-hidden size={20} />
+          </button>
+          <button type="button" className="wr-tool" aria-label="See the whole land" title="See the whole land" aria-disabled={!moved} onClick={() => commit(WHOLE)}>
+            <RotateCcw aria-hidden size={18} />
+          </button>
+          {fullscreen && !full ? (
+            <button ref={opener} type="button" className="wr-tool wr-tool-full" aria-label="Full screen map" title="Full screen map" onClick={open}>
+              <Maximize2 aria-hidden size={18} />
+            </button>
+          ) : null}
+        </div>
+        {full ? (
+          <button ref={closer} type="button" className="wr-btn wr-btn-outline wr-frame-close" aria-label="Close full screen map" onClick={close}>
+            <X aria-hidden size={18} />
+            Close
+          </button>
+        ) : null}
 
+        </div>
+
+        <span className="sr-only" role="status" aria-live="polite">
+          {said}
+        </span>
       </div>
     </div>
   );
