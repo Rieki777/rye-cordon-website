@@ -393,4 +393,80 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
     await shot(page, "5-place-draw-own");
     await press(page, page.getByRole("button", { name: "Cancel", exact: true }).first());
   });
+
+  // a row the couple draws with the row tool, by the fence: theirs, so a new line leaves it where it was drawn. On a desktop,
+  // where the tools and the palette are always beside the map (the phone's tools are lane 4's to change).
+  if (!page.__phone) {
+    await check(`${tag} lane 2: a row drawn by the fence with the row tool is the couple's own: a new line leaves it where it was drawn, and the fence is laid without it`, page, async () => {
+      await goStage(page, "design");
+      const p0 = await plan();
+      const line = corners(p0.land);
+      // the longest side, and a row along it 2.2 m in
+      let k = 0;
+      line.forEach((a, i) => {
+        const b = line[(i + 1) % line.length];
+        const c = line[(k + 1) % line.length];
+        if (Math.hypot(b.x - a.x, b.y - a.y) > Math.hypot(c.x - line[k].x, c.y - line[k].y)) k = i;
+      });
+      const a = line[k];
+      const b = line[(k + 1) % line.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      let n = { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (!inPoly({ x: m.x + n.x * 2.2, y: m.y + n.y * 2.2 }, line)) n = { x: -n.x, y: -n.y };
+      const at = (t) => ({ x: a.x + (b.x - a.x) * t + n.x * 2.2, y: a.y + (b.y - a.y) * t + n.y * 2.2 });
+      const group = page.getByRole("group", { name: "The living fence", exact: true });
+      await group.first().waitFor();
+      await press(page, group.first().getByRole("button").first());
+      const rowTool = page.getByRole("group", { name: "More tools" }).getByRole("button", { name: "A row", exact: true });
+      if (!(await rowTool.isVisible())) await press(page, page.getByRole("button", { name: /^More tools/ }).first());
+      await press(page, rowTool);
+      const before = await plan();
+      for (const t of [0.35, 0.65]) {
+        const q = await toScreen(page, at(t));
+        await page.mouse.click(q.x, q.y);
+        await page.waitForTimeout(200);
+      }
+      const drawn = await until(async () => (await plan()).items.find((i) => !before.items.some((x) => x.id === i.id) && i.row), 8000, "the drawn row to be kept");
+      must(isFenceRole(drawn), `the drawn row is a ${drawn.role}, not a row of fence plants`);
+      must(!EDGE_NAME.test(drawn.label), `the drawn row is named "${drawn.label}", a name the rules read as the living fence`);
+      await press(page, page.getByRole("button", { name: "Select a thing" }).first());
+      // a corner away from the drawn row moves in: the line changes, the fence is laid again
+      await openLandPanel(page);
+      await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
+      const far = line.map((c, i) => ({ c, i })).filter(({ i }) => i !== k && i !== (k + 1) % line.length).sort((u, v) => Math.hypot(v.c.x - m.x, v.c.y - m.y) - Math.hypot(u.c.x - m.x, u.c.y - m.y))[0];
+      const mid = { x: line.reduce((s, c) => s + c.x, 0) / line.length, y: line.reduce((s, c) => s + c.y, 0) / line.length };
+      const from = await toScreen(page, far.c);
+      const to = await toScreen(page, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 });
+      await drag(page, from, to);
+      await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(p0.land.boundary), 8000, "the moved corner to be kept");
+      await page.waitForTimeout(700);
+      const p = await edge("after a new line, with a row drawn by the fence", { onMap: false });
+      const now = p.items.find((i) => i.id === drawn.id);
+      must(now, "the drawn row was taken away");
+      must(JSON.stringify([now.at, now.row, now.qty, now.label]) === JSON.stringify([drawn.at, drawn.row, drawn.qty, drawn.label]), `the drawn row moved or changed: ${JSON.stringify([now.at, now.row, now.qty, now.label])}`);
+      // the living fence was laid without it: no row of the fence lies along the drawn row
+      for (const f of p.items.filter(isFence)) {
+        const over = [0, 1, 2, 3, 4, 5, 6].map((j) => ({ x: f.at.x + (((f.row ?? f.at).x - f.at.x) * j) / 6, y: f.at.y + (((f.row ?? f.at).y - f.at.y) * j) / 6 })).filter((q) => segDist(q, now.at, now.row) < 0.5).length;
+        must(over < 3, `"${f.label}" is laid over the drawn row`);
+      }
+      await shot(page, "6-drawn-row-kept");
+      const done = page.getByRole("button", { name: "Done", exact: true });
+      if (await done.count()) await press(page, done.first());
+    });
+  }
+}
+
+/** Where a place on the land (in meters) is on the screen. */
+async function toScreen(page, pt) {
+  const svg = mapSvg(page);
+  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  return svg.evaluate((e, q) => {
+    const m = e.getScreenCTM();
+    const p = e.createSVGPoint();
+    p.x = q.x;
+    p.y = q.y;
+    const s = p.matrixTransform(m);
+    return { x: s.x, y: s.y };
+  }, pt);
 }
