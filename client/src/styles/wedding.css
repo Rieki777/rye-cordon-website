@@ -1007,10 +1007,23 @@ textarea.wr-input {
   padding-right: calc(8px + env(safe-area-inset-right, 0px));
 }
 .wr-frame-full .wr-frame-tools {
+  order: 2;
   margin-left: auto;
 }
 .wr-frame-close {
   flex: none;
+  order: 1;
+  margin-left: auto;
+}
+/* with room, the zoom buttons come first and Close stands at the far end */
+@media (min-width: 640px) {
+  .wr-frame-full .wr-frame-tools {
+    order: 1;
+  }
+  .wr-frame-close {
+    order: 2;
+    margin-left: 0;
+  }
 }
 /* the item's details rise over a full screen map: they come from the page, outside the frame */
 html[data-wr-map-full] section[role="region"].wr-noprint.fixed {
