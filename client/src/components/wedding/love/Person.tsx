@@ -8,10 +8,10 @@
 
 import { useState, type ReactNode } from "react";
 import type { Center } from "@shared/wedding/love/geneKeys";
-import { BODIES } from "@shared/wedding/love/geneKeys";
+import { BODIES, CENTER_NAMES } from "@shared/wedding/love/geneKeys";
 import { bodyName, type GateFact, type LineFact, type PersonFacts, type SphereFact } from "@shared/wedding/love/facts";
 import { CHARTS } from "@shared/wedding/love/copy";
-import { Bodygraph, pickAndShow, samePick, type CenterState, type Mark, type Pick } from "./Bodygraph";
+import { Bodygraph, COLOURS, ExplainPanel, centerChips, pickAndShow, samePick, useGraphPick, type CenterState, type Mark } from "./Bodygraph";
 
 /* ---------------- a card to turn over ---------------- */
 
@@ -108,7 +108,7 @@ const GLYPH: Record<string, string> = {
 /* ---------------- one person ---------------- */
 
 export function PersonView({ person, note, children }: { person: PersonFacts; note?: string; children?: ReactNode }) {
-  const [picked, setPicked] = useState<Pick | null>(null);
+  const { picked, home, pick } = useGraphPick();
   const you = person.who === "you";
 
   const marks: Record<number, Mark> = {};
@@ -133,6 +133,17 @@ export function PersonView({ person, note, children }: { person: PersonFacts; no
     return { title: CHARTS.gateTitle(picked.gate, acts[0].theme), text: [acts[0].about, ...acts.slice(1).map((g) => CHARTS.alsoFrom(g.line, bodyName(g.body), g.side, you))] };
   };
   const ex = explain();
+  const whoOf = (m: Mark) => (m.a && m.b ? `${CHARTS.sideNames[0]} and ${CHARTS.sideNames[1].toLowerCase()}` : m.a ? CHARTS.sideNames[0] : CHARTS.sideNames[1]);
+  const groups = home
+    ? centerChips({
+        home,
+        picked,
+        gates: person.centers
+          .find((c) => c.center === home)!
+          .gates.map((g) => ({ gate: g, theme: person.gates.find((x) => x.gate === g)!.theme, tone: marks[g].a && marks[g].b ? ("ab" as const) : marks[g].a ? ("a" as const) : ("b" as const), who: whoOf(marks[g]) })),
+        channels: person.channels.filter((c) => c.centers.includes(home)).map((c) => ({ id: c.id, title: c.title })),
+      })
+    : [];
 
   const row = (g: GateFact | undefined) =>
     g ? (
@@ -141,7 +152,7 @@ export function PersonView({ person, note, children }: { person: PersonFacts; no
         className={`lv-act ${samePick(picked, { kind: "gate", gate: g.gate }) ? "lv-act-on" : ""}`}
         aria-pressed={samePick(picked, { kind: "gate", gate: g.gate })}
         aria-label={`${bodyName(g.body)}: gate ${g.gate}, line ${g.line}, ${g.theme}`}
-        onClick={() => setPicked({ kind: "gate", gate: g.gate })}
+        onClick={() => pickAndShow({ kind: "gate", gate: g.gate }, pick)}
       >
         <span className="lv-act-glyph" aria-hidden="true">
           {GLYPH[g.body]}
@@ -198,18 +209,13 @@ export function PersonView({ person, note, children }: { person: PersonFacts; no
             centers={centers}
             channels={person.channels.map((c) => ({ id: c.id }))}
             picked={picked}
-            onPick={(p) => pickAndShow(p, setPicked)}
+            home={home}
+            onPick={(p) => pickAndShow(p, pick)}
             names={[CHARTS.sideNames[0], CHARTS.sideNames[1]]}
+            centerLabel={(c) => `${CENTER_NAMES[c]} center, ${centers[c] === "defined" ? "defined" : "open"} in ${you ? "you" : person.name}`}
             title={CHARTS.graphTitle(you, person.name)}
           />
-          <div className="lv-explain" aria-live="polite" data-explain>
-            <p className="lv-explain-title">{ex.title}</p>
-            {ex.text.map((t, i) => (
-              <p key={i} className="m-0">
-                {t}
-              </p>
-            ))}
-          </div>
+          <ExplainPanel title={ex.title} text={ex.text} groups={groups} picked={picked} onPick={pick} colours={COLOURS.one} />
         </div>
         <details className="lv-details">
           <summary>{CHARTS.activations}</summary>

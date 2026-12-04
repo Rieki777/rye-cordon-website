@@ -428,9 +428,15 @@ describe("the charts", () => {
     expect(said).not.toMatch(/In Human Design, |is said to|not my claim|not a verdict|a lens/);
     expect(CHARTS.intro).not.toMatch(/not my claim|lens|verdict|advice/);
     expect(CHARTS.intro).toContain("space of love");
-    expect(said).not.toMatch(/health|healing|prosperity|money|income|wealth|whom to marry/i);
-    // a gift, in this app, is what a guest brings to the planting
-    expect(said).not.toMatch(/gift/i);
+    // and what a screen reader hears: every aria-label, title and alt on the page
+    const heard = Array.from(html.matchAll(/\s(?:aria-label|title|alt)="([^"]*)"/g), (m) => m[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'")).join(" | ");
+    expect(heard.length).toBeGreaterThan(500);
+    for (const words of [said, heard]) {
+      expect(words).not.toMatch(/health|healing|prosperity|money|income|wealth|whom to marry/i);
+      expect(words).not.toMatch(/In Human Design, |is said to|not my claim|not a verdict|a lens/);
+      // a gift, in this app, is what a guest brings to the planting
+      expect(words).not.toMatch(/gift/i);
+    }
     // a word that could read as a verdict appears only as a pattern's name, never alone beside a name
     const verdicts = /Sterility|Fertility|Lust|Promiscuity|Frigidity|Entrapment|Sensuality|Shame|Humour|Repression|Guilt|Meanness|Aggression|Self-sabotage|Apathy|Disrespect|Alienation/g;
     for (const m of Array.from(said.matchAll(verdicts))) {

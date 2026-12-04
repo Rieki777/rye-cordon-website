@@ -243,21 +243,47 @@ function personGates(w: Who, chart: Chart, held: Set<number>, channels: ChannelF
       const { gate, line } = chart[side][body];
       const center = centerOf(gate)!;
       const parts = [`Gate ${gate}, line ${line}: ${GATES[gate].theme}. In ${poss(w)} ${CENTER_NAMES[center]}, on ${sideOf(w, side)}, from the ${BODY_NAME[body]}.`, GATES[gate].about];
-      const ch = channels.find((c) => c.gates.includes(gate));
-      if (ch) parts.push(`It is one end of ${poss(w)} channel of ${ch.title}.`);
-      else {
-        const partners = CHANNELS.filter(([x, y]) => x === gate || y === gate).map(([x, y]) => (x === gate ? y : x)).filter((g) => !held.has(g));
-        if (partners.length)
-          parts.push(
-            `Its far end${partners.length > 1 ? "s" : ""}, gate ${list(partners.map(String))}, ${partners.length > 1 ? "are" : "is"} open in ${w.you ? "you" : "them"}: someone who holds ${partners.length > 1 ? "one" : "it"} completes the channel with ${w.you ? "you" : "them"}.`,
-          );
-      }
+      parts.push(gateChannels(w, gate, channels));
       const sp = spheres.filter((s) => s.gate === gate && SPHERE_SOURCE[s.sphere].side === side && SPHERE_SOURCE[s.sphere].body === body);
       if (sp.length) parts.push(`It is ${poss(w)} ${list(sp.map((s) => s.name))} in the Gene Keys.`);
       out.push({ side, body, gate, line, center, theme: GATES[gate].theme, about: parts.join(" ") });
     }
   }
   return out;
+}
+
+/** Every channel a gate sits in (one for most, three for gates 10, 20, 34 and 57), as "a-b" ids. */
+export function channelsOfGate(gate: number): string[] {
+  return CHANNELS.filter(([x, y]) => x === gate || y === gate).map(([x, y]) => `${x}-${y}`);
+}
+const farEnd = (id: string, gate: number) => id.split("-").map(Number).find((g) => g !== gate)!;
+/** "the channel of busy now (34 to 20)": named from the gate being read, out to its far end */
+const chName = (id: string, from: number) => `the channel of ${CHANNEL_ABOUT[id].title} (${from} to ${farEnd(id, from)})`;
+
+/** What a gate's channels are to one person: every one named, and which of them they have whole. */
+function gateChannels(w: Who, gate: number, channels: ChannelFact[]): string {
+  const all = channelsOfGate(gate);
+  const whole = all.filter((id) => channels.some((c) => c.id === id));
+  const rest = all.filter((id) => !whole.includes(id));
+  const them = w.you ? "you" : mid(w.name);
+  const parts: string[] = [];
+  if (all.length === 1) {
+    const id = all[0];
+    if (whole.length) parts.push(`It is one end of ${chName(id, gate)}, which ${subj(w)} ${vb(w, "have", "has")} whole.`);
+    else parts.push(`It is one end of ${chName(id, gate)}. The far end, gate ${farEnd(id, gate)}, is open in ${them}: someone who holds it completes the channel with ${w.you ? "you" : "them"}.`);
+    return parts.join(" ");
+  }
+  parts.push(`It sits in ${all.length} channels: ${list(all.map((id) => chName(id, gate)))}.`);
+  if (whole.length === all.length) parts.push(`${Subj(w)} ${vb(w, "have", "has")} all ${all.length} whole.`);
+  else if (whole.length) parts.push(`${Subj(w)} ${vb(w, "have", "has")} ${list(whole.map((id) => `the channel of ${CHANNEL_ABOUT[id].title}`))} whole.`);
+  else parts.push(`${Subj(w)} ${vb(w, "have", "has")} none of them whole.`);
+  if (rest.length) {
+    const far = rest.map((id) => farEnd(id, gate));
+    parts.push(
+      `${whole.length ? "For the other" + (rest.length > 1 ? "s" : "") : "For each"}, the far end (gate${far.length > 1 ? "s" : ""} ${list(far.map(String))}) is open in ${them}: someone who holds ${far.length > 1 ? "one" : "it"} completes that channel with ${w.you ? "you" : "them"}.`,
+    );
+  }
+  return parts.join(" ");
 }
 
 function channelFact(id: string): ChannelFact {
@@ -308,7 +334,7 @@ function askText(w: Who, o: Who | null, t: HdType, a: Authority): string {
       ? o
         ? `You do best free to start things. Tell ${mid(o.name)} before you begin, and ask what they need from you in return; it saves you both surprises.`
         : `You do best free to start things. Tell the people it touches before you begin, and the way clears.`
-      : `${cap(mid(w.name))} does best free to start things. Ask them to tell you before they begin, and say what you need in return.`;
+      : `${cap(mid(w.name))} does best free to start things. Ask ${mid(w.name)} to tell you before they begin, and say what you need in return.`;
   } else {
     s = w.you
       ? o
@@ -446,7 +472,12 @@ function landText(them: Who, a: PersonFacts, b: PersonFacts): string {
   const pa = AUTHORITY_PACE[a.authority], pb = AUTHORITY_PACE[b.authority];
   const tn = mid(them.name), Tn = cap(tn);
   const parts: string[] = [];
-  if (pa.rank === pb.rank) parts.push(`You both come to clarity in much the same way, by ${pa.way}, so give each choice about the land what that takes: ${pa.takes}.`);
+  if (pa.rank === pb.rank)
+    parts.push(
+      pa.way === pb.way
+        ? `You both come to clarity in much the same way, by ${pa.way}, so give each choice about the land what that takes: ${pa.takes}.`
+        : `You come to clarity at much the same pace, you by ${pa.way} and ${tn} by ${pb.way}, so give each choice about the land what that takes: ${pa.takes}.`,
+    );
   else if (pa.rank > pb.rank)
     parts.push(`Decide about the land at the pace of the slower clarity. You need ${pa.takes}; ${tn} knows by ${pb.way}. So ${tn} says a first answer out loud, and the choice is made once you have had your time.`);
   else parts.push(`Decide about the land at the pace of the slower clarity. ${Tn} needs ${pb.takes}; you know by ${pa.way}. So you say a first answer out loud, and the choice is made once ${tn} has had that time.`);
@@ -559,14 +590,30 @@ function togetherFacts(you: Who, them: Who, ca: Chart, cb: Chart, a: PersonFacts
     return { center: c, name, state, about };
   });
 
+  const tn = mid(them.name);
+
   // the gates either holds
   const gates = Array.from(new Set([...Array.from(ga), ...Array.from(gb)]))
     .sort((p, q) => p - q)
     .map((g) => {
       const y = ga.has(g), t = gb.has(g);
       const whoHolds = y && t ? "You both hold it." : y ? `You hold it; ${mid(them.name)} does not.` : `${cap(mid(them.name))} holds it; you do not.`;
-      const ch = channels.find((c) => c.gates.includes(g));
-      return { gate: g, you: y, them: t, theme: GATES[g].theme, about: `Gate ${g}: ${GATES[g].theme}. ${whoHolds} ${GATES[g].about}${ch ? ` ${ch.text}` : ""}` };
+      const ids = channelsOfGate(g);
+      const said = ids.map((id) => {
+        const ch = channels.find((c) => c.id === id);
+        const what = !ch
+          ? `its far end, gate ${farEnd(id, g)}, is open in both of you`
+          : ch.kind === "completed"
+            ? `you complete it together (your gate ${ch.yourGate}, ${possOf(tn)} gate ${ch.theirGate})`
+            : ch.kind === "shared"
+              ? "you both have it whole"
+              : ch.whole === "you"
+                ? "you have it whole"
+                : `${tn} has it whole`;
+        return `${cap(chName(id, g))}: ${what}.`;
+      });
+      const lead = ids.length > 1 ? `It sits in ${ids.length} channels.` : "";
+      return { gate: g, you: y, them: t, theme: GATES[g].theme, about: [`Gate ${g}: ${GATES[g].theme}.`, whoHolds, GATES[g].about, lead, ...said].filter(Boolean).join(" ") };
     });
 
   findings.push({ key: "type", kind: "type", text: `Together, your two charts read as ${withArticle(both.type)}. ${TYPE_WORDS[both.type].about}` });
@@ -578,7 +625,8 @@ function togetherFacts(you: Who, them: Who, ca: Chart, cb: Chart, a: PersonFacts
   const openLines = lines.filter((l) => l.state === "open");
   const openBoth = centers.filter((c) => c.state === "open");
   const lwA = a.spheres.find((s) => s.sphere === "lifesWork")!, lwB = b.spheres.find((s) => s.sphere === "lifesWork")!;
-  const tn = mid(them.name);
+  const radB = b.spheres.find((s) => s.sphere === "radiance")!;
+  const paceA = AUTHORITY_PACE[a.authority], paceB = AUTHORITY_PACE[b.authority];
 
   const tries: string[] = [];
   if (completed.length) {
@@ -586,11 +634,19 @@ function togetherFacts(you: Who, them: Who, ca: Chart, cb: Chart, a: PersonFacts
     tries.push(`Spend an hour on something that calls for ${c.title}, since you only have it together (your gate ${c.yourGate}, ${possOf(tn)} gate ${c.theirGate}). Notice how it feels while you are side by side.`);
   }
   tries.push(
-    `Make something small by hand for ${tn} from your Life's Work, ${lwA.gateTheme}, and let ${tn} make one for you from theirs, ${lwB.gateTheme}. The books tell of a three day visit with a thing made by hand, brought to be seen.`,
+    `Make something small by hand for ${tn} from your Life's Work, gate ${lwA.gate}, ${lwA.gateTheme}, and let ${tn} make one for you from theirs, gate ${lwB.gate}, ${lwB.gateTheme}. ${
+      paceA.rank === paceB.rank
+        ? `You both come to clarity ${paceA.way === paceB.way ? `by ${paceA.way}` : "at much the same pace"}, so give them to each other on the same day.`
+        : paceA.rank < paceB.rank
+          ? `You go first, since your clarity comes sooner, by ${paceA.way}. ${cap(tn)} needs ${paceB.takes}, and gives theirs after.`
+          : `${cap(tn)} goes first, since ${possOf(tn)} clarity comes sooner, by ${paceB.way}. You need ${paceA.takes}, and give yours after.`
+    }`,
   );
   if (openLines.length) tries.push(LINE_BETWEEN[openLines[0].line].open);
   if (openBoth.length) tries.push(`Notice what comes in through the ${openBoth[0].name} you both have open. When it arrives, ask each other: whose is this?`);
-  tries.push(`Each evening this week, tell ${tn} one thing you saw in them that day at their deepest.`);
+  tries.push(
+    `Each evening this week, tell ${tn} one moment you saw them light up. ${cap(possOf(tn))} Radiance is line ${radB.line}, the ${radB.hd} (${radB.gk} in the Gene Keys): "${radB.about}" Look for it there.`,
+  );
 
   const practice: PracticePoint[] = [
     { key: "land", text: landText(them, a, b), tie: cond("3") },

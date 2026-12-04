@@ -56,12 +56,32 @@ describe("the drawing", () => {
     }
   });
 
-  it("keeps the gate marks apart so each can be tapped", () => {
+  it("keeps the gate stones (radius 7) from overlapping, so every number reads", () => {
     const pts = Object.entries(GATE_POINTS);
     for (let i = 0; i < pts.length; i++)
       for (let j = i + 1; j < pts.length; j++) {
         const d = Math.hypot(pts[i][1][0] - pts[j][1][0], pts[i][1][1] - pts[j][1][1]);
-        expect(d, `${pts[i][0]} and ${pts[j][0]}`).toBeGreaterThanOrEqual(13);
+        expect(d, `${pts[i][0]} and ${pts[j][0]}`).toBeGreaterThanOrEqual(14);
+      }
+  });
+
+  it("makes each center a tap target of its own: at least 44 units each way, and no two centers' boxes within 6 units", () => {
+    const box = (c: Center) => {
+      const s = CENTER_SHAPES[c];
+      return { x0: Math.min(...s.map((p) => p[0])), x1: Math.max(...s.map((p) => p[0])), y0: Math.min(...s.map((p) => p[1])), y1: Math.max(...s.map((p) => p[1])) };
+    };
+    const cs = Object.keys(CENTER_SHAPES) as Center[];
+    for (const c of cs) {
+      const b = box(c);
+      expect(b.x1 - b.x0, `${c} wide`).toBeGreaterThanOrEqual(44);
+      expect(b.y1 - b.y0, `${c} tall`).toBeGreaterThanOrEqual(44);
+    }
+    for (let i = 0; i < cs.length; i++)
+      for (let j = i + 1; j < cs.length; j++) {
+        const a = box(cs[i]), b = box(cs[j]);
+        // 6 units of room, so a center's ring and its rough edge never reach its neighbour's box
+        const apart = a.x1 + 6 <= b.x0 || b.x1 + 6 <= a.x0 || a.y1 + 6 <= b.y0 || b.y1 + 6 <= a.y0;
+        expect(apart, `${cs[i]} and ${cs[j]}`).toBe(true);
       }
   });
 

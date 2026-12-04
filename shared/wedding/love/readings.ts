@@ -83,7 +83,7 @@ export const SPHERE_LINE_ABOUT: Record<Sphere, readonly string[]> = {
     "Learning through closeness: what a partner mirrors back.",
     "Learning by doing: energy spent and experience gained.",
     "Learning to belong: love that widens into a circle of friends.",
-    "Learning what to do with the hopes other people place on you.",
+    "Learning to carry the hopes other people place on one lightly, and to set down those that are not one's own.",
     "Learning to let go of control and let life teach.",
   ],
   radiance: [
@@ -257,7 +257,7 @@ export const CHANNEL_ABOUT: Record<string, { title: string; about: string }> = {
   "10-34": { title: "living one's convictions", about: "Power used to live by what one believes." },
   "10-57": { title: "living true", about: "An intuitive sense for what to keep and what to let go, to live as oneself." },
   "26-44": { title: "passing on what works", about: "Remembers what worked before and passes it on persuasively." },
-  "37-40": { title: "community", about: "The bargain of support: I work for us, and you look after me." },
+  "37-40": { title: "community", about: "The bargain of support: one works for the household and is cared for in return." },
   "50-27": { title: "preserving", about: "Caring for others and holding the values that keep a household safe." },
   "57-34": { title: "instinct and strength", about: "Intuition in the moment, with the strength to act on it at once." },
   "32-54": { title: "ambition with instinct", about: "The drive to rise, with a sense for what will last." },
@@ -387,8 +387,8 @@ export const TYPE_WORDS: Record<HdType, TypeWords> = {
 export const AUTHORITY_PACE: Record<Authority, { rank: number; takes: string; way: string }> = {
   Lunar: { rank: 5, takes: "about a month, a full turn of the moon", way: "time and talking with trusted people" },
   Emotional: { rank: 4, takes: "a night or a few, until the feeling settles", way: "feelings that settle over time" },
-  Mental: { rank: 3, takes: "a few conversations in places that feel right", way: "talking it over and hearing themselves" },
-  "Self-Projected": { rank: 3, takes: "a chance to say it out loud", way: "hearing themselves say it" },
+  Mental: { rank: 3, takes: "a few conversations in places that feel right", way: "talking it over and hearing one's own words" },
+  "Self-Projected": { rank: 3, takes: "a chance to say it out loud", way: "hearing one's own voice say it" },
   "Ego Manifested": { rank: 2, takes: "a moment of honest wanting", way: "what the heart truly wants" },
   "Ego Projected": { rank: 2, takes: "a moment of honest wanting", way: "what the heart truly wants" },
   Sacral: { rank: 1, takes: "a moment: the gut answers at once", way: "the gut's yes or no, right now" },

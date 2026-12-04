@@ -266,7 +266,7 @@
 }
 @media (min-width: 720px) {
   .lv-graph-wrap {
-    grid-template-columns: minmax(260px, 340px) 1fr;
+    grid-template-columns: minmax(280px, 400px) 1fr;
     align-items: start;
   }
   .lv-explain {
@@ -283,7 +283,7 @@
 .lv-graph-svg {
   display: block;
   width: 100%;
-  max-width: 340px;
+  max-width: 400px;
   height: auto;
   margin: 0 auto;
   touch-action: manipulation;
@@ -311,6 +311,15 @@
 }
 .lv-ring-on {
   stroke: var(--wr-river-deep);
+}
+.lv-ring-home {
+  stroke: var(--wr-river-deep);
+  stroke-dasharray: 5 4;
+  stroke-width: 2;
+}
+/* the stones, numbers and knots are a picture: a tap on them falls through to the center underneath */
+.lv-still {
+  pointer-events: none;
 }
 .lv-hit {
   cursor: pointer;
@@ -341,11 +350,6 @@
   stroke-linecap: round;
   opacity: 0.55;
 }
-.lv-ch-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 12;
-}
 .lv-ch-knot {
   fill: #fffdf6;
   stroke: #8a6f45;
@@ -355,20 +359,17 @@
   stroke: var(--wr-river-deep);
   stroke-width: 3;
 }
-.lv-gate-hit {
-  fill: transparent;
-}
 .lv-gate-ring {
   stroke-width: 2.5;
 }
 .lv-gate-num {
   font-family: var(--wr-mono);
-  font-size: 7px;
+  font-size: 10.5px;
+  letter-spacing: -0.7px;
   text-anchor: middle;
-  pointer-events: none;
 }
 .lv-gate-off {
-  fill: #a8987a;
+  fill: #8f7f60;
 }
 .lv-gate-on {
   fill: #fffdf6;
@@ -688,4 +689,49 @@
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
+}
+
+/* the buttons for a center's gates and channels, beside the drawing: full sized, never overlapping */
+.lv-chips-group {
+  margin-top: 0.75rem;
+}
+.lv-chips {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.lv-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0.35rem 0.85rem;
+  border: 1.5px solid var(--wr-line-strong);
+  border-radius: 999px;
+  background: var(--wr-card);
+  color: var(--wr-ink);
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+.lv-chip-btn:hover {
+  border-color: var(--wr-river-deep);
+}
+.lv-chip-btn:focus-visible {
+  outline: 3px solid var(--wr-river-deep);
+  outline-offset: 2px;
+}
+.lv-chip-on {
+  border-color: var(--wr-river-deep);
+  background: var(--wr-gold-pale);
+  font-weight: 600;
+}
+.lv-chip-dot {
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
 }

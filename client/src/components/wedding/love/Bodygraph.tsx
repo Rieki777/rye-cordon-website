@@ -7,14 +7,19 @@
  * in red earth); for two people, each person has a colour and the channels you
  * complete together glow.
  *
- * Every center, every held gate and every active channel is a button: tap it,
- * or reach it with Tab and press Enter, and the panel under the drawing says
- * what it is and what it means here. The words come from the facts
- * (shared/wedding/love/facts.ts), never from this file.
+ * The nine centers are the drawing's buttons: tap one, or reach it with Tab
+ * and press Enter, and the panel beside the drawing (under it, on a phone)
+ * says what it is and lists the gates and channels in it as buttons of their
+ * own. Gates sit as little as 14 units apart, too close for a finger, so they
+ * are never tapped on the drawing itself; every button here is at least 44
+ * pixels and none overlaps another (scripts/love-e2e.mjs measures it on a
+ * phone). The words come from the facts (shared/wedding/love/facts.ts), never
+ * from this file.
  */
 
-import { useId, type KeyboardEvent } from "react";
-import { CHANNELS, CENTERS, CENTER_NAMES, type Center } from "@shared/wedding/love/geneKeys";
+import { useId, useState, type KeyboardEvent } from "react";
+import { CHANNELS, CENTERS, CENTER_NAMES, centerOf, type Center } from "@shared/wedding/love/geneKeys";
+import { CHARTS } from "@shared/wedding/love/copy";
 import { BODYGRAPH_VIEW, CENTER_SHAPES, CHANNEL_BOW, GATE_POINTS, centerMiddle, channelMid, channelPath, type Pt } from "@shared/wedding/love/bodygraph";
 
 export type Pick = { kind: "center"; center: Center } | { kind: "gate"; gate: number } | { kind: "channel"; id: string };
@@ -30,14 +35,33 @@ export interface BodygraphProps {
   /** active channels, with whether they are made only together */
   channels: { id: string; together?: boolean }[];
   picked: Pick | null;
+  /** the center whose gates and channels the panel lists */
+  home: Center | null;
   onPick: (p: Pick) => void;
-  /** names for the two marks: ["Known in yourself", "Seen first by others"] or ["You", "Sarah"] */
+  /** names for the two marks: ["Known within", "Seen first by others"] or ["You", "Sarah"] */
   names: [string, string];
+  /** what a screen reader hears for each center: its name and whose it is */
+  centerLabel: (c: Center) => string;
   title: string;
 }
 
 export const samePick = (p: Pick | null, q: Pick) =>
   !!p && p.kind === q.kind && (p.kind === "center" ? p.center === (q as typeof p).center : p.kind === "gate" ? p.gate === (q as typeof p).gate : p.id === (q as typeof p).id);
+
+/** The center a pick belongs to: a gate's own, a channel's first unless the last one chosen is its other end. */
+function homeFor(p: Pick, was: Center | null): Center {
+  if (p.kind === "center") return p.center;
+  if (p.kind === "gate") return centerOf(p.gate)!;
+  const ends = p.id.split("-").map((g) => centerOf(Number(g))!);
+  return was && ends.includes(was) ? was : ends[0];
+}
+
+/** What is chosen on a drawing, and the center its panel lists. */
+export function useGraphPick() {
+  const [st, set] = useState<{ picked: Pick | null; home: Center | null }>({ picked: null, home: null });
+  const pick = (p: Pick) => set((s) => ({ picked: p, home: homeFor(p, s.home) }));
+  return { picked: st.picked, home: st.home, pick };
+}
 
 /** Choose a part of the drawing; on a narrow screen, where the words sit below the drawing, bring them into view. */
 export function pickAndShow(p: Pick, set: (p: Pick) => void) {
@@ -54,6 +78,9 @@ const FILL: Record<Center, string> = {
   Head: "#f2d27a", Ajna: "#a9c48f", Throat: "#d9b98c", G: "#f2d27a", Heart: "#e3a08a", Spleen: "#d9b98c", SolarPlexus: "#d9b98c", Sacral: "#e3a08a", Root: "#d9b98c",
 };
 
+/** Where a center's name sits when its middle is taken by gate numbers: Head above its row, Ajna between its rows, Heart between 26 and 40. */
+const LABEL_Y: Partial<Record<Center, number>> = { Head: 50, Ajna: 120, Heart: 337 };
+
 const pts = (s: readonly Pt[]) => s.map((p) => p.join(",")).join(" ");
 
 function keyed(go: () => void) {
@@ -65,7 +92,7 @@ function keyed(go: () => void) {
   };
 }
 
-export function Bodygraph({ mode, marks, centers, channels, picked, onPick, names, title }: BodygraphProps) {
+export function Bodygraph({ mode, marks, centers, channels, picked, home, onPick, names, centerLabel, title }: BodygraphProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const rough = `lv-rough-${uid}`, stripes = `lv-stripes-${uid}`;
   const colA = mode === "one" ? "var(--lv-personality)" : "var(--lv-you)";
@@ -149,88 +176,62 @@ export function Bodygraph({ mode, marks, centers, channels, picked, onPick, name
               role="button"
               tabIndex={0}
               aria-pressed={on}
-              aria-label={`${CENTER_NAMES[c]} center, ${state === "open" ? "open" : state === "together" ? "defined only together" : "defined"}`}
+              aria-label={centerLabel(c)}
               className="lv-hit"
               onClick={() => onPick(pick)}
               onKeyDown={keyed(() => onPick(pick))}
               data-center={c}
             >
               <polygon points={pts(CENTER_SHAPES[c])} className={`lv-center ${state === "open" ? "lv-center-open" : ""}`} style={{ fill: centerFill(c) }} filter={`url(#${rough})`} />
-              <polygon points={pts(CENTER_SHAPES[c])} className={`lv-ring ${on ? "lv-ring-on" : ""}`} />
-              <text x={mx} y={c === "Head" ? my + 12 : c === "Ajna" ? my - 12 : my + (c === "Heart" ? 8 : 4)} className="lv-center-label" aria-hidden="true">
+              <polygon points={pts(CENTER_SHAPES[c])} className={`lv-ring ${on ? "lv-ring-on" : home === c ? "lv-ring-home" : ""}`} />
+              <text x={mx} y={LABEL_Y[c] ?? my + 4} className="lv-center-label" aria-hidden="true">
                 {c === "SolarPlexus" ? "Solar" : c === "Heart" ? "Heart" : CENTER_NAMES[c]}
               </text>
             </g>
           );
         })}
 
-        {/* active channels as buttons, laid over the centers so their middles can be tapped */}
-        {channels.map((ch) => {
-          const [x, y] = ch.id.split("-").map(Number);
-          const a = GATE_POINTS[x], b = GATE_POINTS[y], bow = CHANNEL_BOW[ch.id] ?? 3;
-          const m = channelMid(a, b, bow);
-          const pick: Pick = { kind: "channel", id: ch.id };
-          const on = samePick(picked, pick);
-          return (
-            <g
-              key={`c${ch.id}`}
-              role="button"
-              tabIndex={0}
-              aria-pressed={on}
-              aria-label={`Channel ${x} to ${y}${ch.together ? ", made together" : ""}`}
-              className="lv-hit"
-              onClick={() => onPick(pick)}
-              onKeyDown={keyed(() => onPick(pick))}
-              data-channel={ch.id}
-            >
-              <path d={`M${a[0]} ${a[1]} L${m[0].toFixed(1)} ${m[1].toFixed(1)} L${b[0]} ${b[1]}`} className="lv-ch-hit" />
-              <circle cx={m[0]} cy={m[1]} r={on ? 6 : 4} className={`lv-ch-knot ${on ? "lv-ring-on" : ""} lv-ring`} />
-            </g>
-          );
-        })}
+        {/* the knot in the middle of each active channel; the chosen one is ringed (channels are chosen beside the drawing) */}
+        <g aria-hidden="true" className="lv-still">
+          {channels.map((ch) => {
+            const [x, y] = ch.id.split("-").map(Number);
+            const m = channelMid(GATE_POINTS[x], GATE_POINTS[y], CHANNEL_BOW[ch.id] ?? 3);
+            const on = samePick(picked, { kind: "channel", id: ch.id });
+            return <circle key={`c${ch.id}`} cx={m[0]} cy={m[1]} r={on ? 6 : 4} className={`lv-ch-knot lv-ring ${on ? "lv-ring-on" : ""}`} data-channel={ch.id} />;
+          })}
+        </g>
 
-        {/* the gates: numbers everywhere, a coloured stone where a gate is held */}
-        {Object.entries(GATE_POINTS).map(([gs, p]) => {
-          const g = Number(gs);
-          const m = marks[g];
-          const held = !!m && (m.a || m.b);
-          if (!held)
+        {/* the gates: numbers everywhere, a coloured stone where a gate is held; a tap here falls through to the center */}
+        <g aria-hidden="true" className="lv-still">
+          {Object.entries(GATE_POINTS).map(([gs, p]) => {
+            const g = Number(gs);
+            const m = marks[g];
+            const held = !!m && (m.a || m.b);
+            if (!held)
+              return (
+                <text key={g} x={p[0]} y={p[1] + 3.6} className="lv-gate-num lv-gate-off">
+                  {g}
+                </text>
+              );
+            const on = samePick(picked, { kind: "gate", gate: g });
             return (
-              <text key={g} x={p[0]} y={p[1] + 2.4} className="lv-gate-num lv-gate-off" aria-hidden="true">
-                {g}
-              </text>
+              <g key={g} data-gate={g}>
+                {m.a && m.b ? (
+                  <>
+                    <path d={`M${p[0]} ${p[1] - 7} A7 7 0 0 0 ${p[0]} ${p[1] + 7} Z`} style={{ fill: colA }} />
+                    <path d={`M${p[0]} ${p[1] - 7} A7 7 0 0 1 ${p[0]} ${p[1] + 7} Z`} style={{ fill: colB }} />
+                  </>
+                ) : (
+                  <circle cx={p[0]} cy={p[1]} r={7} style={{ fill: m.a ? colA : colB }} />
+                )}
+                <circle cx={p[0]} cy={p[1]} r={on ? 9.5 : 7} className={`lv-ring lv-gate-ring ${on ? "lv-ring-on" : ""}`} />
+                <text x={p[0]} y={p[1] + 3.6} className="lv-gate-num lv-gate-on">
+                  {g}
+                </text>
+              </g>
             );
-          const pick: Pick = { kind: "gate", gate: g };
-          const on = samePick(picked, pick);
-          const who = m.a && m.b ? `${names[0]} and ${names[1]}` : m.a ? names[0] : names[1];
-          return (
-            <g
-              key={g}
-              role="button"
-              tabIndex={0}
-              aria-pressed={on}
-              aria-label={`Gate ${g}, ${who}`}
-              className="lv-hit"
-              onClick={() => onPick(pick)}
-              onKeyDown={keyed(() => onPick(pick))}
-              data-gate={g}
-            >
-              <circle cx={p[0]} cy={p[1]} r={11} className="lv-gate-hit" />
-              {m.a && m.b ? (
-                <>
-                  <path d={`M${p[0]} ${p[1] - 7} A7 7 0 0 0 ${p[0]} ${p[1] + 7} Z`} style={{ fill: colA }} />
-                  <path d={`M${p[0]} ${p[1] - 7} A7 7 0 0 1 ${p[0]} ${p[1] + 7} Z`} style={{ fill: colB }} />
-                </>
-              ) : (
-                <circle cx={p[0]} cy={p[1]} r={7} style={{ fill: m.a ? colA : colB }} />
-              )}
-              <circle cx={p[0]} cy={p[1]} r={on ? 9.5 : 7} className={`lv-ring lv-gate-ring ${on ? "lv-ring-on" : ""}`} />
-              <text x={p[0]} y={p[1] + 2.5} className="lv-gate-num lv-gate-on" aria-hidden="true">
-                {g}
-              </text>
-            </g>
-          );
-        })}
+          })}
+        </g>
       </svg>
       <p className="lv-legend" aria-hidden="true">
         <span>
@@ -248,3 +249,111 @@ export function Bodygraph({ mode, marks, centers, channels, picked, onPick, name
     </div>
   );
 }
+
+/* ---------------- the words beside the drawing ---------------- */
+
+export interface Chip {
+  pick: Pick;
+  /** what the button shows */
+  label: string;
+  /** what a screen reader hears */
+  aria: string;
+  /** whose: the first mark, the second, both, or neither (a center or a channel) */
+  tone: "a" | "b" | "ab" | "none";
+}
+
+export interface ChipGroup {
+  label: string;
+  chips: Chip[];
+  /** said when the group is empty */
+  none?: string;
+  /** shown without its label above it */
+  bare?: boolean;
+}
+
+/**
+ * What the chosen part means, and under it the buttons for the chosen
+ * center's gates and channels: each one a full sized target, so on a phone a
+ * finger never has to find a 14 unit stone.
+ */
+export function ExplainPanel({ title, text, groups, picked, onPick, colours }: { title: string; text: string[]; groups: ChipGroup[]; picked: Pick | null; onPick: (p: Pick) => void; colours: [string, string] }) {
+  return (
+    <div className="lv-explain" data-explain>
+      <div aria-live="polite">
+        <p className="lv-explain-title">{title}</p>
+        {text.map((t, i) => (
+          <p key={i} className="m-0">
+            {t}
+          </p>
+        ))}
+      </div>
+      {groups.map((g) =>
+        g.chips.length || g.none ? (
+          <div key={g.label} className="lv-chips-group">
+            {g.bare ? null : <p className="lv-eyebrow">{g.label}</p>}
+            {g.chips.length ? (
+              <ul className="lv-chips" aria-label={g.label}>
+                {g.chips.map((c) => {
+                  const on = samePick(picked, c.pick);
+                  return (
+                    <li key={c.label}>
+                      <button
+                        type="button"
+                        className={`lv-chip-btn ${on ? "lv-chip-on" : ""}`}
+                        aria-pressed={on}
+                        aria-label={c.aria}
+                        onClick={() => onPick(c.pick)}
+                        data-chip={c.pick.kind}
+                        data-chip-of={c.pick.kind === "gate" ? c.pick.gate : c.pick.kind === "channel" ? c.pick.id : c.pick.center}
+                      >
+                        {c.tone !== "none" ? (
+                          <i
+                            aria-hidden="true"
+                            className="lv-chip-dot"
+                            style={{ background: c.tone === "ab" ? `linear-gradient(90deg, ${colours[0]} 50%, ${colours[1]} 50%)` : c.tone === "a" ? colours[0] : colours[1] }}
+                          />
+                        ) : null}
+                        {c.label}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="lv-hint m-0">{g.none}</p>
+            )}
+          </div>
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+/** The buttons for one center: back to the center itself, its held gates, and the active channels through it. */
+export function centerChips(opts: {
+  home: Center;
+  picked: Pick | null;
+  gates: { gate: number; theme: string; tone: "a" | "b" | "ab"; who: string }[];
+  channels: { id: string; title: string; note?: string }[];
+}): ChipGroup[] {
+  const name = CENTER_NAMES[opts.home];
+  const out: ChipGroup[] = [];
+  if (!samePick(opts.picked, { kind: "center", center: opts.home }))
+    out.push({ label: CHARTS.backToCenter(name), bare: true, chips: [{ pick: { kind: "center", center: opts.home }, label: CHARTS.backToCenter(name), aria: CHARTS.backToCenter(name), tone: "none" }] });
+  out.push({
+    label: CHARTS.gatesHere(name),
+    none: CHARTS.noGatesHere,
+    chips: opts.gates.map((g) => ({ pick: { kind: "gate", gate: g.gate }, label: CHARTS.gateChip(g.gate, g.theme), aria: `${CHARTS.gateTitle(g.gate, g.theme)}, ${g.who}`, tone: g.tone })),
+  });
+  if (opts.channels.length)
+    out.push({
+      label: CHARTS.channelsHere(name),
+      chips: opts.channels.map((c) => {
+        const [a, b] = c.id.split("-").map(Number);
+        return { pick: { kind: "channel", id: c.id }, label: CHARTS.channelChip(a, b, c.title), aria: `${CHARTS.channelTitle(a, b, c.title)}${c.note ? `, ${c.note}` : ""}`, tone: "none" };
+      }),
+    });
+  return out;
+}
+
+export const COLOURS = { one: ["var(--lv-personality)", "var(--lv-design)"] as [string, string], pair: ["var(--lv-you)", "var(--lv-them)"] as [string, string] };

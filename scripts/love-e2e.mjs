@@ -3,8 +3,10 @@
  *
  * Two partners, each in their own browser (one on a desktop, one on an
  * emulated iPhone 13), each enter an invented birth on their own screen. Then
- * every part of the charts is pressed: the tabs, the bodygraph (by tap and by
- * keyboard), the 26 places in the sky, the cards that turn over, the two of
+ * every part of the charts is pressed: the tabs, the bodygraph (a center by
+ * tap and by keyboard, then its gates and channels from the buttons beside
+ * it, measured on the phone: every target 24px or more, none overlapping),
+ * the 26 places in the sky, the cards that turn over, the two of
  * you together with its six lines and its findings, the practical topics and
  * the deck of things to try, and the credits with Sources behind a control.
  * Each screen gets axe and, on the phone, the sideways scroll check. Last, one
@@ -43,6 +45,40 @@ async function scan(page, label) {
 function cleanWords(said, where) {
   for (const bad of [/is said to/, /In Human Design, /, /not my claim/, /\b(health|healing|prosperity|money|income|wealth)\b/i, /\bgift/i])
     must(!bad.test(said), `${where}: the charts say ${said.match(new RegExp(`.{0,40}${bad.source}.{0,40}`, bad.flags))?.[0]}`);
+}
+
+/** What a screen reader hears inside a part of the page: every aria-label in it, and its own. */
+async function heard(loc) {
+  const own = (await loc.getAttribute("aria-label")) ?? "";
+  return [own, ...(await loc.locator("[aria-label]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? "")))].join(" | ");
+}
+
+/** Press centers until one lists gates to choose; return that center's name, or null. */
+async function centerWithGates(page, panel) {
+  for (const c of ["Sacral", "Throat", "G", "Spleen", "SolarPlexus", "Root", "Ajna", "Head", "Heart"]) {
+    await press(page, panel.locator(`[data-center='${c}']`));
+    if (await panel.locator("[data-explain] [data-chip='gate']").count()) return c;
+  }
+  return null;
+}
+
+/** Every tap target in a drawing and its panel, at least 24px each way, and no two overlapping. */
+async function targetsFit(panel) {
+  const boxes = await panel.locator(".lv-graph-wrap").evaluate((wrap) =>
+    Array.from(wrap.querySelectorAll("[role='button'], button, a, summary")).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { name: el.getAttribute("aria-label") || el.textContent?.trim().slice(0, 30), x: r.left, y: r.top, w: r.width, h: r.height };
+    }),
+  );
+  must(boxes.length >= 10, `only ${boxes.length} targets were measured`);
+  for (const b of boxes) must(b.w >= 24 && b.h >= 24, `"${b.name}" is ${b.w.toFixed(1)} by ${b.h.toFixed(1)}px`);
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      must(!(w > 0.5 && h > 0.5), `"${a.name}" and "${b.name}" overlap by ${w.toFixed(1)} by ${h.toFixed(1)}px`);
+    }
+  return boxes.length;
 }
 
 /** Fill the birth form with an invented birth and keep it; take the first window if asked. */
@@ -92,34 +128,51 @@ async function walkMine(page, charts, tag) {
     const held = await panel.locator("[data-gate]").count();
     must(held >= 8 && held <= 26, `the bodygraph marks ${held} gates`);
     cleanWords(said, tag);
+    cleanWords(await heard(panel), `${tag} (what a screen reader hears)`);
     await shot(page, "my-chart", panel);
     await scan(page, `${tag} my chart`);
   });
-  await check(`${tag}: tapping a center, a gate and a channel says what each is, for me`, page, async () => {
+  await check(`${tag}: tapping a center says what it is and lists its gates and channels; each of those says what it is, for me`, page, async () => {
     const explain = panel.locator("[data-explain]");
     await press(page, panel.locator("[data-center='G']"));
     await until(async () => /^G, (defined|open)/m.test(await explain.innerText()), 4000, "the G center's words");
     must(/(Defined|Open) in you/.test(await explain.innerText()), "the center's words are not said to me");
-    const gate = panel.locator("[data-gate]").first();
-    await press(page, gate);
-    await until(async () => /^Gate \d+: /m.test(await explain.innerText()), 4000, "a gate's words");
+    const home = await centerWithGates(page, panel);
+    must(home, "no center lists a gate to choose");
+    const chip = explain.locator("[data-chip='gate']").first();
+    const g = await chip.getAttribute("data-chip-of");
+    await press(page, chip);
+    await until(async () => new RegExp(`^Gate ${g}: `, "m").test(await explain.innerText()), 4000, "a gate's words");
     must(/In your (Head|Ajna|Throat|G|Heart|Spleen|Solar Plexus|Sacral|Root), on the side/.test(await explain.innerText()), "the gate does not say where it sits in me");
-    const ch = panel.locator("[data-channel]").first();
+    must(/It (is one end of|sits in \d channels:) the channel of/.test(await explain.innerText()), "the gate does not name its channels");
+    must((await chip.getAttribute("aria-pressed")) === "true", "the chosen gate's button is not marked as chosen");
+    must((await explain.locator("[data-chip='center']").count()) === 1, "no way back to the center from its gate");
+    const ch = explain.locator("[data-chip='channel']").first();
     if (await ch.count()) {
       await press(page, ch);
       await until(async () => /^Channel \d+ to \d+: /m.test(await explain.innerText()), 4000, "a channel's words");
     }
-    await shot(page, "tapped", explain);
+    await shot(page, "tapped", panel.locator(".lv-graph-wrap"));
   });
   await check(`${tag}: the bodygraph works by keyboard: Tab reaches a center and Enter explains it`, page, async () => {
     if (page.__phone) return; // a phone has no Tab key; the desktop partner covers it
     const explain = panel.locator("[data-explain]");
-    await panel.locator("[data-center='Root']").focus();
+    await panel.locator("[data-center='Sacral']").focus();
     await page.keyboard.press("Enter");
-    await until(async () => /^Root, /m.test(await explain.innerText()), 4000, "the Root's words after Enter");
+    await until(async () => /^Sacral, /m.test(await explain.innerText()), 4000, "the Sacral's words after Enter");
     await page.keyboard.press("Tab");
     const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
-    must(/center|Gate|Channel/.test(focused), `Tab moved to "${focused}", not the next part of the drawing`);
+    must(/^Root center, (defined|open) in you$/.test(focused), `Tab moved to "${focused}", not the next center`);
+    // past the last center, Tab reaches the buttons for the chosen center's gates and channels
+    const first = explain.locator("button").first();
+    if (await first.count()) {
+      const which = `[data-chip='${await first.getAttribute("data-chip")}'][data-chip-of='${await first.getAttribute("data-chip-of")}']`;
+      await page.keyboard.press("Tab");
+      must(await first.evaluate((el) => el === document.activeElement), "Tab from the last center does not reach the center's buttons");
+      await page.keyboard.press("Enter");
+      // choosing a gate puts a button back to the center first, so find the chosen one by what it is
+      await until(async () => (await explain.locator(which).getAttribute("aria-pressed")) === "true", 3000, "Enter on a gate's button to choose it");
+    }
   });
   await check(`${tag}: all 26 places in the sky are listed, and one finds its gate on the drawing`, page, async () => {
     const d = panel.locator("details", { has: page.getByText("All 26 places in the sky") });
@@ -176,6 +229,11 @@ async function walkTogether(page, charts, tag, them) {
     const said = await panel.innerText();
     must(new RegExp(`${them}`).test(said), `the findings never name ${them}`);
     must(/Where you complete each other/.test(said) && /Still open in both of you/.test(said), "the groups are not named");
+    const labels = await panel.locator("[data-center]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+    for (const l of labels) must(new RegExp(`center, (defined in both of you|defined in you|defined in ${them}|defined only when you are together|open in both of you)$`).test(l ?? ""), `a center's label does not say whose: "${l}"`);
+    await press(page, panel.locator("[data-center='Sacral']"));
+    must(new RegExp(`^Sacral: (defined in both of you|defined in you|defined in ${them}|defined only when you are together|open in both of you)`, "m").test(await panel.locator("[data-explain]").innerText()), "the chosen center does not say whose it is");
+    cleanWords(await heard(panel), `${tag} together (what a screen reader hears)`);
     const show = panel.getByRole("button", { name: "Show me on the drawing" }).first();
     if (await show.count()) {
       await press(page, show);
@@ -304,13 +362,20 @@ if (ca && cb) {
   });
   await walkTogether(pb, cb, "phone", "Asha");
   await walkPractice(pb, cb, "phone", "Asha");
-  await check("phone: the drawing fits the screen and its stones are big enough to tap", pb, async () => {
-    await press(pb, tab(cb, "You"));
-    const svg = cb.locator("[data-panel='you'] .lv-graph-svg");
-    const box = await svg.boundingBox();
-    must(box && box.width <= 390 && box.width >= 280, `the drawing is ${box?.width}px wide`);
-    const hit = await cb.locator("[data-panel='you'] .lv-gate-hit").first().boundingBox();
-    must(hit && hit.width >= 18, `a gate's tap area is ${hit?.width}px`);
+  await check("phone: the drawing fills the screen, its numbers are legible, and every tap target is 24px or more with none overlapping", pb, async () => {
+    for (const [name, key] of [["You", "you"], ["Asha", "them"], ["Together", "together"]]) {
+      await press(pb, tab(cb, name));
+      const panel = cb.locator(`[data-panel='${key}']`);
+      const box = await panel.locator(".lv-graph-svg").boundingBox();
+      must(box && box.width <= 390 && box.width >= 300, `${name}: the drawing is ${box?.width}px wide`);
+      // a gate number's rendered size, read from the drawing's own scale
+      const px = await panel.locator(".lv-gate-num").first().evaluate((t) => parseFloat(getComputedStyle(t).fontSize) * (t.ownerSVGElement.getBoundingClientRect().width / t.ownerSVGElement.viewBox.baseVal.width));
+      must(px >= 10, `${name}: gate numbers are ${px.toFixed(1)}px`);
+      must(await centerWithGates(pb, panel), `${name}: no center lists a gate`);
+      const n = await targetsFit(panel);
+      if (name === "You") await shot(pb, "graph-targets", panel.locator(".lv-graph-wrap"));
+      console.log(`    ${name}: ${n} targets, numbers at ${px.toFixed(1)}px, drawing ${box.width.toFixed(0)}px wide`);
+    }
   });
 }
 

@@ -92,6 +92,38 @@ describe("two charts together, by construction", () => {
     expect(together(f).channels).toEqual([]);
   });
 
+  it("a gate in three channels names all three, and says which of them one person has whole", () => {
+    // A holds 34 and 57: 34-57 whole; 10 and 20, the far ends of 34's other two channels, are open
+    const f = pairFacts(made([34, 57]), null, { solo: true });
+    const g34 = f.people[0].gates.find((g) => g.gate === 34)!.about;
+    expect(g34).toContain("It sits in 3 channels: the channel of busy now (34 to 20), the channel of living one's convictions (34 to 10) and the channel of instinct and strength (34 to 57).");
+    expect(g34).toMatch(/\(34 to 57\)\./);
+    expect(g34).toMatch(/You have the channel of [^.]+ whole\./);
+    expect(g34).toContain("For the others, the far end (gates 20 and 10) is open in you");
+    // a gate with one channel, its far end not held
+    const f2 = pairFacts(made([26]), null, { solo: true });
+    expect(f2.people[0].gates.find((g) => g.gate === 26)!.about).toContain(
+      "It is one end of the channel of passing on what works (26 to 44). The far end, gate 44, is open in you: someone who holds it completes the channel with you.",
+    );
+    // said of a partner, by name
+    const f3 = pairFacts(made([1]), made([20, 57]), { theirName: "Robin" });
+    const r20 = f3.people[1].gates.find((g) => g.gate === 20)!.about;
+    expect(r20).toContain("Robin has the channel of the inner voice spoken whole.");
+    expect(r20).toContain("is open in Robin");
+  });
+
+  it("a gate the two of them hold says, for every channel it sits in, what the two of them have of it", () => {
+    // A holds 34; Robin holds 20 and 10 (so Robin has 10-20 whole): 34 completes 20-34 and 10-34 together, and 34-57 stays open
+    const f = pairFacts(made([34]), made([20, 10]), { theirName: "Robin" });
+    const g34 = together(f).gates.find((g) => g.gate === 34)!.about;
+    expect(g34).toContain("It sits in 3 channels.");
+    expect(g34).toContain("The channel of busy now (34 to 20): you complete it together (your gate 34, Robin's gate 20).");
+    expect(g34).toContain("The channel of living one's convictions (34 to 10): you complete it together (your gate 34, Robin's gate 10).");
+    expect(g34).toMatch(/\(34 to 57\): its far end, gate 57, is open in both of you\./);
+    const g10 = together(f).gates.find((g) => g.gate === 10)!.about;
+    expect(g10).toMatch(/\(10 to 20\): Robin has it whole\./);
+  });
+
   it("the six lines: which each brings, which they share, which stay open", () => {
     const f = pairFacts(made([1], [], [2, 5]), made([2], [], [1, 3]), { theirName: "Robin" });
     const t = together(f);
@@ -227,5 +259,46 @@ describe("every word the facts say", () => {
     expect(f.people[0].typeAbout).toMatch(/^You are an? /);
     expect(f.people[1].typeAbout).toMatch(/^Robin is an? /);
     expect(f.people[1].practice.find((p) => p.key === "tired")!.text).toContain("If you notice");
+  });
+
+  it("never says you of the partner: on the partner's chart, a sentence with you in it names the partner too", () => {
+    const slips = new Set<string>();
+    let seen = 0;
+    for (let i = 0; i + 1 < skies.length; i++) {
+      const robin = pairFacts(skies[i], skies[i + 1], { theirName: "Robin" }).people[1];
+      for (const s of ourWords({ ...robin } as unknown as PairFacts)) {
+        // quoted speech is one sentence with what is around it
+        for (const sentence of s.split(/(?<=[.?:;])\s+(?=[A-Z])/)) {
+          seen++;
+          if (/\b(you|your|yours|yourself)\b/i.test(sentence) && !sentence.includes("Robin")) slips.add(sentence);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(5000);
+    expect(Array.from(slips)).toEqual([]);
+  });
+
+  it("ties the two weekly ideas everyone gets to these two charts: whose clarity comes sooner, and the partner's Radiance", () => {
+    const f = pairFacts(skies[0], skies[1], { theirName: "Robin" });
+    const [a, b] = f.people;
+    const made = f.together!.tries.find((t) => t.startsWith("Make something small by hand"))!;
+    const lwA = a.spheres.find((s) => s.sphere === "lifesWork")!, lwB = b.spheres.find((s) => s.sphere === "lifesWork")!;
+    expect(made).toContain(`gate ${lwA.gate}`);
+    expect(made).toContain(`gate ${lwB.gate}`);
+    expect(made).toMatch(/You go first|Robin goes first|on the same day/);
+    expect(made).not.toMatch(/books tell|three day/);
+    const evening = f.together!.tries.find((t) => t.startsWith("Each evening"))!;
+    const rad = b.spheres.find((s) => s.sphere === "radiance")!;
+    expect(evening).toContain(`Robin's Radiance is line ${rad.line}, the ${rad.hd}`);
+    expect(evening).not.toMatch(/at their deepest/);
+    // and over many pairs, neither line reads the same for every couple
+    const evenings = new Set<string>(), makes = new Set<string>();
+    for (let i = 0; i + 1 < skies.length; i += 2) {
+      const t = pairFacts(skies[i], skies[i + 1], { theirName: "Robin" }).together!.tries;
+      evenings.add(t.find((x) => x.startsWith("Each evening"))!);
+      makes.add(t.find((x) => x.startsWith("Make something"))!);
+    }
+    expect(evenings.size).toBeGreaterThanOrEqual(6);
+    expect(makes.size).toBeGreaterThan(40);
   });
 });

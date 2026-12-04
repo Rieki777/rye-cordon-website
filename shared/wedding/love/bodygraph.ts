@@ -7,7 +7,9 @@
  * bottom. Each gate sits on the edge of its own center facing the center its
  * channel leads to, so every channel can be drawn as one soft line between two
  * gate points. Pure numbers: server/wedding/loveBodygraph.test.ts checks that
- * every gate of ./geneKeys.ts CENTERS has a point inside its own center.
+ * every gate of ./geneKeys.ts CENTERS has a point inside its own center, and
+ * that no two centers' boxes touch, since a center is what a finger taps: the
+ * gates inside it are then chosen from a list beside the drawing.
  */
 
 import type { Center } from "./geneKeys";
@@ -22,7 +24,7 @@ export const CENTER_SHAPES: Record<Center, readonly Pt[]> = {
   Ajna: [[122, 100], [198, 100], [160, 160]],
   Throat: [[124, 176], [196, 176], [196, 248], [124, 248]],
   G: [[160, 262], [194, 300], [160, 338], [126, 300]],
-  Heart: [[232, 302], [262, 352], [202, 352]],
+  Heart: [[232, 290], [262, 340], [202, 340]],
   Spleen: [[20, 348], [82, 390], [20, 432]],
   SolarPlexus: [[300, 348], [300, 432], [238, 390]],
   Sacral: [[128, 372], [192, 372], [192, 434], [128, 434]],
@@ -54,7 +56,7 @@ export const GATE_POINTS: Record<number, Pt> = {
   // G
   1: [160, 271], 7: [146, 285], 13: [174, 285], 10: [134, 300], 25: [186, 300], 15: [146, 315], 46: [174, 315], 2: [160, 329],
   // Heart
-  21: [232, 316], 51: [220, 330], 26: [212, 346], 40: [251, 346],
+  21: [232, 304], 51: [220, 318], 26: [212, 334], 40: [251, 334],
   // Spleen: the upper edge toward the Throat and the Heart, the lower edge toward the Root
   48: along(S.Spleen, 0, 1, 0.14), 57: along(S.Spleen, 0, 1, 0.38), 44: along(S.Spleen, 0, 1, 0.62), 50: along(S.Spleen, 0, 1, 0.86),
   32: along(S.Spleen, 1, 2, 0.25), 28: along(S.Spleen, 1, 2, 0.5), 18: along(S.Spleen, 1, 2, 0.75),

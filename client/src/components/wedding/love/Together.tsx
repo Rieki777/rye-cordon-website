@@ -7,11 +7,10 @@
  * comes from shared/wedding/love/facts.ts (`pairFacts`).
  */
 
-import { useState } from "react";
-import type { Center } from "@shared/wedding/love/geneKeys";
+import { CENTER_NAMES, centerOf, type Center } from "@shared/wedding/love/geneKeys";
 import type { Finding, TogetherFacts } from "@shared/wedding/love/facts";
 import { CHARTS } from "@shared/wedding/love/copy";
-import { Bodygraph, pickAndShow, type CenterState, type Mark, type Pick } from "./Bodygraph";
+import { Bodygraph, COLOURS, ExplainPanel, centerChips, pickAndShow, useGraphPick, type CenterState, type Mark, type Pick } from "./Bodygraph";
 import { FlipCard } from "./Person";
 
 const GROUPS: { id: string; kinds: Finding["kind"][] }[] = [
@@ -28,16 +27,17 @@ function pickOf(f: Finding): Pick | null {
 }
 
 export function TogetherView({ t, theirName }: { t: TogetherFacts; theirName: string }) {
-  const [picked, setPicked] = useState<Pick | null>(null);
+  const { picked, home, pick } = useGraphPick();
   const marks: Record<number, Mark> = {};
   for (const g of t.gates) marks[g.gate] = { a: g.you, b: g.them };
   const centers = Object.fromEntries(t.centers.map((c) => [c.center, c.state])) as Record<Center, CenterState>;
+  const whose = (c: Center) => CHARTS.pairCenterState(t.centers.find((x) => x.center === c)!.state, theirName);
 
   const explain = (): { title: string; text: string } => {
-    if (!picked) return { title: CHARTS.tapTitle, text: CHARTS.tapPairLead };
+    if (!picked) return { title: CHARTS.tapTitle, text: CHARTS.tapPairLead(theirName) };
     if (picked.kind === "center") {
       const c = t.centers.find((x) => x.center === picked.center)!;
-      return { title: c.name, text: c.about };
+      return { title: CHARTS.pairCenterTitle(c.name, whose(c.center)), text: c.about };
     }
     if (picked.kind === "channel") {
       const c = t.channels.find((x) => x.id === picked.id)!;
@@ -47,9 +47,19 @@ export function TogetherView({ t, theirName }: { t: TogetherFacts; theirName: st
     return { title: CHARTS.gateTitle(g.gate, g.theme), text: g.about };
   };
   const ex = explain();
+  const groups = home
+    ? centerChips({
+        home,
+        picked,
+        gates: t.gates
+          .filter((g) => centerOf(g.gate) === home)
+          .map((g) => ({ gate: g.gate, theme: g.theme, tone: g.you && g.them ? ("ab" as const) : g.you ? ("a" as const) : ("b" as const), who: g.you && g.them ? "both of you" : g.you ? "you" : theirName })),
+        channels: t.channels.filter((c) => c.centers.includes(home)).map((c) => ({ id: c.id, title: c.title, note: c.kind === "completed" ? "made together" : undefined })),
+      })
+    : [];
 
   const show = (p: Pick) => {
-    setPicked(p);
+    pick(p);
     document.getElementById("love-pair-graph")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
 
@@ -85,7 +95,7 @@ export function TogetherView({ t, theirName }: { t: TogetherFacts; theirName: st
 
       <section aria-label={CHARTS.pairGraphTitle}>
         <h4 className="lv-h">{CHARTS.pairGraphTitle}</h4>
-        <p className="lv-hint">{CHARTS.pairGraphLead}</p>
+        <p className="lv-hint">{CHARTS.pairGraphLead(theirName)}</p>
         <div className="lv-graph-wrap" id="love-pair-graph">
           <Bodygraph
             mode="pair"
@@ -93,14 +103,13 @@ export function TogetherView({ t, theirName }: { t: TogetherFacts; theirName: st
             centers={centers}
             channels={t.channels.map((c) => ({ id: c.id, together: c.kind === "completed" }))}
             picked={picked}
-            onPick={(p) => pickAndShow(p, setPicked)}
+            home={home}
+            onPick={(p) => pickAndShow(p, pick)}
             names={[CHARTS.whose.mine, theirName]}
+            centerLabel={(c) => `${CENTER_NAMES[c]} center, ${whose(c)}`}
             title={CHARTS.pairGraphTitle}
           />
-          <div className="lv-explain" aria-live="polite" data-explain>
-            <p className="lv-explain-title">{ex.title}</p>
-            <p className="m-0">{ex.text}</p>
-          </div>
+          <ExplainPanel title={ex.title} text={[ex.text]} groups={groups} picked={picked} onPick={pick} colours={COLOURS.pair} />
         </div>
       </section>
 
