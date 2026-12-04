@@ -39,6 +39,17 @@ export interface BodygraphProps {
 export const samePick = (p: Pick | null, q: Pick) =>
   !!p && p.kind === q.kind && (p.kind === "center" ? p.center === (q as typeof p).center : p.kind === "gate" ? p.gate === (q as typeof p).gate : p.id === (q as typeof p).id);
 
+/** Choose a part of the drawing; on a narrow screen, where the words sit below the drawing, bring them into view. */
+export function pickAndShow(p: Pick, set: (p: Pick) => void) {
+  set(p);
+  if (typeof window === "undefined" || window.innerWidth >= 720) return;
+  window.requestAnimationFrame(() => {
+    // the one drawing on screen is in the panel that is not hidden (the solo chart has the same panels)
+    const el = document.querySelector(".lv-panel:not([hidden]) [data-explain]");
+    el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+}
+
 const FILL: Record<Center, string> = {
   Head: "#f2d27a", Ajna: "#a9c48f", Throat: "#d9b98c", G: "#f2d27a", Heart: "#e3a08a", Spleen: "#d9b98c", SolarPlexus: "#d9b98c", Sacral: "#e3a08a", Root: "#d9b98c",
 };

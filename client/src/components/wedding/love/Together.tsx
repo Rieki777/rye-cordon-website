@@ -11,7 +11,7 @@ import { useState } from "react";
 import type { Center } from "@shared/wedding/love/geneKeys";
 import type { Finding, TogetherFacts } from "@shared/wedding/love/facts";
 import { CHARTS } from "@shared/wedding/love/copy";
-import { Bodygraph, type CenterState, type Mark, type Pick } from "./Bodygraph";
+import { Bodygraph, pickAndShow, type CenterState, type Mark, type Pick } from "./Bodygraph";
 import { FlipCard } from "./Person";
 
 const GROUPS: { id: string; kinds: Finding["kind"][] }[] = [
@@ -93,7 +93,7 @@ export function TogetherView({ t, theirName }: { t: TogetherFacts; theirName: st
             centers={centers}
             channels={t.channels.map((c) => ({ id: c.id, together: c.kind === "completed" }))}
             picked={picked}
-            onPick={setPicked}
+            onPick={(p) => pickAndShow(p, setPicked)}
             names={[CHARTS.whose.mine, theirName]}
             title={CHARTS.pairGraphTitle}
           />

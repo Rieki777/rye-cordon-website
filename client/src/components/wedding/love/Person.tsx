@@ -11,7 +11,7 @@ import type { Center } from "@shared/wedding/love/geneKeys";
 import { BODIES } from "@shared/wedding/love/geneKeys";
 import { bodyName, type GateFact, type LineFact, type PersonFacts, type SphereFact } from "@shared/wedding/love/facts";
 import { CHARTS } from "@shared/wedding/love/copy";
-import { Bodygraph, samePick, type CenterState, type Mark, type Pick } from "./Bodygraph";
+import { Bodygraph, pickAndShow, samePick, type CenterState, type Mark, type Pick } from "./Bodygraph";
 
 /* ---------------- a card to turn over ---------------- */
 
@@ -198,7 +198,7 @@ export function PersonView({ person, note, children }: { person: PersonFacts; no
             centers={centers}
             channels={person.channels.map((c) => ({ id: c.id }))}
             picked={picked}
-            onPick={setPicked}
+            onPick={(p) => pickAndShow(p, setPicked)}
             names={[CHARTS.sideNames[0], CHARTS.sideNames[1]]}
             title={CHARTS.graphTitle(you, person.name)}
           />

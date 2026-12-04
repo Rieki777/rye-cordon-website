@@ -8,7 +8,7 @@
 
 .lv-root {
   --lv-personality: #2b2419;
-  --lv-design: #b4553a;
+  --lv-design: #a14a31;
   --lv-you: #2f5236;
   --lv-them: #b8741a;
   --lv-you-wash: #cfe0c3;
@@ -231,7 +231,7 @@
   align-self: flex-end;
   font-family: var(--wr-hand);
   font-size: 1.05rem;
-  color: var(--wr-gold);
+  color: #8a5410;
 }
 @media (prefers-reduced-motion: reduce) {
   .lv-flip-inner {
@@ -512,6 +512,19 @@
 .lv-line {
   min-height: 0;
 }
+/* a line swaps its face in place: the card is only as tall as the side showing */
+.lv-line .lv-flip-inner,
+.lv-line.lv-flip-over .lv-flip-inner,
+.lv-line .lv-back {
+  transform: none;
+}
+.lv-line .lv-back,
+.lv-line.lv-flip-over .lv-front {
+  display: none;
+}
+.lv-line.lv-flip-over .lv-back {
+  display: flex;
+}
 .lv-line .lv-face {
   min-height: 4.2rem;
 }
@@ -612,8 +625,8 @@
   min-height: 40px;
 }
 .lv-topics .lv-tab[aria-selected="true"] {
-  background: var(--lv-them);
-  border-color: var(--lv-them);
+  background: #8a5410;
+  border-color: #8a5410;
 }
 .lv-points {
   display: flex;

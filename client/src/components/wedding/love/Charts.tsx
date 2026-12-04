@@ -507,6 +507,11 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
           { id: "practice", label: CHARTS.tabPractice },
         ]}
       />
+      {!births[them] ? (
+        <p className="lv-hint" data-love-waiting>
+          {CHARTS.notYet(theirName)}
+        </p>
+      ) : null}
       <Panel id="you" chosen={tab}>
         <h3 className="sr-only">{CHARTS.whose.mine}</h3>
         <Mine birth={births[me]} solo={false} person={mine} />
@@ -520,7 +525,7 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
             <p className="wr-error m-0">{CHARTS.badDate}</p>
           )
         ) : (
-          <p className="lv-hint">{CHARTS.notYet(theirName)}</p>
+          <p className="lv-hint">{CHARTS.notYetShort(theirName)}</p>
         )}
       </Panel>
       <Panel id="together" chosen={tab}>
