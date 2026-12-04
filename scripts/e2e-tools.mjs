@@ -404,8 +404,11 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const [it] = await newItems(ctx, sid, before, 1, "the typed area to be stored");
       must(Math.abs(it.area.w - 12) <= 0.05, `12 typed for its width, and it is ${it.area.w} m wide`);
       must(it.area.h <= l.depthM && it.area.h >= 1.5, `5000 typed for its length on land ${l.depthM} m deep, and it is ${it.area.h} m long`);
-      const s1 = await said(page);
-      must(new RegExp(`${it.area.h} meters long`).test(s1), `the length was brought inside the land without a word: the line says "${s1}"`);
+      // the line is written once the page hears back, which can be a moment after the server has the area
+      const told = new RegExp(`${it.area.h} meters long`);
+      await until(async () => told.test(await said(page)), WAIT, "the line to say how long the area was made").catch(async () => {
+        throw new Error(`the length was brought inside the land without a word: the line says "${await said(page)}"`);
+      });
       await onMap(page, it.id);
     } finally {
       await putBack(ctx, sid, before);
