@@ -875,7 +875,7 @@ async function weddingY() {
     await pa.emulateMedia({ media: "screen" });
   });
 
-  await check("lane 5: Y (already together) meets the starters on its empty design, begins from A full hectare, is told when a call fails part way and finishes it, and its things are gifts", pa, async () => {
+  await check("lane 5: Y (already together) meets the starters on its empty design, begins from A full hectare, is told when a call fails part way (the books and bare land wait meanwhile) and finishes it, and its things are gifts", pa, async () => {
     await goStage(pa, "design");
     const card = await lane5Starters(pa);
     // the hectare: the API setup after this places a tree 40 m in, which a smaller land would not hold
@@ -899,6 +899,17 @@ async function weddingY() {
     const half = (await viewOf(A.ctx, made.sid)).plan;
     must(half.land.widthM > 90 && half.items.length === 0, `the design is not the half laid hectare the notice describes: ${half.land.widthM} m, ${half.items.length} things`);
     must((await pa.locator("section[aria-labelledby=start-starters]").count()) === 1, "the starters left the page before the person was told");
+    // while it waits stopped, the books' layout and bare land are out of play: pressed anyway, nothing is added and the notice stays
+    for (const name of ["Start from the layout in the books", "Start with bare land"]) {
+      const b = pa.getByRole("button", { name, exact: true });
+      must(await b.isDisabled(), `"${name}" can still be pressed while the starter waits`);
+      await b.click({ force: true });
+    }
+    await pa.waitForTimeout(1500);
+    const still = (await viewOf(A.ctx, made.sid)).plan;
+    must(still.items.length === 0, `pressing the books' layout or bare land during a stopped run added ${still.items.length} things`);
+    must(await stopped.isVisible(), "the stopped notice went away when bare land or the books' layout was pressed");
+    must((await pa.locator("[data-start-held]").count()) === 2, "the books' layout and bare land do not say why they wait");
     await press(pa, stopped.getByRole("button", { name: "Finish laying it out", exact: true }));
     await pa.getByRole("group", { name: "See the design as" }).waitFor({ timeout: 15000 });
 

@@ -57,6 +57,8 @@ export interface StarterRun {
   steps: Step[];
   next: number;
   state: "running" | "failed";
+  /** it stopped because a call did not answer in time, not because one was refused */
+  silent?: boolean;
 }
 const runs = new Map<string, StarterRun>();
 const listeners = new Set<() => void>();
@@ -79,23 +81,76 @@ export function useStarterRun(planId: string): StarterRun | null {
 /** True while a starter is laying out on this design, or has stopped part way and the person has not yet said what to do. */
 export const useStarterRunHeld = (planId: string) => useStarterRun(planId) !== null;
 
-/** Lays the steps out from `from` on. Every step landed ends the run; a refused one keeps it, stopped, to be told. */
-export async function runStarter(planId: string, name: string, steps: Step[], from: number, act: (s: Step) => Promise<unknown>) {
-  if (runs.get(planId)?.state === "running") return;
-  setRun(planId, { name, steps, next: from, state: "running" });
-  const next = await sendSteps(steps, from, act, (n) => setRun(planId, { name, steps, next: n, state: "running" }));
-  setRun(planId, next >= steps.length ? null : { name, steps, next, state: "failed" });
+/** How long I wait for one call of a starter before I stop waiting and say so. 400 things is the most one call carries. */
+export const CALL_WAIT_MS = 45_000;
+const WAIT_WORDS = "45 seconds";
+
+/**
+ * A call that answers within `ms`, or null once `ms` has passed with no answer (`onSilent` hears that). It stops
+ * waiting; it does not take the call back, which may still land. The shared sender has no time limit for steps.
+ */
+export function withTimeLimit<T>(act: (s: Step) => Promise<T>, ms: number, onSilent: () => void): (s: Step) => Promise<T | null> {
+  return (s) =>
+    new Promise<T | null>((resolve) => {
+      let done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        done = true;
+        onSilent();
+        resolve(null);
+      }, ms);
+      act(s).then(
+        (r) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(r);
+        },
+        () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          resolve(null);
+        },
+      );
+    });
 }
+
+/** Lays the steps out from `from` on. Every step landed ends the run; a refused one, or one that never answers, keeps it, stopped, to be told. */
+export async function runStarter(planId: string, name: string, steps: Step[], from: number, act: (s: Step) => Promise<unknown>, waitMs = CALL_WAIT_MS) {
+  if (runs.get(planId)?.state === "running") return;
+  let silent = false;
+  setRun(planId, { name, steps, next: from, state: "running" });
+  const patient = withTimeLimit(act, waitMs, () => {
+    silent = true;
+  });
+  const next = await sendSteps(steps, from, patient, (n) => setRun(planId, { name, steps, next: n, state: "running" }));
+  setRun(planId, next >= steps.length ? null : { name, steps, next, state: "failed", ...(silent ? { silent: true } : {}) });
+}
+
+/** Said under the books' layout and bare land while a starter is laid out, or waits stopped part way. */
+export const STARTER_HELD = "This waits while a starter is laid out below. Once it is done, or you keep what is there, you can choose this instead.";
 /** The person has seen how a stopped run went and keeps the design as it is. */
 export const letRunGo = (planId: string) => setRun(planId, null);
 
-/** What a stopped run says: how far it got, in plain words. */
-export function stoppedWords(run: Pick<StarterRun, "name" | "steps" | "next">): { says: string; laid: number } {
+/**
+ * What a stopped run says: why it stopped, and how far it got, in plain words. `itemsNow` is how many things the
+ * design holds now: a run started again keeps the things laid before until its first item call lands.
+ */
+export function stoppedWords(run: Pick<StarterRun, "name" | "steps" | "next" | "silent">, itemsNow = 0): { says: string; laid: number } {
   const { laid, total } = laidSoFar(run.steps, run.next);
   const landDone = run.next > 0 && run.steps[0]?.step === "land.set";
-  if (laid > 0) return { laid, says: `I laid out ${laid} of the ${total} things in ${run.name}, then a call did not go through. The other ${total - laid} are not on your land yet.` };
-  if (landDone) return { laid, says: `Your land now has the size and shape of ${run.name}, but I could not lay out its things yet.` };
-  return { laid, says: `I could not lay out ${run.name} just now. Nothing on your design changed.` };
+  const why = run.silent ? `A call did not answer within ${WAIT_WORDS}, so I stopped waiting for it. It may still go through.` : "A call did not go through.";
+  const say = (state: string) => ({ laid, says: `${why} ${state}` });
+  if (laid > 0) return say(`I laid out ${laid} of the ${total} things in ${run.name}. The other ${total - laid} are not on your land yet.`);
+  if (itemsNow > 0) {
+    const before = `the ${itemsNow} ${itemsNow === 1 ? "thing" : "things"} laid out before`;
+    return landDone
+      ? say(`Your land has the size and shape of ${run.name}, and ${before} ${itemsNow === 1 ? "is" : "are"} still on it. The things of ${run.name} are not laid out yet.`)
+      : say(`Nothing changed: ${before} ${itemsNow === 1 ? "is" : "are"} still on your land.`);
+  }
+  if (landDone) return say(`Your land now has the size and shape of ${run.name}, but I could not lay out its things yet.`);
+  return say(`I could not lay out ${run.name} just now. Nothing on your design changed.`);
 }
 
 /** Said truthfully: the smallest map is five meters across, so a pot gets a small corner of it. */
@@ -128,11 +183,20 @@ export default function WeddingStarters() {
     else run(c);
   };
   const tiedBy = plan.land.fit ? "by your walk" : "by the picture under the map";
+  // on land that keeps its own size, every starter but the pot lays the same thing: say what, not which starter
+  const tiedSays = (st: Starter) => {
+    const n = laidSoFar(starterOnLandSteps(st, plan.land, kind), 0).total;
+    const what =
+      st.id === "pot"
+        ? "one tree in a pot and the plant at its feet"
+        : `the layout in the books for your land, ${n} things. The yard, the quarter acre and the hectare all lay this same layout here, since your land keeps its own size`;
+    return `Your land is tied to the real ground ${tiedBy}, so it keeps its own size and line. On it I lay ${what}. They are gifts your guests can bring.`;
+  };
   const starter = (st: Starter): Choice =>
     tied
       ? {
           name: st.name,
-          says: `Your land is tied to the real ground ${tiedBy}, so it keeps its own size and line, and I lay out the things of ${st.name} on it.`,
+          says: tiedSays(st),
           steps: () => starterOnLandSteps(st, plan.land, kind),
           onLand: true,
         }
@@ -265,7 +329,8 @@ const laidLine = (run: StarterRun) => {
 
 /** A run stopped part way: what happened, and the three ways on. */
 function Stopped({ run, trouble, onFinish, onAgain, onKeep }: { run: StarterRun; trouble: string; onFinish: () => void; onAgain: () => void; onKeep: () => void }) {
-  const { says, laid } = stoppedWords(run);
+  const { view } = useWedding();
+  const { says, laid } = stoppedWords(run, view.plan.items.length);
   const started = run.next > 0;
   return (
     <div data-starter-stopped role="alert">

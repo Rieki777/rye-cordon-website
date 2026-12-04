@@ -74,7 +74,7 @@ import CornerPanel from "./CornerPanel";
 import { cornerItem, cornersOf } from "./corner";
 import { WalkControls, useWalk, whereToPut } from "./WalkTool";
 import DetailSheet, { type SheetHeight } from "./DetailSheet";
-import WeddingStarters, { useStarterRunHeld } from "@/components/wedding/journey/WeddingStarters";
+import WeddingStarters, { STARTER_HELD, useStarterRunHeld } from "@/components/wedding/journey/WeddingStarters";
 import { PHONE_TABS, SIDE_TABS, TabBar, TabPanels, usePhoneTab, useSideTab, type PhoneTab, type SideTab } from "./StageTabs";
 import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
@@ -255,6 +255,13 @@ function Starting({ onBare }: { onBare: () => void }) {
   const c = STAGE_COPY.design;
   const kind = kindOf(view.plan);
   const words = wordsFor(kind);
+  // while a starter lays out, or waits stopped part way, these two would pile onto it: they wait until it is settled
+  const held = useStarterRunHeld(view.plan.id);
+  const heldLine = held ? (
+    <p className="wr-hint m-0" data-start-held>
+      {STARTER_HELD}
+    </p>
+  ) : null;
   return (
     <Page title={c.title} lead={`${c.lead} ${FOREST_START}`} hand={c.hand}>
       <div className="grid gap-4 md:grid-cols-2">
@@ -264,10 +271,11 @@ function Starting({ onBare }: { onBare: () => void }) {
           </h2>
           <p className="m-0 text-[var(--wr-soft)]">{words.booksHint}</p>
           <div>
-            <Button size="large" onClick={() => void act({ step: "item.addMany", items: startLayout(view.plan.land, kind) })}>
+            <Button size="large" disabled={held} onClick={() => void act({ step: "item.addMany", items: startLayout(view.plan.land, kind) })}>
               Start from the layout in the books
             </Button>
           </div>
+          {heldLine}
         </Card>
         <Card as="section" aria-labelledby="start-bare" className="flex flex-col gap-3">
           <h2 id="start-bare" className="m-0 text-xl font-medium">
@@ -275,10 +283,11 @@ function Starting({ onBare }: { onBare: () => void }) {
           </h2>
           <p className="m-0 text-[var(--wr-soft)]">An empty map. Place each tree, row and place yourselves.</p>
           <div>
-            <Button size="large" variant="outline" onClick={onBare}>
+            <Button size="large" variant="outline" disabled={held} onClick={onBare}>
               Start with bare land
             </Button>
           </div>
+          {heldLine}
         </Card>
         <WeddingStarters />
       </div>

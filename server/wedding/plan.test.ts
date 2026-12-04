@@ -3092,7 +3092,7 @@ describe("tiles from the map's own painting", () => {
 
 import { GUILD_POINTER, GUILD_STEP, itemTabs, noGuildLine } from "../../client/src/components/wedding/plan/ItemPanel";
 import { laidSoFar, landAsBegun, landTied, sendSteps, starterOnLandSteps, starterSteps } from "../../client/src/components/wedding/journey/newBody";
-import { letRunGo, runStarter, stoppedWords } from "../../client/src/components/wedding/journey/WeddingStarters";
+import { STARTER_HELD, letRunGo, runStarter, stoppedWords, withTimeLimit } from "../../client/src/components/wedding/journey/WeddingStarters";
 import { STARTERS, starterById, starterItems } from "../../shared/wedding/starters";
 import { defaultLand } from "../../shared/wedding/land";
 import { ROLE_KIND as LANE5_KIND, type Land } from "../../shared/wedding/types";
@@ -3255,11 +3255,58 @@ describe("lane 5: a starter that stops part way says so, and the young garden is
   it("tells the person how far it got, and never says nothing is lost once something changed", () => {
     const steps = [{ step: "land.set" }, { step: "items.replace", items: new Array(400).fill(0) }, { step: "item.addMany", items: new Array(50).fill(0) }] as unknown as Step[];
     const name = "A full hectare";
-    expect(stoppedWords({ name, steps, next: 0 }).says).toBe("I could not lay out A full hectare just now. Nothing on your design changed.");
-    expect(stoppedWords({ name, steps, next: 1 }).says).toBe("Your land now has the size and shape of A full hectare, but I could not lay out its things yet.");
+    expect(stoppedWords({ name, steps, next: 0 }).says).toBe("A call did not go through. I could not lay out A full hectare just now. Nothing on your design changed.");
+    expect(stoppedWords({ name, steps, next: 1 }).says).toBe("A call did not go through. Your land now has the size and shape of A full hectare, but I could not lay out its things yet.");
     const part = stoppedWords({ name, steps, next: 2 });
-    expect(part.says).toBe("I laid out 400 of the 450 things in A full hectare, then a call did not go through. The other 50 are not on your land yet.");
+    expect(part.says).toBe("A call did not go through. I laid out 400 of the 450 things in A full hectare. The other 50 are not on your land yet.");
     for (const n of [1, 2]) expect(stoppedWords({ name, steps, next: n }).says).not.toMatch(/nothing is lost|nothing on your design changed/i);
+    // started again over a partial layout and refused before its first item call: the things laid before are still there
+    expect(stoppedWords({ name, steps, next: 1 }, 400).says).toBe(
+      "A call did not go through. Your land has the size and shape of A full hectare, and the 400 things laid out before are still on it. The things of A full hectare are not laid out yet.",
+    );
+    expect(stoppedWords({ name, steps, next: 0 }, 400).says).toBe("A call did not go through. Nothing changed: the 400 things laid out before are still on your land.");
+    // a call that never answered is said as that, not as refused
+    expect(stoppedWords({ name, steps, next: 1, silent: true }).says).toMatch(/^A call did not answer within 45 seconds, so I stopped waiting for it\. It may still go through\. Your land now has/);
+  });
+
+  it("stops waiting for a call that never answers, and keeps the run stopped so the person is told", async () => {
+    let silent = 0;
+    const never = () => new Promise<unknown>(() => {});
+    expect(await withTimeLimit(never, 20, () => silent++)({ step: "land.set" } as unknown as Step)).toBeNull();
+    expect(silent).toBe(1);
+    expect(await withTimeLimit(async () => ({ ok: 1 }), 1000, () => silent++)({ step: "land.set" } as unknown as Step)).toEqual({ ok: 1 });
+    expect(silent).toBe(1);
+    const steps = [{ step: "land.set" }, { step: "items.replace", items: [1] }] as unknown as Step[];
+    let n = 0;
+    await runStarter("silentplan", "A small yard", steps, 0, () => (n++ === 0 ? Promise.resolve({}) : never()), 20);
+    const d = demoDocs();
+    d.plan.id = "silentplan";
+    try {
+      const t = tx(drawFor(h(DesignStage), d));
+      expect(t).toContain("A call did not answer within 45 seconds");
+      expect(t).toContain("Finish laying it out");
+    } finally {
+      letRunGo("silentplan");
+    }
+  });
+
+  it("takes the books' layout and bare land out of play while a run is held, and says why", async () => {
+    const d = demoDocs();
+    d.circle.claims = [];
+    d.plan.items = [];
+    const before = drawFor(h(DesignStage), d);
+    expect(before).not.toContain(STARTER_HELD);
+    await runStarter(d.plan.id, "A small yard", [{ step: "land.set" }, { step: "items.replace", items: [1] }] as unknown as Step[], 0, async (s) => (s.step === "land.set" ? {} : null));
+    try {
+      const html = drawFor(h(DesignStage), d);
+      for (const name of ["Start from the layout in the books", "Start with bare land"]) {
+        const b = html.match(new RegExp(`<button[^>]*>(?:(?!</button>)[\s\S])*${name}(?:(?!</button>)[\s\S])*</button>`))?.[0] ?? "";
+        expect(b, name).toMatch(/\sdisabled=""/);
+      }
+      expect(text(html).split(STARTER_HELD).length - 1).toBe(2);
+    } finally {
+      letRunGo(d.plan.id);
+    }
   });
 
   it("keeps the starting page, with its notice and the ways on, after a run stops part way, though things are already on the land", async () => {
@@ -3273,7 +3320,7 @@ describe("lane 5: a starter that stops part way says so, and the young garden is
       expect(d.plan.items.length).toBeGreaterThan(0);
       const t = tx(drawFor(h(DesignStage), d));
       expect(t).toContain("Or begin with a starter");
-      expect(t).toMatch(/I laid out \d+ of the \d+ things in A full hectare, then a call did not go through\./);
+      expect(t).toMatch(/A call did not go through\. I laid out \d+ of the \d+ things in A full hectare\. The other \d+ are not on your land yet\./);
       for (const b of ["Finish laying it out", "Start it again", "Keep what is there"]) expect(t).toContain(b);
       expect(t).not.toMatch(/nothing is lost/i);
     } finally {
@@ -3307,6 +3354,9 @@ describe("lane 5: a starter that stops part way says so, and the young garden is
     const walked = { ...found, fit: { v: 1, lat0: 0, lon0: 0, mx: 1, my: 1, k: 1, theta: 0, sepM: 10, at: "2026-12-01" } } as Land;
     expect(landTied(walked)).toBe(true);
     expect(landAsBegun(walked, d.plan.id)).toBe(false);
+    // the ask says the yard, the quarter acre and the hectare lay the same layout on such land: true
+    const same = ["yard", "quarter", "hectare"].map((id) => JSON.stringify(starterOnLandSteps(starterById(id)!, walked, "wedding")));
+    expect(new Set(same).size).toBe(1);
     const on = starterOnLandSteps(starterById("hectare")!, walked, "wedding");
     expect(on.map((s) => s.step)).toEqual(["items.replace"]);
     expect(on.flatMap((s) => ("items" in s ? s.items : []))).toEqual(starterItems(starterById("hectare")!, walked, "wedding"));
