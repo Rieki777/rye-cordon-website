@@ -111,7 +111,8 @@ export function useRulingTags(kind: string | undefined): [boolean, (on: boolean)
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
-    () => read(k) ?? memory[k] ?? "default",
+    // a wedding's choice was kept under "land" until it had a key of its own: honoured until the wedding key is written
+    () => read(k) ?? memory[k] ?? (k === "wedding" ? (read("land") ?? memory.land) : undefined) ?? "default",
     () => "default",
   );
   const on = snap === "default" ? rulingDefault(k) : snap === "on";

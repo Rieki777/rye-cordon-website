@@ -96,6 +96,7 @@ import {
   summarySize,
   undoPoint,
   withThe,
+  r1,
   edgeWords,
   lineTroubleWords,
   editedLineStep,
@@ -196,12 +197,8 @@ function writeBare(id: string, on: boolean) {
 
 const isStr = (v: unknown): v is string => typeof v === "string";
 
-/** What a tool that holds plants says when a place is chosen and it is put away. */
-const PUT_AWAY: Record<string, string> = {
-  row: "A row is made of plants, so I put the row away.",
-  area: "An area holds plants or a named area, so I put the area away.",
-  child: "A child's tree is a tree, so I put that tool away.",
-};
+/** The names of the tools that hold plants, as they read at the start of a sentence. */
+const PLANT_TOOL: Record<string, string> = { row: "A row", area: "An area", child: "A child's tree" };
 
 /** The size set while placing an area, kept inside the land and to a tenth of a meter; null when none was set. */
 function areaFits(size: { w: number; h: number } | null, land: Pick<Land, "widthM" | "depthM">): { w: number; h: number } | null {
@@ -210,9 +207,18 @@ function areaFits(size: { w: number; h: number } | null, land: Pick<Land, "width
   return { w: fit(size.w, land.widthM), h: fit(size.h, land.depthM) };
 }
 
-/** How wide and how long an area is, set before it is placed: two number fields, in meters. */
-function AreaSize({ size, onSize }: { size: { w: number; h: number }; onSize: (s: { w: number; h: number }) => void }) {
-  const field = (key: "w" | "h", label: string) => (
+/**
+ * One number of an area's size. The field holds what is being typed, even empty or half typed ("", "1", "2."), so a
+ * thumb can take a figure back and type another; the size follows whenever the field holds a number above nought, and
+ * a field left empty shows the size again when it is left. A size the stage brings inside the land shows here at once.
+ */
+function SizeField({ label, value, onValue }: { label: string; value: number; onValue: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    // the size changed from outside (brought inside the land, or a new area): show it, unless the field already says it
+    setText((t) => (Number(t) === value ? t : String(value)));
+  }, [value]);
+  return (
     <label className="flex min-w-0 flex-1 flex-col gap-1 text-[14px]">
       <span>{label}</span>
       <input
@@ -221,20 +227,42 @@ function AreaSize({ size, onSize }: { size: { w: number; h: number }; onSize: (s
         inputMode="decimal"
         min={1.5}
         step={0.5}
-        value={size[key]}
+        value={text}
         onChange={(e) => {
+          setText(e.target.value);
           const v = Number(e.target.value);
-          if (Number.isFinite(v) && v > 0) onSize({ ...size, [key]: v });
+          if (e.target.value.trim() !== "" && Number.isFinite(v) && v > 0) onValue(v);
+        }}
+        onBlur={() => {
+          const v = Number(text);
+          if (text.trim() === "" || !Number.isFinite(v) || v <= 0) setText(String(value));
         }}
       />
     </label>
   );
+}
+
+/** How wide and how long an area is, set before it is placed: two number fields, in meters. */
+function AreaSize({ size, onSize }: { size: { w: number; h: number }; onSize: (s: { w: number; h: number }) => void }) {
   return (
     <div className="flex gap-2" data-area-size>
-      {field("w", "How wide, in meters")}
-      {field("h", "How long, in meters")}
+      <SizeField label="How wide, in meters" value={size.w} onValue={(w) => onSize({ ...size, w })} />
+      <SizeField label="How long, in meters" value={size.h} onValue={(h) => onSize({ ...size, h })} />
     </div>
   );
+}
+
+/** What was changed when a size was brought inside the land, or up to the smallest an area can be, in a sentence; "" when nothing was. */
+function fitWords(asked: { w: number; h: number } | null, kept: { w: number; h: number } | null, land: Pick<Land, "widthM" | "depthM">): string {
+  if (!asked || !kept) return "";
+  const said: string[] = [];
+  const one = (a: number, k: number, word: "wide" | "long", most: number) => {
+    if (Math.abs(a - k) < 0.05) return;
+    said.push(k < a ? `The land is ${r1(most)} meters ${word}, so I made it ${k} meters ${word}.` : `An area is at least ${k} meters ${word}, so I made it that.`);
+  };
+  one(asked.w, kept.w, "wide", land.widthM);
+  one(asked.h, kept.h, "long", land.depthM);
+  return said.join(" ");
 }
 const selKey = (id: string) => `wr-design-sel:${id}`;
 
@@ -1027,11 +1055,14 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     clearDrawing();
     // leaving a walk is said, never silent
     setSaid(was === "walk" && t !== "walk" ? "Walking the land is closed, and I stopped watching where you are. Open it again from the Land tab." : "");
-    // every tool opens ready to use: a line is a path unless a creek or a swale was chosen; a row is a hedge of the
-    // living fence unless a plant was chosen; an area is a named area unless a plant was chosen
+    // every tool opens ready to use: a line is a path unless a creek or a swale was chosen; a row is a row of berry
+    // bushes (food, at a size that fits a yard or a hectare, and never taken for the living fence) unless a plant was
+    // chosen, then fruit trees, then the fence; an area is a named area unless a plant was chosen
     if (t === "line" && choice?.kind !== "line") setChoice({ kind: "line", role: "path" });
     if (t === "row" && !isPlantChoice(choice)) {
-      const first = [...(groups.find((g) => g.id === "fence")?.entries ?? []), ...(groups.find((g) => g.id === "fruit")?.entries ?? [])].find((e) => isPlantChoice(e.choice));
+      const entries = (id: string) => groups.find((g) => g.id === id)?.entries ?? [];
+      const berry = entries("berries").find((e) => e.choice.kind === "plant" && e.choice.role === "berry");
+      const first = berry ?? [...entries("fruit"), ...entries("fence")].find((e) => isPlantChoice(e.choice));
       if (first) setChoice(first.choice);
     }
     if (t === "area" && !isPlantChoice(choice) && !(choice?.kind === "place" && choice.role === "zone" && !choice.grove)) setChoice({ kind: "place", role: "zone" });
@@ -1052,7 +1083,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "corner") setTool("place");
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) {
       setTool("place");
-      if (c.kind !== "gift") words = `${PUT_AWAY[tool]} Tap the land to place ${withThe(choiceName(c, design).toLowerCase())}.`;
+      // said in the person's terms: what they chose, what happened to the tool they had, and what to do now
+      const what = withThe(choiceName(c, design).toLowerCase());
+      const why = c.kind === "layer" ? "A food forest layer goes down one plant at a time with Place" : c.kind === "place" ? "You chose a place, and places go down with Place" : "That goes down with Place";
+      if (c.kind !== "gift") words = `${why}, so I switched to it. Tap the land to place ${what}. ${PLANT_TOOL[tool]} is under More tools when you want it again.`;
     }
     setSaid(words);
   };
@@ -1153,13 +1187,16 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!c || !areaAt) return;
     const at = areaAt;
     const size = areaFits(areaSize, p.land);
+    // a size past the land (or under the smallest) is brought inside it: the fields show what was kept, and the line says so
+    const changed = fitWords(areaSize, size, p.land);
+    if (changed) setAreaSize(size);
     const zone = c.kind === "place" && c.role === "zone" ? placeItem("zone", at, p) : null;
     const item = zone ? (size ? { ...zone, area: size } : zone) : isPlantChoice(c) ? areaItem(c, at, p, size ?? undefined) : null;
     guard([at], async () => {
       const r = await addItem(item);
       if (r) {
         setAreaAt(null);
-        setSaid(`Placed. ${wide ? "Its details are beside the map" : "Its details are open below"}, and you can change its size there too.`);
+        setSaid(`${changed ? `${changed} ` : ""}Placed. ${wide ? "Its details are beside the map" : "Its details are open below"}, and you can change its size there too.`);
       }
     });
   };

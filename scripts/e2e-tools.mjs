@@ -17,9 +17,19 @@
  *   await checkTools({ ctx, page, sid }, "Z wedding");
  */
 
-import { BASE, DESK, PHONE, check, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
+import { BASE, DESK, PHONE, check as kitCheck, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
+
+/** E2E_TOOLS_ONLY=<pattern> runs only the checks whose names match it (case aside), while working on one. */
+const ONLY = process.env.E2E_TOOLS_ONLY ? new RegExp(process.env.E2E_TOOLS_ONLY, "i") : null;
+const check = (name, page, fn) => (ONLY && !ONLY.test(name) ? Promise.resolve(true) : kitCheck(name, page, fn));
+
+/**
+ * How long any one screen change may take before a check gives up. CI runs these scripts on a machine 12 to 16 times
+ * slower than a desk machine, and the design map alone has taken 9.7 s to show there: a short budget would only flake.
+ */
+const WAIT = 30000;
 
 const itemsOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.items;
 
@@ -215,7 +225,7 @@ async function moreTool(page, name) {
   await group.waitFor();
   const b = group.getByRole("button", { name, exact: true });
   await press(page, b);
-  await until(async () => (await b.getAttribute("aria-pressed")) === "true", 4000, `${name} to be pressed`);
+  await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${name} to be pressed`);
 }
 
 /** The tool that is on, as its pressed button says. */
@@ -260,7 +270,7 @@ async function choose(page, id, name) {
   await b.waitFor();
   const label = (await b.innerText()).split("\n")[0].trim();
   await press(page, b);
-  if ((await b.getAttribute("aria-pressed")) !== null) await until(async () => (await b.getAttribute("aria-pressed")) === "true", 4000, `${label} to be chosen`);
+  if ((await b.getAttribute("aria-pressed")) !== null) await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${label} to be chosen`);
   return label;
 }
 
@@ -270,13 +280,13 @@ async function newItems(ctx, sid, beforeIds, want = 1, what = "a new thing") {
     const now = await itemsOf(ctx, sid);
     const added = now.filter((i) => !beforeIds.has(i.id));
     return added.length >= want ? added : null;
-  }, 10000, what);
+  }, WAIT, what);
 }
 
 /** The map draws it: its tap target is there, with a size on the screen. */
 async function onMap(page, id) {
   const hit = mapSvg(page).locator(`[data-hit="${id}"]`);
-  await until(async () => (await hit.count()) === 1, 6000, `the map to draw ${id}`);
+  await until(async () => (await hit.count()) === 1, WAIT, `the map to draw ${id}`);
   const box = await hit.evaluate((el) => {
     const r = el.getBoundingClientRect();
     return { w: r.width, h: r.height };
@@ -289,7 +299,7 @@ async function done(page) {
   const d = page.getByRole("button", { name: "Done", exact: true });
   must(await inReach(d), "Done is not on the screen where a thumb can reach it");
   await press(page, d.first());
-  await until(async () => (await toolOn(page)) === "Select a thing", 4000, "the tools to go back to Select");
+  await until(async () => (await toolOn(page)) === "Select a thing", WAIT, "the tools to go back to Select");
 }
 
 /* ------------------------------------------------------- the five More tools */
@@ -351,7 +361,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const [a] = await bareSpots(page, await land(), 1, { margin: 8 });
       await tapAt(page, a);
       const put = page.getByRole("button", { name: "Place it here", exact: true });
-      await put.waitFor({ timeout: 4000 }).catch(async () => {
+      await put.waitFor({ timeout: WAIT }).catch(async () => {
         throw new Error(`a tap with An area on shows no Place it here. The line says "${await said(page)}"`);
       });
       const wide = page.getByRole("spinbutton", { name: /wide|across/i }).or(page.getByRole("slider", { name: /wide|across/i }));
@@ -368,6 +378,40 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     }
   });
 
+  await check(`tools ${tag}: An area's size typed as a thumb types (cleared, then key by key) is the size it is placed at, and a length past the land is brought inside it and said`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      const l = await land();
+      await moreTool(page, "An area");
+      const [a] = await bareSpots(page, l, 1, { margin: 8 });
+      await tapAt(page, a);
+      const put = page.getByRole("button", { name: "Place it here", exact: true });
+      await put.waitFor({ timeout: WAIT });
+      // a thumb: tap into the field, take each figure back one at a time, then type the new one a key at a time
+      const typeIn = async (field, value) => {
+        await press(page, field);
+        const n = (await field.inputValue()).length;
+        for (let i = 0; i < n; i++) await field.press("Backspace");
+        must((await field.inputValue()) === "", `the field cannot be emptied: after ${n} backspaces it shows "${await field.inputValue()}"`);
+        await field.pressSequentially(value, { delay: 40 });
+        must((await field.inputValue()) === value, `typing ${value} key by key leaves "${await field.inputValue()}" in the field`);
+      };
+      await typeIn(page.getByRole("spinbutton", { name: /wide/i }).first(), "12");
+      const long = page.getByRole("spinbutton", { name: /long/i }).first();
+      await typeIn(long, "5000");
+      await press(page, put);
+      const [it] = await newItems(ctx, sid, before, 1, "the typed area to be stored");
+      must(Math.abs(it.area.w - 12) <= 0.05, `12 typed for its width, and it is ${it.area.w} m wide`);
+      must(it.area.h <= l.depthM && it.area.h >= 1.5, `5000 typed for its length on land ${l.depthM} m deep, and it is ${it.area.h} m long`);
+      const s1 = await said(page);
+      must(new RegExp(`${it.area.h} meters long`).test(s1), `the length was brought inside the land without a word: the line says "${s1}"`);
+      await onMap(page, it.id);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`tools ${tag}: An area of a chosen berry, and A named area from the palette, each stand where the tap was once Place it here is pressed`, page, async () => {
     const before = await ids();
     try {
@@ -377,7 +421,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const [a, b] = await bareSpots(page, await land(), 2, { apart: 20, margin: 8 });
       await tapAt(page, a);
       const put = page.getByRole("button", { name: "Place it here", exact: true });
-      await put.waitFor({ timeout: 4000 });
+      await put.waitFor({ timeout: WAIT });
       must(await inReach(put), "after the tap, Place it here is off the screen: a thumb has to go looking for it");
       await press(page, put);
       const [berry] = await newItems(ctx, sid, before, 1, "the area of berries to be stored");
@@ -402,7 +446,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await moreTool(page, "A line");
       const s0 = await said(page);
       const kinds = page.getByRole("group", { name: "What kind of line" });
-      await kinds.waitFor({ timeout: 4000 });
+      await kinds.waitFor({ timeout: WAIT });
       for (const k of ["Path", "Creek", "Swale"]) must((await kinds.getByRole("button", { name: k, exact: true }).count()) === 1, `What kind of line has no ${k}`);
       await press(page, kinds.getByRole("button", { name: "Swale", exact: true }));
       const pts = await bareSpots(page, await land(), 3, { apart: 10 });
@@ -438,7 +482,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     }
   });
 
-  await check(`tools ${tag}: A note at a bare spot is pinned there and drawn; a note tapped onto a thing is about that thing`, page, async () => {
+  await check(`tools ${tag}: A note at a bare spot is pinned there and drawn; a note tapped onto a thing is about that thing, or about the very spot tapped`, page, async () => {
     const v0 = await viewOf(ctx, sid);
     const before = new Set(v0.plan.items.map((i) => i.id));
     const notes0 = new Set(v0.plan.notes.map((n) => n.id));
@@ -450,42 +494,60 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const drawn0 = await mapSvg(page).locator(".wr-pin-note").count();
       await tapAt(page, a);
       const sheet = page.getByRole("dialog", { name: "A note on the map" });
-      await sheet.waitFor({ timeout: 5000 });
+      await sheet.waitFor({ timeout: WAIT });
       await sheet.getByLabel("About", { exact: true }).selectOption({ label: "This spot on the land" });
       await sheet.getByLabel("Your note", { exact: true }).fill("A bench here, under the shade.");
       await press(page, sheet.getByRole("button", { name: "Pin it", exact: true }));
-      const note = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id)), 8000, "the note to be stored");
+      const note = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id)), WAIT, "the note to be stored");
       must(near(note.at, a, 1.5) && !note.itemId, `a note about this spot is at ${fmt(note.at)} about ${note.itemId ?? "the land"}, tapped ${fmt(a)}`);
-      await until(async () => (await mapSvg(page).locator(".wr-pin-note").count()) === drawn0 + 1, 6000, "the note's pin to be drawn");
-      // a thing with a spot of its own, in reach on the map: its middle
-      const thing = await page.evaluate(() => {
+      await until(async () => (await mapSvg(page).locator(".wr-pin-note").count()) === drawn0 + 1, WAIT, "the note's pin to be drawn");
+      // a large thing in reach on the map, tapped well away from its middle (at least 3 m), where it is still the thing
+      // under the finger: the place a phone moves a tap near a thing to, and the spot a note about "this spot" must keep
+      const thing = await page.evaluate((landW) => {
         const svg = document.querySelector('svg[aria-label^="Map of the land"]');
         const hits = [...svg.querySelectorAll("[data-hit]")].filter((h) => !h.getAttribute("data-hit").startsWith("pin:"));
         const r = svg.getBoundingClientRect();
+        const perM = r.width / landW;
         for (const h of hits) {
           const b = h.getBoundingClientRect();
-          const cx = b.left + b.width / 2;
-          const cy = b.top + b.height / 2;
-          if (b.width < 8 || cx < r.left + 4 || cy < r.top + 4 || cx > r.right - 4 || cy > r.bottom - 4) continue;
-          const top = document.elementFromPoint(cx, cy)?.closest("[data-hit]");
-          if (top === h) return { id: h.getAttribute("data-hit"), x: cx - r.left, y: cy - r.top };
+          for (const k of [0.3, -0.3]) {
+            const x = b.left + b.width / 2 + b.width * k;
+            const y = b.top + b.height / 2;
+            if (Math.abs(b.width * k) < 3 * perM || x < r.left + 4 || y < r.top + 4 || x > r.right - 4 || y > r.bottom - 4) continue;
+            if (document.elementFromPoint(x, y)?.closest("[data-hit]") !== h) continue;
+            const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+            return { id: h.getAttribute("data-hit"), x: x - r.left, y: y - r.top, at: { x: m.x, y: m.y } };
+          }
         }
         return null;
-      });
-      must(thing, "no thing on the map to tap a note onto");
+      }, v0.plan.land.widthM);
+      must(thing, "no large thing on the map to tap a note onto away from its middle");
+      const middle = (await itemsOf(ctx, sid)).find((i) => i.id === thing.id)?.at;
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
       must((await toolOn(page)).includes("A note"), `after a note the tools show ${await toolOn(page)}`);
-      if (page.__phone) await mapSvg(page).tap({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } });
-      else await mapSvg(page).click({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } });
-      await sheet.waitFor({ timeout: 5000 });
+      const tapThing = () => (page.__phone ? mapSvg(page).tap({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }) : mapSvg(page).click({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }));
+      // about the thing: pinned to it
+      await tapThing();
+      await sheet.waitFor({ timeout: WAIT });
+      must((await sheet.getByLabel("About", { exact: true }).inputValue()) === thing.id, "a note tapped onto a thing is not about that thing");
       await sheet.getByLabel("Your note", { exact: true }).fill("Shall we move this?");
       await press(page, sheet.getByRole("button", { name: "Pin it", exact: true }));
-      const two = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id) && n.id !== note.id), 8000, "the second note to be stored");
+      const two = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id) && n.id !== note.id), WAIT, "the second note to be stored");
       must(two.itemId === thing.id, `a note tapped onto ${thing.id} is about ${two.itemId ?? "the land"}`);
+      // about this spot on the land: the spot the finger chose, not the thing's middle
+      if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
+      await tapThing();
+      await sheet.waitFor({ timeout: WAIT });
+      await sheet.getByLabel("About", { exact: true }).selectOption({ label: "This spot on the land" });
+      await sheet.getByLabel("Your note", { exact: true }).fill("A seat by the edge.");
+      await press(page, sheet.getByRole("button", { name: "Pin it", exact: true }));
+      const three = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id) && n.id !== note.id && n.id !== two.id), WAIT, "the third note to be stored");
+      must(!three.itemId && near(three.at, thing.at, 1.5), `a note about this spot, tapped at ${fmt(thing.at)} on ${thing.id} (its middle ${fmt(middle)}), was pinned at ${fmt(three.at)} about ${three.itemId ?? "the land"}`);
       await done(page);
       // with Select on, each pin is a thing to tap that opens the note
       await onMap(page, `pin:note-${note.id}`);
       await onMap(page, `pin:note-${two.id}`);
+      await onMap(page, `pin:note-${three.id}`);
     } finally {
       await putBack(ctx, sid, before, notes0);
     }
@@ -511,12 +573,12 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
     await press(page, page.getByRole("button", { name: `Edit ${tree.label}`, exact: true }).first());
     const scope = page.__phone ? page.getByRole("region").filter({ has: page.getByRole("button", { name: /^Show (more of the details|the map again)$/ }) }) : await openTab(page, "Details");
-    await scope.getByText(/at its feet|small gifts/i).first().waitFor({ timeout: 6000 });
+    await scope.getByText(/at its feet|small gifts/i).first().waitFor({ timeout: WAIT });
     const t = await scope.innerText();
     must(/plants at its feet/i.test(t) && !/small gifts/i.test(t), `the tree's details say: ${(t.match(/[^\n]*(at its feet|small gifts)[^\n]*/i) ?? [""])[0]}`);
   });
 
-  await check(`tools ${tag}: the books' ruling tags start ${wedding ? "on in a wedding" : "off in an open design"}`, page, async () => {
+  await check(`tools ${tag}: the books' ruling tags start ${wedding ? "on in a wedding, and a wedding keeps a choice made before" : "off in an open design"}`, page, async () => {
     await fresh(page, sid);
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("sol:ruling-tags:")).forEach((k) => localStorage.removeItem(k)));
     await fresh(page, sid);
@@ -526,9 +588,21 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await press(page, pop);
     }
     const box = page.getByRole("checkbox", { name: /^Ruling bodies, as the books tell them/ }).first();
-    await box.waitFor({ timeout: 5000 });
+    await box.waitFor({ timeout: WAIT });
     const on = await box.isChecked();
     must(on === !!wedding, `the ruling tags start ${on ? "on" : "off"}`);
+    if (!wedding) return;
+    // a wedding's choice was kept under "land" before it had a key of its own: a person who turned the tags off keeps them off
+    try {
+      await page.evaluate(() => localStorage.setItem("sol:ruling-tags:land", "off"));
+      await fresh(page, sid);
+      if (page.__phone) await openTab(page, "View");
+      else await press(page, page.getByRole("button", { name: /^Layers and key|^Key/ }).first());
+      await box.waitFor({ timeout: WAIT });
+      must(!(await box.isChecked()), "a wedding whose tags were turned off before (kept as sol:ruling-tags:land) shows them on again");
+    } finally {
+      await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("sol:ruling-tags:")).forEach((k) => localStorage.removeItem(k)));
+    }
   });
 }
 
@@ -598,7 +672,7 @@ async function everyGroup({ ctx, page, sid, tag, wedding }) {
         if (e.area) await press(page, page.getByRole("button", { name: "Place it here", exact: true }));
         if (e.layer) {
           const later = page.getByRole("button", { name: "Name it later", exact: true });
-          await later.waitFor({ timeout: 6000 });
+          await later.waitFor({ timeout: WAIT });
           await press(page, later);
         }
         const [it] = await newItems(ctx, sid, before, 1, `${label} to be placed (the line says "${await said(page)}")`);
