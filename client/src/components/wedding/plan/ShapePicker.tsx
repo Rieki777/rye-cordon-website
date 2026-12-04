@@ -19,7 +19,8 @@
 
 import { useContext, useEffect, useRef, useState } from "react";
 import { Button, Notice } from "@/components/wedding/kit";
-import { DesignActContext, keptWords, landBack, runLandUndo, useDesignAct } from "./undo";
+import { useWedding } from "@/components/wedding/store";
+import { DesignActContext, landBack, landUndoWords, runLandUndo, useDesignAct } from "./undo";
 import { landOutline, shapeIsSoft, softPath, type LandShape } from "@shared/wedding/geometry";
 import type { Step } from "@shared/wedding/steps";
 import type { Item, Land, Plan, Point } from "@shared/wedding/types";
@@ -45,6 +46,7 @@ export function Outline({ line, soft, w, h, dashed }: { line: Point[]; soft: boo
 
 export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps) {
   const act = useDesignAct();
+  const { refresh } = useWedding();
   // outside the design stage there is no undo, so the picker keeps its own way back
   const inStage = useContext(DesignActContext) !== null;
   const [back, setBack] = useState<{ land: Step; before: Item[]; after?: Item[]; line: string } | null>(null);
@@ -116,10 +118,10 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
   const canTryAnother = !!now && shapeIsSoft(now.shape);
 
   /** the design as it stands once a change has come back, or as it is after a short wait */
-  const nextPlan = (from: Plan) =>
+  const nextPlan = (from: Plan, most = 2500) =>
     new Promise<Plan>((resolve) => {
       const t0 = Date.now();
-      const tick = () => (latest.current !== from || Date.now() - t0 > 2500 ? resolve(latest.current) : void window.setTimeout(tick, 25));
+      const tick = () => (latest.current !== from || Date.now() - t0 > most ? resolve(latest.current) : void window.setTimeout(tick, 25));
       tick();
     });
   const putBack = async () => {
@@ -128,9 +130,17 @@ export default function ShapePicker({ plan, wide, onDrawOwn }: ShapePickerProps)
     setBusy(true);
     setBack(null);
     try {
-      const from = latest.current;
-      const r = await runLandUndo({ added: [], removed: [], changed: [], ties: [], land: b.land, before: b.before, after: b.after }, from.items, act, () => nextPlan(from).then((p) => p.items));
-      const text = r.refused ? "I could not put your land back as it was." : `Your land is back as it was.${r.kept.length ? ` ${keptWords(r.kept)}` : ""}`;
+      // the design as the server holds it now, so a change made a moment ago counts as a change since; each step waited for
+      await refresh();
+      const from = await nextPlan(latest.current, 400);
+      const step = async (s: Step) => {
+        const was = latest.current;
+        const r = await act(s);
+        if (r) await nextPlan(was);
+        return r;
+      };
+      const r = await runLandUndo({ added: [], removed: [], changed: [], ties: [], land: b.land, before: b.before, after: b.after }, from.items, step, async () => latest.current.items);
+      const text = landUndoWords(r, "Your land is back as it was.");
       // said of the line it went back to, so it shows once that line is here
       setSaid({ text, line: JSON.stringify(b.land.step === "land.set" ? (b.land.boundary ?? null) : null) });
     } finally {

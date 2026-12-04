@@ -22,7 +22,7 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import type { CanonPanel as CanonData } from "@shared/wedding/canon";
 import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
-import { defaultGate, edgeFence, organicLand, reshape } from "@shared/wedding/land";
+import { defaultGate, edgeFence, lineTrouble, organicLand, reshape } from "@shared/wedding/land";
 import { useLocation } from "wouter";
 import ShapePicker from "@/components/wedding/plan/ShapePicker";
 import { useMedia } from "@/components/wedding/plan/hooks";
@@ -895,6 +895,12 @@ export default function PlaceStage() {
       soft = shapeIsSoft(shape);
       gate = r.gate;
     }
+    // a line saved before lines were checked may cross itself: it cannot be stretched, and I say so rather than fail without a word
+    if (lineTrouble(boundary, soft)) {
+      setPending(null);
+      setSizeSaid(lineTrouble(boundary, soft) === "crosses" ? "Your line crosses itself, so I cannot stretch it to a new size. Draw it again in the design, then change the size here." : "At that size your line leaves no room inside it. Choose a larger size, or draw the line again in the design.");
+      return;
+    }
     const r = await act({ step: "land.set", widthM: nw, depthM: nd, boundary, boundarySoft: soft, gate });
     setPending(null);
     if (!r) {
@@ -905,7 +911,7 @@ export default function PlaceStage() {
     // a small design grows with the land, so nothing is left in a corner
     const growing = nw > old.widthM || nd > old.depthM;
     // the living fence was laid along the new line by the step itself (lane 2), so it is not moved again here
-    const fence = new Set(edgeFence(view.plan.items, old).map((it) => it.id));
+    const fence = new Set(edgeFence(view.plan.items).map((it) => it.id));
     const things = view.plan.items.filter((it) => (it.at || it.row || it.path) && !fence.has(it.id));
     if (growing && things.length > 0 && things.length <= 40) {
       const frame = { widthM: nw, depthM: nd, boundary };

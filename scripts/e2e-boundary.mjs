@@ -25,7 +25,10 @@ const GATE_M = 0.15;
 const GATE_GAP_M = 5;
 const REACH_M = 4;
 
-const isFence = (it) => (it.role === "fence-tree" || it.role === "fence-shrub") && it.at && /fence|hedge/.test(it.label);
+/** the living fence, known as the rules know it: a fence row whose name still reads as the layout named it for an edge (shared/wedding/land.ts, EDGE_NAME) */
+const EDGE_NAME = /^the (?:other |further )?.+ (?:along the [a-z]+ fence|of the [a-z]+ hedge)(?:, .+)?$/;
+const isFenceRole = (it) => (it.role === "fence-tree" || it.role === "fence-shrub") && it.at;
+const isFence = (it) => isFenceRole(it) && EDGE_NAME.test(it.label);
 const corners = (land) => (land.boundary && land.boundary.length >= 3 ? land.boundary : [{ x: 0, y: 0 }, { x: land.widthM, y: 0 }, { x: land.widthM, y: land.depthM }, { x: 0, y: land.depthM }]);
 function segDist(p, a, b) {
   const dx = b.x - a.x;
@@ -50,6 +53,8 @@ export function edgeProblems(plan) {
   const loop = corners(land);
   const out = [];
   const fence = plan.items.filter(isFence);
+  // it measured something: these designs began from the books, so they have a living fence
+  if (!fence.length) out.push("there is no living fence to measure");
   for (const it of fence) {
     const a = it.at;
     const b = it.row ?? a;
@@ -69,7 +74,8 @@ export function edgeProblems(plan) {
       for (let k = 0; k < n; k++) {
         const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
         if (Math.hypot(p.x - land.gate.x, p.y - land.gate.y) < GATE_GAP_M) continue;
-        if (Math.min(...fence.map((it) => segDist(p, it.at, it.row ?? it.at))) > REACH_M) {
+        // a row the couple named stands where they put it and covers its own stretch
+        if (Math.min(...plan.items.filter(isFenceRole).map((it) => segDist(p, it.at, it.row ?? it.at))) > REACH_M) {
           out.push(`no fence near the line at ${p.x.toFixed(1)},${p.y.toFixed(1)}`);
           break outer;
         }
@@ -163,22 +169,49 @@ async function anyway(page) {
   if (await go.count()) await press(page, go.first());
 }
 
-export async function boundaryChecks(page, ctx, sid, tag) {
+/**
+ * `other` is a browser context that may act as a partner too (the second
+ * partner, or the same partner on another device): it changes the design
+ * between a change to the line and its undo, through the API, as a person
+ * elsewhere would.
+ */
+export async function boundaryChecks(page, ctx, sid, tag, other = ctx) {
   const plan = async () => (await viewOf(ctx, sid)).plan;
-  const edge = async (what) => {
+  const edge = async (what, { onMap = true } = {}) => {
     const p = await plan();
     const wrong = edgeProblems(p);
     must(!wrong.length, `${what}: ${wrong.length} problems, such as ${wrong.slice(0, 3).join("; ")}`);
-    // what the map paints: no fence row keeps a band of its own away from the one hedge along the line
-    const own = await page.locator("[data-wr-own-bands]").first().getAttribute("data-wr-own-bands").catch(() => null);
-    must(own === null || own === "0", `${what}: the map paints ${own} fence rows as bands of their own, away from the hedge along the line`);
+    if (onMap) {
+      // what the map paints: no fence row keeps a band of its own away from the one hedge along the line (and the map is there to ask)
+      const own = await page.locator("[data-wr-own-bands]").first().getAttribute("data-wr-own-bands", { timeout: 4000 }).catch(() => null);
+      must(own !== null, `${what}: the map's rows are not drawn, so the hedge could not be measured`);
+      const rows = Number(await page.locator("[data-wr-fence-rows]").first().getAttribute("data-wr-fence-rows"));
+      must(rows > 0, `${what}: the map draws no fence rows`);
+      must(own === "0", `${what}: the map paints ${own} fence rows as bands of their own, away from the hedge along the line`);
+    }
     return p;
+  };
+  /** the words the design says after a change, waited for */
+  const says = async (re, what) => {
+    try {
+      await page.getByText(re).first().waitFor({ timeout: 8000 });
+    } catch {
+      const seen = (await page.locator('[aria-live="polite"]').allInnerTexts().catch(() => [])).filter(Boolean).join(" | ").slice(0, 400);
+      must(false, `${what}: the design did not say ${re}; it says: ${seen}`);
+    }
+  };
+  /** a partner elsewhere changes the design, as the server takes any step */
+  const elsewhere = async (step) => {
+    const r = await other.request.post(`${new URL(page.url()).origin}/api/w/do`, { headers: { "X-Wedding": sid, "Content-Type": "application/json" }, data: step });
+    must(r.ok(), `a change made elsewhere was refused: ${r.status()}`);
   };
   const promised = async () => {
     const v = await viewOf(ctx, sid);
     return v.circle.claims.filter((c) => !c.releasedAt).map((c) => c.itemId);
   };
   const claimedBefore = await promised();
+  // it measures something: the design has a promise for the changes below to keep
+  must(claimedBefore.length > 0, `${tag}: no one has promised anything, so keeping promises would measure nothing`);
   const stillPromised = async (what) => {
     const p = await plan();
     for (const id of claimedBefore) must(p.items.some((i) => i.id === id), `${what}: a promised item is gone`);
@@ -194,6 +227,7 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await stillMap(page);
     await page.waitForTimeout(400);
     await shot(page, "1-square");
+    await says(/Your land is now a square\. I moved the living fence onto the new line\./, "after Square");
     afterSquare = await edge("after Square");
     await stillPromised("after Square");
   });
@@ -212,6 +246,7 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(before.land.boundary), 8000, "the dragged corner to be kept");
     await page.waitForTimeout(700);
     await shot(page, "2-custom-line");
+    await says(/Moved a corner of the line\. I moved the living fence onto the new line\./, "after a corner drag");
     await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the new line");
     await edge("after a corner drag");
     await stillPromised("after a corner drag");
@@ -229,6 +264,41 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await until(async () => geometry(await plan()) === geometry(afterSquare), 8000, "the fence and everything that moved to come back");
     const p = await edge("after undo");
     must(p.land.gate.x === afterSquare.land.gate.x && p.land.gate.y === afterSquare.land.gate.y, `the gate is at ${JSON.stringify(p.land.gate)}, not back at ${JSON.stringify(afterSquare.land.gate)}`);
+    await says(/Taken back: moved a corner of the line\./, "after undo");
+  });
+
+  await check(`${tag} lane 2: a change made elsewhere after the line changed: undo puts back the line and the gate, and that change stays`, page, async () => {
+    if (!(await page.locator("[data-wr-gate]").count())) {
+      await openLandPanel(page);
+      await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
+    }
+    const before = await plan();
+    const n = before.land.boundary.length;
+    const rect = await stillMap(page);
+    const c = await aCorner(page, n, rect);
+    must(c, `no corner of ${n} stands well inside the map frame to be grabbed`);
+    await drag(page, c, { x: c.x + (rect.x + rect.width / 2 > c.x ? 50 : -50), y: c.y + (rect.y + rect.height / 2 > c.y ? 35 : -35) });
+    await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(before.land.boundary), 8000, "the dragged corner to be kept");
+    await page.waitForTimeout(700);
+    // elsewhere: a fence row is counted again and something inside is renamed
+    const now = await plan();
+    const row = now.items.find((i) => isFence(i) && i.qty > 2 && !claimedBefore.includes(i.id));
+    must(row, "no fence row to count again");
+    const thing = now.items.find((i) => i.at && !isFenceRole(i) && i.role !== "fence-tree");
+    await elsewhere({ step: "item.update", id: row.id, patch: { qty: row.qty + 2 } });
+    await elsewhere({ step: "item.update", id: thing.id, patch: { label: "the tree Rosa named" } });
+    const undo = page.getByRole("button", { name: /^Undo: Moved a corner/ });
+    if (await undo.count()) await press(page, undo.first());
+    else {
+      await press(page, page.getByRole("button", { name: /^More choices/ }).first());
+      await press(page, page.getByRole("button", { name: /^Undo: moved a corner/ }).first());
+    }
+    await until(async () => JSON.stringify((await plan()).land.boundary) === JSON.stringify(before.land.boundary), 8000, "the line to come back");
+    await says(/Other changes were made since, so I put back the line and the gate and laid the living fence along the line again\./, "after undo with a change made elsewhere");
+    const p = await edge("after undo with a change made elsewhere");
+    must(p.items.find((i) => i.id === thing.id)?.label === "the tree Rosa named", "the change made elsewhere was lost to the undo");
+    must(p.items.some((i) => i.id === row.id), "the fence row counted elsewhere was taken away by the undo");
+    await shot(page, "2-undo-after-elsewhere");
   });
 
   await check(`${tag} lane 2: drag the gate along the line ${page.__phone ? "with a finger" : "with the mouse"}: it stays on the line, the fence opens there, the page does not scroll`, page, async () => {
@@ -259,6 +329,7 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await shot(page, "3-gate-dragged");
     if (page.__phone) must(Math.abs((await page.evaluate(() => window.scrollY)) - scrollBefore) < 2, "the page scrolled under the finger that dragged the gate");
     await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to open at the gate");
+    await says(/Moved the gate along the line\. I opened the living fence where the gate now stands/, "after the gate moved");
     await edge("after the gate moved");
     await press(page, page.getByRole("button", { name: "Done", exact: true }).first());
   });
@@ -274,6 +345,7 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await page.waitForTimeout(600);
     await shot(page, "4-drawn-own");
     await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the new line");
+    await says(/I moved the living fence onto the new line\./, "after Draw my own");
     await edge("after Draw my own");
     await stillPromised("after Draw my own");
     const done = page.getByRole("button", { name: "Done", exact: true });
@@ -306,14 +378,15 @@ export async function boundaryChecks(page, ctx, sid, tag) {
     await page.waitForTimeout(300);
     await shot(page, "5-place-shapes");
     await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the oval");
-    await edge("after Oval in What the land tells us");
+    await says(/Your land is now an oval\. I moved the living fence onto the new line\./, "after Oval in What the land tells us");
+    await edge("after Oval in What the land tells us", { onMap: false });
     // the way back, here where there is no undo: the line, the fence, the gate and what moved, as they were
     await press(page, page.getByRole("button", { name: "Put my land back as it was", exact: true }));
     await until(async () => JSON.stringify((await plan()).land.boundary) === JSON.stringify(was.land.boundary), 8000, "the line to come back");
     await until(async () => geometry(await plan()) === geometry(was), 8000, "the fence and everything that moved to come back");
     await page.getByText(/Your land is back as it was\./).first().waitFor();
     await shot(page, "5-place-put-back");
-    await edge("after Put my land back as it was");
+    await edge("after Put my land back as it was", { onMap: false });
     await press(page, cards.locator('button[data-shape="own"]'));
     await page.waitForURL(/\/design/);
     await page.getByText("Your line stays as it is until you close the new one").first().waitFor();

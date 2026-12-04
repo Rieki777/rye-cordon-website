@@ -80,7 +80,7 @@ import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
 import { useRulingTags } from "./ruling";
 import AroundHome from "./AroundHome";
-import { DesignActContext, UNDOABLE, isEmptyPlan, keptWords, landBack, runLandUndo, runUndo, saidFor, undoPlanFor, type DesignAct, type UndoPlan } from "./undo";
+import { DesignActContext, UNDOABLE, isEmptyPlan, landBack, landUndoWords, runLandUndo, runUndo, saidFor, undoPlanFor, type DesignAct, type UndoPlan } from "./undo";
 import {
   addPoint,
   cap,
@@ -330,7 +330,7 @@ export interface DesignStageProps {
 }
 
 export default function DesignStage({ layout, startTab, startSide }: DesignStageProps = {}) {
-  const { view, act, error, clearError, ground } = useWedding();
+  const { view, act, error, clearError, ground, refresh } = useWedding();
   usePace(4000);
   const plan = view.plan;
   const seat = view.seat ?? "a";
@@ -424,12 +424,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const asked = useRef<Layer | null>(null);
   /** the design as it stands once a change has come back (the answer may draw it a moment after the step is answered) */
   const nextPlan = useCallback(
-    (from: Plan) =>
+    (from: Plan, most = 2500) =>
       new Promise<Plan>((resolve) => {
         const t0 = Date.now();
         const tick = () => {
           const now = live.current.plan;
-          if (now !== from || Date.now() - t0 > 2500) resolve(now);
+          if (now !== from || Date.now() - t0 > most) resolve(now);
           else window.setTimeout(tick, 25);
         };
         tick();
@@ -514,12 +514,21 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setPastLine(null);
     setUndoing(true);
     try {
-      const from = live.current.plan;
+      let from = live.current.plan;
       const taken = `Taken back: ${u.said.charAt(0).toLowerCase()}${u.said.slice(1)}`;
       if (u.plan.land && u.plan.before) {
-        // a change to the land: the land goes back, then only what that change did, so the other person's work since stays
-        const r = await runLandUndo({ ...u.plan, land: u.plan.land, before: u.plan.before }, from.items, (s) => live.current.act(s), () => nextPlan(from).then((now) => now.items));
-        setSaid(r.refused ? "I could not put the land back as it was." : r.kept.length ? `${taken} ${keptWords(r.kept)}` : taken);
+        // a change to the land: first the design as the server holds it now, so a change someone made a moment ago counts as
+        // a change since; then each step is waited for, so what is read after the land goes back is the land back
+        await refresh();
+        from = await nextPlan(from, 400);
+        const step = async (s: Step) => {
+          const was = live.current.plan;
+          const r = await live.current.act(s);
+          if (r) await nextPlan(was);
+          return r;
+        };
+        const r = await runLandUndo({ ...u.plan, land: u.plan.land, before: u.plan.before }, from.items, step, async () => live.current.plan.items);
+        setSaid(landUndoWords(r, taken));
       } else {
         const n = await runUndo(u.plan, from.items, (s) => live.current.act(s), () => nextPlan(from).then((now) => now.items));
         setSaid(n ? taken : "There was nothing left to take back.");

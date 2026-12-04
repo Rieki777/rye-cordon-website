@@ -534,8 +534,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       }
       // lane 2: a line that crosses itself, or leaves no room inside it, is no land's line. A new line is checked as it will stand;
       // a smaller frame may not squeeze a line that had room into one that has none. A line saved before this check is left alone.
-      if (step.boundary && land.boundary && lineTrouble(land.boundary)) throw new StepError("bad", `boundary ${lineTrouble(land.boundary)}`);
-      if (step.boundary === undefined && land.boundary && docs.plan.land.boundary && !lineTrouble(docs.plan.land.boundary) && lineTrouble(land.boundary)) throw new StepError("bad", "boundary no-room");
+      if (step.boundary && land.boundary && lineTrouble(land.boundary, !!land.boundarySoft)) throw new StepError("bad", `boundary ${lineTrouble(land.boundary, !!land.boundarySoft)}`);
+      if (step.boundary === undefined && land.boundary && docs.plan.land.boundary && !lineTrouble(docs.plan.land.boundary, !!docs.plan.land.boundarySoft) && lineTrouble(land.boundary, !!land.boundarySoft)) throw new StepError("bad", "boundary no-room");
       if (step.gate) land.gate = point(step.gate, land);
       // lane 2: a change to the line, the frame or the gate takes the edge with it: the gate onto the line, the living fence
       // along it, and anything left outside in (land.ts, fitToLine). A change to anything else leaves the land's edge alone.

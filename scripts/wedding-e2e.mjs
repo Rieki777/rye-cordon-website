@@ -823,7 +823,7 @@ async function weddingX() {
   });
 
   // lane 2: the land's line on a desktop, on a real design whose fence has a row a household promised
-  await boundaryChecks(pa, A.ctx, made.sid, "X");
+  await boundaryChecks(pa, A.ctx, made.sid, "X", B.ctx);
 
   return { made, sid, A, B, E, H1, H2, links, apple: null, claimId: null };
 }

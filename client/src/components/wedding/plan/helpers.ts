@@ -1016,8 +1016,8 @@ export function namesWords(names: string[]): string {
 }
 
 /** Why a line cannot be the land's line, in my own words, or empty when it can. Said before anything is sent. */
-export function lineTroubleWords(line: Point[]): string {
-  const t = lineTrouble(line);
+export function lineTroubleWords(line: Point[], soft = false): string {
+  const t = lineTrouble(line, soft);
   if (t === "crosses") return "That line crosses itself, so I cannot tell which side is your land. Move a corner so the line goes round once.";
   if (t === "no-room") return "That line leaves no room inside it. Spread the corners out so there is land between them.";
   return "";
@@ -1039,9 +1039,9 @@ export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan
   if (c.fence === "moved") {
     if (c.atGate) out.push(c.closed ? "I opened the living fence where the gate now stands, and closed it where the gate stood." : "I opened the living fence where the gate now stands.");
     else if (c.sameLine) out.push("I put the living fence back on your line.");
-    else if (c.stray) out.push("I moved the living fence onto the new line, with the stretches that still followed an earlier line.");
     else out.push("I moved the living fence onto the new line.");
-    if (c.handMade) out.push("You had changed the fence by hand, so look it over.");
+    // a row moved off the line keeps its place only under a name of its own: say how many went back, and how to keep one
+    if (c.away && !c.atGate) out.push(`${c.away === 1 ? "1 stretch of the living fence stood" : `${c.away} stretches of the living fence stood`} away from the line, and I laid ${c.away === 1 ? "it" : "them"} back on it. To keep a stretch where you put it, give it a name of its own.`);
     const added = c.atGate ? 0 : c.added;
     if (c.atGate && c.removed) out.push(c.removed === 1 ? "I took away the stretch that stood where the gate now is, since nobody had chosen it." : `I took away the ${c.removed} stretches that stood where the gate now is, since nobody had chosen them.`);
     else if (added && c.removed) out.push(`I added ${stretches(added)} of the same plants and took away ${stretches(c.removed)} that nobody had chosen.`);
@@ -1120,7 +1120,7 @@ export function shapeStep(land: Pick<Land, "widthM" | "depthM" | "gate">, planId
  */
 export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point[]): number {
   const frame = { widthM: plan.land.widthM, depthM: plan.land.depthM, boundary };
-  const fence = new Set(edgeFence(plan.items, plan.land, frame).map((it) => it.id));
+  const fence = new Set(edgeFence(plan.items).map((it) => it.id));
   let n = 0;
   for (const it of plan.items) {
     if (fence.has(it.id)) continue;

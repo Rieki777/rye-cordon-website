@@ -1576,27 +1576,19 @@ export type LineTrouble = "crosses" | "no-room";
  * The rules of change refuse such a line (shared/wedding/apply.ts, `land.set`),
  * and the design says why before sending it.
  */
-export function lineTrouble(line: Point[]): LineTrouble | null {
+export function lineTrouble(line: Point[], soft = false): LineTrouble | null {
   const pts = line.filter((p, k) => dist(p, line[(k + 1) % line.length]) > 0.05);
   const n = pts.length;
   if (n < 3) return "no-room";
-  const orient = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-  const within = (a: Point, b: Point, p: Point) => Math.min(a.x, b.x) - 1e-9 <= p.x && p.x <= Math.max(a.x, b.x) + 1e-9 && Math.min(a.y, b.y) - 1e-9 <= p.y && p.y <= Math.max(a.y, b.y) + 1e-9;
-  const e = 1e-9;
-  const meets = (a: Point, b: Point, c: Point, d: Point) => {
-    const o1 = orient(a, b, c);
-    const o2 = orient(a, b, d);
-    const o3 = orient(c, d, a);
-    const o4 = orient(c, d, b);
-    if (((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))) return true;
-    return (Math.abs(o1) <= e && within(a, b, c)) || (Math.abs(o2) <= e && within(a, b, d)) || (Math.abs(o3) <= e && within(c, d, a)) || (Math.abs(o4) <= e && within(c, d, b));
-  };
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
-      if (meets(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return "crosses";
-    }
+  // a corner the line turns straight back at, so it runs back along itself: a spike with nothing inside it
+  for (let k = 0; k < n; k++) {
+    const v = pts[k];
+    const a = unit(sub(pts[(k - 1 + n) % n], v));
+    const b = unit(sub(pts[(k + 1) % n], v));
+    if (dot(a, b) > 0.999) return "crosses";
   }
+  if (soft && crosses(softPoints(pts))) return "crosses";
+  if (crosses(pts)) return "crosses";
   if (polyArea(pts) < 1) return "no-room";
   // some point inside stands ROOM_M or more from the line: try in from the middle of every side, a little way and further
   for (let k = 0; k < n; k++) {
@@ -1617,49 +1609,63 @@ export function lineTrouble(line: Point[]): LineTrouble | null {
   return "no-room";
 }
 
-/**
- * When the living fence was last laid as a whole (by the layout, or the last
- * time it was laid along the line): the time most of the rows named for an
- * edge were last touched. A row touched at any other time has been changed
- * since by a person.
- */
-function fenceBatch(items: Pick<Item, "role" | "at" | "label">[]): string | undefined {
-  const count = new Map<string, number>();
-  for (const it of items) {
-    const t = (it as Partial<Item>).touchedAt;
-    if (isFenceRow(it) && EDGE_NAME.test(it.label) && t) count.set(t, (count.get(t) ?? 0) + 1);
-  }
-  let best: string | undefined;
-  let most = 0;
-  for (const [t, k] of Array.from(count)) {
-    if (k > most || (k === most && best !== undefined && t < best)) {
-      best = t;
-      most = k;
+/** Whether a closed line of points crosses or touches itself, side against side (sides that meet at a corner apart). */
+function crosses(pts: Point[]): boolean {
+  const n = pts.length;
+  const orient = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const within = (a: Point, b: Point, p: Point) => Math.min(a.x, b.x) - 1e-9 <= p.x && p.x <= Math.max(a.x, b.x) + 1e-9 && Math.min(a.y, b.y) - 1e-9 <= p.y && p.y <= Math.max(a.y, b.y) + 1e-9;
+  const e = 1e-9;
+  const meets = (a: Point, b: Point, c: Point, d: Point) => {
+    const o1 = orient(a, b, c);
+    const o2 = orient(a, b, d);
+    const o3 = orient(c, d, a);
+    const o4 = orient(c, d, b);
+    if (((o1 > e && o2 < -e) || (o1 < -e && o2 > e)) && ((o3 > e && o4 < -e) || (o3 < -e && o4 > e))) return true;
+    return (Math.abs(o1) <= e && within(a, b, c)) || (Math.abs(o2) <= e && within(a, b, d)) || (Math.abs(o3) <= e && within(c, d, a)) || (Math.abs(o4) <= e && within(c, d, b));
+  };
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (meets(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])) return true;
     }
   }
-  return best;
+  return false;
+}
+
+/** The flowing curve a soft line is drawn as (geometry.ts, softPath), as points: eight along each side. */
+function softPoints(corners: Point[]): Point[] {
+  const n = corners.length;
+  const out: Point[] = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = corners[(i - 1 + n) % n];
+    const p1 = corners[i];
+    const p2 = corners[(i + 1) % n];
+    const p3 = corners[(i + 2) % n];
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    for (let k = 0; k < 8; k++) {
+      const t = k / 8;
+      const u = 1 - t;
+      out.push({ x: u * u * u * p1.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p2.x, y: u * u * u * p1.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p2.y });
+    }
+  }
+  return out;
 }
 
 /**
- * The fence rows that belong to the land's edge: a fence row whose name still
- * reads as the layout or the palette named it for an edge, or one that runs
- * along any of the given lines. A fence row set well inside the land under a
- * name of the person's own is theirs, and is not among these; nor is a row the
- * layout named that a person has since moved well inside the first line given.
+ * The fence rows that belong to the land's edge, known by their name alone: a
+ * fence row whose name still reads the way the layout or the palette named it
+ * for an edge ("the hazels along the north fence") follows the line wherever
+ * it stands. A fence row the couple has named is theirs: it is never moved
+ * along the line or taken away (only brought inside if a line leaves it out),
+ * and no row of the living fence is laid over it.
  */
-export function edgeFence<T extends Pick<Item, "role" | "at" | "row" | "label">>(items: T[], ...lands: Pick<Land, "widthM" | "depthM" | "boundary">[]): T[] {
-  const loops = lands.map((l) => landCorners(l));
-  const batch = fenceBatch(items);
-  const first = loops[0];
-  return items.filter((it) => {
-    if (!isFenceRow(it)) return false;
-    if (!EDGE_NAME.test(it.label)) return !!it.row && loops.some((loop) => rowPoints(it).every((p) => insideLoop(p, loop) && loopDist(p, loop) <= ALONG_M));
-    // moved well in by hand: the person's own now
-    const t = (it as Partial<Item>).touchedAt;
-    if (first && batch !== undefined && t !== undefined && t !== batch && rowPoints(it).every((p) => insideLoop(p, first) && loopDist(p, first) > ALONG_M)) return false;
-    return true;
-  });
+export function edgeFence<T extends Pick<Item, "role" | "at" | "label">>(items: T[]): T[] {
+  return items.filter((it) => isFenceRow(it) && EDGE_NAME.test(it.label));
 }
+
+/** The fence rows the couple named: theirs, left where they stand. */
+const ownFence = <T extends Pick<Item, "role" | "at" | "label">>(items: T[]): T[] => items.filter((it) => isFenceRow(it) && !EDGE_NAME.test(it.label));
 
 /** Whether a fence row stands where the living fence of this land stands: inside its line, a meter or two in from it, and clear of the gate. */
 function rowOnLine(it: Pick<Item, "at" | "row">, loop: Point[], inset: number, gate: Point): boolean {
@@ -1681,11 +1687,11 @@ function lineCovered(rows: Pick<Item, "at" | "row">[], loop: Point[], gate: Poin
   return true;
 }
 
-/** Whether every row of the living fence stands on the land's line and the line has fence all along it, gate apart. */
-function fenceFits(land: Land, gate: Point, rows: Pick<Item, "at" | "row">[]): boolean {
+/** Whether every row of the living fence stands on the land's line and the line has fence all along it, gate apart (a row the couple named covers its own stretch). */
+function fenceFits(land: Land, gate: Point, rows: Pick<Item, "at" | "row">[], own: Pick<Item, "at" | "row">[] = []): boolean {
   const loop = landCorners(land);
   const inset = fenceInset(land);
-  return rows.every((it) => rowOnLine(it, loop, inset, gate)) && lineCovered(rows, loop, gate);
+  return rows.every((it) => rowOnLine(it, loop, inset, gate)) && lineCovered([...rows, ...own], loop, gate);
 }
 
 /**
@@ -1698,7 +1704,7 @@ export function fenceOffLine(plan: Pick<Plan, "land" | "items">): boolean {
   const land = plan.land;
   const loop = landCorners(land);
   if (loopDist(land.gate, loop) > 0.3) return true;
-  const rows = edgeFence(plan.items, land);
+  const rows = edgeFence(plan.items);
   if (!rows.length) return false;
   const inset = fenceInset(land);
   return rows.some((it) => !rowPoints(it).every((p) => insideLoop(p, loop) && loopDist(p, loop) <= inset + ON_SLACK_M));
@@ -1736,10 +1742,8 @@ export function gateOnEdge(land: Pick<Land, "widthM" | "depthM" | "boundary" | "
 export interface LineFitReport {
   /** "none": no living fence; "kept": it already stood on the line; "moved": it was laid along the line, or opened and closed for the gate */
   fence: "none" | "kept" | "moved";
-  /** some of it followed an earlier line (a design saved before this was mended) */
-  stray: boolean;
-  /** it had been changed by hand along the old line (moved, added to or thinned), and was laid fresh */
-  handMade: boolean;
+  /** how many of its rows stood away from the line before (moved there by hand, or left by an earlier line) and were laid on it */
+  away: number;
   /** the line stayed and only the gate moved: the fence was opened where the gate now stands, and closed where it stood */
   opened: boolean;
   closed: boolean;
@@ -1839,19 +1843,11 @@ function rowLike(from: Item, make: { id: () => string; by: Seat; at: string }, l
   return it;
 }
 
-/**
- * How the living fence stood on the line a design had before: rows the layout
- * laid that still follow an earlier line (`stray`), rows a person has moved
- * since so they no longer stand at the fence's own distance in from the line
- * (`hand`), and whether any row stood off the line at all (`any`).
- */
-function offBefore(before: Land, items: Pick<Item, "role" | "at" | "label">[], rows: Item[]): { stray: boolean; hand: boolean; any: boolean } {
+/** The rows of the living fence that stood away from the line a design had before: outside it, or further in than the fence stands. */
+function awayFrom(before: Land, rows: Item[]): Item[] {
   const loop = landCorners(before);
   const inset = fenceInset(before);
-  const off = rows.filter((it) => !rowPoints(it).every((p) => loopDist(p, loop) <= inset + ON_SLACK_M + 0.5));
-  const batch = fenceBatch(items);
-  const atInset = (it: Item) => rowPoints(it).every((p) => insideLoop(p, loop) && Math.abs(loopDist(p, loop) - inset) <= 0.5);
-  return { stray: off.some((it) => it.touchedAt === batch), hand: rows.some((it) => it.touchedAt !== batch && !atInset(it)), any: off.length > 0 };
+  return rows.filter((it) => !rowPoints(it).every((p) => insideLoop(p, loop) && loopDist(p, loop) <= inset + ON_SLACK_M + 0.5));
 }
 
 const sameLineAs = (a: Land, b: Land) => a.widthM === b.widthM && a.depthM === b.depthM && JSON.stringify(a.boundary ?? null) === JSON.stringify(b.boundary ?? null) && !!a.boundarySoft === !!b.boundarySoft;
@@ -1888,8 +1884,9 @@ const sameLineAs = (a: Land, b: Land) => a.widthM === b.widthM && a.depthM === b
 export function fitToLine(before: Land, after: Land, items: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }): LineFit {
   const gate = gateOnEdge(after, after.gate);
   const loop = landCorners(after);
-  const report: LineFitReport = { fence: "none", stray: false, handMade: false, opened: false, closed: false, added: 0, removed: [], pulled: [], outside: [] };
-  const rows = edgeFence(items, before, after);
+  const report: LineFitReport = { fence: "none", away: 0, opened: false, closed: false, added: 0, removed: [], pulled: [], outside: [] };
+  const rows = edgeFence(items);
+  const own = ownFence(items);
   const edgeIds = new Set(rows.map((r) => r.id));
   let out: Item[] = items.map((it) => ({ ...it }));
   const touch = (it: Item) => {
@@ -1909,32 +1906,30 @@ export function fitToLine(before: Land, after: Land, items: Item[], held: (id: s
   };
 
   if (rows.length) {
-    if (fenceFits(after, gate, rows)) report.fence = "kept";
+    if (fenceFits(after, gate, rows, own)) report.fence = "kept";
     else {
       const beforeGate = gateOnEdge(before, before.gate);
-      const off = offBefore(before, items, rows);
-      report.stray = off.stray;
-      report.handMade = off.hand || (!off.any && !fenceFits(before, beforeGate, rows));
+      const away = awayFrom(before, rows);
       let done = false;
-      if (sameLineAs(before, after) && !off.any) {
+      if (sameLineAs(before, after) && !away.length) {
         // the line stays: only the gate moved. Open and close the fence for it, row by row, and leave the rest where it stands
         const local = gateRefit(after, beforeGate, gate, rows, held, make, out.length);
         if (local) {
           const byId = new Map(local.kept.map((it) => [it.id, it]));
           const now = [...rows.filter((r) => !local.removed.includes(r.id)).map((r) => byId.get(r.id) ?? r), ...local.added];
           const inset = fenceInset(after);
-          if (now.every((it) => rowOnLine(it, loop, inset, gate)) && (lineCovered(now, loop, gate) || !lineCovered(rows, loop, beforeGate))) {
+          if (now.every((it) => rowOnLine(it, loop, inset, gate)) && (lineCovered([...now, ...own], loop, gate) || !lineCovered([...rows, ...own], loop, beforeGate))) {
             take(local);
             report.opened = local.opened;
             report.closed = local.closed;
-            report.handMade = false;
             done = true;
           }
         }
       }
-      const refit = done ? null : refitRows(after, gate, out.filter((it) => edgeIds.has(it.id)), held, make, out.length);
+      const refit = done ? null : refitRows(after, gate, out.filter((it) => edgeIds.has(it.id)), own, held, make, out.length);
       if (refit) {
         take(refit);
+        report.away = away.length;
         // the work party that cuts the trench follows the length of the fence, while it is still at the size the layout gave it
         const trench = (l: Land) => {
           const t = tierOf(l);
@@ -2114,8 +2109,13 @@ function gateRefit(land: Land, beforeGate: Point, gate: Point, rows: Item[], hel
  * would make for it, each given to a kept row in the order the fence is walked.
  * Null when no fence fits this land at all (then the rows are left as they are).
  */
-function refitRows(land: Land, gate: Point, rows: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }, count: number): { kept: Item[]; added: Item[]; removed: string[] } | null {
-  const drafts = fenceDrafts(land, tierOf(land), fenceInset(land), gate);
+function refitRows(land: Land, gate: Point, rows: Item[], own: Item[], held: (id: string) => number, make: { id: () => string; by: Seat; at: string; most?: number }, count: number): { kept: Item[]; added: Item[]; removed: string[] } | null {
+  // a stretch where a row the couple named already stands is theirs: no row of the living fence is laid over it
+  const mineThere = (d: Draft) => {
+    const pts = rowPoints(d.it);
+    return pts.filter((p) => own.some((o) => rowDist(p, o) <= 1.2)).length * 2 >= pts.length;
+  };
+  const drafts = fenceDrafts(land, tierOf(land), fenceInset(land), gate).filter((d) => !mineThere(d));
   if (!drafts.length) return null;
   const key = walkKey(land, landCenter(land));
   const kept: Item[] = [];
@@ -2173,6 +2173,8 @@ function refitRows(land: Land, gate: Point, rows: Item[], held: (id: string) => 
       stay = mine.filter((r) => pick.has(r.id));
       for (const r of mine) if (!pick.has(r.id)) removed.push(r.id);
     }
+    // more promised rows than stretches even after splitting (no stretch to borrow): those past the last stretch are left where they stand, never laid over another row
+    if (stay.length > slots.length) stay = stay.slice(0, slots.length);
     const taken = new Set<number>();
     stay.forEach((r, i) => {
       const at = Math.min(slots.length - 1, Math.round((i * slots.length) / stay.length));
@@ -2249,8 +2251,8 @@ export interface EdgeChange {
   fence: "none" | "kept" | "moved";
   /** the line and the frame stayed as they were */
   sameLine: boolean;
-  stray: boolean;
-  handMade: boolean;
+  /** how many rows of the living fence stood away from the line before (moved by hand, or left by an earlier line) and now stand on it */
+  away: number;
   /** the line stayed, the gate moved, and only rows near the gate (where it stood and where it stands) changed */
   atGate: boolean;
   /** a row was added where the gate stood */
@@ -2265,7 +2267,7 @@ export interface EdgeChange {
 
 /** What one change to the land did, worked out from the design before it and after it. */
 export function edgeChange(before: Pick<Plan, "land" | "items">, after: Pick<Plan, "land" | "items">, asked?: Point): EdgeChange {
-  const rows = edgeFence(before.items, before.land, after.land);
+  const rows = edgeFence(before.items);
   const ids = new Set(rows.map((r) => r.id));
   const was = new Map(before.items.map((i) => [i.id, i]));
   const now = new Map(after.items.map((i) => [i.id, i]));
@@ -2276,7 +2278,7 @@ export function edgeChange(before: Pick<Plan, "land" | "items">, after: Pick<Pla
   const newRows = after.items.filter((i) => isFenceRow(i) && !was.has(i.id));
   const removed = rows.filter((r) => !now.has(r.id)).length;
   const sameLine = sameLineAs(before.land, after.land);
-  const off = offBefore(before.land, before.items, rows);
+  const away = new Set(awayFrom(before.land, rows).map((r) => r.id));
   const loop = landCorners(after.land);
   const gates = [before.land.gate, after.land.gate];
   const nearGate = (it: Pick<Item, "at" | "row">) => gates.some((g) => rowDist(g, it) <= GATE_OPEN_LAYOUT_M + 6);
@@ -2296,8 +2298,7 @@ export function edgeChange(before: Pick<Plan, "land" | "items">, after: Pick<Pla
   return {
     fence,
     sameLine,
-    stray: fence === "moved" && off.stray,
-    handMade: fence === "moved" && !atGate && (off.hand || (!off.any && !fenceFits(before.land, gateOnEdge(before.land, before.land.gate), rows))),
+    away: movedRows.filter((r) => away.has(r.id) && now.has(r.id)).length,
     atGate,
     closed,
     added: newRows.length,
