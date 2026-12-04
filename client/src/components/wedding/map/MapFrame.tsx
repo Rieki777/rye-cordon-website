@@ -245,8 +245,9 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target instanceof Element ? e.target : null;
-      // a dialog that is open over the map takes its own Escape
-      if (t?.closest("dialog, [role=dialog]") || document.querySelector("dialog[open]")) return;
+      // a dialog that is open over the map takes its own Escape (a map that sits inside a dialog, a child's corner, is not under one)
+      const over = (d: Element | null | undefined) => !!d && !d.contains(frame.current);
+      if (over(t?.closest("dialog, [role=dialog]")) || Array.from(document.querySelectorAll("dialog[open]")).some(over)) return;
       // let a sheet or a name card that closes on Escape go first: it says so with preventDefault, so look after it has
       window.setTimeout(() => {
         if (!e.defaultPrevented) close();
