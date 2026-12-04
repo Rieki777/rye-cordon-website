@@ -284,7 +284,7 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "addon.set": P, "reflect.share": P, "reflect.unshare": P, "email.set": P,
   "link.rotate": P, "guestLink.set": P, "delete.ask": P, "delete.cancel": P,
   // lane LOVE
-  "love.set": P, "love.birth": P,
+  "love.set": P, "love.birth": P, "love.reading": P,
   // lane TRUST
   "journal.private": P,
   // lane LOC

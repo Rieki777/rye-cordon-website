@@ -25,6 +25,8 @@ import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
 import { mountCommons } from "./commons";
 import { mountPhotos, photoIds } from "./photos";
 import { mountDownload } from "./download";
+import { mountReading, writerFromEnv, type ReadingWriter } from "./reading";
+import type { Outbound } from "./outbound";
 import { mountSettlements, type SettleHandle, type SettleOptions } from "./settlement";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
 import { WeddingRepo, type MutateResult } from "./repo";
@@ -64,6 +66,9 @@ export interface WeddingOptions {
   neighbors?: NeighborsClient;
   /** how many designs the public index lists (tests) */
   commonsIndexMax?: number;
+  /** lane 6b: who writes readings (tests give a fake; null means not set up), and the site's budget for it (tests) */
+  reading?: ReadingWriter | null;
+  readingOutbound?: Outbound;
 }
 
 export interface WeddingHandle {
@@ -231,7 +236,13 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     res.set("Cache-Control", "no-store");
     next();
   });
-  router.use(express.json({ limit: "1mb" }));
+  // lane 6b: a written reading is asked for with two charts of numbers, so its body may be small
+  const bigJson = express.json({ limit: "1mb" });
+  const readingJson = express.json({ limit: "8kb" });
+  router.use((req, res, next) => {
+    if (req.path !== "/reading") return bigJson(req, res, next);
+    readingJson(req, res, (err?: unknown) => (err ? void res.status(400).json({ error: "reading", refused: "bad-ask" }) : next()));
+  });
   // changing calls must be JSON, which a cross-site form cannot send.
   // One exception is the switch form in the report email, which carries its own signed token.
   // The other is the ground picture, which must be sent as a picture type: a form cannot send
@@ -546,6 +557,9 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       res.json(body);
     }),
   );
+
+  /* ---- lane 6b: the written reading, from the two charts and the love story ---- */
+  mountReading({ router, repo, store, now, route, fail, auth, check, writer: opts.reading !== undefined ? opts.reading : writerFromEnv({ storeKind: chosen?.kind }), outbound: opts.readingOutbound });
 
   /* ---- lane TRUST: "Download everything" as one zip, with the pictures ---- */
   mountDownload({ router, store, limiter, now, route, fail, auth });

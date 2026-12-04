@@ -66,7 +66,7 @@ jobs:
         run: |
           kill "$(cat server.pid)" || true
           sleep 2
-          JWT_SECRET="$(openssl rand -hex 32)" WEDDING_STORE=memory NODE_ENV=production PORT=3000 node dist/index.js > server-love.log 2>&1 &
+          JWT_SECRET="$(openssl rand -hex 32)" WEDDING_STORE=memory READING_FAKE=1 NODE_ENV=production PORT=3000 node dist/index.js > server-love.log 2>&1 &
           echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: The love story's charts, end to end (two partners, desktop and an emulated iPhone 13, and one person alone)

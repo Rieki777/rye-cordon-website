@@ -644,6 +644,7 @@ const BODIES: Record<StepName, Record<string, unknown>> = {
   "delete.cancel": {},
   "love.set": { metPlace: "x", hands: "h" },
   "love.birth": { seat: "a", birth: { date: "1990-01-01", zone: "UTC" } },
+  "love.reading": { yes: true },
   "journal.private": { id: Z, private: true },
   "land.fit": { fit: { v: 1, lat0: 1, lon0: 1, mx: 1, my: 1, k: 1, theta: 0, sepM: 10 } },
 };

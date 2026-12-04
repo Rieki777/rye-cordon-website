@@ -20,7 +20,7 @@
 
 import { z } from "zod";
 import { stripHidden } from "../text";
-import type { Birth, LoveStory, Plan, Seat } from "../types";
+import type { Birth, KeptReading, LoveStory, Plan, Seat } from "../types";
 import { LOVE, SEASONS, type Season } from "./copy";
 
 /* ---------------- limits ---------------- */
@@ -183,11 +183,20 @@ export const LOVE_STEPS = [
   }),
   /** a partner's own birth details, or null to remove them. `seat` must be the sender's own. */
   sl("love.birth", { seat: z.enum(["a", "b"]), birth: birthIn.nullable() }),
+  /**
+   * lane 6b: the written reading. `yes` gives or takes back the sender's own
+   * yes (taking it back removes the kept reading too); a yes carries `mark`,
+   * the mark of the exact message the sender was shown, and covers only that
+   * message. `remove` removes the kept reading. Writing one is the server's
+   * /reading route, never a step.
+   */
+  sl("love.reading", { yes: z.boolean().optional(), mark: z.string().regex(/^[0-9a-f]{64}$/).optional(), remove: z.literal(true).optional() }),
 ] as const;
 
 export type LoveSetStep = z.infer<(typeof LOVE_STEPS)[0]>;
 export type LoveBirthStep = z.infer<(typeof LOVE_STEPS)[1]>;
-export type LoveStep = LoveSetStep | LoveBirthStep;
+export type LoveReadingStep = z.infer<(typeof LOVE_STEPS)[2]>;
+export type LoveStep = LoveSetStep | LoveBirthStep | LoveReadingStep;
 
 /** Why a love step was refused, in the reducer's own codes. */
 export class LoveRefusal extends Error {
@@ -235,9 +244,35 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
     else delete couple.love;
     return couple;
   }
+  if (step.step === "love.reading") {
+    if (step.yes === undefined && !step.remove) throw new LoveRefusal("bad", "nothing to do");
+    const love: LoveStory = { ...(couple.love ?? {}) };
+    if (step.yes !== undefined) {
+      const yes = { ...(love.readingYes ?? {}) };
+      if (step.yes) {
+        if (!step.mark) throw new LoveRefusal("bad", "a yes names the message it covers");
+        yes[me] = { on: today, mark: step.mark, seen: wordsKey(couple) };
+      }
+      else {
+        delete yes[me];
+        // a reading was written with this yes: it goes with it
+        delete love.reading;
+      }
+      if (Object.keys(yes).length) love.readingYes = yes;
+      else delete love.readingYes;
+    }
+    if (step.remove) delete love.reading;
+    if (Object.keys(love).length) couple.love = love;
+    else delete couple.love;
+    return couple;
+  }
   // love.birth: only one's own, set or removed
   if (step.seat !== me) throw new LoveRefusal("not-allowed", "only their own birth details");
   const love: LoveStory = { ...(couple.love ?? {}) };
+  // a reading was written from the charts as they were: any change to a birth takes it away, for both,
+  // and both yeses lapse, since what would be sent has changed
+  delete love.reading;
+  delete love.readingYes;
   const births = { ...(love.birth ?? {}) };
   if (step.birth) {
     const b = step.birth;
@@ -256,6 +291,70 @@ export function applyLove(couple: Plan["couple"], step: LoveStep, me: Seat, toda
   else delete love.birth;
   if (Object.keys(love).length) couple.love = love;
   else delete couple.love;
+  return couple;
+}
+
+/* ---------------- lane 6b: the written reading ---------------- */
+
+/**
+ * Who has said yes to a reading of the message marked `mark`, and whether that
+ * is everyone it needs: both partners, or the one designing alone. A yes
+ * given for other words (`stale`) does not count.
+ */
+export function readingYeses(
+  love: LoveStory | undefined,
+  solo: boolean,
+  mark?: string,
+  words?: string,
+): { a: boolean; b: boolean; enough: boolean; stale: { a: boolean; b: boolean }; otherPhone: { a: boolean; b: boolean } } {
+  const ok = (y: { mark: string } | undefined) => !!y && (mark === undefined || y.mark === mark);
+  const ya = love?.readingYes?.a, yb = love?.readingYes?.b;
+  const a = ok(ya), b = ok(yb);
+  // a yes that does not match although the words it was given for are still the words: another phone, other charts
+  const other = (y: { seen?: string } | undefined, matched: boolean) => !!y && !matched && words !== undefined && y.seen === words;
+  return { a, b, enough: solo ? a : a && b, stale: { a: !!ya && !a, b: !!yb && !b }, otherPhone: { a: other(ya, a), b: other(yb, b) } };
+}
+
+/**
+ * A key of everything a reading's words are made of except the charts: the
+ * names, the story and the births. Kept with each yes, so a yes whose mark no
+ * longer matches can be told apart: the words changed, or (when this key is
+ * the same) two phones worked the charts out differently. Not a security
+ * mark (that is `messageMark`); only for saying which of the two happened.
+ */
+export function wordsKey(couple: Plan["couple"]): string {
+  const { reading: _r, readingYes: _y, readingAsks: _a, ...love } = couple.love ?? {};
+  const seat = (s: Seat) => [couple.seats[s]?.word ?? "", couple.seats[s]?.name ?? ""];
+  const text = JSON.stringify([seat("a"), seat("b"), couple.howWeMet ?? "", love]);
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36);
+}
+
+/** Count one reading asked for, before it is written. Mutates and returns `couple`. */
+export function countAsk(couple: Plan["couple"], today: string): Plan["couple"] {
+  const love: LoveStory = { ...(couple.love ?? {}) };
+  const was = love.readingAsks;
+  love.readingAsks = { ever: (was?.ever ?? 0) + 1, day: today, today: was?.day === today ? was.today + 1 : 1 };
+  couple.love = love;
+  return couple;
+}
+
+/** Asks so far today and ever. */
+export function asksOf(love: LoveStory | undefined, today: string): { ever: number; today: number } {
+  const a = love?.readingAsks;
+  return { ever: a?.ever ?? 0, today: a && a.day === today ? a.today : 0 };
+}
+
+/** Keep a reading the server has written and checked. Mutates and returns `couple`. */
+export function keepReading(couple: Plan["couple"], reading: KeptReading): Plan["couple"] {
+  couple.love = { ...(couple.love ?? {}), reading };
   return couple;
 }
 

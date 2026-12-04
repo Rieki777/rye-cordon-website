@@ -508,8 +508,10 @@ export interface Plan {
 export type LooseDate = string;
 
 /**
- * One partner's own birth details, as they typed them. Nothing derived from
- * them is ever stored: the chart is worked out in the browser each time.
+ * One partner's own birth details, as they typed them. The chart is worked out
+ * in the browser each time and is never stored. The one thing ever kept that
+ * comes from it is a written reading (`LoveStory.reading`), and only when the
+ * partners have each said yes to one.
  */
 export interface Birth {
   /** YYYY-MM-DD */
@@ -538,6 +540,37 @@ export interface LoveStory {
   daysWords?: string;
   /** each partner's own; only they may set or remove it */
   birth?: Partial<Record<Seat, Birth>>;
+  /**
+   * lane 6b: each partner's own yes to a written reading: the day it was
+   * given, and the mark of the exact message it was given for. Only they may
+   * give or take it back; any birth change clears both.
+   */
+  readingYes?: Partial<Record<Seat, ReadingYes>>;
+  /** lane 6b: the reading, kept until either partner removes it, takes back their yes or changes their birth details */
+  reading?: KeptReading;
+  /** lane 6b: readings asked for, counted before each is written: ever (never goes down), and on the latest day */
+  readingAsks?: { ever: number; day: string; today: number };
+}
+
+/** lane 6b: one partner's yes, and the mark of the message it covers (`messageMark` in shared/wedding/love/reading.ts). */
+export interface ReadingYes {
+  on: string;
+  mark: string;
+  /** what the words were made of apart from the charts, when the yes was given (`wordsKey`); not a security mark */
+  seen?: string;
+}
+
+/** lane 6b: a reading written from the charts and the love story (shared/wedding/love/reading.ts). Plain text. */
+export interface KeptReading {
+  text: string;
+  /** when it was written (ISO) */
+  at: string;
+  /** who asked for it */
+  by: Seat;
+  /** the model that wrote it, as the answer named it */
+  model: string;
+  /** written for one person designing alone */
+  solo?: boolean;
 }
 
 /* ---------------- the circle ---------------- */

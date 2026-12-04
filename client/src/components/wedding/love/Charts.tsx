@@ -16,7 +16,11 @@
  *
  * Each partner adds and removes only their own birth details (the reducer
  * refuses anything else). What is kept is the birth date, time, zone and town;
- * the chart is worked out here, every time, and never sent anywhere.
+ * the chart is worked out here, every time. Nothing is sent anywhere unless the
+ * partners each say yes to a written reading (./Reading, lane 6b): then the
+ * two charts go to this site as numbers, never a birth date, time or town (a
+ * chart can still tell roughly when someone was born, and the reading tab says
+ * so), and the reading tab shows first exactly what the site would send on.
  *
  * Rebuilt by lane 6a (2026-12-04): the page is four tabs (you, your partner,
  * the two of you, what to do), and every word on it comes from one pure
@@ -35,6 +39,7 @@ import { viewOf, type Chart, type GeneKeysView } from "@shared/wedding/love/gene
 import { LinesGlyph, PersonView } from "./Person";
 import { PracticeView } from "./Practice";
 import { TogetherView } from "./Together";
+import { ReadingView } from "./Reading";
 import "@/styles/love.css";
 import { allZones, countryName, loadTowns, searchTowns, zoneKnown, zoneName, type Town } from "@shared/wedding/love/places";
 import { resultAt, resultsAcross, zonedToUtc, type TimeWindow } from "@shared/wedding/love/sky";
@@ -412,7 +417,7 @@ function Mine({ birth, solo, person }: { birth: Birth | undefined; solo: boolean
   );
 }
 
-type TabId = "you" | "them" | "together" | "practice";
+type TabId = "you" | "them" | "together" | "practice" | "reading";
 
 /** Tabs that keep every panel in the page (hidden when not chosen), moved through with the arrow keys. */
 function Tabs({ tabs, chosen, onChoose, label }: { tabs: { id: TabId; label: string }[]; chosen: TabId; onChoose: (t: TabId) => void; label: string }) {
@@ -466,6 +471,8 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
   const theirChart = useMemo(() => (!solo && births[them] ? rawChartOfBirth(births[them]!) : null), [births[them], solo]);
   const facts = useMemo(() => pairFacts(mineChart, theirChart, { theirName, solo }), [mineChart, theirChart, theirName, solo]);
   const [tab, setTab] = useState<TabId>("you");
+  // the reading is always of seat a with seat b, whoever asks, so both partners read the same one
+  const seatCharts = useMemo(() => (me === "a" ? { a: mineChart, b: theirChart } : { a: theirChart, b: mineChart }), [me, mineChart, theirChart]);
   if (view.role !== "partner") return null;
 
   const mine = facts.people.find((p) => p.who === "you");
@@ -476,18 +483,22 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
       <div className="lv-root mt-4" data-love-root>
         <Tabs
           label={CHARTS.tabsLabel}
-          chosen={tab === "practice" ? "practice" : "you"}
+          chosen={tab === "practice" || tab === "reading" ? tab : "you"}
           onChoose={setTab}
           tabs={[
             { id: "you", label: CHARTS.tabSolo },
             { id: "practice", label: CHARTS.tabPractice },
+            { id: "reading", label: CHARTS.tabReading },
           ]}
         />
-        <Panel id="you" chosen={tab === "practice" ? "practice" : "you"}>
+        <Panel id="you" chosen={tab === "practice" || tab === "reading" ? tab : "you"}>
           <Mine birth={births[me]} solo person={mine} />
         </Panel>
-        <Panel id="practice" chosen={tab === "practice" ? "practice" : "you"}>
+        <Panel id="practice" chosen={tab === "practice" || tab === "reading" ? tab : "you"}>
           {mine ? <PracticeView facts={facts} theirName={theirName} /> : <p className="lv-hint">{CHARTS.noTries}</p>}
+        </Panel>
+        <Panel id="reading" chosen={tab === "practice" || tab === "reading" ? tab : "you"}>
+          <ReadingView solo me={me} charts={{ a: mineChart, b: null }} />
         </Panel>
         <Credits facts={facts} />
       </div>
@@ -505,6 +516,7 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
           { id: "them", label: theirName },
           { id: "together", label: CHARTS.tabTogether },
           { id: "practice", label: CHARTS.tabPractice },
+          { id: "reading", label: CHARTS.tabReading },
         ]}
       />
       {!births[them] ? (
@@ -535,6 +547,9 @@ export default function Charts({ solo = false }: { solo?: boolean }) {
       <Panel id="practice" chosen={tab}>
         <h3 className="sr-only">{CHARTS.practiceTitle}</h3>
         {facts.people.length ? <PracticeView facts={facts} theirName={theirName} /> : <p className="lv-hint">{CHARTS.noTries}</p>}
+      </Panel>
+      <Panel id="reading" chosen={tab}>
+        <ReadingView solo={false} me={me} charts={seatCharts} />
       </Panel>
       <Credits facts={facts} />
     </div>
