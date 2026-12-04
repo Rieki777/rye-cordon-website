@@ -59,12 +59,6 @@
   outline: 3px solid var(--wr-river-deep);
   outline-offset: 2px;
 }
-.lv-main-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background: linear-gradient(var(--wr-card) 80%, transparent);
-}
 
 .lv-panel {
   display: flex;
@@ -277,7 +271,7 @@
   }
   .lv-explain {
     position: sticky;
-    top: 4rem;
+    top: 6rem;
   }
 }
 .lv-graph {
