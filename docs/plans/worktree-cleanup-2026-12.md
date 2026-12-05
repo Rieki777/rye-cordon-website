@@ -2,6 +2,14 @@
 
 Measured 2026-12-05 04:31 UTC by the coordinator session, for Rye's yes (ruling R-7 in `fixes-2026-12-ledger.md`). Nothing has been removed.
 
+## What was done (2026-12-05 20:37 UTC)
+
+Rye said yes on 2026-12-05 (R-19 in the ledger). All 97 REMOVE rows below were removed: 114 registered worktrees became 17. No row was left or refused. No branch was deleted: 251 local branches before and after. 15.2 GB of disk came back (free space 28.5 GB to 43.7 GB), in about 40 minutes.
+
+How it went on this machine, which the list's rule did not foresee: `git worktree remove` (no force, on a worktree measured clean a moment before) unregistered each worktree, deleted most tracked files, and then failed with "Directory not empty" on `node_modules`, every time. Each leftover folder, by then no longer a worktree, was deleted with `rd /s /q`, which removes a link itself and never what it points at. Each row was measured again first: the same commit as listed, nothing changed or untracked, `node_modules` not a link.
+
+Still on disk: the 14 KEEP rows and the 3 LOOK rows below; and two things that were never registered worktrees and so were never on this list: the folder `agent-a14b62f39708f6937` (dated September and October, with a `.git` file pointing at a worktree record that no longer exists and a `divine-union-studio/node_modules` inside it) and a stray file `srv3240.log`. Both are left for Rye to say.
+
 ## What is on disk
 
 114 git worktrees of this repository. 97 can be removed, 3 need a look first, 14 stay.
