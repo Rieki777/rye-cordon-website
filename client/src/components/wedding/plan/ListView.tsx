@@ -35,6 +35,7 @@ import {
   type Choice,
   type DesignKind,
 } from "./helpers";
+import { healingMadeOnTheDay } from "@shared/wedding/healing";
 import { cornersOf, isCorner, possessive, standingIn } from "./corner";
 import { growingAtHome, growingLabel } from "./growing";
 import { groupByLayer, mixRows, styleOf } from "./garden";
@@ -81,7 +82,9 @@ function kindWords(it: Item, design: DesignKind): string {
 
 /** "Open to guests", "3 of 12 taken", "Not offered". */
 /** Whether it is offered, and how much of it is taken. An open design with a planting day says it of its circle, never of guests. */
-function giftStatus(item: Item, claims: ClaimLike[], land = false): string {
+function giftStatus(item: Item, claims: ClaimLike[], land = false, kind: DesignKind = land ? "land" : "wedding"): string {
+  // R-21: a healing whole is never a gift; it is made together on the day
+  if (item.role === "healing") return healingMadeOnTheDay(kind).short;
   if (!item.gift.open) return land ? "Not open to the circle" : "Not offered to guests";
   const left = leftToClaim(item, claims);
   const taken = item.qty - left;
@@ -130,7 +133,7 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
             {it.row ? ", in a row" : it.outline ? `, a shape of its own, about ${Math.round(ringArea(it) ?? 0).toLocaleString("en-US")} square meters` : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
             {". "}
             {it.when === "day" ? `${ROLE_KIND[it.role] === "plant" ? words.first : words.firstThing}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
-            {noGifts(plan) ? "" : ` ${giftStatus(it, claims, words.land)}.`}
+            {noGifts(plan) ? "" : ` ${giftStatus(it, claims, words.land, kindOf(plan))}.`}
             {it.growing ? ` ${growingLabel(it.growing)}.` : ""}
           </p>
           )}

@@ -893,6 +893,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     /* ---- claims ---- */
     case "claim.add": {
       const item = itemOrThrow(step.itemId);
+      // R-21: a healing whole is made together on the day, never brought: no claim on one, even one left open by old data
+      if (item.role === "healing") throw new StepError("not-allowed", "healing-whole");
       if (!item.gift.open) throw new StepError("not-allowed", "gift is not open");
       if (claimsFull(docs.circle.claims, isPartner)) throw new StepError("full", "claims");
       if (step.qty > leftOf(item, docs.circle.claims)) throw new StepError("taken", "qty");
@@ -1346,6 +1348,14 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const never: never = step;
       throw new StepError("bad", String((never as { step?: string }).step));
     }
+  }
+
+  // R-21 (Rye): "a guest wouldn't bring a healing whole, that's something that would be made on the wedding day". No
+  // step may leave a healing whole open as a gift that was not open before it: not an add, a change, a change of what it
+  // is, a copy or a start over. One left open by old data is not opened again, and is never claimed (claim.add)
+  if (changed.has("plan")) {
+    const wasOpen = new Set(docs.plan.items.filter((i) => i.role === "healing" && i.gift.open).map((i) => i.id));
+    if (out.plan.items.some((i) => i.role === "healing" && i.gift.open && !wasOpen.has(i.id))) throw new StepError("not-allowed", "healing-whole");
   }
 
   const touched = Array.from(changed);

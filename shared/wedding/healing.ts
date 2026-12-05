@@ -36,3 +36,14 @@ const OTHERS: HealingWords = {
 export function healingWords(partner: boolean): HealingWords {
   return partner ? PARTNERS : OTHERS;
 }
+
+/**
+ * R-21: a healing whole is never a gift. Rye: "no a guest wouldn't bring a healing whole, that's something that would be
+ * made on the wedding day." Where a gift would be offered, this is said instead: whole, and short for a list. A couple
+ * already together, and an open design with a planting day, hear it of their planting day, never of a wedding.
+ */
+export function healingMadeOnTheDay(kind: "wedding" | "together" | "land"): { line: string; short: string } {
+  if (kind === "wedding") return { line: "A healing whole is not something a guest brings. It is made together on the wedding day.", short: "Made together on the wedding day" };
+  if (kind === "together") return { line: "A healing whole is not something a guest brings. It is made together on the planting day.", short: "Made together on the planting day" };
+  return { line: "A healing whole is not something a household brings. It is made together on the planting day.", short: "Made together on the planting day" };
+}

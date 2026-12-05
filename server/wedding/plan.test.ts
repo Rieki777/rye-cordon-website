@@ -787,6 +787,21 @@ describe("a land design's screens", () => {
     expect(mound).not.toMatch(/wedding mound/i);
   });
 
+  it("R-21: the list says a healing whole is made together on the day, never that it is offered or not", () => {
+    for (const [d, words] of [
+      [demoDocs(), "Made together on the wedding day."],
+      [(() => { const x = landDocs(); x.plan.plantingDay = true; return x; })(), "Made together on the planting day."],
+    ] as const) {
+      d.plan.items.push({ ...d.plan.items[0], id: "heal0001", role: "healing", label: "the healing whole", plantId: undefined, row: undefined, area: { w: 8, h: 6 }, at: { x: 30, y: 30 }, qty: 1, gift: { open: false } } as Item);
+      const t = tx(drawFor(h(ListView, { plan: d.plan, claims: [], selectedId: null, onEdit: () => {} }), d));
+      const at = t.search(/healing whole/i);
+      expect(at, t.slice(0, 300)).toBeGreaterThanOrEqual(0);
+      const line = t.slice(at, t.indexOf(" Edit", at));
+      expect(line).toContain(words);
+      expect(line).not.toMatch(/Not offered|Not open to the circle|Open to/);
+    }
+  });
+
   it("lists a land design with no gift group, status or wedding day", () => {
     const docs = landDocs();
     docs.plan.items.push({ ...docs.plan.items[3], id: "gift1", role: "work", at: undefined, label: "helping hands" } as Item);
@@ -3141,6 +3156,26 @@ describe("lane 5: an item's design details and its registry", () => {
     return m ? m[0] : null;
   };
   const tabNames = (html: string) => Array.from(html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)).map((m) => m[1]);
+
+  it("R-21: a healing whole's registry tab offers nothing to bring and says it is made together on the day, in each kind's words", () => {
+    const k = kinds();
+    const said = {
+      wedding: "A healing whole is not something a guest brings. It is made together on the wedding day.",
+      together: "A healing whole is not something a guest brings. It is made together on the planting day.",
+      called: "A healing whole is not something a household brings. It is made together on the planting day.",
+    } as const;
+    for (const name of ["wedding", "together", "called"] as const) {
+      const d = k[name];
+      const heal = { ...anItem(d), id: "heal0001", role: "healing", label: "the healing whole", plantId: undefined, row: undefined, area: { w: 8, h: 6 }, at: { x: 30, y: 30 }, qty: 1, gift: { open: false } } as Item;
+      d.plan.items.push(heal);
+      const reg = panelOf(panelHtml(d, heal), "registry");
+      expect(reg, name).not.toBeNull();
+      const t = text(reg!);
+      expect(t, name).toContain(said[name]);
+      for (const w of [/Guests can bring this/, /Open to the circle/, /Talk with us first/, /Talk it over first/, /Where to find it/, /A line for whoever brings it/, /Who is bringing it/]) expect(t, `${name} ${w}`).not.toMatch(w);
+      if (name === "together") expect(t).not.toMatch(/wedding/i);
+    }
+  });
 
   it("names the registry tab for each kind of design, and leaves it out of an open design with no planting day", () => {
     const k = kinds();

@@ -25,6 +25,7 @@ import { plantById, plantWord } from "@shared/wedding/plants";
 import type { ItemIn } from "@shared/wedding/steps";
 import { LAYERS, ROLE_KIND, isLine, type Item, type Layer, type Plan, type Seat, type Years } from "@shared/wedding/types";
 import { DraftArea, DraftField, NumberField, RequiredField } from "./fields";
+import { healingMadeOnTheDay } from "@shared/wedding/healing";
 import { areaQty, autoLabel, cap, crownSentence, duplicateOf, fromLibrary, kindOf, layerDefaultLabel, lengthOf, noGifts, plantInfo, plantsForLayerHere, r1, rowQty, swapChoices, touchedLine, wordsFor, type GiftPlan } from "./helpers";
 import { layerOf } from "@shared/wedding/land";
 import { TabBar, tabIds } from "./StageTabs";
@@ -486,7 +487,15 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
   const asked = claims.filter((c) => c.pending);
   const howMany = taken > 0 ? (item.qty > 1 ? `${taken} of ${item.qty} ${taken === 1 ? "is" : "are"} already being brought.` : "It is already being brought.") : item.gift.open ? "Nobody is bringing it yet." : null;
 
-  const registry = (
+  // R-21: a healing whole is never a gift: its registry says plainly that it is made together on the day, and offers nothing
+  const registry = item.role === "healing" ? (
+    <>
+      <h3 className="wr-eyebrow mb-0 mt-1">{words.land ? "For the planting day" : "As a gift"}</h3>
+      <p className="m-0 mt-1 text-[15px]" data-healing-day>
+        {healingMadeOnTheDay(kindName).line}
+      </p>
+    </>
+  ) : (
     <>
       <h3 className="wr-eyebrow mb-0 mt-1">{words.land ? "For the planting day" : "As a gift"}</h3>
       <Check label={words.land ? "Open to the circle: a household can bring this" : "Guests can bring this"} checked={item.gift.open} onChange={(e) => void patch({ gift: { ...item.gift, open: e.target.checked } })} className="mt-2" />

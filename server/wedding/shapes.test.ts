@@ -12,7 +12,8 @@ import { insidePoint, ringArea, ringOf, toOutline } from "../../shared/wedding/o
 import { inPoly } from "../../shared/wedding/geometry";
 import { metersWalk, myThings } from "../../shared/wedding/whereGo";
 import { viewFor } from "../../shared/wedding/view";
-import { healingWords } from "../../shared/wedding/healing";
+import { healingMadeOnTheDay, healingWords } from "../../shared/wedding/healing";
+import { plantingSplit } from "../../client/src/components/wedding/day/logic";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import MapKey from "../../client/src/components/wedding/map/MapKey";
@@ -315,3 +316,52 @@ describe("a smaller frame (lane 4, PR 62 second review)", () => {
     expect(moved.area!.w).toBeLessThanOrEqual(40);
   });
 });
+
+describe("R-21: a healing whole is never a gift (made together on the day)", () => {
+  const heal = (over: Record<string, unknown> = {}) => itemIn({ role: "healing", label: "the healing whole", at: { x: 40, y: 60 }, area: { w: 7, h: 5 }, outline: BEAN, gift: { open: false }, ...over } as never);
+  const refused = (f: () => unknown) => {
+    try {
+      f();
+    } catch (e) {
+      return e instanceof StepError && e.code === "not-allowed";
+    }
+    return false;
+  };
+  it("the server refuses to add one open as a gift, to open one, and to turn an open gift into one", () => {
+    const { docs } = seededWedding();
+    expect(refused(() => run(docs, { step: "item.add", item: heal({ gift: { open: true } }) }, PA))).toBe(true);
+    const { docs: d1, it } = added(docs, heal());
+    expect(it.gift.open).toBe(false);
+    expect(refused(() => run(d1, { step: "item.update", id: it.id, patch: { gift: { open: true } } }, PA))).toBe(true);
+    const zone = itemIn({ role: "zone", label: "a meeting place", at: { x: 70, y: 30 }, area: { w: 6, h: 6 }, gift: { open: true } } as never);
+    const { docs: d2, it: z } = added(docs, zone);
+    expect(refused(() => run(d2, { step: "item.update", id: z.id, patch: { role: "healing" } }, PA))).toBe(true);
+    // its other fields still change as ever
+    expect(run(d1, { step: "item.update", id: it.id, patch: { label: "our healing whole" } }, PA).docs.plan.items.find((i) => i.id === it.id)!.label).toBe("our healing whole");
+  });
+  it("a claim on one is refused, even on one old data left open; opening the first planting's gifts leaves it closed", () => {
+    const { docs } = seededWedding();
+    const { docs: d1, it } = added(docs, heal());
+    expect(refused(() => run(d1, { step: "claim.add", itemId: it.id, qty: 1, name: "Ana" }, GUEST))).toBe(true);
+    const old = structuredClone(d1);
+    old.plan.items.find((i) => i.id === it.id)!.gift.open = true;
+    expect(refused(() => run(old, { step: "claim.add", itemId: it.id, qty: 1, name: "Ana" }, GUEST))).toBe(true);
+    // a step that leaves an old open one as it was is not refused for it
+    expect(run(old, { step: "plan.name", name: "Hill Farm" } as never, PA).docs.plan.items.find((i) => i.id === it.id)!.gift.open).toBe(true);
+    const opened = run(d1, { step: "gifts.openFirst" }, PA).docs;
+    expect(opened.plan.items.find((i) => i.id === it.id)!.gift.open).toBe(false);
+  });
+  it("no view offers it as a gift, and on the day it stands with the places made that day", () => {
+    const { docs, ids } = seededWedding();
+    const { docs: d1, it } = added(docs, heal());
+    for (const actor of [hh(ids.hhA), GUEST, ELDER, PA]) {
+      const v = viewFor(d1, actor);
+      const mine = v.plan.items.find((i) => i.id === it.id);
+      if (mine) expect(mine.gift?.open ?? false, actor.role).toBe(false);
+    }
+    expect(plantingSplit(d1.plan, d1.day).places.some((r) => r.item.id === it.id)).toBe(true);
+    expect(healingMadeOnTheDay("wedding").short).toBe("Made together on the wedding day");
+    expect(healingMadeOnTheDay("land").short).toBe("Made together on the planting day");
+  });
+});
+
