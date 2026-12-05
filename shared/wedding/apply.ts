@@ -10,6 +10,7 @@
 import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
+import { inStep, outlineAllowed, ringTrouble, scaledOutline } from "./outline";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
 import {
@@ -382,7 +383,23 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
     // lane GROVE: only a named area can be the family grove
     if (src.grove && src.role === "zone") it.grove = true;
+    if (src.outline) giveShape(it, src.outline, land);
     return it;
+  }
+
+  /**
+   * Lane 4: a shape of its own (shared/wedding/outline.ts). Only things that may have one, with a spot, and a ring that
+   * is large enough and does not cross itself. `at` becomes the middle of its box and `area` the box, kept in step.
+   */
+  function giveShape(it: Item, outline: Point[], land: Pick<Land, "widthM" | "depthM">) {
+    if (!outlineAllowed(it) || !it.at) throw new StepError("bad", "outline role");
+    const at = it.at;
+    const trouble = ringTrouble(outline.map((q) => ({ x: at.x + q.x, y: at.y + q.y })));
+    if (trouble) throw new StepError("bad", `outline ${trouble}`);
+    const s = inStep({ at, outline })!;
+    it.at = point(s.at, land);
+    it.area = s.area;
+    it.outline = s.outline;
   }
 
   /**
@@ -654,7 +671,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const row = p.row ? point(p.row) : undefined;
       const known = new Set(docs.plan.items.filter((i) => i.id !== old.id).map((i) => i.id));
       const it = mut("plan").items.find((i) => i.id === step.id)!;
-      const { gift, partnerOf, companionOf, at: _at, row: _row, path, layer, role, ...rest } = p;
+      const { gift, partnerOf, companionOf, at: _at, row: _row, path, layer, role, outline, ...rest } = p;
+      const box = it.area;
       // what an item is stays what it is, except among the plants and among the places that share a shape
       if (role && role !== it.role) {
         if (isLine(role) !== isLine(it.role) || (role === "layer-plant") !== (it.role === "layer-plant")) throw new StepError("bad", "role");
@@ -674,6 +692,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.path) it.at = it.path[0];
       }
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
+      // lane 4: a new shape replaces the old; a new size stretches the shape to it; a thing that may not have one loses it
+      if (outline) giveShape(it, outline, docs.plan.land);
+      else if (it.outline && !outlineAllowed(it)) delete it.outline;
+      else if (it.outline && box && rest.area && (rest.area.w !== box.w || rest.area.h !== box.h)) {
+        const s = inStep({ at: it.at, outline: scaledOutline(it.outline, rest.area.w / (box.w || 1), rest.area.h / (box.h || 1)) });
+        if (s) Object.assign(it, s);
+      }
       // a remembrance is kept only as true, and only on a plant
       if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
       // lane GROVE: the grove mark is kept only as true, and only on a named area

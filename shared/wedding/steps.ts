@@ -23,7 +23,7 @@ const hm = z.string().regex(/^\d{2}:\d{2}$/);
 
 export const ITEM_ROLES = [
   "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion", "layer-plant",
-  "well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "creek", "swale", "path",
+  "well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "healing", "creek", "swale", "path",
   "pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats",
   "work", "material", "tool", "animal", "feast", "music", "craft",
 ] as const;
@@ -47,6 +47,8 @@ export const itemIn = z.object({
   area: z.object({ w: z.number().min(0.5).max(LIMITS.landMaxM), h: z.number().min(0.5).max(LIMITS.landMaxM) }).optional(),
   /** creek, swale and path: the line, point by point */
   path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
+  /** a shape of its own: a closed ring of offsets in meters from `at` (shared/wedding/outline.ts keeps the rest of its rules) */
+  outline: z.array(z.object({ x: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM), y: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM) })).min(3).max(LIMITS.outlinePoints).optional(),
   /** how a house or building looks from above */
   look: z.enum(["ceramic-dome", "earthship", "cob-round", "bamboo", "dome-cluster", "timber", "pitched"]).optional(),
   /** the sides of a house or building with windows that open */
