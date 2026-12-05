@@ -15,6 +15,7 @@ import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type S
 import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
 import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
+import { HealingWhole, ShapeClip, ShapedPatch, ShapedPond } from "./shapes";
 import { Boundary } from "./boundary";
 import { GrovePatch } from "./grove";
 import { inGrove } from "@shared/wedding/grove";
@@ -153,7 +154,7 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
       if (it.row) rows.push(it);
       else if (it.area) plantAreas.push(it);
       else singles.push(it);
-    } else if (it.role === "pond" || it.role === "garden") ground.push(it);
+    } else if (it.role === "pond" || it.role === "garden" || it.role === "healing" || (it.role === "greywater" && it.outline)) ground.push(it);
     else symbols.push(it);
   }
   // large crowns first, so small plants stay visible on top of them
@@ -172,6 +173,14 @@ function buildModel(items: Item[], years: Years, w: number, d: number): Model {
   return { feet, byId, itemById, plantAreas, ground, rows, singles, symbols, zones, lines, order, paths };
 }
 
+/** An oval of soft points for a thing that should be drawn as a shape but has none of its own yet (a healing whole sent with only a size). */
+function ovalRing(f: Foot): Point[] {
+  return Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2;
+    return { x: f.cx + Math.cos(a) * f.rx, y: f.cy + Math.sin(a) * f.ry };
+  });
+}
+
 /** A pond is drawn with reeds and moss past its water: this much wider than its own size. */
 const POND_EDGE = 1.18;
 const LINE_ORDER: string[] = ["path", "swale", "creek"];
@@ -184,6 +193,7 @@ function signature(items: Item[], years: Years, w: number, d: number): string {
   for (const i of items) {
     s += `|${i.id}:${i.role}:${i.plantId ?? ""}:${i.custom?.crownM ?? ""}:${i.qty}:${i.at?.x},${i.at?.y}:${i.row?.x},${i.row?.y}:${i.area?.w},${i.area?.h}:${i.layer ?? ""}:${i.when}:${i.label}:${i.style ?? ""}:${i.look ?? ""}:${i.size ?? ""}`;
     if (i.path) for (const p of i.path) s += `;${p.x},${p.y}`;
+    if (i.outline) for (const p of i.outline) s += `~${p.x},${p.y}`;
   }
   return s;
 }
@@ -643,6 +653,20 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // nothing is planted along the line yet: the boundary shows the faint shape of the hedge that could be
   const bareEdge = !model.rows.some((it) => it.role === "fence-tree" || it.role === "fence-shrub");
 
+  /** lane 4: a thing with a shape of its own: its ground along the drawn curve, and its usual painting kept inside it */
+  const shaped = (it: Item, color: string, node: ReactNode): ReactNode => {
+    const ring = feetOf(it).ring;
+    if (!ring) return node;
+    return (
+      <g key={it.id}>
+        <ShapedPatch id={it.id} ring={ring} u={u} season={season} ink={ink} later={it.when === "later"} color={color} />
+        <ShapeClip id={it.id} ring={ring}>
+          {node}
+        </ShapeClip>
+      </g>
+    );
+  };
+
   return (
     <svg
       ref={setRef}
@@ -674,9 +698,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {corners && <Boundary corners={corners} w={w} d={d} ink={ink} soft={!!plan.land.boundarySoft} suggest={bareEdge} />}
       {model.zones.length > 0 && (
         <g className="wr-layer-zones">
-          {model.zones.map((it) => (
-            it.grove ? <GrovePatch key={it.id} item={it} foot={feetOf(it)} {...env} /> : <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />
-          ))}
+          {model.zones.map((it) => shaped(it, "#A8C18A", it.grove ? <GrovePatch key={it.id} item={it} foot={feetOf(it)} {...env} /> : <ZonePatch key={it.id} item={it} foot={feetOf(it)} {...env} />))}
         </g>
       )}
       {model.lines.length > 0 && (
@@ -689,12 +711,14 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       {model.paths.length > 0 && !paved && <Paths gate={gate} targets={model.paths} w={w} d={d} ink={ink} />}
       {!ink && claimed && <GlowLayer feet={model.feet} claimed={claimed} u={u} />}
       <g className="wr-layer-areas">
-        {model.plantAreas.map((it) => (
-          <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />
-        ))}
-        {model.ground.map((it) =>
-          it.role === "pond" ? <Pond key={it.id} item={it} foot={feetOf(it)} {...env} /> : <Garden key={it.id} item={it} foot={feetOf(it)} years={years} {...env} />,
-        )}
+        {model.plantAreas.map((it) => shaped(it, "#8DB36B", <PlantMarks key={it.id} item={it} years={years} {...env} ringed={!!hedge && hedge.held.has(it.id)} />))}
+        {model.ground.map((it) => {
+          const f = feetOf(it);
+          // lane 4: water drawn in a shape of its own keeps its living edge along the drawn line; a healing whole is always one
+          if ((it.role === "pond" || it.role === "greywater") && f.ring) return <ShapedPond key={it.id} id={it.id} ring={f.ring} u={u} season={season} ink={ink} later={it.when === "later"} />;
+          if (it.role === "healing") return <HealingWhole key={it.id} id={it.id} ring={f.ring ?? ovalRing(f)} u={u} season={season} ink={ink} later={it.when === "later"} />;
+          return it.role === "pond" ? <Pond key={it.id} item={it} foot={f} {...env} /> : shaped(it, "#8DB36B", <Garden key={it.id} item={it} foot={f} years={years} {...env} />);
+        })}
       </g>
       {hedge && <HedgeBand runs={hedge.runs} wide={hedge.wide} season={season} ink={ink} u={u} />}
       {/* lane 2: how many fence rows the one hedge does not reach and so keep a band of their own (a stray hedge when it is not 0), for the checks */}

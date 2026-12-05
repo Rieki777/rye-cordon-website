@@ -13,6 +13,7 @@ import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
 import { Garden, Gate, PlaceSymbol, Pond, ZonePatch } from "./places";
+import { HealingWhole } from "./shapes";
 import { GrovePatch, TroddenRound } from "./grove";
 import { GROVE } from "@shared/wedding/copy";
 import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
@@ -64,6 +65,7 @@ const PLACE_TEXT: Record<string, string> = {
   habitat: "A home for wild neighbors",
   building: "A building",
   zone: "A named area",
+  healing: "A healing whole: native trees planted close around a pit of humanure and compost",
 };
 /** A plant each layer's swatch stands for, so the key shows the painting a map would most likely use. */
 const LAYER_WORDS: Record<Layer, string> = { 1: "", 2: "", 3: "", 4: "comfrey", 5: "clover", 6: "carrot", 7: "grape", 8: "shiitake", 9: "lily" };
@@ -209,7 +211,17 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     rows.push({
       key: `place-${role}`,
       text: PLACE_TEXT[role] ?? role,
-      icon: <Swatch>{role === "zone" ? <ZonePatch item={item} foot={f} {...env} /> : <PlaceSymbol item={item} foot={f} {...env} />}</Swatch>,
+      icon: (
+        <Swatch>
+          {role === "healing" ? (
+            <HealingWhole id="key-healing" ring={[{ x: 3, y: 9 }, { x: 7, y: 3.2 }, { x: 15, y: 2.8 }, { x: 21, y: 7 }, { x: 18.5, y: 14.6 }, { x: 9, y: 15.4 }]} u={0.6} season="summer" ink={ink} />
+          ) : role === "zone" ? (
+            <ZonePatch item={item} foot={f} {...env} />
+          ) : (
+            <PlaceSymbol item={item} foot={f} {...env} />
+          )}
+        </Swatch>
+      ),
     });
   }
   // lane GROVE: the family grove, drawn small the way the map draws it

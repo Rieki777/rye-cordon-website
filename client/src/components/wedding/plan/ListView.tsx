@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { Button, Card, Check, Field, Segmented, Select } from "@/components/wedding/kit";
 import { useDesignAct } from "./undo";
 import { itemName } from "@shared/wedding/geometry";
+import { ringArea } from "@shared/wedding/outline";
 import { plantsFor, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
 import { ROLE_KIND, isLine, layerInfo, type Item, type ItemRole, type Plan, type Point } from "@shared/wedding/types";
@@ -49,7 +50,7 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "fence", title: "The living fence", roles: ["fence-tree", "fence-shrub"] },
   { id: "berries", title: "Berries and groundcover", roles: ["berry", "groundcover"] },
   { id: "small", title: "Small gifts for the trees", roles: ["companion"] },
-  { id: "forest", title: "Food forest plants", roles: ["layer-plant"] },
+  { id: "forest", title: "Food forest plants", roles: ["layer-plant", "healing"] },
   { id: "water", title: "Water, home and bees", roles: ["pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"] },
   { id: "water2", title: "Springs, tanks and lines of water", roles: ["well", "tank", "greywater", "creek", "swale"] },
   { id: "soil", title: "Soil and waste", roles: ["compost", "blackwater"] },
@@ -126,7 +127,7 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
           <p className="m-0 text-[15px] text-[var(--wr-soft)]">
             {kindWords(it, kind)}
             {isLine(it.role) || it.role === "garden" ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
-            {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
+            {it.row ? ", in a row" : it.outline ? `, a shape of its own, about ${Math.round(ringArea(it) ?? 0).toLocaleString("en-US")} square meters` : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
             {". "}
             {it.when === "day" ? `${ROLE_KIND[it.role] === "plant" ? words.first : words.firstThing}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
             {noGifts(plan) ? "" : ` ${giftStatus(it, claims, words.land)}.`}
