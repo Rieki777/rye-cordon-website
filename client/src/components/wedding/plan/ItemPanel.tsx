@@ -89,9 +89,11 @@ export interface ItemPanelProps {
   bare?: boolean;
   /** beside a wide map: the home looks in two columns */
   wide?: boolean;
+  /** lane 4: what a thing that can have a shape of its own shows first in Design details (what it is, and its shape's buttons) */
+  shape?: ReactNode;
 }
 
-export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks, bare = false, wide = false }: ItemPanelProps) {
+export default function ItemPanel({ item, plan, seat, years, notes, taken, onGone, onSelect, onStamp, onGuild, onMarks, bare = false, wide = false, shape }: ItemPanelProps) {
   const { error, view } = useWedding();
   const { href } = useStage();
   const [rulingOn] = useRulingTags(plan.kind);
@@ -552,7 +554,12 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           <TabBar tabs={tabs} value={shown} onChange={setTab} label={`About ${cap(item.label)}`} look="bar" idBase={idBase} names={names} className="mb-1 mt-1" />
         </div>
       ) : null}
-      {panel("design", details)}
+      {panel("design", shape ? (
+        <>
+          {shape}
+          {details}
+        </>
+      ) : details)}
       {both ? panel("registry", registry) : null}
 
       <div data-item-foot>
