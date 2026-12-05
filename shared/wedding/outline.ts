@@ -161,7 +161,7 @@ export function ringTrouble(ring: Point[]): RingTrouble | null {
 /** The words for a ring that cannot be kept. */
 export const RING_WORDS: Record<RingTrouble, string> = {
   few: "That shape needs at least three points. Draw it again, all the way round.",
-  small: "That shape is too small to keep. Draw it larger, or tap once to place one of the usual size.",
+  small: "That shape is too small to keep. Draw it larger, round the whole of it.",
   crosses: "That line crosses itself. Draw it again as one loop.",
 };
 
