@@ -97,18 +97,22 @@ function write(kind: string, on: boolean) {
 }
 const memory: Record<string, "on" | "off"> = {};
 
-/** The default: on for a wedding design, off for a land design. */
-export const rulingDefault = (kind: string | undefined) => kind === "wedding";
+/** The default: on for a wedding design (and a couple already together), off for a land design. */
+export const rulingDefault = (kind: string | undefined) => kind !== "land";
 
-/** Whether the tags show for this kind of design, and the way to change it. */
+/**
+ * Whether the tags show for this kind of design, and the way to change it. Callers pass `plan.kind`, which only a
+ * land design has ("land"): a wedding has none, so no kind is a wedding's.
+ */
 export function useRulingTags(kind: string | undefined): [boolean, (on: boolean) => void] {
-  const k = kind ?? "land";
+  const k = kind ?? "wedding";
   const snap = useSyncExternalStore(
     (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
-    () => read(k) ?? memory[k] ?? "default",
+    // a wedding's choice was kept under "land" until it had a key of its own: honoured until the wedding key is written
+    () => read(k) ?? memory[k] ?? (k === "wedding" ? (read("land") ?? memory.land) : undefined) ?? "default",
     () => "default",
   );
   const on = snap === "default" ? rulingDefault(k) : snap === "on";

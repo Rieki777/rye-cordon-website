@@ -59,9 +59,10 @@ const WEDDING_WORDS: DesignWords = {
   later: "A later season",
   laterIn: "A later season",
   roundHint: "Such as First anniversary.",
-  smallTitle: "Its small gifts",
-  smallAdd: "Add its small gifts",
-  smallGroup: "Small gifts for the trees",
+  // the plants at a tree's feet are things placed on the land, in its design; the registry is where they are gifts
+  smallTitle: "Plants at its feet",
+  smallAdd: "Add plants at its feet",
+  smallGroup: "Plants at the trees' feet",
   mound: "Wedding mound",
   booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
@@ -540,14 +541,19 @@ export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boo
   const grove: PaletteEntry[] = opts.hasGrove ? [] : [{ key: "place:grove", name: GROVE.name, color: "#A9C97A", hint: GROVE.paletteHint, choice: { kind: "place", role: "zone", label: GROVE.label, grove: true } }];
   add("shelter", [...shelter.slice(0, 2).map(place), line("path"), ...shelter.slice(2).map(place), ...grove]);
   add("wild", [{ ...place("habitat"), hint: "Say whose home it is: an owl box, a brush pile for hedgehogs." }]);
-  // a homestead on its own has no guests to bring gifts, and begins with the food forest
-  if (homestead) return [...groups.filter((g) => g.id === "forest"), ...groups.filter((g) => g.id !== "forest")];
-  add(
-    "gifts",
-    GIFT_ROLES.map((role) => ({ key: `gift:${role}`, name: roleLabel(role), color: "#D9A23A", choice: { kind: "gift", role } as Choice })),
-  );
-  return groups;
+  // a homestead on its own has no guests to bring gifts
+  if (!homestead)
+    add(
+      "gifts",
+      GIFT_ROLES.map((role) => ({ key: `gift:${role}`, name: roleLabel(role), color: "#D9A23A", choice: { kind: "gift", role } as Choice })),
+    );
+  // the same order in a wedding and in a land design: the food forest first, then water and shelter, which are as
+  // much of a homestead as its trees, then the trees, the fence, the soil and the wild
+  return PALETTE_ORDER.flatMap((id) => groups.filter((g) => g.id === id));
 }
+
+/** The order of the palette's groups, for every kind of design. */
+export const PALETTE_ORDER = ["forest", "water", "shelter", "great", "fruit", "fence", "berries", "soil", "wild", "gifts"];
 
 /** The one line the garden's palette entry says: it places a mixed polyculture, not beds. */
 export const GARDEN_HINT = "Places a mixed polyculture, a meadow of food. Change how it grows any time.";

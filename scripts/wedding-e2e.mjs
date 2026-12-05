@@ -44,6 +44,7 @@ import {
   viewOf, waitNoText, waitText, pickApple,
   refuseLiveWrites, detailSheet,
 } from "./e2e-kit.mjs";
+import { checkTools } from "./e2e-tools.mjs";
 import { boundaryChecks } from "./e2e-boundary.mjs";
 
 refuseLiveWrites();
@@ -1215,6 +1216,7 @@ async function weddingZ() {
     await goStage(pa, "design");
     await lane5Guild(pa, A.ctx, sid);
   });
+  await checkTools({ ctx: A.ctx, page: pa, sid }, "Z wedding");
 }
 
 /* ===================================== the land designer (desktop and phone) */

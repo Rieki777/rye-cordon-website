@@ -73,7 +73,9 @@ describe("the chip", () => {
   it("is on by default for a wedding design and off for a land design", () => {
     expect(rulingDefault("wedding")).toBe(true);
     expect(rulingDefault("land")).toBe(false);
-    expect(rulingDefault(undefined)).toBe(false);
+    // a wedding's plan has no kind (only a land design stores one), and a couple already together is a wedding's rite
+    expect(rulingDefault(undefined)).toBe(true);
+    expect(rulingDefault("together")).toBe(true);
   });
 });
 

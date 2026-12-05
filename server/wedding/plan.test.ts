@@ -296,6 +296,15 @@ describe("the palette", () => {
     expect(groups.map((g) => g.title)).toContain("Shelter and ways");
   });
 
+  it("comes in one order for a wedding and a land design: the food forest, then water and shelter, then the trees", () => {
+    const land = plan().land;
+    const wedding = paletteFor(land, "wedding").map((g) => g.id);
+    const homestead = paletteFor(land, "land").map((g) => g.id);
+    expect(wedding.slice(0, 4)).toEqual(["forest", "water", "shelter", "great"]);
+    expect(homestead).toEqual(wedding.filter((id) => id !== "gifts"));
+    expect(wedding.at(-1)).toBe("gifts");
+  });
+
   it("offers the nine layers, each with its name and a hint of plants that suit this land", () => {
     const land = plan().land;
     const g = paletteFor(land).find((x) => x.title === "Food forest")!;
@@ -799,7 +808,9 @@ describe("a land design's screens", () => {
     expect(panel).toContain("Planted on the wedding day");
     expect(panel).toContain("A later season");
     expect(panel).toContain("As a gift");
-    expect(panel).toContain("Its small gifts");
+    // the plants at a tree's feet are part of its design; they are gifts only in the registry
+    expect(panel).toContain("at its feet");
+    expect(panel).not.toMatch(/small gifts/i);
   });
 });
 
