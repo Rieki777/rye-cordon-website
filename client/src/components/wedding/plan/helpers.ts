@@ -7,6 +7,7 @@
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
+import { ringOf } from "@shared/wedding/outline";
 import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
@@ -1190,7 +1191,8 @@ export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point
   let n = 0;
   for (const it of plan.items) {
     if (fence.has(it.id)) continue;
-    const pts = it.path?.length ? it.path : it.at ? [it.at] : [];
+    // lane 4: a shape of its own counts when any point of its ring would be outside
+    const pts = it.path?.length ? it.path : (ringOf(it) ?? (it.at ? [it.at] : []));
     if (pts.some((p) => !onTheLand(frame, p))) n++;
   }
   return n;

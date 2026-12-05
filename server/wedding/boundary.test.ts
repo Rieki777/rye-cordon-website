@@ -387,6 +387,42 @@ describe("lane 2: what the app says, and the controls", () => {
     if (/inside the line/.test(said)) expect(said).toMatch(/the little house/);
   });
 
+  it("lane 4: a shape of its own drawn near the edge is moved whole inside a new line, keeps its shape, and is named", () => {
+    let d = started();
+    const W = d.plan.land.widthM;
+    const D = d.plan.land.depthM;
+    // a pond drawn by hand near the east side, a bean of offsets from its middle
+    const bean = [{ x: -4, y: -2 }, { x: 1, y: -3 }, { x: 4, y: -1 }, { x: 3, y: 2 }, { x: -1, y: 3 }, { x: -4, y: 1 }];
+    d = go(d, { step: "item.add", item: { role: "pond", label: "the bean pond", at: { x: W * 0.9, y: D * 0.5 }, area: { w: 8, h: 6 }, outline: bean, qty: 1, when: "day", gift: { open: false } } });
+    const before = d.plan.items.find((i) => i.label === "the bean pond")!;
+    const small = [{ x: W * 0.2, y: D * 0.2 }, { x: W * 0.8, y: D * 0.2 }, { x: W * 0.8, y: D * 0.8 }, { x: W * 0.2, y: D * 0.8 }];
+    expect(outsideCount(d.plan, small)).toBeGreaterThanOrEqual(1);
+    const after = go(d, tracedLineStep(small));
+    const pond = after.plan.items.find((i) => i.id === before.id)!;
+    // every point of its ring stands inside the new line, and it is the same shape, only moved
+    const loop = landCorners(after.plan.land);
+    for (const q of pond.outline!) expect(inside({ x: pond.at!.x + q.x, y: pond.at!.y + q.y }, loop)).toBe(true);
+    expect(pond.outline).toEqual(before.outline);
+    expect(pond.area).toEqual(before.area);
+    expect(edgeWords(d.plan, after.plan)).toMatch(/I moved .*the bean pond.* inside the line\./);
+  });
+
+  it("lane 4: a shape too big for a new line is left whole where it stops, and I say it reaches past the line", () => {
+    let d = started();
+    const W = d.plan.land.widthM;
+    const D = d.plan.land.depthM;
+    const ring = [{ x: -30, y: -20 }, { x: 30, y: -22 }, { x: 32, y: 20 }, { x: -28, y: 22 }];
+    d = go(d, { step: "item.add", item: { role: "zone", label: "the wide meadow", at: { x: W * 0.5, y: D * 0.5 }, area: { w: 60, h: 44 }, outline: ring, qty: 1, when: "day", gift: { open: false } } });
+    const before = d.plan.items.find((i) => i.label === "the wide meadow")!;
+    const small = [{ x: W * 0.35, y: D * 0.35 }, { x: W * 0.65, y: D * 0.35 }, { x: W * 0.65, y: D * 0.65 }, { x: W * 0.35, y: D * 0.65 }];
+    const after = go(d, tracedLineStep(small));
+    const meadow = after.plan.items.find((i) => i.id === before.id)!;
+    // not squeezed into nonsense and not dropped: still there, with the shape it was drawn with
+    expect(meadow.outline).toEqual(before.outline);
+    expect(meadow.area).toEqual(before.area);
+    expect(edgeWords(d.plan, after.plan)).toMatch(/The wide meadow(,| and| is).* too big to fit inside the line, so (it reaches|they reach) past it\./);
+  });
+
   it("a stretch taken out by hand is filled again when the fence is laid on a new line, and I say how many were added", () => {
     let d = started();
     // a whole stretch taken out by hand: its trees and the shrubs between them
