@@ -1636,6 +1636,12 @@ async function openFull(page) {
   await opener.waitFor({ timeout: WAIT });
   await press(page, opener);
   await slot(page).waitFor({ timeout: WAIT });
+  // a phone remembers the tab it had open: the tools are in the Plant tab
+  if (page.__phone) {
+    const tab = slot(page).getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true });
+    await tab.waitFor({ timeout: WAIT });
+    if ((await tab.getAttribute("aria-selected")) !== "true") await press(page, tab);
+  }
   await slot(page).getByRole("group", { name: "Tools", exact: true }).waitFor({ timeout: WAIT });
 }
 async function closeFull(page) {
