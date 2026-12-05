@@ -512,6 +512,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       must(near(note.at, a, 1.5) && !note.itemId, `a note about this spot is at ${fmt(note.at)} about ${note.itemId ?? "the land"}, tapped ${fmt(a)}`);
       await until(async () => (await mapSvg(page).locator(".wr-pin-note").count()) === drawn0 + 1, WAIT, "the note's pin to be drawn");
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
+      await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
       // a large thing in reach on the map, tapped well away from its middle (at least 3 m), where it is still the thing
       // under the finger: the place a phone moves a tap near a thing to, and the spot a note about "this spot" must keep.
       // The point is asked of the page, not guessed: under the whole fingertip (the point and 6 px round it) the thing must
@@ -530,12 +531,13 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
             const under = new Set(document.elementsFromPoint(x + dx, y + dy).map((e) => e.closest("[data-hit]")).filter(Boolean));
             return under.size === 1 && under.has(h);
           });
-        for (const h of hits) {
-          const b = h.getBoundingClientRect();
-          for (const [kx, ky] of [[0.3, 0], [-0.3, 0], [0.25, 0.2], [-0.25, -0.2], [0.2, -0.25], [-0.2, 0.25]]) {
-            const x = b.left + b.width / 2 + b.width * kx;
-            const y = b.top + b.height / 2 + b.height * ky;
-            if (Math.hypot(b.width * kx, b.height * ky) < 3 * perM || x < r.left + 10 || y < r.top + 10 || x > r.right - 10 || y > r.bottom - 10) continue;
+        // the whole map, in steps of a fingertip: the first point where one thing alone is under the finger, well away from its middle
+        for (let y = r.top + 12; y < r.bottom - 12; y += 7) {
+          for (let x = r.left + 12; x < r.right - 12; x += 7) {
+            const h = document.elementFromPoint(x, y)?.closest("[data-hit]");
+            if (!h || !svg.contains(h) || h.getAttribute("data-hit").startsWith("pin:")) continue;
+            const b = h.getBoundingClientRect();
+            if (Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2)) < 3 * perM) continue;
             if (!only(x, y, h)) continue;
             const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
             return { id: h.getAttribute("data-hit"), x: x - r.left, y: y - r.top, at: { x: m.x, y: m.y } };
@@ -543,7 +545,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
         }
         return null;
       }, v0.plan.land.widthM);
-      must(thing, "no large thing on the map to tap a note onto away from its middle");
+      must(thing, "no thing on the map alone under a fingertip, away from its middle, to tap a note onto");
       const middle = (await itemsOf(ctx, sid)).find((i) => i.id === thing.id)?.at;
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
       must((await toolOn(page)).includes("A note"), `after a note the tools show ${await toolOn(page)}`);
