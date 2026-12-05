@@ -11,6 +11,7 @@ Measured 2026-12-05 04:31 UTC by the coordinator session, for Rye's yes (ruling 
 - Removing a worktree removes a folder. It does not delete a branch or a commit: every branch named below stays in the repository, so committed work cannot be lost this way.
 - The only thing a removal can lose is a file that was never committed. So a worktree with changed or untracked files is never removed here, and `git worktree remove` is run without force, so git itself refuses if I am wrong.
 - A worktree a session is using stays until that session is archived in the app.
+- Files git ignores (`node_modules`, `dist`, failure screenshots, any local `.env` copy) go with the folder. Nothing in these old worktrees is known to be the only copy of something wanted; say if one is.
 - None of these has `node_modules` as a link to a shared folder (measured: 77 real folders, 37 with none), so removal cannot reach into another worktree's packages.
 - Branches are not deleted in this pass. Class D below is the list to read before any branch is ever deleted.
 
