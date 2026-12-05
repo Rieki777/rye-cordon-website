@@ -154,7 +154,7 @@ async function tapAt(page, m) {
 
 /**
  * A tap whose finger (or mouse) slides `px` pixels while it is down, the way a real thumb does.
- * (Its check waits for PR 54, which fixes the frame that eats such a tap: see the lane 4 notes.) On a phone the touch
+ * On a phone the touch
  * goes in through the browser's own touch events (CDP), so the browser decides between a tap and a scroll as it would.
  */
 async function wobbleTap(page, m, px) {
@@ -169,7 +169,8 @@ async function wobbleTap(page, m, px) {
       await page.waitForTimeout(16);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(s.x + (px * i) / 4 / 2, s.y + (px * i) / 4) });
     }
-    await page.waitForTimeout(16);
+    // the finger stops before it lifts: lifted at speed, a synthetic slide starts a fling (lane 3's finding in e2e-kit's slideOnMap)
+    await page.waitForTimeout(250);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await cdp.detach().catch(() => {});
   } else {
@@ -553,6 +554,20 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await onMap(page, `pin:note-${three.id}`);
     } finally {
       await putBack(ctx, sid, before, notes0);
+    }
+  });
+
+  await check(`tools ${tag}: a tap whose finger slides 8 px still places what is chosen`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await choose(page, "water", "Spring or well");
+      const [a] = await bareSpots(page, await land(), 1);
+      await wobbleTap(page, a, 8);
+      const [it] = await newItems(ctx, sid, before, 1, "the well to be placed by a tap that slid 8 px");
+      must(it.role === "well" && near(it.at, a, 2), `the slid tap made ${it.role} at ${fmt(it.at)}, aimed at ${fmt(a)}`);
+    } finally {
+      await putBack(ctx, sid, before);
     }
   });
 
