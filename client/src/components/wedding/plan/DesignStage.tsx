@@ -38,14 +38,14 @@ import { Button, Card, Notice, Page, Segmented, Select, Sheet } from "@/componen
 import { footOf } from "@/components/wedding/map/model";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
-import { areaWords, landArea, onTheLand } from "@shared/wedding/geometry";
+import { areaWords, inPoly, landArea, onTheLand } from "@shared/wedding/geometry";
 import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
 import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
 import { plantById, plantWord } from "@shared/wedding/plants";
 import type { Step } from "@shared/wedding/steps";
 import type { GaugeGo } from "@shared/wedding/wholeness";
-import { LIMITS, LINE_ROLES, ROLE_KIND, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
+import { LIMITS, LINE_ROLES, ROLE_KIND, isLine, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { COMPASS_WORDS, frostWords } from "@shared/wedding/place";
 import EditorMap, { type Tool } from "./EditorMap";
 import { ScrollFade } from "./Rail";
@@ -125,6 +125,7 @@ import {
   scaleStep,
   placeItem,
   HEALING,
+  namesWords,
   type ShapeRole,
   groveChoiceItem,
   placeArea,
@@ -1342,6 +1343,15 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const placed = placeItem(role === "pond" ? "pond" : role === "healing" ? "healing" : "zone", s.at, p);
     return { ...placed, at: s.at, area: s.area, outline: s.outline };
   };
+  /**
+   * What a drawn shape was drawn across: the trees, homes and other things whose spot is inside it. They are kept, and
+   * drawn on top of it (water and ground lie under what stands on them); the line says so, once.
+   */
+  const drawnOver = (ring: Point[], p: Plan, self?: string) => {
+    const over = p.items.filter((i) => i.id !== self && i.at && !isLine(i.role) && i.role !== "zone" && !(i.area && ROLE_KIND[i.role] === "plant") && inPoly(i.at, ring)).map((i) => i.label);
+    if (!over.length) return "";
+    return ` ${cap(namesWords(over))} ${over.length === 1 ? "stands" : "stand"} inside it and ${over.length === 1 ? "is" : "are"} drawn on top. Move ${over.length === 1 ? "it" : "them"} if that is not what you meant.`;
+  };
   /** keep what was drawn (by a stroke, or by taps): a swale as a line, anything else as a shape, or say why not */
   const keepShape = async (raw: Point[], stroke: boolean) => {
     const { choice: c, plan: p, redrawId: again } = live.current;
@@ -1383,7 +1393,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       const r = await addItem(item);
       if (r) {
         setShapeTaps([]);
-        setSaid(`Drew ${item.label}. Its edge follows your line. Draw another, or press Done.`);
+        setSaid(`Drew ${item.label}. Its edge follows your line.${drawnOver(ring, p)} Draw another, or press Done.`);
       }
     });
   };

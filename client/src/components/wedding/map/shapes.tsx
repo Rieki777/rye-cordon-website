@@ -15,6 +15,7 @@ import type { Point, Season } from "@shared/wedding/types";
 import { inPoly, softPath } from "@shared/wedding/geometry";
 import { INK, SEPIA, WATER, mix, n2, rng, shade } from "./palette";
 import { dab, dotsPath, leafyPath, shakyLine, tuft } from "./paint";
+import { anyOf, has, painted, type Art } from "./sprites";
 
 /* ---------------- the sums of a ring ---------------- */
 
@@ -155,14 +156,26 @@ export interface ShapeProps {
   ink: boolean;
   /** planted in a later season: drawn paler, with a dashed line */
   later?: boolean;
+  /** the map's paintings, when they have arrived: a drawn pond then wears the same painted water and reeds as any pond */
+  art?: Art | null;
 }
 
 /* ---------------- the living edge of water ---------------- */
 
-/** Moss, reeds and rushes all along a drawn bank, a few stones, further out on one side than the other. */
-function livingEdge(ring: Point[], u: number, seed: string, season: Season, ink: boolean): ReactNode {
+/** Moss, reeds and rushes all along a drawn bank, a few stones, further out on one side than the other: the same paintings a pond's edge uses, when they have arrived. */
+function livingEdge(ring: Point[], u: number, seed: string, season: Season, ink: boolean, art?: Art | null): ReactNode {
   const rnd = rng(`edge:${seed}`);
   const lean = rnd() * 6.28;
+  const kind = season === "winter" ? "edge-winter" : "edge";
+  if (!ink && art && anyOf(art, kind, rng("probe"))) {
+    const out: ReactNode[] = [];
+    alongRing(ring, 1.45 * u).forEach(({ p, out: o }, k) => {
+      if (rnd() < 0.14) return;
+      const far = (k % 3 === 2 ? 0.4 + rnd() * 0.8 : rnd() * 0.4) * u + 0.6 * u * Math.max(0, Math.cos(o - lean)) * rnd();
+      out.push(painted(art, anyOf(art, kind, rnd) as string, p.x + Math.cos(o) * far, p.y + Math.sin(o) * far, { size: (1.5 + rnd() * 1.6) * u }, k));
+    });
+    return out;
+  }
   let greens = "";
   let blades = "";
   const stones: Point[] = [];
@@ -191,12 +204,34 @@ function livingEdge(ring: Point[], u: number, seed: string, season: Season, ink:
 
 /* ---------------- a pond of its own shape ---------------- */
 
-export const ShapedPond = memo(function ShapedPond({ id, ring, u, season, ink, later }: ShapeProps) {
+export const ShapedPond = memo(function ShapedPond({ id, ring, u, season, ink, later, art }: ShapeProps) {
   const rnd = rng(`pond:${id}`);
   const winter = season === "winter";
   const dash = later ? `${n2(1.2 * u)} ${n2(0.8 * u)}` : undefined;
   const small = smallSide(ring);
   const bank = softPath(ring);
+  // with the paintings in: the same painted water as any pond, drawn larger than the shape and kept inside its curve, so
+  // the drawn pond and the one the app placed are one painting; then the same reeds and moss along the drawn bank
+  const pick = `pond.${Math.floor(rng(`pondpick:${id}`)() * 3)}`;
+  if (!ink && has(art, pick)) {
+    const frozen = pick.replace("pond", "pondice");
+    const icy = winter && has(art, frozen);
+    const xs = ring.map((p) => p.x);
+    const ys = ring.map((p) => p.y);
+    const bw = Math.max(...xs) - Math.min(...xs);
+    const bh = Math.max(...ys) - Math.min(...ys);
+    const clip = `wr-pond-${id.replace(/[^A-Za-z0-9_-]/g, "")}`;
+    return (
+      <g pointerEvents="none" data-item={id} data-shaped="" data-painted="" opacity={later ? 0.6 : undefined}>
+        <clipPath id={clip}>
+          <path d={softPath(offsetRing(ring, 0.25 * u))} />
+        </clipPath>
+        <g clipPath={`url(#${clip})`}>{painted(art, icy ? frozen : pick, (Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, { w: bw * 1.7, h: bh * 1.7 })}</g>
+        <path d={bank} fill="none" stroke={mix(WATER.edge, SEPIA, 0.45)} strokeOpacity={0.28} strokeWidth={n2(0.45 * u)} strokeLinejoin="round" strokeDasharray={dash} />
+        {livingEdge(ring, u, id, season, false, art)}
+      </g>
+    );
+  }
   if (ink) {
     return (
       <g pointerEvents="none" data-item={id}>
@@ -269,8 +304,9 @@ export function ShapeClip({ id, ring, children }: { id: string; ring: Point[]; c
 
 /* ---------------- a healing whole ---------------- */
 
-const CROWNS = ["#3f6b3c", "#557f45", "#6f9440", "#4a7a52", "#7aa04f", "#2f5236"];
-const AUTUMN = ["#a8642c", "#c98a2e", "#8a6a2a", "#6f7f3a", "#b5492c", "#557f45"];
+/** deep greens, darker than the food forest's crowns beside it: a young forest packed close, never a flower bed */
+const CROWNS = ["#2b4a2f", "#355c36", "#3f6b3c", "#2f5236", "#46703f", "#264229", "#3a5f3a"];
+const AUTUMN = ["#8a4f24", "#a8642c", "#6f5a24", "#4f6332", "#933b22", "#3f6b3c", "#2f5236"];
 
 /**
  * A healing whole: young native trees and shrubs planted very close together,
@@ -282,10 +318,12 @@ export const HealingWhole = memo(function HealingWhole({ id, ring, u, season, in
   const rnd = rng(`whole:${id}`);
   const m = ringMiddle(ring);
   const small = smallSide(ring);
-  const pitR = Math.max(0.45, Math.min(small * 0.16, 2.2));
+  // the pit is the one clear accent: never smaller than about a map unit, so it still shows when the whole is a few
+  // millimeters on a phone's map, and never more than a third of the shape
+  const pitR = Math.max(small * 0.11, Math.min(0.9 * u, small * 0.16, 2.2));
   const d = softPath(ring);
   const dash = later ? `${n2(1.2 * u)} ${n2(0.8 * u)}` : undefined;
-  const crownR = Math.max(0.28, Math.min(0.9, small / 9));
+  const crownR = Math.max(0.45 * u, Math.min(0.9, small / 10));
   // packed close, as the method plants them; capped so a large one stays light to draw
   const count = Math.max(8, Math.min(240, Math.round((small * small) / (crownR * crownR * 2.2))));
   const crowns = insideRing(ring, count, rnd, crownR * 0.4).filter((p) => Math.hypot(p.x - m.x, p.y - m.y) > pitR + crownR * 0.6);
@@ -302,26 +340,24 @@ export const HealingWhole = memo(function HealingWhole({ id, ring, u, season, in
   const bare = season === "winter";
   return (
     <g pointerEvents="none" data-item={id} data-shaped="" opacity={later ? 0.65 : undefined}>
-      {/* the mulched ground, a little wider than the planting */}
+      {/* the mulched ground, a little wider than the planting, and the deep shade under a canopy packed this close */}
       <path d={softPath(offsetRing(ring, 0.5 * u))} fill="#5a4630" fillOpacity={0.35} />
-      <path d={d} fill="#6b5236" fillOpacity={0.85} stroke="#4a3626" strokeOpacity={0.5} strokeWidth={n2(0.16 * u)} strokeDasharray={dash} />
+      <path d={d} fill="#4f3f2c" fillOpacity={0.88} stroke="#2a2118" strokeOpacity={0.5} strokeWidth={n2(0.16 * u)} strokeDasharray={dash} />
+      {!bare && <path d={softPath(offsetRing(ring, -crownR * 0.3))} fill="#1f3322" fillOpacity={0.3} />}
       {/* the crowns, smallest to the rim, each a soft leafy round */}
       {crowns.map((p, i) => {
         const r = crownR * (0.7 + rnd() * 0.6);
         const c = greens[i % greens.length];
+        // each crown lit from the upper left, so a packed canopy reads as many young trees and not one dark mass
         return (
-          <path
-            key={i}
-            d={leafyPath(p.x, p.y, bare ? r * 0.6 : r, rnd, 7)}
-            fill={bare ? "#8a7a62" : c}
-            fillOpacity={bare ? 0.55 : 0.95}
-            stroke={shade(bare ? "#8a7a62" : c, -0.3)}
-            strokeWidth={n2(0.05 * u)}
-          />
+          <g key={i}>
+            <path d={leafyPath(p.x, p.y, bare ? r * 0.6 : r, rnd, 7)} fill={bare ? "#8a7a62" : c} fillOpacity={bare ? 0.55 : 0.97} stroke={shade(bare ? "#8a7a62" : c, -0.35)} strokeWidth={n2(0.05 * u)} />
+            {!bare && <circle cx={n2(p.x - r * 0.28)} cy={n2(p.y - r * 0.3)} r={n2(r * 0.42)} fill={shade(c, 0.35)} fillOpacity={0.55} />}
+          </g>
         );
       })}
       {/* the pit at the middle: a straw rim, the dark compost, a few crumbs of it */}
-      <circle cx={n2(m.x)} cy={n2(m.y)} r={n2(pitR * 1.25)} fill="#c9a96a" fillOpacity={0.9} />
+      <circle cx={n2(m.x)} cy={n2(m.y)} r={n2(pitR * 1.22)} fill="#e2c27a" stroke="#f3e2b3" strokeWidth={n2(0.12 * u)} />
       <circle cx={n2(m.x)} cy={n2(m.y)} r={n2(pitR)} fill="#3b2a1c" />
       <path d={dotsPath(Array.from({ length: 6 }, () => ({ x: m.x + (rnd() - 0.5) * pitR, y: m.y + (rnd() - 0.5) * pitR })))} fill="none" stroke="#7a5a3a" strokeWidth={n2(0.18 * u)} strokeLinecap="round" />
     </g>

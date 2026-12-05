@@ -715,7 +715,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         {model.ground.map((it) => {
           const f = feetOf(it);
           // lane 4: water drawn in a shape of its own keeps its living edge along the drawn line; a healing whole is always one
-          if ((it.role === "pond" || it.role === "greywater") && f.ring) return <ShapedPond key={it.id} id={it.id} ring={f.ring} u={u} season={season} ink={ink} later={it.when === "later"} />;
+          if ((it.role === "pond" || it.role === "greywater") && f.ring) return <ShapedPond key={it.id} id={it.id} ring={f.ring} u={u} season={season} ink={ink} later={it.when === "later"} art={art} />;
           if (it.role === "healing") return <HealingWhole key={it.id} id={it.id} ring={f.ring ?? ovalRing(f)} u={u} season={season} ink={ink} later={it.when === "later"} />;
           return it.role === "pond" ? <Pond key={it.id} item={it} foot={f} {...env} /> : shaped(it, "#8DB36B", <Garden key={it.id} item={it} foot={f} years={years} {...env} />);
         })}

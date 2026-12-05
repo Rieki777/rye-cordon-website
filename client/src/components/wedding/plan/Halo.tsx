@@ -84,7 +84,8 @@ export function SelectionHalo({ item, plan, years }: { item: Item; plan: Plan; y
   if (!foot) return <g ref={ref} />;
   const pad = haloPad(u, foot.crown);
   // a plant, a home or a small place gets a round halo; only a long row or a wide area follows its own shape
-  const round = foot.shape === "circle" || foot.shape === "ellipse" || (foot.kind === "place" && Math.max(foot.rx, foot.ry) <= 8);
+  // lane 4: a shape of its own is never round: its halo follows the line that was drawn, so it covers nothing beside it
+  const round = !foot.ring && (foot.shape === "circle" || foot.shape === "ellipse" || (foot.kind === "place" && Math.max(foot.rx, foot.ry) <= 8));
   const r = Math.hypot(foot.rx, foot.ry) * (foot.shape === "circle" || foot.shape === "ellipse" ? 0.71 : 1) + pad;
   return (
     <g ref={ref} pointerEvents="none" aria-hidden className="wr-sel-halo" data-halo={round ? "round" : "shape"}>
