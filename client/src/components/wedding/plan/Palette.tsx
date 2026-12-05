@@ -34,7 +34,9 @@ const same = (a: Choice | null, b: Choice) => {
   if (!a || a.kind !== b.kind || a.role !== b.role) return false;
   if (a.kind === "plant" && b.kind === "plant") return a.plantId === b.plantId;
   if (a.kind === "layer" && b.kind === "layer") return a.layer === b.layer && a.plantId === b.plantId;
-  return a.kind === "place" || a.kind === "gift" || a.kind === "line";
+  // lane 4: a home of one look is not a home of another, and a shape of its own is the one chosen
+  if (a.kind === "place" && b.kind === "place") return (a.look ?? null) === (b.look ?? null);
+  return a.kind === "gift" || a.kind === "line" || a.kind === "shape";
 };
 
 

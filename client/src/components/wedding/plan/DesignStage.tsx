@@ -1410,6 +1410,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   };
   /** "Change its shape" and "Draw it again" from a thing's details: the map comes into view with the tool on */
   const startReshape = () => {
+    setMode("map");
     setTool("reshape");
     clearDrawing();
     setRedrawId(null);
@@ -1418,6 +1419,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     showMap();
   };
   const startRedraw = (it: Item) => {
+    setMode("map");
     setChoice({ kind: "shape", role: shapeRoleOf(it) });
     setTool("shape");
     clearDrawing();
