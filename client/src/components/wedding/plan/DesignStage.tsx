@@ -30,6 +30,7 @@
  */
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useStage } from "@/components/wedding/nav";
@@ -419,6 +420,16 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   useEffect(() => setBare(readBare(plan.id)), [plan.id]);
 
   const [mode, setMode] = useState<"map" | "list">("map");
+  // lane 4 (R-12): full screen is the whole editor. The stage owns it; the map's full screen layer has one stable host,
+  // and while it is open the tools, the palette, the panels and the line that says what is happening are drawn there
+  // (each once: in the host, or in its usual place), so the map is not drawn again for every keystroke beside it
+  const [full, setFull] = useState(false);
+  const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
+  const slotHost = useMemo(() => <div ref={setSlotEl} className="flex flex-col gap-3" data-design-full-tools="" />, []);
+  const onFull = useCallback((v: boolean) => setFull(v), []);
+  useEffect(() => {
+    if (mode !== "map") setFull(false);
+  }, [mode]);
   const [tool, setTool] = useState<Tool>("select");
   const [choice, setChoice] = useState<Choice | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -787,9 +798,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
    * above the screen, and the person would have to find it again before the first tap. The app brings the map and the line
    * under it (with Done) to just below the site's bar instead. Nothing moves when they are already in sight.
    */
+  const fullRef = useRef(full);
+  fullRef.current = full;
   const mapToSight = useCallback(() => {
     const el = stage.current;
-    if (!el || live.current.wide || pinRef.current) return;
+    // full screen holds the map, its line and Done in its own layer, with no site's bar: the page is left where it is
+    if (!el || live.current.wide || pinRef.current || fullRef.current) return;
     const bar = window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64;
     const r = el.getBoundingClientRect();
     if (r.top >= bar && r.bottom <= window.innerHeight) return;
@@ -799,7 +813,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   // a tool that starts shows its own buttons at the top of the panel, never scrolled out of sight; on a short screen, where
   // the map is not pinned, it shows the map and its line instead
   useEffect(() => {
-    if (tool === "select" || tool === "place") return;
+    if (tool === "select" || tool === "place" || fullRef.current) return;
     if (pinRef.current || live.current.wide) panelToTop();
     else mapToSight();
   }, [tool, panelToTop, mapToSight]);
@@ -1913,6 +1927,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         }}
       >
         <EditorMap
+          full={full}
+          onFullChange={onFull}
+          fullSlot={slotHost}
           plan={shownPlan}
           ground={ground}
           showLabels={labels}
@@ -2133,6 +2150,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   };
   const toolPicker = <MemoTools tool={tool} onTool={onTool} planId={plan.id} onList={onList} />;
 
+  /** lane 4: full screen is open and its host is there: the editor's pieces are drawn in it, and not in their usual places */
+  const inFull = full && !!slotEl && mode === "map";
+
   /* ---------- wide layout ---------- */
 
   if (wide) {
@@ -2159,25 +2179,50 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           {startOverAsk ? <div className="mb-3">{startOverAsk}</div> : null}
           {mode === "map" ? (
             <div className={`grid grid-cols-[236px_minmax(0,1fr)_330px] ${cols} items-start gap-4 xl:gap-5`}>
-              <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col" data-design-rail="left">
-                <ScrollFade className="pb-6 pr-1">
-                  <div className="flex flex-col gap-3">
-                    {toolPicker}
-                    {palette}
-                  </div>
-                </ScrollFade>
-              </div>
-              <div className="flex min-w-0 flex-col gap-3">
-                <MemoView {...viewProps} look="bar" />
-                {/* what just happened, the tool that is on, Undo and Done: above the map, and held under the site's bar when the
-                    page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4) */}
-                <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2" data-design-status>
-                  {statusRow}
+              {inFull ? (
+                <div data-design-rail="left" />
+              ) : (
+                <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col" data-design-rail="left">
+                  <ScrollFade className="pb-6 pr-1">
+                    <div className="flex flex-col gap-3">
+                      {toolPicker}
+                      {palette}
+                    </div>
+                  </ScrollFade>
                 </div>
+              )}
+              <div className="flex min-w-0 flex-col gap-3">
+                {inFull ? null : <MemoView {...viewProps} look="bar" />}
+                {/* what just happened, the tool that is on, Undo and Done: above the map, and held under the site's bar when the
+                    page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4). In full
+                    screen it lives in the layer instead, and nothing of it is left here */}
+                {inFull ? null : (
+                  <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2" data-design-status>
+                    {statusRow}
+                  </div>
+                )}
                 {map}
-                {toolBox}
+                {inFull ? null : toolBox}
               </div>
-              {rail}
+              {inFull ? <div data-design-rail="right" /> : rail}
+              {/* full screen: the line and Done first, a running tool's buttons, then the tabs beside the map (Details first, so
+                  a thing tapped shows at once), the tools and the palette, and how the map looks */}
+              {inFull && slotEl
+                ? createPortal(
+                    <>
+                      {statusRow}
+                      {toolBox}
+                      <div className="flex flex-col gap-3" data-design-rail="full">
+                        <TabBar tabs={SIDE_TABS} value={sideTab} onChange={setSideTab} label="Beside the map" look="rail" idBase="side" className="flex-none" />
+                        <TabPanels tabs={SIDE_TABS} value={sideTab} idBase="side" panels={{ details: detailsPanel, land: landPanel, grow: growPanel }} />
+                      </div>
+                      {toolPicker}
+                      {palette}
+                      <MemoView {...viewProps} look="panel" />
+                    </>,
+                    slotEl,
+                  )
+                : null}
             </div>
           ) : (
             <div className="grid grid-cols-[minmax(0,1fr)_330px] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_296px] xl:grid-cols-[minmax(0,1fr)_330px] xl:gap-5">
@@ -2232,11 +2277,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               className={`${pin ? "sticky top-16 z-20 md:top-20" : "relative"} -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1`}
             >
               {map}
-              {statusRow}
-              {pin ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} /> : null}
+              {inFull ? null : statusRow}
+              {pin && !inFull ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} /> : null}
               {pin ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" /> : null}
             </div>
-            {pin ? null : (
+            {pin || inFull ? null : (
               <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20">
                 <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
@@ -2264,6 +2309,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
             {/* the open tab's panel simply flows in the page: no box of its own, nothing cut off. It is always at least tall
                 enough to be brought to its own top under the pinned map, so switching tabs never moves the map. */}
             {/* anything brought into view here (by a tap, by the keyboard) stops below the pinned map, never under it */}
+            {/* full screen on a phone: under the map, the line and Done first, a running tool's buttons, then the tabs and their panels */}
+            {inFull && slotEl
+              ? createPortal(
+                  <>
+                    {statusRow}
+                    {toolBox}
+                    <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
+                    <TabPanels tabs={PHONE_TABS} value={phoneTab} idBase="phone" panels={{ plant: plantPanel, view: <MemoView {...viewProps} look="panel" />, land: landPanel, grow: growPanel }} />
+                  </>,
+                  slotEl,
+                )
+              : null}
+            {inFull ? null : (
             <div
               ref={content}
               data-design-panels
@@ -2279,6 +2337,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               ) : null}
               <TabPanels tabs={PHONE_TABS} value={phoneTab} idBase="phone" panels={{ plant: plantPanel, view: <MemoView {...viewProps} look="panel" />, land: landPanel, grow: growPanel }} />
             </div>
+            )}
           </>
         ) : (
           <div className="flex min-w-0 flex-col gap-4">

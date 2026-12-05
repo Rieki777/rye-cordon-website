@@ -81,6 +81,7 @@ async function bareSpots(page, land, n = 1, { apart = 8, margin = 3, avoid = [],
   const spots = await svg.evaluate(
     (e, { poly, margin, n, apart, avoid, bare: need }) => {
       const vb = e.viewBox.baseVal;
+      const ctm = e.getScreenCTM();
       const r = e.getBoundingClientRect();
       const inside = (p) => {
         let c = false;
@@ -110,8 +111,9 @@ async function bareSpots(page, land, n = 1, { apart = 8, margin = 3, avoid = [],
         for (let y = Math.min(...ys); y <= Math.max(...ys); y += step) {
           const p = { x, y };
           if (!inside(p) || edge(p) < margin) continue;
-          const cx = r.left + ((x - vb.x) / vb.width) * r.width;
-          const cy = r.top + ((y - vb.y) / vb.height) * r.height;
+          const q = new DOMPoint(x, y).matrixTransform(ctm);
+          const cx = q.x;
+          const cy = q.y;
           if (cx < 2 || cy < 2 || cx > window.innerWidth - 2 || cy > window.innerHeight - 2) continue;
           const top = document.elementFromPoint(cx, cy);
           if (!top || !e.contains(top)) continue;
@@ -140,10 +142,11 @@ async function bareSpots(page, land, n = 1, { apart = 8, margin = 3, avoid = [],
 /** Where a place in meters is on the screen. */
 async function screenOf(page, m) {
   const svg = mapSvg(page);
+  // through the map's own transform, the way the app reads a tap: right whatever the box's shape (full screen leaves room round the picture)
   return svg.evaluate((e, m) => {
-    const vb = e.viewBox.baseVal;
     const r = e.getBoundingClientRect();
-    return { x: r.left + ((m.x - vb.x) / vb.width) * r.width, y: r.top + ((m.y - vb.y) / vb.height) * r.height, rx: r.left, ry: r.top };
+    const q = new DOMPoint(m.x, m.y).matrixTransform(e.getScreenCTM());
+    return { x: q.x, y: q.y, rx: r.left, ry: r.top };
   }, m);
 }
 
@@ -1623,6 +1626,201 @@ async function cornerToOval({ ctx, page, sid, tag }) {
   });
 }
 
+/* --------------------------------------- full screen is the whole editor (C) */
+
+const slot = (page) => page.locator("aside[data-wr-full-slot]");
+
+/** Open the design map full screen with its own button, and wait for the editor to be in the layer beside (or under) it. */
+async function openFull(page) {
+  const opener = page.getByRole("button", { name: "Full screen map", exact: true });
+  await opener.waitFor({ timeout: WAIT });
+  await press(page, opener);
+  await slot(page).waitFor({ timeout: WAIT });
+  await slot(page).getByRole("group", { name: "Tools", exact: true }).waitFor({ timeout: WAIT });
+}
+async function closeFull(page) {
+  await press(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
+  await slot(page).waitFor({ state: "detached", timeout: WAIT });
+}
+/** Press a tool in the layer (unfolding More tools there when it is folded). */
+async function toolInFull(page, name) {
+  const s = slot(page);
+  if (page.__phone) {
+    const tab = s.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true });
+    if ((await tab.getAttribute("aria-selected")) !== "true") await press(page, tab);
+  }
+  if (name === "Select a thing" || name === "Place a thing") return press(page, s.getByRole("button", { name, exact: true }));
+  const group = s.getByRole("group", { name: "More tools", exact: true });
+  if (!(await group.isVisible().catch(() => false))) await press(page, s.getByRole("button", { name: /^More tools/ }).first());
+  await press(page, group.getByRole("button", { name, exact: true }));
+}
+/** Press Done in the layer. */
+async function doneInFull(page) {
+  await press(page, slot(page).getByRole("button", { name: "Done", exact: true }));
+  await until(async () => (await slot(page).getByRole("button", { name: "Select a thing", exact: true }).getAttribute("aria-pressed")) === "true", WAIT, "Select to be on again");
+}
+/** Tap the map in full screen at a place in meters (no scrolling: the layer fills the screen). */
+async function tapFull(page, m) {
+  const svg = mapSvg(page);
+  const s = await screenOf(page, m);
+  const position = { x: Math.round(s.x - s.rx), y: Math.round(s.y - s.ry) };
+  if (page.__phone) await svg.tap({ position });
+  else await svg.click({ position });
+  await page.waitForTimeout(150);
+}
+/** A spot on the map in full screen that is in sight and inside the line. */
+async function spotFull(page, land, n = 1, apart = 10) {
+  return bareSpots(page, land, n, { apart, margin: 4 });
+}
+
+async function fullEditor({ ctx, page, sid, tag, wedding }) {
+  const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
+  const land = async () => (await viewOf(ctx, sid)).plan.land;
+
+  await check(`full ${tag}: full screen holds the whole editor once: the line that says what is happening, the tools, the palette and the tabs, none of it inert`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      must((await page.locator("section[aria-labelledby=pal-head]").count()) === 1, `there are ${await page.locator("section[aria-labelledby=pal-head]").count()} palettes on the page`);
+      must((await s.locator("section[aria-labelledby=pal-head]").count()) === 1, "the palette is not in the full screen layer");
+      const tabs = page.__phone ? ["Plant", "View", "Land", "Grow"] : ["Details", "Land", "Grow"];
+      const list = s.getByRole("tablist", { name: page.__phone ? "The design" : "Beside the map" });
+      for (const t of tabs) must((await list.getByRole("tab", { name: t, exact: true }).count()) === 1, `the layer has no ${t} tab`);
+      must((await page.getByRole("tablist", { name: page.__phone ? "The design" : "Beside the map" }).count()) === 1, "the tabs are on the page twice");
+      const status = s.locator("[role=status]").first();
+      must((await status.count()) === 1, "the line that says what is happening is not in the layer");
+      must(await status.evaluate((el) => !el.closest("[inert]")), "the line that says what is happening is inert");
+      must(await s.evaluate((el) => !el.closest("[inert]")), "the layer's tools are inert");
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`full ${tag}: in full screen a plant is picked, placed, selected, its panel opens${wedding ? " with its two tabs" : ""}, and Undo takes it back`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      if (page.__phone) {
+        await press(page, s.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+        await press(page, s.getByRole("group", { name: "Kinds of things to place" }).getByRole("button", { name: "Fruit", exact: true }));
+      }
+      const fruit = s.getByRole("group", { name: "Fruit", exact: true }).first();
+      await press(page, fruit.getByRole("button").first());
+      const [a] = await spotFull(page, await land());
+      await tapFull(page, a);
+      const [it] = await newItems(ctx, sid, before, 1, "a fruit tree placed in full screen");
+      must(it.role === "orchard" && near(it.at, a, 1.2), `full screen placed ${it.role} at ${fmt(it.at)}, tapped ${fmt(a)}`);
+      await until(async () => /Placed/.test(await s.locator("[role=status]").first().innerText()), WAIT, "the line in the layer to say it was placed");
+      // on a phone the new thing's sheet rises by itself: put it away, as a person would, to select by tapping the map
+      if (page.__phone) await closeDetails(page).catch(() => {});
+      await toolInFull(page, "Select a thing");
+      await tapFull(page, it.at);
+      const scope = page.__phone ? page.getByRole("region").filter({ has: page.getByRole("button", { name: /^Show (more of the details|the map again)$/ }) }) : s;
+      if (!page.__phone) await press(page, s.getByRole("tablist", { name: "Beside the map" }).getByRole("tab", { name: "Details", exact: true }));
+      await scope.getByText(it.label, { exact: false }).first().waitFor({ timeout: WAIT });
+      if (wedding) {
+        const about = scope.getByRole("tablist", { name: /^About / });
+        await about.waitFor({ timeout: WAIT });
+        for (const t of ["Design details", "Wedding registry"]) must((await about.getByRole("tab", { name: t, exact: true }).count()) === 1, `the item's panel has no ${t} tab in full screen`);
+      }
+      if (page.__phone) {
+        // the phone's sheet rises over the full screen map: what is at its middle is the sheet itself
+        const top = await scope.first().evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + 30));
+        });
+        must(top, "the item's sheet is under the full screen map");
+        await press(page, scope.getByRole("button", { name: "Close", exact: true }).first());
+      }
+      const undo = s.getByRole("button", { name: /^Undo/ }).first();
+      await undo.waitFor({ timeout: WAIT });
+      await press(page, undo);
+      await until(async () => !(await itemsOf(ctx, sid)).some((i) => i.id === it.id), WAIT, "Undo in full screen to take the fruit tree away");
+    } finally {
+      await closeFull(page).catch(() => {});
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`full ${tag}: every More tool works in full screen: a row, an area, a line, a child's tree and a note`, page, async () => {
+    const v0 = await viewOf(ctx, sid);
+    const before = new Set(v0.plan.items.map((i) => i.id));
+    const notes0 = new Set(v0.plan.notes.map((n) => n.id));
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      const l = await land();
+      let known = new Set(before);
+      const made = async (what) => {
+        const [it] = await newItems(ctx, sid, known, 1, what);
+        known = new Set([...known, it.id]);
+        return it;
+      };
+      await toolInFull(page, "A row");
+      const [a, b] = await spotFull(page, l, 2, 12);
+      await tapFull(page, a);
+      await tapFull(page, b);
+      const row = await made("a row drawn in full screen");
+      must(row.row && near(row.at, a, 1.2) && near(row.row, b, 1.2), `the row runs ${fmt(row.at)} to ${fmt(row.row)}`);
+      await toolInFull(page, "An area");
+      const [c] = await spotFull(page, l, 1);
+      await tapFull(page, c);
+      await press(page, s.getByRole("button", { name: "Place it here", exact: true }));
+      const area = await made("an area placed in full screen");
+      must(area.area && near(area.at, c, 1.2), `the area stands at ${fmt(area.at)}`);
+      await toolInFull(page, "A line");
+      const [d, e] = await spotFull(page, l, 2, 12);
+      await tapFull(page, d);
+      await tapFull(page, e);
+      await doneInFull(page);
+      const line = await made("a line drawn in full screen");
+      must(line.path?.length === 2, `the line has ${line.path?.length} points`);
+      await toolInFull(page, "A child's tree");
+      const [f] = await spotFull(page, l, 1);
+      await tapFull(page, f);
+      const child = await made("a child's tree planted in full screen");
+      must(child.role === "child-tree", `the child's tree is ${child.role}`);
+      await toolInFull(page, "A note");
+      const [g] = await spotFull(page, l, 1);
+      await tapFull(page, g);
+      const sheet = page.getByRole("dialog", { name: "A note on the map" });
+      await sheet.waitFor({ timeout: WAIT });
+      await sheet.getByLabel("About", { exact: true }).selectOption({ label: "This spot on the land" });
+      await sheet.getByLabel("Your note", { exact: true }).fill("Pinned in full screen.");
+      await press(page, sheet.getByRole("button", { name: "Pin it", exact: true }));
+      await until(async () => (await viewOf(ctx, sid)).plan.notes.some((n) => !notes0.has(n.id) && n.text === "Pinned in full screen."), WAIT, "the note pinned in full screen to be stored");
+      must(await slot(page).isVisible(), "pinning a note closed full screen");
+    } finally {
+      await closeFull(page).catch(() => {});
+      await putBack(ctx, sid, before, notes0);
+    }
+  });
+
+  await check(`full ${tag}: the Land and Grow tabs open in full screen, and closing puts the editor back where it was, once`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      const list = s.getByRole("tablist", { name: page.__phone ? "The design" : "Beside the map" });
+      await press(page, list.getByRole("tab", { name: "Land", exact: true }));
+      await s.getByRole("heading", { name: /Your land/ }).first().waitFor({ timeout: WAIT });
+      await press(page, list.getByRole("tab", { name: "Grow", exact: true }));
+      await s.getByText(/How whole is it|One thing to consider today/).first().waitFor({ timeout: WAIT });
+      await closeFull(page);
+      must((await page.locator("section[aria-labelledby=pal-head]").count()) === 1, "after full screen the palette is on the page more or less than once");
+      // counted in the page itself: on a phone the tools are in the Plant tab, which may not be the one open
+      must((await page.locator('button[aria-label="Select a thing"]').count()) === 1, "after full screen the tools are on the page more or less than once");
+      must(await page.locator("#main-content [role=status]").first().evaluate((el) => !el.closest("[inert]")), "after full screen the page is still inert");
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+}
+
 /* -------------------------------------------------------------------- run */
 
 /**
@@ -1645,6 +1843,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await shapes({ ctx: p.ctx, page: p.page, sid, tag });
+      await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
