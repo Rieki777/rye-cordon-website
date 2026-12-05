@@ -21,6 +21,7 @@ import { inGrove } from "@shared/wedding/grove";
 import { LineMarks } from "./lines";
 import { Ground, HedgeBand, PlantMarks, type GroundPic } from "./plants";
 import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
+import { pressMemory, type PressMemory } from "./press";
 import { useArt } from "./sprites";
 
 export { itemAria, clientToLand };
@@ -209,6 +210,12 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
 
   // how big the map is on screen, so tap targets can be 44 px whatever the land size
   const inner = useRef<SVGSVGElement | null>(null);
+  // A tap is read where the finger (or the mouse) went down on the map, not where the browser puts its click: a touch
+  // screen may move that click toward a nearby thing (press.ts). The memory takes the map's pointer events
+  const press = useRef<PressMemory | null>(null);
+  if (!press.current) press.current = pressMemory();
+  /** the screen point a click means */
+  const tapPoint = (e: { clientX: number; clientY: number }) => press.current!.click(e);
   const [px, setPx] = useState(390);
   // true once the map has really been measured on a screen (never on a page rendered to a string)
   const [seen, setSeen] = useState(false);
@@ -617,12 +624,17 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       data-ink={ink ? "true" : undefined}
       data-season={season}
       data-mood={dusk ? "dusk" : undefined}
+      onPointerDownCapture={(e) => press.current!.down(e)}
+      onPointerMoveCapture={(e) => press.current!.move(e, zoom)}
+      onPointerUpCapture={(e) => press.current!.up(e)}
+      onPointerCancelCapture={(e) => press.current!.cancel(e)}
       onClick={
         onLand || calloutOn
           ? (e) => {
               if (open) setOpen(null);
               setKeyOpened(false);
-              onLand?.(clientToLand(e.currentTarget, e.clientX, e.clientY));
+              const at = tapPoint(e);
+              onLand?.(clientToLand(e.currentTarget, at.x, at.y));
             }
           : undefined
       }
@@ -712,9 +724,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 onClick={(e) => {
                   e.stopPropagation();
                   setKeyOpened(false);
-                  // the finger means the smallest thing it is truly on, not whichever target happens to lie on top
+                  // the finger means the smallest thing it is truly on, not whichever target happens to lie on top, nor the
+                  // one the browser moved the click to: it is read where the finger went down
                   const svg = e.currentTarget.ownerSVGElement;
-                  const at = svg ? clientToLand(svg, e.clientX, e.clientY) : null;
+                  const pt = tapPoint(e);
+                  const at = svg ? clientToLand(svg, pt.x, pt.y) : null;
                   choose((at && pickAt(at, model.feet, model.itemById, hitM / 2, u)) ?? it.id);
                 }}
                 onKeyDown={(e) => onKey(e, it.id)}
