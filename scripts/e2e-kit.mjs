@@ -291,7 +291,7 @@ export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" 
   await page.goto(`${BASE}/w/new?way=${way}`);
   // the button rests for its first seconds ("Getting ready"): its Begin name only shows once it works
   const begin = page.getByRole("button", { name: /Begin, and invite my beloved/ });
-  await restThenBegin(page, "Getting ready", /^Begin, and invite/);
+  await restThenBegin(page, "Getting ready", /^Begin, and invite/, { mustRest: false });
   if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
   if (b) await press(page, page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: b, exact: true }));
   await page.getByLabel("Your name, if you like").fill(nameA);
@@ -587,10 +587,19 @@ export async function closeDetails(page) {
  * The new-design form's button rests for its first seconds (named `resting`, disabled), then takes its Begin name and works.
  * Checks both halves and returns once it works.
  */
-export async function restThenBegin(page, resting, beginRe) {
+export async function restThenBegin(page, resting, beginRe, { mustRest = true } = {}) {
   const rest = page.getByRole("button", { name: resting, exact: true });
-  await rest.waitFor({ timeout: 5000 });
-  must(await rest.isDisabled(), `the "${resting}" button is not disabled while it rests`);
+  // On a busy machine the page itself may take longer to come than the rest lasts (10 s was measured): then the form is
+  // ready when it first shows, and its rest cannot be seen. Wait for either, with the file's 30 s budget; a check of the
+  // rest itself (mustRest) still asks to see it, and a form begun only to get a design made (createWedding) does not.
+  const ready = (src) => [...document.querySelectorAll("button")].some((b) => new RegExp(src).test((b.textContent ?? "").trim()) && !b.disabled);
+  const seen = await Promise.race([
+    rest.waitFor({ timeout: 30000 }).then(() => "rest", () => null),
+    page.waitForFunction(ready, beginRe.source, { timeout: 30000, polling: 150 }).then(() => "ready", () => null),
+  ]);
+  must(seen !== null, `neither "${resting}" nor a working Begin button came within 30 s`);
+  if (seen === "rest") must(await rest.isDisabled(), `the "${resting}" button is not disabled while it rests`);
+  else must(!mustRest, `the "${resting}" button was never seen: the form was already working when it first showed`);
   await beginReady(page, beginRe);
 }
 
