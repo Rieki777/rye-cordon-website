@@ -511,35 +511,60 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const note = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id)), WAIT, "the note to be stored");
       must(near(note.at, a, 1.5) && !note.itemId, `a note about this spot is at ${fmt(note.at)} about ${note.itemId ?? "the land"}, tapped ${fmt(a)}`);
       await until(async () => (await mapSvg(page).locator(".wr-pin-note").count()) === drawn0 + 1, WAIT, "the note's pin to be drawn");
+      if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
+      await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
       // a large thing in reach on the map, tapped well away from its middle (at least 3 m), where it is still the thing
-      // under the finger: the place a phone moves a tap near a thing to, and the spot a note about "this spot" must keep
+      // under the finger: the place a phone moves a tap near a thing to, and the spot a note about "this spot" must keep.
+      // The point is asked of the page, not guessed: under the whole fingertip (the point and 6 px round it) the thing must
+      // be the only one there. Where two things overlap, the app takes the smallest the finger is truly on, which need
+      // not be the one drawn on top; a large thing's tap target is its own shape, so with nothing else under the finger
+      // the app can only mean this thing.
       const thing = await page.evaluate((landW) => {
         const svg = document.querySelector('svg[aria-label^="Map of the land"]');
         const hits = [...svg.querySelectorAll("[data-hit]")].filter((h) => !h.getAttribute("data-hit").startsWith("pin:"));
         const r = svg.getBoundingClientRect();
         const perM = r.width / landW;
-        for (const h of hits) {
-          const b = h.getBoundingClientRect();
-          for (const k of [0.3, -0.3]) {
-            const x = b.left + b.width / 2 + b.width * k;
-            const y = b.top + b.height / 2;
-            if (Math.abs(b.width * k) < 3 * perM || x < r.left + 4 || y < r.top + 4 || x > r.right - 4 || y > r.bottom - 4) continue;
-            if (document.elementFromPoint(x, y)?.closest("[data-hit]") !== h) continue;
+        const only = (x, y, h) =>
+          [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6], [4, 4], [-4, -4], [4, -4], [-4, 4]].every(([dx, dy]) => {
+            // nothing over the map there (a sheet, a bar), and the thing alone under it
+            if (!svg.contains(document.elementFromPoint(x + dx, y + dy))) return false;
+            const under = new Set(document.elementsFromPoint(x + dx, y + dy).map((e) => e.closest("[data-hit]")).filter(Boolean));
+            return under.size === 1 && under.has(h);
+          });
+        // the whole map, in steps of a fingertip: the first point where one thing alone is under the finger, well away from its middle
+        for (let y = r.top + 12; y < r.bottom - 12; y += 7) {
+          for (let x = r.left + 12; x < r.right - 12; x += 7) {
+            const h = document.elementFromPoint(x, y)?.closest("[data-hit]");
+            if (!h || !svg.contains(h) || h.getAttribute("data-hit").startsWith("pin:")) continue;
+            const b = h.getBoundingClientRect();
+            if (Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2)) < 3 * perM) continue;
+            if (!only(x, y, h)) continue;
             const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
             return { id: h.getAttribute("data-hit"), x: x - r.left, y: y - r.top, at: { x: m.x, y: m.y } };
           }
         }
         return null;
       }, v0.plan.land.widthM);
-      must(thing, "no large thing on the map to tap a note onto away from its middle");
+      must(thing, "no thing on the map alone under a fingertip, away from its middle, to tap a note onto");
       const middle = (await itemsOf(ctx, sid)).find((i) => i.id === thing.id)?.at;
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
       must((await toolOn(page)).includes("A note"), `after a note the tools show ${await toolOn(page)}`);
       const tapThing = () => (page.__phone ? mapSvg(page).tap({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }) : mapSvg(page).click({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }));
       // about the thing: pinned to it
+      // what the page has at the point the finger goes down, right before it does (for the failure's words)
+      const under = await page.evaluate(({ x, y }) => {
+        const svg = document.querySelector('svg[aria-label^="Map of the land"]');
+        const r = svg.getBoundingClientRect();
+        return [...new Set(document.elementsFromPoint(r.left + x, r.top + y).map((e) => e.closest("[data-hit]")?.getAttribute("data-hit")).filter(Boolean))];
+      }, thing);
       await tapThing();
       await sheet.waitFor({ timeout: WAIT });
-      must((await sheet.getByLabel("About", { exact: true }).inputValue()) === thing.id, "a note tapped onto a thing is not about that thing");
+      const about = await sheet.getByLabel("About", { exact: true }).inputValue();
+      if (about !== thing.id) {
+        const all = await itemsOf(ctx, sid);
+        const name = (id) => `${id} (${all.find((i) => i.id === id)?.label ?? "?"})`;
+        throw new Error(`a note tapped onto a thing is not about that thing: tapped ${name(thing.id)} at ${fmt(thing.at)}, the note is about ${about ? name(about) : "the land"}; under the finger, top first: ${under.map(name).join(", ")}`);
+      }
       await sheet.getByLabel("Your note", { exact: true }).fill("Shall we move this?");
       await press(page, sheet.getByRole("button", { name: "Pin it", exact: true }));
       const two = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id) && n.id !== note.id), WAIT, "the second note to be stored");
