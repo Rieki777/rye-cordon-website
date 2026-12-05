@@ -377,15 +377,33 @@ async function heard(page) {
   return all.join(" ").replace(/\s+/g, " ").trim();
 }
 
-/** Whether an element is wholly on the screen as it is now, without scrolling: where a thumb can reach it. */
+/** Whether an element is wholly on the screen as it is now, without scrolling, and nothing lies over its middle: where a thumb can reach it. */
 async function inReach(loc) {
   if (!(await loc.count())) return false;
   const first = loc.first();
   if (!(await first.isVisible())) return false;
   return first.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+    if (!(r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth)) return false;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === el || el.contains(hit));
   });
+}
+
+/**
+ * On a phone, a tool just chosen shows the map and Done where the person is, with no scrolling of the check's own: the whole
+ * map on the screen below the site's bar, and Done in reach. (On a short screen the map is not pinned, and the app brings it.)
+ */
+async function toolInSight(page, what) {
+  if (!page.__phone) return;
+  await page.waitForTimeout(250);
+  const m = await page.evaluate(() => {
+    const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 64;
+    const r = document.querySelector('svg[aria-label^="Map of the land"]')?.getBoundingClientRect();
+    return r ? { bar: Math.round(bar), top: Math.round(r.top), bottom: Math.round(r.bottom), screen: window.innerHeight, pinned: !!document.querySelector("[data-design-pinned]") } : null;
+  });
+  must(!!m && m.top >= m.bar - 1 && m.bottom <= m.screen + 1, `after choosing ${what} the map is not wholly on the screen: ${JSON.stringify(m)}`);
+  must(await inReach(page.getByRole("button", { name: "Done", exact: true })), `after choosing ${what}, Done is not on the screen where a thumb can reach it`);
 }
 
 /** The tools: on a phone they are in the Plant tab. */
@@ -408,6 +426,7 @@ async function moreTool(page, name) {
   const b = group.getByRole("button", { name, exact: true });
   await press(page, b);
   await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${name} to be pressed`);
+  await toolInSight(page, name);
 }
 
 /** The tool that is on, as its pressed button says. */
@@ -479,7 +498,7 @@ async function onMap(page, id) {
 
 /** Press Done under the map, which must be in reach, and see the tools go back to Select. */
 async function done(page) {
-  if (page.__phone) await mapInSight(page);
+  // as the app leaves the page: a person presses Done where it is
   const d = page.getByRole("button", { name: "Done", exact: true });
   must(await inReach(d), "Done is not on the screen where a thumb can reach it");
   await press(page, d.first());
@@ -1121,8 +1140,16 @@ async function mapInSight(page) {
   if (!page.__phone) return mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
   await page.evaluate(() => {
     const pin = document.querySelector("[data-design-pinned]");
-    // not pinned (a short screen: the map scrolls with the page): the map in the middle of the screen, clear of the site's bar
-    if (!pin) return document.querySelector('svg[aria-label^="Map of the land"]')?.scrollIntoView({ block: "center" });
+    // not pinned (a short screen: the map scrolls with the page): as a person does, nothing when the whole map is in sight
+    // below the site's bar, and otherwise the least scroll that shows it
+    if (!pin) {
+      const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 64;
+      const r = document.querySelector('svg[aria-label^="Map of the land"]')?.getBoundingClientRect();
+      if (!r) return;
+      if (r.top < bar) window.scrollBy(0, r.top - bar - 4);
+      else if (r.bottom > window.innerHeight) window.scrollBy(0, r.bottom - window.innerHeight + 4);
+      return;
+    }
     const stuck = parseFloat(getComputedStyle(pin).top) || 0;
     window.scrollTo(0, Math.max(0, pin.getBoundingClientRect().top + window.scrollY - stuck));
   });
@@ -1172,6 +1199,8 @@ async function custom(page, name) {
   const b = g.getByRole("button", { name, exact: false }).first();
   await press(page, b);
   await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${name} to be chosen`);
+  // a shape of one's own is drawn on the map; a home goes down with a tap, from the palette the person is in
+  if (/own shape/i.test(String(name))) await toolInSight(page, String(name));
 }
 
 /** A place for a shape of radius `r` meters: inside the line with room round it, as far from everything as the map allows. */

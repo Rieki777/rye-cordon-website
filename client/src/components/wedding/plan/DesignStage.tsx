@@ -782,10 +782,27 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     railBody.current?.scrollTo?.({ top: 0 });
   }, [sideTab]);
 
-  // a tool that starts shows its own buttons at the top of the panel, never scrolled out of sight
+  /**
+   * lane 4: on a short phone screen the map scrolls with the page, so a tool chosen in the panel below it would leave the map
+   * above the screen, and the person would have to find it again before the first tap. The app brings the map and the line
+   * under it (with Done) to just below the site's bar instead. Nothing moves when they are already in sight.
+   */
+  const mapToSight = useCallback(() => {
+    const el = stage.current;
+    if (!el || live.current.wide || pinRef.current) return;
+    const bar = window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64;
+    const r = el.getBoundingClientRect();
+    if (r.top >= bar && r.bottom <= window.innerHeight) return;
+    window.scrollBy({ top: r.top - bar - 4, behavior: "auto" });
+  }, []);
+
+  // a tool that starts shows its own buttons at the top of the panel, never scrolled out of sight; on a short screen, where
+  // the map is not pinned, it shows the map and its line instead
   useEffect(() => {
-    if (tool !== "select" && tool !== "place") panelToTop();
-  }, [tool, panelToTop]);
+    if (tool === "select" || tool === "place") return;
+    if (pinRef.current || live.current.wide) panelToTop();
+    else mapToSight();
+  }, [tool, panelToTop, mapToSight]);
 
   /* ---------- selecting: the details come where the person can see them ---------- */
 
@@ -2149,8 +2166,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               </div>
               <div className="flex min-w-0 flex-col gap-3">
                 <MemoView {...viewProps} look="bar" />
-                {/* what just happened, the tool that is on, Undo and Done: above the map, so it is always in sight */}
-                {statusRow}
+                {/* what just happened, the tool that is on, Undo and Done: above the map, and held under the site's bar when the
+                    page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4) */}
+                <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2" data-design-status>
+                  {statusRow}
+                </div>
                 {map}
                 {toolBox}
               </div>
