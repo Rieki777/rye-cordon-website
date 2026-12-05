@@ -189,6 +189,10 @@ async function wobbleTap(page, m, px) {
 }
 
 /** The design stage, loaded afresh: no tool on, nothing chosen, nothing selected. */
+
+/** The round each thing with an area surely stands on, in meters: half its shorter side about its spot (see the note check). */
+const feetOf = (items) => Object.fromEntries(items.filter((i) => i.at && i.area && !i.row && !i.path).map((i) => [i.id, { at: i.at, r: Math.min(i.area.w, i.area.h) / 2 }]));
+
 async function fresh(page, sid) {
   await page.goto(`${BASE}/w/${sid}/design`);
   await ready(page);
@@ -519,7 +523,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       // be the only one there. Where two things overlap, the app takes the smallest the finger is truly on, which need
       // not be the one drawn on top; a large thing's tap target is its own shape, so with nothing else under the finger
       // the app can only mean this thing.
-      const thing = await page.evaluate((landW) => {
+      const thing = await page.evaluate(({ landW, feet }) => {
         const svg = document.querySelector('svg[aria-label^="Map of the land"]');
         const hits = [...svg.querySelectorAll("[data-hit]")].filter((h) => !h.getAttribute("data-hit").startsWith("pin:"));
         const r = svg.getBoundingClientRect();
@@ -531,6 +535,17 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
             const under = new Set(document.elementsFromPoint(x + dx, y + dy).map((e) => e.closest("[data-hit]")).filter(Boolean));
             return under.size === 1 && under.has(h);
           });
+        // and clear by the app's own rule (pickAt): the finger means the smallest thing whose own footprint it is on. A thing
+        // with an area stands on at least the round of half its shorter side about its spot (a box, an oval or a round,
+        // never smaller: footOf), and every tap target holds its thing's footprint; so a point inside that round with no
+        // other target under the finger is on that thing's footprint and on no other thing's: only that thing can be meant
+        const ownFoot = (h, x, y) => {
+          const it = feet[h.getAttribute("data-hit")];
+          if (!it) return false;
+          const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+          return Math.hypot(m.x - it.at.x, m.y - it.at.y) < it.r * 0.95;
+        };
+        const clear = (x, y, h) => ownFoot(h, x, y);
         // the whole map, in steps of a fingertip: the first point where one thing alone is under the finger, well away from its middle
         for (let y = r.top + 12; y < r.bottom - 12; y += 7) {
           for (let x = r.left + 12; x < r.right - 12; x += 7) {
@@ -538,14 +553,14 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
             if (!h || !svg.contains(h) || h.getAttribute("data-hit").startsWith("pin:")) continue;
             const b = h.getBoundingClientRect();
             if (Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2)) < 3 * perM) continue;
-            if (!only(x, y, h)) continue;
+            if (!only(x, y, h) || !clear(x, y, h)) continue;
             const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
             return { id: h.getAttribute("data-hit"), x: x - r.left, y: y - r.top, at: { x: m.x, y: m.y } };
           }
         }
         return null;
-      }, v0.plan.land.widthM);
-      must(thing, "no thing on the map alone under a fingertip, away from its middle, to tap a note onto");
+      }, { landW: v0.plan.land.widthM, feet: feetOf(v0.plan.items) });
+      must(thing, "no thing on the map alone under a fingertip, on its own footprint away from its middle, to tap a note onto");
       const middle = (await itemsOf(ctx, sid)).find((i) => i.id === thing.id)?.at;
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
       must((await toolOn(page)).includes("A note"), `after a note the tools show ${await toolOn(page)}`);
@@ -598,6 +613,126 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const [it] = await newItems(ctx, sid, before, 1, "the well to be placed by a tap that slid 8 px");
       // where the finger went down or where it was let go: either is the tap
       must(it.role === "well" && (near(it.at, a, 1) || near(it.at, end, 1)), `the slid tap made ${it.role} at ${fmt(it.at)}, between ${fmt(a)} and ${fmt(end)}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`tools ${tag}: a tap is read where the finger went down: a click the browser moves onto another thing still means the thing touched`, page, async () => {
+    const v0 = await viewOf(ctx, sid);
+    const notes0 = new Set(v0.plan.notes.map((n) => n.id));
+    try {
+      await fresh(page, sid);
+      await moreTool(page, "A note");
+      await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
+      // two things well apart, each at a point where it alone is under the fingertip and no other target is within the
+      // pick's reach: the press goes down on the first, and the click that ends it comes at the second, as a touch
+      // screen's adjustment moves the click toward a nearby thing it judges more clickable (seen in Chrome, up to 14 px)
+      const pair = await page.evaluate((feet) => {
+        const svg = document.querySelector('svg[aria-label^="Map of the land"]');
+        const r = svg.getBoundingClientRect();
+        const ids = (x, y) => new Set(document.elementsFromPoint(x, y).map((e) => e.closest("[data-hit]")).filter((g) => g && !g.getAttribute("data-hit").startsWith("pin:")));
+        const ownFoot = (h, x, y) => {
+          const it = feet[h.getAttribute("data-hit")];
+          if (!it) return false;
+          const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
+          return Math.hypot(m.x - it.at.x, m.y - it.at.y) < it.r * 0.95;
+        };
+        // the thing alone under the whole fingertip, and the point on its own footprint: only it can be meant there
+        const clear = (x, y, g) =>
+          svg.contains(document.elementFromPoint(x, y)) &&
+          ownFoot(g, x, y) &&
+          [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]].every(([dx, dy]) => {
+            const u = ids(x + dx, y + dy);
+            return u.size === 1 && u.has(g);
+          });
+        // A, the thing touched, must be the only thing that can be meant there; B, where the click comes, only another
+        // thing's target as far from A as the map allows, so that before the fix the pick there could never be A
+        let a = null;
+        const others = [];
+        for (let y = r.top + 14; y < r.bottom - 14; y += 9)
+          for (let x = r.left + 14; x < r.right - 14; x += 9) {
+            const g = document.elementFromPoint(x, y)?.closest("[data-hit]");
+            if (!g || !svg.contains(g) || g.getAttribute("data-hit").startsWith("pin:")) continue;
+            if (!a && clear(x, y, g)) a = { g, x, y };
+            else others.push({ g, x, y });
+          }
+        if (!a) return null;
+        const b = others.filter((o) => o.g !== a.g && !ids(o.x, o.y).has(a.g)).sort((p, q) => Math.hypot(q.x - a.x, q.y - a.y) - Math.hypot(p.x - a.x, p.y - a.y))[0];
+        return b && Math.hypot(b.x - a.x, b.y - a.y) > 60 ? { a: { id: a.g.getAttribute("data-hit"), x: a.x, y: a.y }, b: { id: b.g.getAttribute("data-hit"), x: b.x, y: b.y } } : null;
+      }, feetOf(v0.plan.items));
+      must(pair, "no thing on the map alone under a fingertip on its own footprint, with another thing well away from it");
+      await page.evaluate(({ a, b }) => {
+        const ea = document.elementFromPoint(a.x, a.y);
+        const eb = document.elementFromPoint(b.x, b.y);
+        const p = (q) => ({ bubbles: true, cancelable: true, composed: true, clientX: q.x, clientY: q.y, pointerId: 1, pointerType: "touch", isPrimary: true, button: 0 });
+        ea.dispatchEvent(new PointerEvent("pointerdown", p(a)));
+        ea.dispatchEvent(new PointerEvent("pointerup", p(a)));
+        eb.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, clientX: b.x, clientY: b.y, button: 0 }));
+      }, pair);
+      const sheet = page.getByRole("dialog", { name: "A note on the map" });
+      await sheet.waitFor({ timeout: WAIT });
+      const about = await sheet.getByLabel("About", { exact: true }).inputValue();
+      const all = await itemsOf(ctx, sid);
+      const name = (id) => `${id} (${all.find((i) => i.id === id)?.label ?? "the land"})`;
+      must(about === pair.a.id, `the finger went down on ${name(pair.a.id)} and the click came at ${name(pair.b.id)}: the note is about ${about ? name(about) : "the land"}`);
+      await press(page, sheet.getByRole("button", { name: "Cancel", exact: true }));
+      await sheet.waitFor({ state: "hidden", timeout: WAIT });
+      await done(page);
+    } finally {
+      await putBack(ctx, sid, new Set(v0.plan.items.map((i) => i.id)), notes0);
+    }
+  });
+
+  await check(`tools ${tag}: a tap on the land is read where the finger went down: a click the browser moves plants a child's tree at the touch, not at the click`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await moreTool(page, "A child's tree");
+      // a bare spot with room round it, and the click 6 to 14 px off it (Chrome was seen to move one up to 14 px), on bare
+      // land too (on a thing, a placing tool already reads the press: EditorMap's lastDown), in any direction with no target
+      const spots = await bareSpots(page, await land(), 30, { margin: 6, apart: 3 }).catch(() => []);
+      let a = null;
+      let s = null;
+      let b = null;
+      for (const m of spots) {
+        const sm = await screenOf(page, m);
+        const q = await mapSvg(page).evaluate((e, sm) => {
+          const bare = (x, y) => {
+            const top = document.elementFromPoint(x, y);
+            return !!top && e.contains(top) && !document.elementsFromPoint(x, y).some((el) => el.closest("[data-hit]"));
+          };
+          if (!bare(sm.x, sm.y)) return null;
+          for (const rr of [14, 11, 8, 6])
+            for (let k = 0; k < 16; k++) {
+              const q = { x: sm.x + rr * Math.cos((k / 16) * Math.PI * 2), y: sm.y + rr * Math.sin((k / 16) * Math.PI * 2) };
+              if (bare(q.x, q.y)) return q;
+            }
+          return null;
+        }, { x: sm.x, y: sm.y });
+        if (q) {
+          a = m;
+          s = sm;
+          b = q;
+          break;
+        }
+      }
+      must(b, `no bare land 6 to 14 px round any of ${spots.length} bare spots`);
+      const bm = await mapSvg(page).evaluate((e, q) => {
+        const m = new DOMPoint(q.x, q.y).matrixTransform(e.getScreenCTM().inverse());
+        return { x: m.x, y: m.y };
+      }, b);
+      await page.evaluate(({ a, b }) => {
+        const ea = document.elementFromPoint(a.x, a.y);
+        const eb = document.elementFromPoint(b.x, b.y);
+        const p = (q) => ({ bubbles: true, cancelable: true, composed: true, clientX: q.x, clientY: q.y, pointerId: 1, pointerType: "touch", isPrimary: true, button: 0 });
+        ea.dispatchEvent(new PointerEvent("pointerdown", p(a)));
+        ea.dispatchEvent(new PointerEvent("pointerup", p(a)));
+        eb.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, clientX: b.x, clientY: b.y, button: 0 }));
+      }, { a: { x: s.x, y: s.y }, b });
+      const [it] = await newItems(ctx, sid, before, 1, `a child's tree from a moved click (the line says "${await said(page)}")`);
+      must(near(it.at, a, 1) && !near(it.at, bm, 1), `the finger touched ${fmt(a)} and the click came at ${fmt(bm)}: the child's tree stands at ${fmt(it.at)}`);
+      await done(page);
     } finally {
       await putBack(ctx, sid, before);
     }
