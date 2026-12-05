@@ -14,6 +14,7 @@ import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
 import { Garden, Gate, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole } from "./shapes";
+import { healingWords } from "@shared/wedding/healing";
 import { GrovePatch, TroddenRound } from "./grove";
 import { GROVE } from "@shared/wedding/copy";
 import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
@@ -26,6 +27,8 @@ export interface MapKeyProps {
   plan?: Pick<Plan, "items" | "land">;
   /** the picture address the map was given (the picture is listed only when the plan also has one) */
   ground?: string | null;
+  /** lane 4: the key is read by the partners themselves (their design stage), and may tell a healing whole in their own words; anywhere else it is told softly (R-18) */
+  forPartners?: boolean;
   /** print version: ink only */
   ink?: boolean;
   className?: string;
@@ -65,7 +68,6 @@ const PLACE_TEXT: Record<string, string> = {
   habitat: "A home for wild neighbors",
   building: "A building",
   zone: "A named area",
-  healing: "A healing whole: native trees planted close around a pit of humanure and compost",
 };
 /** A plant each layer's swatch stands for, so the key shows the painting a map would most likely use. */
 const LAYER_WORDS: Record<Layer, string> = { 1: "", 2: "", 3: "", 4: "comfrey", 5: "clover", 6: "carrot", 7: "grape", 8: "shiitake", 9: "lily" };
@@ -76,7 +78,7 @@ function sample(role: ItemRole, over: Partial<Item> = {}): Item {
 }
 const foot = (id: string, shape: Foot["shape"], cx: number, cy: number, rx: number, ry: number): Foot => ({ id, shape, cx, cy, rx, ry, angle: 0, first: { x: cx, y: cy }, crown: 0, kind: "place" });
 
-export default function MapKey({ show = {}, ink = false, className, plan, ground }: MapKeyProps) {
+export default function MapKey({ show = {}, ink = false, className, plan, ground, forPartners = false }: MapKeyProps) {
   const facts = plan ? keyFacts(plan, ground) : undefined;
   const layers = show.layers ?? facts?.layers ?? [];
   const lines = show.lines ?? facts?.lines ?? [];
@@ -210,7 +212,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     const item = sample(role, { at: { x: 12, y: 9 } });
     rows.push({
       key: `place-${role}`,
-      text: PLACE_TEXT[role] ?? role,
+      text: role === "healing" ? healingWords(forPartners).key : (PLACE_TEXT[role] ?? role),
       icon: (
         <Swatch>
           {role === "healing" ? (

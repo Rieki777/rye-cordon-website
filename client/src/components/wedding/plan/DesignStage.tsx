@@ -1049,7 +1049,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const onMove = useCallback(
     (id: string, to: { at: Point; row?: Point }) => {
       const it = live.current.plan.items.find((i) => i.id === id);
-      return designAct({ step: "item.update", id, patch: { at: to.at, ...(to.row ? { row: to.row } : {}) } }, `Moved ${it?.label ?? "it"}.`);
+      // a shape of its own moved so that part of it is past the line is said, as fitToLine says it when the line moves
+      const past = it?.outline ? reachesPast(it.outline.map((q) => ({ x: to.at.x + q.x, y: to.at.y + q.y }))) : "";
+      return designAct({ step: "item.update", id, patch: { at: to.at, ...(to.row ? { row: to.row } : {}) } }, `Moved ${it?.label ?? "it"}.${past}`);
     },
     [designAct],
   );
@@ -1353,6 +1355,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!over.length) return "";
     return ` ${cap(namesWords(over))} ${over.length === 1 ? "stands" : "stand"} inside it and ${over.length === 1 ? "is" : "are"} drawn on top. Move ${over.length === 1 ? "it" : "them"} if that is not what you meant.`;
   };
+  /** " Part of it reaches past your line." when any point of a ring is past the land's own line, else "" */
+  const reachesPast = (ring: Point[]) => (ring.some((q) => pastTheLine(live.current.plan.land, q)) ? " Part of it reaches past your line." : "");
   /** keep what was drawn (by a stroke, or by taps): a swale as a line, anything else as a shape, or say why not */
   const keepShape = async (drawnRaw: Point[], stroke: boolean) => {
     const { choice: c, plan: p, redrawId: again } = live.current;
@@ -1382,7 +1386,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (old?.at) {
       // the new shape goes where it was drawn: its spot and its offsets travel together, whatever the server holds now
       const s = toOutline(ring);
-      const r = await designAct({ step: "item.update", id: old.id, patch: { at: s.at, outline: s.outline } }, `Drew ${old.label} again.`);
+      const r = await designAct({ step: "item.update", id: old.id, patch: { at: s.at, outline: s.outline } }, `Drew ${old.label} again.${reachesPast(ring)}`);
       if (r) {
         setTool("select");
         setRedrawId(null);
@@ -1409,7 +1413,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const trouble = ringTrouble(kept);
     if (trouble) return setSaid(RING_WORDS[trouble]);
     const s = toOutline(kept);
-    await designAct({ step: "item.update", id: it.id, patch: { at: s.at, outline: s.outline } }, words);
+    await designAct({ step: "item.update", id: it.id, patch: { at: s.at, outline: s.outline } }, `${words}${reachesPast(kept)}`);
   };
   const shapeOps = useRef({ tap: (_p: Point) => {}, drawn: (_r: Point[]) => {}, close: () => {}, reshape: (_r: Point[], _w: string) => {} });
   shapeOps.current = {
@@ -2105,6 +2109,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     hidden: hideLayers,
     onToggle: onToggleLayer,
     onShowAll: onShowAllLayers,
+    partner: view.role === "partner",
   };
   const toolPicker = <MemoTools tool={tool} onTool={onTool} planId={plan.id} onList={onList} />;
 

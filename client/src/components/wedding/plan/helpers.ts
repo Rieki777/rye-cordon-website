@@ -8,6 +8,7 @@
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
 import { ringOf } from "@shared/wedding/outline";
+import { healingWords } from "@shared/wedding/healing";
 import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
@@ -568,12 +569,8 @@ export const PALETTE_ORDER = ["forest", "custom", "water", "shelter", "great", "
 /** The things drawn by hand in a shape of their own. */
 export type ShapeRole = "pond" | "swale" | "healing" | "zone" | "patch";
 
-/** The words a healing whole is known by, in Rye's own terms with a plain gloss beside them. */
-export const HEALING = {
-  name: "A healing whole",
-  hint: "A very dense planting of native trees, Miyawaki style, around a pit of your own humanure and compost, so your own microbiology, the life of your soil, is in the ground.",
-  about: "A healing whole: native trees planted close together, Miyawaki style, around a pit at the middle that holds your own humanure and compost, so your own microbiology, the life of your soil, is in the ground.",
-};
+/** The words a healing whole is known by on the partners' own screens (the palette and its details), in Rye's own terms. */
+export const HEALING = healingWords(true);
 
 /** The palette's shapes of their own, in order. */
 export const SHAPES: { role: ShapeRole; name: string; hint: string; color: string }[] = [

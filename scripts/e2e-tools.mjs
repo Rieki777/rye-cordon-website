@@ -1411,6 +1411,39 @@ async function shapes({ ctx, page, sid, tag }) {
     }
   });
 
+  await check(`shapes ${tag}: Draw it again sends the thing's spot with its new shape, and the new shape stands where it was drawn`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "An area of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 11);
+      const first = [{ x: c.x - 10, y: c.y - 4 }, { x: c.x + 8, y: c.y - 7 }, { x: c.x + 10, y: c.y + 6 }, { x: c.x - 7, y: c.y + 8 }];
+      for (const p of first) await tapShape(page, p);
+      await tapShape(page, first[0]);
+      const [it] = await newItems(ctx, sid, before, 1, "the area to draw again to be stored");
+      await done(page);
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      await press(page, page.getByRole("button", { name: `Edit ${it.label}`, exact: true }).first());
+      await press(page, page.getByRole("button", { name: "Draw it again", exact: true }).first());
+      const again = [{ x: c.x - 6, y: c.y - 6 }, { x: c.x + 6, y: c.y - 6 }, { x: c.x + 7, y: c.y + 5 }, { x: c.x - 6, y: c.y + 6 }];
+      for (const p of again) await tapShape(page, p);
+      // the very request the browser sends: the thing's spot travels with its offsets, so a move made elsewhere cannot shift the shape
+      const sent = page.waitForRequest((r) => r.url().includes("/api/w/do") && /"step":"item.update"/.test(r.postData() ?? "") && /"outline"/.test(r.postData() ?? ""), { timeout: WAIT });
+      await tapShape(page, again[0]);
+      const body = JSON.parse((await sent).postData());
+      must(body.patch?.at && Array.isArray(body.patch?.outline) && body.id === it.id, `Draw it again sent ${JSON.stringify(body).slice(0, 200)}`);
+      const now = await until(async () => {
+        const n = (await itemsOf(ctx, sid)).find((i) => i.id === it.id);
+        return n && near(ringOfItem(n)[0], again[0], 1) ? n : null;
+      }, WAIT, "the shape drawn again to be stored");
+      must(again.every((p, i) => near(ringOfItem(now)[i], p, 1)), `the shape drawn again stands at ${ringOfItem(now).map(fmt).join(" ")}, drawn at ${again.map(fmt).join(" ")}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`shapes ${tag}: a shape drawn near a corner, then the land made an oval, is moved whole inside the new line, and I say so`, page, async () => {
     const before = await ids();
     const land0 = await land();

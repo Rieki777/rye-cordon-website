@@ -10,13 +10,19 @@ import { describe, expect, it } from "vitest";
 import { publicCopy, planOfPublic } from "../../shared/wedding/commons";
 import { insidePoint, ringArea, ringOf, toOutline } from "../../shared/wedding/outline";
 import { inPoly } from "../../shared/wedding/geometry";
-import { metersWalk } from "../../shared/wedding/whereGo";
+import { metersWalk, myThings } from "../../shared/wedding/whereGo";
+import { viewFor } from "../../shared/wedding/view";
+import { healingWords } from "../../shared/wedding/healing";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import MapKey from "../../client/src/components/wedding/map/MapKey";
 import { asItemIn, runUndo, sameItems, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
 import { copyItem } from "../../client/src/components/wedding/plan/helpers";
 import { itemFromPublic } from "../../client/src/components/wedding/journey/newBody";
 import { StepError, stepSchema } from "../../shared/wedding/steps";
 import type { Docs, Item, Point, Shared } from "../../shared/wedding/types";
-import { itemIn, PA, run, seededWedding } from "./testkit";
+import { ELDER, GUEST, hh, itemIn, makeCtx, PA, run, seededWedding } from "./testkit";
+const h = React.createElement;
 
 const code = (fn: () => unknown) => {
   try {
@@ -239,5 +245,73 @@ describe("undo and copies keep the shape (lane 4, PR 62)", () => {
     const { docs, it } = base();
     const pub = publicCopy(docs, shared).items.find((p) => p.label === it.label)!;
     expect(itemFromPublic(pub).outline).toEqual(it.outline);
+  });
+});
+
+describe("what others receive (lane 4, PR 62 second review)", () => {
+  const crescentRing = (): Point[] => {
+    const out: Point[] = [];
+    for (let i = 0; i <= 12; i++) out.push({ x: 50 + 20 * Math.cos(Math.PI * (i / 12)), y: 50 - 20 * Math.sin(Math.PI * (i / 12)) });
+    for (let i = 12; i >= 0; i--) out.push({ x: 50 + 14 * Math.cos(Math.PI * (i / 12)), y: 50 - 12 * Math.sin(Math.PI * (i / 12)) });
+    return out;
+  };
+  function design() {
+    const { docs, ids } = seededWedding();
+    const s = toOutline(crescentRing());
+    let d = run(docs, { step: "item.add", item: itemIn({ role: "pond", label: "the crescent pond", at: s.at, area: s.area, outline: s.outline, gift: { open: true } } as never) }, PA);
+    const pond = d.docs.plan.items.find((i) => i.id === d.id)!;
+    // its own id counter: each run starts one afresh, and two items must not share an id
+    d = run(d.docs, { step: "item.add", item: itemIn({ role: "house", label: "the earth house", at: { x: 80, y: 20 }, look: "earthship", gift: { open: false } } as never) }, PA, makeCtx(970));
+    return { docs: d.docs, ids, pond };
+  }
+  it("a household, a guest by the open link and an elder each receive the shape and the home's look", () => {
+    const { docs, ids, pond } = design();
+    for (const actor of [hh(ids.hhA), GUEST, ELDER]) {
+      const v = viewFor(docs, actor);
+      const got = v.plan.items.find((i) => i.id === pond.id);
+      expect(got?.outline, `${actor.role} lost the shape`).toEqual(pond.outline);
+      expect(v.plan.items.find((i) => i.label === "the earth house")?.look, `${actor.role} lost the look`).toBe("earthship");
+    }
+  });
+  it("a guest's directions to the crescent they promised go to a point inside it, worked out on their own view", () => {
+    const { docs, ids, pond } = design();
+    const v = viewFor(docs, hh(ids.hhA));
+    const claim = { id: "c1", itemId: pond.id, qty: 1, name: "Ama", createdAt: "2026-11-25T10:00:00.000Z" };
+    const mine = myThings(v.plan, v.day, [claim as never]);
+    const thing = mine.day.find((t) => t.item.id === pond.id)!;
+    const inside = insidePoint(v.plan.items.find((i) => i.id === pond.id)!)!;
+    expect(inPoly(inside, crescentRing())).toBe(true);
+    expect(thing.meters).toBe(metersWalk({ at: inside } as Item, v.plan.land));
+    expect(thing.meters).not.toBe(metersWalk({ at: pond.at } as Item, v.plan.land));
+  });
+  it("names humanure only to the partners: no other view, printed key or public copy of a design with a healing whole does", () => {
+    const { docs, ids } = seededWedding();
+    const d = run(docs, { step: "item.add", item: itemIn({ role: "healing", label: "the healing whole", at: { x: 40, y: 60 }, area: { w: 4, h: 4 }, outline: BEAN, gift: { open: false } } as never) }, PA).docs;
+    for (const actor of [hh(ids.hhA), GUEST, ELDER]) expect(JSON.stringify(viewFor(d, actor))).not.toMatch(/humanure/i);
+    const shared: Shared = { id: "abcdefghijkl", title: "Hill Farm", picture: false, at: "2026-11-25T10:00:00.000Z", renewedAt: "2026-11-25T10:00:00.000Z" };
+    expect(JSON.stringify(publicCopy(d, shared))).not.toMatch(/humanure/i);
+    // the map key: told softly on every printed page and public page, in the partners' own words only on their design stage
+    const plan = d.plan;
+    expect(renderToStaticMarkup(h(MapKey, { plan, ink: true }))).not.toMatch(/humanure/i);
+    expect(renderToStaticMarkup(h(MapKey, { plan }))).toMatch(/healing whole: native trees planted close around a compost pit/i);
+    expect(renderToStaticMarkup(h(MapKey, { plan, forPartners: true }))).toMatch(/humanure/i);
+    expect(healingWords(false).about).not.toMatch(/humanure/i);
+    expect(healingWords(true).about).toMatch(/humanure and compost/);
+  });
+});
+
+describe("a smaller frame (lane 4, PR 62 second review)", () => {
+  it("keeps every shape of its own on the land when the land's frame shrinks, even one larger than the new frame", () => {
+    const { docs } = seededWedding();
+    const big = [{ x: -30, y: -25 }, { x: 30, y: -27 }, { x: 32, y: 25 }, { x: -28, y: 26 }];
+    const { docs: d1, it } = added(docs, shapedPond({ role: "zone", label: "the wide meadow", at: { x: 50, y: 50 }, outline: big }));
+    // the frame alone shrinks (no line to squeeze)
+    const d2 = run(run(d1, { step: "land.set", boundary: null }, PA, makeCtx(980)).docs, { step: "land.set", widthM: 40, depthM: 40 }, PA, makeCtx(990)).docs;
+    const moved = d2.plan.items.find((i) => i.id === it.id)!;
+    for (const p of ringOf(moved) ?? []) {
+      expect(p.x).toBeLessThanOrEqual(40);
+      expect(p.y).toBeLessThanOrEqual(40);
+    }
+    expect(moved.area!.w).toBeLessThanOrEqual(40);
   });
 });

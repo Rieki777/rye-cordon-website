@@ -47,6 +47,8 @@ export interface ViewControlsProps {
   hidden: Layer[];
   onToggle: (layer: Layer, show: boolean) => void;
   onShowAll: () => void;
+  /** lane 4: the reader is a partner, so the map key may use the partners' own words (R-18) */
+  partner?: boolean;
   /** "panel": the phone's View tab; "bar": the slim bar above a wide map */
   look: "panel" | "bar";
 }
@@ -83,7 +85,7 @@ function Row<T extends string | number>({ label, options, value, onChange, unit,
 }
 
 export default function ViewControls(p: ViewControlsProps) {
-  const key = <MapKey plan={p.plan} ground={p.ground} />;
+  const key = <MapKey plan={p.plan} ground={p.ground} forPartners={!!p.partner} />;
   const rulingCheck = p.onRuling ? <Check label={RULING_TAG.toggle} hint={RULING_TAG.toggleHint} checked={!!p.ruling} onChange={(e) => p.onRuling?.(e.target.checked)} /> : null;
   if (p.look === "panel") {
     return (
