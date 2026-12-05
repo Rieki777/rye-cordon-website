@@ -36,6 +36,9 @@ const gift = z.object({
   note: softText(LIMITS.note).optional(),
 });
 
+/** lane 4: a shape of its own, as offsets in meters from `at` */
+const outlineRing = z.array(z.object({ x: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM), y: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM) })).min(3).max(LIMITS.outlinePoints);
+
 /** An item as a partner sends it. The server adds id, touchedBy and touchedAt. */
 export const itemIn = z.object({
   role: z.enum(ITEM_ROLES),
@@ -48,7 +51,7 @@ export const itemIn = z.object({
   /** creek, swale and path: the line, point by point */
   path: z.array(point).min(2).max(LIMITS.pathPoints).optional(),
   /** a shape of its own: a closed ring of offsets in meters from `at` (shared/wedding/outline.ts keeps the rest of its rules) */
-  outline: z.array(z.object({ x: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM), y: z.number().finite().min(-LIMITS.landMaxM).max(LIMITS.landMaxM) })).min(3).max(LIMITS.outlinePoints).optional(),
+  outline: outlineRing.optional(),
   /** how a house or building looks from above */
   look: z.enum(["ceramic-dome", "earthship", "cob-round", "bamboo", "dome-cluster", "timber", "pitched"]).optional(),
   /** the sides of a house or building with windows that open */
@@ -146,7 +149,7 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("item.add", { item: itemIn }),
   s("item.addMany", { items: z.array(itemIn).min(1).max(LIMITS.itemsPerCall) }),
   /** In a patch, a gift may be partial, and a date of null clears one that was set. */
-  s("item.update", { id, patch: itemIn.partial().extend({ gift: gift.partial().extend({ date: ymd.nullable().optional() }).optional() }) }),
+  s("item.update", { id, patch: itemIn.partial().extend({ gift: gift.partial().extend({ date: ymd.nullable().optional() }).optional(), /** lane 4: null takes a shape away (undo of a first shape) */ outline: outlineRing.nullable().optional() }) }),
   s("item.remove", { id }),
   /** start over with a new set of items. Refused once any gift has been claimed. */
   s("items.replace", { items: z.array(itemIn).max(LIMITS.itemsPerCall) }),

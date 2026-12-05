@@ -35,10 +35,11 @@ import { Link, useLocation, useSearch } from "wouter";
 import { useStage } from "@/components/wedding/nav";
 import { shouldPin } from "./pin";
 import { Button, Card, Notice, Page, Segmented, Select, Sheet } from "@/components/wedding/kit";
-import { footOf } from "@/components/wedding/map/model";
+import { footOf, smoothPath } from "@/components/wedding/map/model";
+import { offsetRing } from "@/components/wedding/map/shapes";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
-import { areaWords, inPoly, landArea, onTheLand } from "@shared/wedding/geometry";
+import { areaWords, inPoly, landArea, onTheLand, softPath } from "@shared/wedding/geometry";
 import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
 import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
@@ -1353,9 +1354,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     return ` ${cap(namesWords(over))} ${over.length === 1 ? "stands" : "stand"} inside it and ${over.length === 1 ? "is" : "are"} drawn on top. Move ${over.length === 1 ? "it" : "them"} if that is not what you meant.`;
   };
   /** keep what was drawn (by a stroke, or by taps): a swale as a line, anything else as a shape, or say why not */
-  const keepShape = async (raw: Point[], stroke: boolean) => {
+  const keepShape = async (drawnRaw: Point[], stroke: boolean) => {
     const { choice: c, plan: p, redrawId: again } = live.current;
     if (!c || c.kind !== "shape") return;
+    // every point the hand drew is kept on the land, as a tap is
+    const raw = drawnRaw.map((q) => clampPoint(q, p.land));
     if (c.role === "swale") {
       const pts = cleanOpen(raw, LIMITS.pathPoints);
       const item = pts.length >= 2 ? lineItem("swale", pts, p) : null;
@@ -1377,8 +1380,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     // drawing a thing again: its new shape replaces the old, where it was drawn
     const old = again ? p.items.find((i) => i.id === again) : undefined;
     if (old?.at) {
-      const at = old.at;
-      const r = await designAct({ step: "item.update", id: old.id, patch: { outline: ring.map((q) => ({ x: Math.round((q.x - at.x) * 100) / 100, y: Math.round((q.y - at.y) * 100) / 100 })) } }, `Drew ${old.label} again.`);
+      // the new shape goes where it was drawn: its spot and its offsets travel together, whatever the server holds now
+      const s = toOutline(ring);
+      const r = await designAct({ step: "item.update", id: old.id, patch: { at: s.at, outline: s.outline } }, `Drew ${old.label} again.`);
       if (r) {
         setTool("select");
         setRedrawId(null);
@@ -1401,10 +1405,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const reshape = async (ring: Point[], words: string) => {
     const it = selectedId ? live.current.plan.items.find((i) => i.id === selectedId) : undefined;
     if (!it?.at) return;
-    const trouble = ringTrouble(ring);
+    const kept = ring.map((q) => clampPoint(q, live.current.plan.land));
+    const trouble = ringTrouble(kept);
     if (trouble) return setSaid(RING_WORDS[trouble]);
-    const at = it.at;
-    await designAct({ step: "item.update", id: it.id, patch: { outline: ring.map((q) => ({ x: Math.round((q.x - at.x) * 100) / 100, y: Math.round((q.y - at.y) * 100) / 100 })) } }, words);
+    const s = toOutline(kept);
+    await designAct({ step: "item.update", id: it.id, patch: { at: s.at, outline: s.outline } }, words);
   };
   const shapeOps = useRef({ tap: (_p: Point) => {}, drawn: (_r: Point[]) => {}, close: () => {}, reshape: (_r: Point[], _w: string) => {} });
   shapeOps.current = {
@@ -1598,7 +1603,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const shownMarks = landWork ? [] : Object.values(marks);
     const usual = tool === "area" && areaAt && choice ? (choice.kind === "place" && choice.role === "zone" ? placeArea("zone", plan.land) : isPlantChoice(choice) ? areaDefault(choice.role, plan.land) : null) : null;
     const ghost = usual ? (areaFits(areaSize, plan.land) ?? usual) : null;
-    const hello = welcome && welcomeFoot ? <Welcome key={welcome.n} at={{ x: welcomeFoot.cx, y: welcomeFoot.cy }} r={Math.max(welcomeFoot.rx, welcomeFoot.ry)} landW={w} /> : null;
+    // a line is greeted along itself and a shape of its own along its curve, a little outside it
+    const helloPath = welcomeItem?.path && welcomeItem.path.length >= 2 ? smoothPath(welcomeItem.path) : welcomeFoot?.ring ? softPath(offsetRing(welcomeFoot.ring, 1.2 * (plan.land.widthM / 100))) : undefined;
+    const hello = welcome && welcomeFoot ? <Welcome key={welcome.n} at={{ x: welcomeFoot.cx, y: welcomeFoot.cy }} r={Math.max(welcomeFoot.rx, welcomeFoot.ry)} landW={w} d={helloPath} /> : null;
     if (!toolOverlay && !shownMarks.length && !(ghost && areaAt) && !hello) return undefined;
     return (
       <>

@@ -424,10 +424,16 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
               </div>
             )}
             {shape === "area" && kind === "plant" ? (
-              <div className="grid grid-cols-2 gap-x-3">
-                <Field label="Width (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={w} onChange={(e) => setW(e.target.value)} />
-                <Field label="Depth (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={h} onChange={(e) => setH(e.target.value)} />
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-x-3">
+                  <Field label="Width (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={w} onChange={(e) => setW(e.target.value)} />
+                  <Field label="Depth (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={h} onChange={(e) => setH(e.target.value)} />
+                </div>
+                {/* lane 4: the one thing the list cannot do, said plainly */}
+                <p className="m-0 mt-1 text-sm text-[var(--wr-soft)]" data-shape-pointer>
+                  Here an area is an oval, and you set its size. A shape of your own, drawn round by hand, needs a mouse or a finger on the map.
+                </p>
+              </>
             ) : null}
           </>
         ) : null}

@@ -5,9 +5,10 @@
  *
  * Press and drag (a mouse, or one finger) and the line follows; let go and a
  * closed shape is handed to `onDrawn` (an open one, for a swale, when `open`).
- * A short tap instead adds one point (`onTap`), for keyboards and unsteady
- * hands: point after point, then a tap on the first point closes it. Two
- * fingers stop the drawing and pinch the map as always.
+ * A short tap instead adds one point (`onTap`), for unsteady hands: point
+ * after point, then a tap on the first point closes it. Two fingers stop the
+ * drawing and pinch the map as always. Drawing needs a pointer: the List view
+ * says so, and makes an area as an oval sized by numbers instead.
  *
  * The layer holds the drag the way a thing's grip does (`data-wr-drag`), so
  * the frame does not pan and the page does not scroll under the finger. It

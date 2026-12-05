@@ -950,6 +950,9 @@ export function copyItem(item: Item, to: Point, land: Pick<Land, "widthM" | "dep
   if (item.variety) out.variety = item.variety;
   if (item.round) out.round = item.round;
   if (item.area) out.area = { ...item.area };
+  // lane 4: a copy keeps the shape drawn by hand (it rides with its spot) and a home keeps its look
+  if (item.outline) out.outline = item.outline.map((q) => ({ ...q }));
+  if (item.look) out.look = item.look;
   if (item.row) {
     const m = movedBy(item, at.x - item.at.x, at.y - item.at.y, land);
     if (m) {

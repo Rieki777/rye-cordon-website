@@ -10,7 +10,7 @@
 import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
-import { inStep, outlineAllowed, ringTrouble, scaledOutline } from "./outline";
+import { inStep, outlineAllowed, ringTrouble, scaledOutline, toOutline } from "./outline";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
 import {
@@ -394,10 +394,19 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
   function giveShape(it: Item, outline: Point[], land: Pick<Land, "widthM" | "depthM">) {
     if (!outlineAllowed(it) || !it.at) throw new StepError("bad", "outline role");
     const at = it.at;
-    const trouble = ringTrouble(outline.map((q) => ({ x: at.x + q.x, y: at.y + q.y })));
+    // every point of a shape stands on the land: a shape that fits is moved in whole, one larger than the land is cut to
+    // its edge (so its box never passes the land's size either)
+    let ring = outline.map((q) => ({ x: at.x + q.x, y: at.y + q.y }));
+    const xs = ring.map((q) => q.x);
+    const ys = ring.map((q) => q.y);
+    const nudge = (lo: number, hi: number, size: number) => (hi - lo > size ? 0 : lo < 0 ? -lo : hi > size ? size - hi : 0);
+    const dx = nudge(Math.min(...xs), Math.max(...xs), land.widthM);
+    const dy = nudge(Math.min(...ys), Math.max(...ys), land.depthM);
+    ring = ring.map((q) => clampTo(land, { x: q.x + dx, y: q.y + dy }));
+    const trouble = ringTrouble(ring);
     if (trouble) throw new StepError("bad", `outline ${trouble}`);
-    const s = inStep({ at, outline })!;
-    it.at = point(s.at, land);
+    const s = toOutline(ring);
+    it.at = s.at;
     it.area = s.area;
     it.outline = s.outline;
   }
@@ -692,13 +701,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.path) it.at = it.path[0];
       }
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
-      // lane 4: a new shape replaces the old; a new size stretches the shape to it; a thing that may not have one loses it
-      if (outline) giveShape(it, outline, docs.plan.land);
+      // lane 4: a new shape replaces the old (null takes it away); a new size stretches the shape to it; a thing that may not have one loses it;
+      // a shape moved or stretched still stands wholly on the land
+      if (outline === null) delete it.outline;
+      else if (outline) giveShape(it, outline, docs.plan.land);
       else if (it.outline && !outlineAllowed(it)) delete it.outline;
-      else if (it.outline && box && rest.area && (rest.area.w !== box.w || rest.area.h !== box.h)) {
-        const s = inStep({ at: it.at, outline: scaledOutline(it.outline, rest.area.w / (box.w || 1), rest.area.h / (box.h || 1)) });
-        if (s) Object.assign(it, s);
-      }
+      else if (it.outline && box && rest.area && (rest.area.w !== box.w || rest.area.h !== box.h)) giveShape(it, scaledOutline(it.outline, rest.area.w / (box.w || 1), rest.area.h / (box.h || 1)), docs.plan.land);
+      else if (it.outline && at) giveShape(it, it.outline, docs.plan.land);
       // a remembrance is kept only as true, and only on a plant
       if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
       // lane GROVE: the grove mark is kept only as true, and only on a named area

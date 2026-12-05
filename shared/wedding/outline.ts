@@ -14,7 +14,7 @@
 
 import type { ItemRole, Point } from "./types";
 import { ROLE_KIND } from "./types";
-import { polyArea } from "./geometry";
+import { inPoly, polyArea } from "./geometry";
 
 export const OUTLINE = {
   /** the fewest points a ring may have */
@@ -199,6 +199,34 @@ export function inStep(item: { at?: Point; outline?: Point[] }): { at: Point; ar
 export function ringArea(item: { at?: Point; outline?: Point[] }): number | null {
   const ring = ringOf(item);
   return ring ? polyArea(ring) : null;
+}
+
+/**
+ * The spot of a thing to walk to, to number or to name things by: its `at`, unless it has a shape of its own whose
+ * middle of the box lies outside it (a crescent pond's middle is dry land). Then the point inside the shape that is
+ * furthest from its edge, found on a small grid. Undefined for a thing with no spot.
+ */
+export function insidePoint(item: { at?: Point; outline?: Point[] }): Point | undefined {
+  const ring = ringOf(item);
+  if (!ring || !item.at) return item.at;
+  if (inPoly(item.at, ring)) return item.at;
+  const xs = ring.map((p) => p.x);
+  const ys = ring.map((p) => p.y);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0;
+  const h = Math.max(...ys) - y0;
+  let best: { p: Point; d: number } | null = null;
+  for (let i = 1; i < 16; i++) {
+    for (let j = 1; j < 16; j++) {
+      const p = { x: x0 + (w * i) / 16, y: y0 + (h * j) / 16 };
+      if (!inPoly(p, ring)) continue;
+      let d = Infinity;
+      for (let k = 0; k < ring.length; k++) d = Math.min(d, toSegment(p, ring[k], ring[(k + 1) % ring.length]));
+      if (!best || d > best.d) best = { p, d };
+    }
+  }
+  return best ? { x: r2(best.p.x), y: r2(best.p.y) } : item.at;
 }
 
 /** A shape scaled about its middle by k (for an area whose size is set by a number). */

@@ -6,7 +6,7 @@
  */
 
 import { crownAt, inPoly, itemName, pathLength, plantPoints } from "@shared/wedding/geometry";
-import { ringOf } from "@shared/wedding/outline";
+import { insidePoint, ringOf } from "@shared/wedding/outline";
 import { BUILDING_LOOKS, GARDEN_STYLES, LAYERS, ROLE_KIND, buildingLook, gardenStyle, isLine, layerInfo, type BuildingLook, type GardenStyle, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
 
 /** Who has claimed an item, as the screens pass it in. */
@@ -266,7 +266,8 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
         rx: item.area.w / 2,
         ry: item.area.h / 2,
         angle: 0,
-        first: grownPoint(item, plantPoints(item)[0] ?? at),
+        // a patch of its own shape is numbered inside its shape
+        first: ring ? (insidePoint(item) ?? at) : grownPoint(item, plantPoints(item)[0] ?? at),
         crown,
         kind,
         ...(ring ? { ring } : {}),
@@ -276,7 +277,7 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
   }
   // a shape of its own is exactly as large as it was drawn
   const ring = ringOf(item);
-  if (ring && item.area) return { id: item.id, shape: "box", cx: at.x, cy: at.y, rx: item.area.w / 2, ry: item.area.h / 2, angle: 0, first: at, crown: 0, kind, ring };
+  if (ring && item.area) return { id: item.id, shape: "box", cx: at.x, cy: at.y, rx: item.area.w / 2, ry: item.area.h / 2, angle: 0, first: insidePoint(item) ?? at, crown: 0, kind, ring };
   let [pw, ph] = placeSize(item.role, Math.min(w, d));
   if (item.area) {
     pw = item.area.w;
