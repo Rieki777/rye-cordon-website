@@ -1945,7 +1945,7 @@ async function yard() {
         const el = document.querySelector("[data-design-pinned]") ?? document.querySelector("[data-design-tabs-pinned]");
         return el ? el.getBoundingClientRect().bottom : null;
       });
-    const buttons = ["Zoom in", "Zoom out", "See the whole land"];
+    const buttons = ["Zoom in", "Zoom out", "See the whole land", "Full screen map"];
     const inside = async (width) => {
       for (const name of buttons) {
         const b = await pg.getByRole("button", { name, exact: true }).first().boundingBox();
@@ -1968,6 +1968,16 @@ async function yard() {
     const bottom = await pinned();
     must(bottom !== null, "nothing is pinned on the design stage of a landscape phone");
     must(320 - bottom >= 160, `the pinned part reaches down to ${Math.round(bottom)} px of a 320 px screen, leaving ${Math.round(320 - bottom)} px (under half) for content`);
+    // a landscape phone is the smallest screen the map has to fill: the whole 568 by 320, with the Close button reachable
+    await pg.evaluate(() => window.scrollTo(0, 0));
+    await pg.getByRole("button", { name: "Full screen map", exact: true }).first().tap();
+    await pg.getByRole("button", { name: "Close full screen map", exact: true }).waitFor();
+    const fb = await pg.locator(".wr-frame-full").boundingBox();
+    must(fb && fb.width * fb.height >= 0.95 * 568 * 320, `full screen on a 568 by 320 phone covers ${fb ? Math.round(fb.width) : 0} by ${fb ? Math.round(fb.height) : 0}`);
+    const close = await pg.getByRole("button", { name: "Close full screen map", exact: true }).boundingBox();
+    must(close && close.x >= 0 && close.x + close.width <= 568 && close.y >= 0 && close.y + close.height <= 320, "the Close button is not inside a 568 by 320 screen");
+    await pg.keyboard.press("Escape");
+    await pg.locator(".wr-frame-full").waitFor({ state: "detached" });
     await pg.setViewportSize({ width: 390, height: 664 });
   });
 }

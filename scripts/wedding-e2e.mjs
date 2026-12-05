@@ -40,7 +40,7 @@
 
 import {
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
-  mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
+  mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, slideOnMap, frameState, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
   refuseLiveWrites, detailSheet,
 } from "./e2e-kit.mjs";
@@ -178,6 +178,26 @@ async function weddingX() {
     must(await keepLink(pb, 15000), "the invited partner is not shown their private link on the first screen");
     const cookies = await B.ctx.cookies();
     must(cookies.some((c) => c.name === `mpe_w_${sidOf(pb)}`), "no session cookie for this wedding");
+  });
+  // the card that offers the books' layout has the longest label of any pill in a two column card: 34 capital letters
+  await check("the Start from the layout in the books card keeps every word inside its pill at desktop, tablet, phone and small phone widths", pb, async () => {
+    await goStage(pb, "design");
+    const books = pb.getByRole("button", { name: "Start from the layout in the books" });
+    await books.waitFor();
+    const was = pb.viewportSize();
+    try {
+      for (const [w, h] of [[1280, 800], [1024, 800], [820, 1000], [768, 1000], [390, 800], [360, 740], [320, 700]]) {
+        await pb.setViewportSize({ width: w, height: h });
+        await pb.waitForTimeout(250);
+        // every pill on the screen, and then this one by name
+        await noClippedLabels(pb, `${w}px the books layout card`);
+        const m = await books.evaluate((b) => ({ over: b.scrollWidth - b.clientWidth, w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }));
+        must(m.over <= 1, `at ${w}px the books layout button is ${m.w}px wide and its words run ${m.over}px past it`);
+        must(m.h < 120, `at ${w}px the books layout button has grown ${Math.round(m.h)}px tall`);
+      }
+    } finally {
+      await pb.setViewportSize(was);
+    }
   });
   // The first partner is still in the page that made the wedding (never reloaded), moving by the in-page links.
   await check("one partner starts from the books' layout; the other sees the trees within 6 seconds", pa, async () => {
@@ -1068,6 +1088,7 @@ async function weddingZ() {
     await noSideways(pa);
     await goStage(pa, "design");
     await noSideways(pa);
+    await noClippedLabels(pa, "390px the books layout card, on a phone");
     await startFromBooks(pa);
     await pa.waitForTimeout(400);
     await noSideways(pa);
@@ -1573,6 +1594,13 @@ async function landDesigner(opts, label) {
     const texts = (await written()).join(" | ");
     must(/Moonberry/i.test(texts), `the second plant's name is not on the map: ${texts.slice(0, 300)}`);
   });
+  await check(`the map opens full screen on a ${phone ? "phone" : "desktop"} and comes back as it was: Close and Escape, pan, zoom, a tap, the sheet above it`, pg, async () => {
+    await goStage(pg, "design");
+    // the page can still be painting its first map on a slow machine (the loading heading is easy to mistake for the page): give the map a minute
+    await mapSvg(pg).waitFor({ timeout: 60000 });
+    await closeDetails(pg).catch(() => {});
+    await fullScreenRoundTrip(pg);
+  });
   /* ---- the design stage's tabs ---- */
   if (phone) {
     await check("the four tabs (Plant, View, Land, Grow) each show their own panel, and the map stays in sight", pg, async () => {
@@ -1745,6 +1773,44 @@ async function landDesigner(opts, label) {
   });
 
   /* ---- accessibility and sideways scroll on each of its stages ---- */
+  await check(`the map: a tap that slips 8 px still places, and a real drag pans and places nothing (${label})`, pg, async () => {
+    await goStage(pg, "design");
+    await mapSvg(pg).waitFor({ timeout: 60000 });
+    await closeDetails(pg).catch(() => {});
+    const whole = pg.getByRole("button", { name: "See the whole land", exact: true });
+    if (await whole.first().isEnabled()) await press(pg, whole.first());
+    const pick = async () => {
+      const group = await paletteGroup(pg, "Food forest");
+      await press(pg, group.getByRole("button", { name: /^Low tree/ }));
+    };
+    const naming = pg.getByRole("heading", { name: "What is it?" });
+    // whole land, a placing tool on, a press that slides 8 px and lets go: nothing to pan there, so it is a tap and places
+    await pick();
+    const before = (await items()).length;
+    await slideOnMap(pg, 0.5, 0.42, 8, 0);
+    await naming.waitFor({ timeout: 8000 }).catch(() => {
+      throw new Error("a press that slid 8 px on the whole land placed nothing");
+    });
+    const sugg = pg.getByRole("group", { name: "Plants that suit your land" });
+    await sugg.waitFor();
+    await press(pg, sugg.getByRole("button").first());
+    await naming.waitFor({ state: "hidden" });
+    must((await items()).length === before + 1, `the slid tap placed ${(await items()).length - before} things, not 1`);
+    // zoomed in, a 40 px drag pans the map and places nothing, and the click that ends it is not a tap
+    await pick();
+    await press(pg, pg.getByRole("button", { name: "Zoom in", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Zoom in", exact: true }));
+    await pg.waitForTimeout(300);
+    const v0 = await frameState(pg);
+    const n1 = (await items()).length;
+    await slideOnMap(pg, 0.55, 0.6, -40, -30, 8);
+    const v1 = await frameState(pg);
+    must(v1.s > 1.5, `the map was not zoomed in for the drag (zoom ${v1.s})`);
+    must(Math.abs(v1.tx - v0.tx) > 15 || Math.abs(v1.ty - v0.ty) > 15, `a 40 px drag did not pan the map (${Math.round(v0.tx)}, ${Math.round(v0.ty)} then ${Math.round(v1.tx)}, ${Math.round(v1.ty)})`);
+    await pg.waitForTimeout(600);
+    must((await naming.count()) === 0, "a drag that panned the map also placed something");
+    must((await items()).length === n1, `a drag that panned the map placed ${(await items()).length - n1} things`);
+  });
   await sweep(pg, LAND_STAGE_IDS, `land ${label}`, { sideways: true });
   await check(`axe: land ${label} /design as a list`, pg, async () => {
     await goStage(pg, "design");

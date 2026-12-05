@@ -136,12 +136,13 @@ describe("LandMap accessibility", () => {
 });
 
 describe("MapFrame and MapKey", () => {
-  it("has three real buttons and a north badge that follows upIs", () => {
+  it("has four real buttons (three for the view, one for full screen) and a north badge that follows upIs", () => {
     const html = renderToStaticMarkup(h(MapFrame, { land: { widthM: 100, upIs: "E" } }, h(LandMap, { plan, season: "summer", years: 20 })));
-    expect(count(html, "<button")).toBe(3);
+    expect(count(html, "<button")).toBe(4);
     expect(html).toContain('aria-label="Zoom in"');
     expect(html).toContain('aria-label="Zoom out"');
     expect(html).toContain('aria-label="See the whole land"');
+    expect(html).toContain('aria-label="Full screen map"');
     expect(html).toContain("rotate(-90deg)");
     expect(html).toContain("faces east");
     expect(html).toMatch(/Scale bar: \d+ meters/);
