@@ -1121,7 +1121,8 @@ async function mapInSight(page) {
   if (!page.__phone) return mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
   await page.evaluate(() => {
     const pin = document.querySelector("[data-design-pinned]");
-    if (!pin) return document.querySelector('svg[aria-label^="Map of the land"]')?.scrollIntoView({ block: "nearest" });
+    // not pinned (a short screen: the map scrolls with the page): the map in the middle of the screen, clear of the site's bar
+    if (!pin) return document.querySelector('svg[aria-label^="Map of the land"]')?.scrollIntoView({ block: "center" });
     const stuck = parseFloat(getComputedStyle(pin).top) || 0;
     window.scrollTo(0, Math.max(0, pin.getBoundingClientRect().top + window.scrollY - stuck));
   });
