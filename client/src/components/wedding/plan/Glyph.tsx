@@ -49,6 +49,8 @@ const BY_ROLE: Partial<Record<ItemRole, Shape>> = {
 
 function shapeOf(c: Choice): Shape {
   if (c.kind === "layer") return BY_LAYER[c.layer];
+  // lane 4: a shape of its own looks like what it is: water, a line, a dense planting, ground
+  if (c.kind === "shape") return c.role === "swale" ? "line" : c.role === "healing" ? "tall" : c.role === "patch" ? "low" : (BY_ROLE[c.role] ?? "box");
   if (c.kind === "line") return "line";
   if (c.kind === "gift") return "gift";
   return BY_ROLE[c.role] ?? (c.kind === "place" ? "box" : "low");
@@ -195,6 +197,7 @@ const SPRITE_BY_ROLE: Partial<Record<ItemRole, string>> = {
 /** The sprite kind for a choice, or null where the small drawing stays. */
 export function spriteKindOf(c: Choice): string | null {
   if (c.kind === "line" || c.kind === "gift") return null;
+  if (c.kind === "shape") return c.role === "pond" || c.role === "zone" ? (SPRITE_BY_ROLE[c.role] ?? null) : c.role === "healing" ? (SPRITE_BY_SHAPE.tall ?? null) : null;
   if (c.kind !== "layer" && SPRITE_BY_ROLE[c.role]) return SPRITE_BY_ROLE[c.role]!;
   return SPRITE_BY_SHAPE[shapeOf(c)] ?? null;
 }

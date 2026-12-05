@@ -896,7 +896,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         }
         return !!r;
       }
-      const item = c.kind === "place" ? (c.grove ? groveChoiceItem(at, p) : placeItem(c.role, at, p, c.label)) : singleItem(c, at, p);
+      if (c.kind === "shape") return false;
+      // lane 4: a home of a chosen look (Custom features) is a house that looks so from the start
+      const item = c.kind === "place" ? (c.grove ? groveChoiceItem(at, p) : c.look ? { ...placeItem(c.role, at, p, c.label), look: c.look } : placeItem(c.role, at, p, c.label)) : singleItem(c, at, p);
       const r = await addItem(item);
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {

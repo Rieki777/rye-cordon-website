@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { OUTLINE, cleanDrawn, inStep, outlineAllowed, ringArea, ringOf, ringTrouble, scaledOutline, simplifyRing, toOutline } from "@shared/wedding/outline";
+import { OUTLINE, cleanDrawn, cleanOpen, inStep, outlineAllowed, ringArea, ringOf, ringTrouble, scaledOutline, simplifyRing, toOutline } from "@shared/wedding/outline";
 import type { Point } from "@shared/wedding/types";
 
 /** A hand drawn loop: an uneven circle of `n` points, a little wobble in each, around (cx, cy). */
@@ -113,5 +113,20 @@ describe("at, area and the offsets agree", () => {
   });
   it("scales a shape about its middle", () => {
     expect(scaledOutline([{ x: -2, y: 1 }, { x: 2, y: -1 }], 1.5, 2)).toEqual([{ x: -3, y: 2 }, { x: 3, y: -2 }]);
+  });
+});
+
+describe("a line drawn by hand that stays open (a swale)", () => {
+  it("keeps the way the hand went, simplified, at most the points a line keeps", () => {
+    const drawn = Array.from({ length: 400 }, (_, i) => ({ x: i * 0.1, y: 10 + Math.sin(i / 40) * 3 + (i % 3) * 0.02 }));
+    const line = cleanOpen(drawn);
+    expect(line.length).toBeGreaterThanOrEqual(2);
+    expect(line.length).toBeLessThanOrEqual(60);
+    expect(line[0]).toEqual(drawn[0]);
+    expect(line.at(-1)).toEqual(drawn.at(-1));
+  });
+  it("gives nothing for a dab: one point, or a line too short to be a swale", () => {
+    expect(cleanOpen([{ x: 1, y: 1 }])).toEqual([]);
+    expect(cleanOpen([{ x: 1, y: 1 }, { x: 1.4, y: 1.3 }])).toEqual([]);
   });
 });

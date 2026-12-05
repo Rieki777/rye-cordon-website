@@ -104,6 +104,30 @@ export function cleanDrawn(raw: Point[]): Point[] {
   return ring;
 }
 
+/**
+ * What a hand drew along a line that stays open (a swale along the contour), as the points a line keeps: points too
+ * close together dropped, then simplified until it has at most `most` points. Fewer than two points, or a line under
+ * the smallest size, comes back empty.
+ */
+export function cleanOpen(raw: Point[], most = 60): Point[] {
+  const pts: Point[] = [];
+  for (const p of raw) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    if (!pts.length || d2(pts[pts.length - 1], p) >= OUTLINE.stepM) pts.push({ x: p.x, y: p.y });
+  }
+  if (pts.length < 2) return [];
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += d2(pts[i - 1], pts[i]);
+  if (len < OUTLINE.smallestM) return [];
+  let tol: number = OUTLINE.simplifyM;
+  let line = simplifyRun(pts, tol);
+  while (line.length > most) {
+    tol *= 1.5;
+    line = simplifyRun(pts, tol);
+  }
+  return line;
+}
+
 /** Whether the segments a b and c d cross (touching at an end does not count). */
 function crosses(a: Point, b: Point, c: Point, d: Point): boolean {
   const side = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);

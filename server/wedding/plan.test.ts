@@ -296,11 +296,21 @@ describe("the palette", () => {
     expect(groups.map((g) => g.title)).toContain("Shelter and ways");
   });
 
-  it("comes in one order for a wedding and a land design: the food forest, then water and shelter, then the trees", () => {
+  it("holds Custom features second: four homes of the looks we lean to, and five things drawn in a shape of their own", () => {
+    const g = paletteFor(plan().land, "land").find((x) => x.id === "custom")!;
+    expect(g.title).toBe("Custom features");
+    expect(g.entries.map((e) => e.name)).toEqual(["Solarpunk ceramic dome", "Earthship", "Cob roundhouse", "Bamboo home", "Water of your own shape", "A swale of your own shape", "A healing whole", "An area of your own shape", "A patch of plants of your own shape"]);
+    expect(g.entries.slice(0, 4).map((e) => (e.choice.kind === "place" ? e.choice.look : null))).toEqual(["ceramic-dome", "earthship", "cob-round", "bamboo"]);
+    const whole = g.entries.find((e) => e.name === "A healing whole")!;
+    expect(whole.hint).toMatch(/microbiology, the life of your soil/);
+    expect(whole.hint).toMatch(/Miyawaki/);
+  });
+
+  it("comes in one order for a wedding and a land design: the food forest, Custom features, then water and shelter, then the trees", () => {
     const land = plan().land;
     const wedding = paletteFor(land, "wedding").map((g) => g.id);
     const homestead = paletteFor(land, "land").map((g) => g.id);
-    expect(wedding.slice(0, 4)).toEqual(["forest", "water", "shelter", "great"]);
+    expect(wedding.slice(0, 5)).toEqual(["forest", "custom", "water", "shelter", "great"]);
     expect(homestead).toEqual(wedding.filter((id) => id !== "gifts"));
     expect(wedding.at(-1)).toBe("gifts");
   });

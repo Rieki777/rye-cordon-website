@@ -108,7 +108,11 @@ describe("the filter", () => {
     const render = (ruling: boolean) => renderToStaticMarkup(h(Palette, { groups: g, choice: null, onChoose: () => {}, onGift: () => {}, layout: "column", ruling }));
     expect(render(true)).toContain("data-ruling=\"mercury\"");
     expect(render(false)).not.toContain("data-ruling");
-    expect(names(render(false))).toContain("By ruling body");
+    // "By ruling body" is offered in Custom features (lane 4), after that group's own entries
+    const all = names(renderToStaticMarkup(h(Palette, { groups, choice: null, onChoose: () => {}, onGift: () => {}, layout: "column", ruling: false })));
+    expect(all).toContain("By ruling body");
+    expect(all.indexOf("By ruling body")).toBeGreaterThan(all.indexOf("Custom features"));
+    expect(all.indexOf("By ruling body")).toBeLessThan(all.indexOf("Spring or well"));
     // the strip for a phone carries it too
     const strip = renderToStaticMarkup(h(Palette, { groups: g, choice: null, onChoose: () => {}, onGift: () => {}, layout: "strip", ruling: true }));
     expect(strip).toContain("data-ruling=\"mercury\"");
