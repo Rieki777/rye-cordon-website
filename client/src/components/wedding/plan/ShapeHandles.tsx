@@ -43,7 +43,22 @@ export default function ShapeHandles({ ring, landW, picked, onPick, onCommit }: 
     } catch {
       /* a pointer that has already gone */
     }
-    drag.current = { i, x0: e.clientX, y0: e.clientY, moved: false };
+    // the finger means the point nearest it: on a small shape the handles' targets overlap, and the one drawn last, on
+    // top, is not always the one meant (as a tap on the map means the smallest thing truly under the finger)
+    let at = i;
+    const svg = e.currentTarget.ownerSVGElement;
+    if (svg) {
+      const p = clientToLand(svg, e.clientX, e.clientY);
+      let best = Infinity;
+      shown.forEach((q, k) => {
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < best) {
+          best = d;
+          at = k;
+        }
+      });
+    }
+    drag.current = { i: at, x0: e.clientX, y0: e.clientY, moved: false };
   };
   const move = (e: ReactPointer<SVGGElement>) => {
     const dr = drag.current;

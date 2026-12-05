@@ -1126,9 +1126,14 @@ export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan
   // rows with no stretch along the line stay near where they stood, and are counted
   if (c.left) out.push(`${c.left === 1 ? "1 stretch of the living fence had no place along the line, so I left it where it stood, or brought it inside if the line left it out." : `${c.left} stretches of the living fence had no place along the line, so I left them where they stood, or brought them inside where the line left them out.`}`);
   if (c.gateMoved && !(opts.gateAsked && !opts.gate)) out.push("The gate moved onto the line.");
-  const pulled = c.pulled.filter((n) => !c.outside.includes(n));
+  // lane 4: a shape of one's own that a much smaller frame could no longer hold went back to an oval (apply.ts, land.set):
+  // a drawn shape never goes without a word, and Undo of the change brings it back
+  const drawn = new Set(before.items.filter((i) => i.outline).map((i) => i.id));
+  const lost = after.items.filter((i) => !i.outline && drawn.has(i.id)).map((i) => i.label);
+  const pulled = c.pulled.filter((n) => !c.outside.includes(n) && !lost.includes(n));
   if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);
   if (c.outside.length) out.push(`${cap(namesWords(c.outside))} ${c.outside.length === 1 ? "is" : "are"} too big to fit inside the line, so ${c.outside.length === 1 ? "it reaches" : "they reach"} past it.`);
+  if (lost.length) out.push(`The land became too small for the shape you drew for ${namesWords(lost)}, so I made ${lost.length === 1 ? "it an oval" : "them ovals"} again. Undo brings ${lost.length === 1 ? "its shape" : "their shapes"} back.`);
   return out.join(" ");
 }
 

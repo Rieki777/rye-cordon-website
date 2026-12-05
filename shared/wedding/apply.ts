@@ -597,7 +597,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         land.gate = fit.gate;
         forgetItems(new Set(fit.report.removed));
         // lane 4: a smaller frame keeps every shape of its own on the land, as a drawing or a move does; one that can no longer
-        // keep a shape at all (cut to a sliver) is left as the box it was, within the land
+        // keep a shape at all (cut to a sliver) is left as the box it was, within the land, and the design stage says so by
+        // name (edgeWords); Undo of the change brings the shape back
         if (step.widthM !== undefined || step.depthM !== undefined)
           for (const it of plan.items) {
             if (!it.outline || !it.at) continue;

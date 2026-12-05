@@ -20,8 +20,8 @@ import { plantingSplit } from "../../client/src/components/wedding/day/logic";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import MapKey, { PartnerHealingKey } from "../../client/src/components/wedding/map/MapKey";
-import { asItemIn, runUndo, sameItems, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
-import { copyItem, paletteFor, placeChoiceItem, type Choice } from "../../client/src/components/wedding/plan/helpers";
+import { asItemIn, landBack, runLandUndo, runUndo, sameItems, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
+import { copyItem, edgeWords, paletteFor, placeChoiceItem, type Choice } from "../../client/src/components/wedding/plan/helpers";
 import { itemFromPublic } from "../../client/src/components/wedding/journey/newBody";
 import { StepError, stepSchema } from "../../shared/wedding/steps";
 import type { Docs, Item, Point, Shared } from "../../shared/wedding/types";
@@ -330,11 +330,44 @@ describe("a smaller frame (lane 4, PR 62 second review)", () => {
     // the frame alone shrinks (no line to squeeze)
     const d2 = run(run(d1, { step: "land.set", boundary: null }, PA, makeCtx(980)).docs, { step: "land.set", widthM: 40, depthM: 40 }, PA, makeCtx(990)).docs;
     const moved = d2.plan.items.find((i) => i.id === it.id)!;
-    for (const p of ringOf(moved) ?? []) {
+    // it keeps a shape of its own: the frame had room for it, so nothing is dropped
+    expect(moved.outline?.length).toBeGreaterThanOrEqual(3);
+    for (const p of ringOf(moved)!) {
       expect(p.x).toBeLessThanOrEqual(40);
       expect(p.y).toBeLessThanOrEqual(40);
     }
     expect(moved.area!.w).toBeLessThanOrEqual(40);
+  });
+
+  it("a shape a much smaller frame can no longer hold goes back to an oval, I say so by name, and Undo brings the shape back", async () => {
+    const { docs } = seededWedding();
+    // a long thin shape across the land: squeezed into a small frame it leaves no room inside it
+    const thin = [{ x: -40, y: -40 }, { x: -39, y: -41 }, { x: 40, y: 39 }, { x: 39, y: 40 }];
+    const { docs: d1, it } = added(docs, shapedPond({ role: "zone", label: "the long walk", at: { x: 50, y: 50 }, area: { w: 81, h: 81 }, outline: thin }));
+    const open = run(d1, { step: "land.set", boundary: null }, PA, makeCtx(1010)).docs;
+    const step = { step: "land.set" as const, widthM: 6, depthM: 6 };
+    const d2 = run(open, step, PA, makeCtx(1020)).docs;
+    const after = d2.plan.items.find((i) => i.id === it.id)!;
+    expect(after.outline).toBeUndefined();
+    expect(after.area!.w).toBeLessThanOrEqual(6);
+    const said = edgeWords(open.plan, d2.plan);
+    expect(said).toContain("The land became too small for the shape you drew for the long walk, so I made it an oval again. Undo brings its shape back.");
+    expect(said).not.toMatch(/[–—!]|wedding/);
+    // the design stage's Undo of a land change: the frame and the shape come back as they were
+    let d = d2;
+    const r = await runLandUndo({ added: [], removed: [], changed: [], ties: [], land: landBack(open.plan.land, step)!, before: open.plan.items, after: d2.plan.items }, d.plan.items, async (s) => {
+      try {
+        d = run(d, s, PA, makeCtx(1030 + Math.floor(Math.random() * 1000))).docs;
+        return {};
+      } catch {
+        return null;
+      }
+    }, async () => d.plan.items);
+    expect(r.refused).toBe(false);
+    expect(d.plan.land.widthM).toBe(open.plan.land.widthM);
+    const back = d.plan.items.find((i) => i.id === it.id)!;
+    expect(back.outline).toEqual(open.plan.items.find((i) => i.id === it.id)!.outline);
+    expect(back.at).toEqual(open.plan.items.find((i) => i.id === it.id)!.at);
   });
 });
 
