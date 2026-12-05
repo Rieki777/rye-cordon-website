@@ -161,6 +161,11 @@ async function wobbleTap(page, m, px) {
   const svg = mapSvg(page);
   await svg.evaluate((e) => e.scrollIntoView({ block: "nearest" }));
   const s = await screenOf(page, m);
+  // where the slide ends, in meters: a click lands where the button or the finger is let go
+  const end = await svg.evaluate((e, p) => {
+    const q = new DOMPoint(p.x, p.y).matrixTransform(e.getScreenCTM().inverse());
+    return { x: q.x, y: q.y };
+  }, { x: s.x + px / 2, y: s.y + px });
   if (page.__phone) {
     const cdp = await page.context().newCDPSession(page);
     const pt = (x, y) => [{ x, y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
@@ -180,6 +185,7 @@ async function wobbleTap(page, m, px) {
     await page.mouse.up();
   }
   await page.waitForTimeout(250);
+  return end;
 }
 
 /** The design stage, loaded afresh: no tool on, nothing chosen, nothing selected. */
@@ -563,9 +569,10 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await fresh(page, sid);
       await choose(page, "water", "Spring or well");
       const [a] = await bareSpots(page, await land(), 1);
-      await wobbleTap(page, a, 8);
+      const end = await wobbleTap(page, a, 8);
       const [it] = await newItems(ctx, sid, before, 1, "the well to be placed by a tap that slid 8 px");
-      must(it.role === "well" && near(it.at, a, 2), `the slid tap made ${it.role} at ${fmt(it.at)}, aimed at ${fmt(a)}`);
+      // where the finger went down or where it was let go: either is the tap
+      must(it.role === "well" && (near(it.at, a, 1) || near(it.at, end, 1)), `the slid tap made ${it.role} at ${fmt(it.at)}, between ${fmt(a)} and ${fmt(end)}`);
     } finally {
       await putBack(ctx, sid, before);
     }
