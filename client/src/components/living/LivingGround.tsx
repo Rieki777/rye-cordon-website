@@ -14,6 +14,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
+import { canAvif } from "./avif";
 import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
 import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
 import { clearForest, forestSummary, forestTally, loadForest, saveForest } from "./forestStore";
@@ -233,12 +234,17 @@ export default function LivingGround({
         atlasReady = true;
         kick();
       };
-      // AVIF is about 40% smaller than the WebP with the same sprites; a browser that cannot read it gets the WebP
+      // AVIF is about 40% smaller than the WebP with the same sprites. A browser that cannot decode
+      // one (asked first, so it never fetches the AVIF) gets the WebP, and if the AVIF still fails
+      // to load it is retried once as the WebP.
       const sheet = small ? "/images/plants/food-forest-v2-sm" : "/images/plants/food-forest-v2";
-      atlas.onerror = () => {
-        if (atlas && atlas.src.endsWith(".avif")) atlas.src = `${sheet}.webp`;
+      const mine = atlas;
+      mine.onerror = () => {
+        if (mine.src.endsWith(".avif")) mine.src = `${sheet}.webp`;
       };
-      atlas.src = `${sheet}.avif`;
+      void canAvif().then((ok) => {
+        mine.src = `${sheet}.${ok ? "avif" : "webp"}`;
+      });
     };
     // the village sheet loads when someone builds, or when a saved village comes back
     let villageImg: HTMLImageElement | null = null;
@@ -466,8 +472,11 @@ export default function LivingGround({
     const armSky = () => {
       if (skyArmed) return;
       skyArmed = true;
-      const img = new Image();
-      img.src = "/images/plants/airships.avif"; // the CSS asks for the same file (AVIF where it can be read), so this warms the cache for it
+      // warm the cache with the file the CSS will draw: the AVIF where this browser can read one, else the WebP
+      void canAvif().then((ok) => {
+        const img = new Image();
+        img.src = ok ? "/images/plants/airships.avif" : "/images/plants/airships.webp";
+      });
     };
     let launches = 0;
     const launch = (x0: number, y0: number, chosen?: Ship, quiet = false) => {
