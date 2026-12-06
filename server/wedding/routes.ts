@@ -48,7 +48,7 @@ import {
   type SessionKind,
 } from "./session";
 import { acceptImage } from "./imagefile";
-import { signingSecret } from "./secret";
+import { ryeSecret, signingSecret } from "./secret";
 import { storeFromEnv, storeLine, watchStore, type StoreHealth, type WeddingStore } from "./store";
 import { designTitle } from "../../shared/wedding/terms";
 
@@ -198,6 +198,7 @@ function genFor(docs: Docs, kind: SessionKind, hid?: string): number {
 export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHandle {
   // no secret, no server: throws here, at startup, with a plain message (secret.ts)
   signingSecret();
+  ryeSecret();
   const now = opts.now ?? Date.now;
   const chosen = opts.store ? null : storeFromEnv();
   const store: WeddingStore = opts.store ?? chosen!;

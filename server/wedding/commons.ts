@@ -58,7 +58,7 @@ import { addressOf, type Limiter } from "./limits";
 import { originOf, quoted, type Mail, type Mailer } from "./mail";
 import type { MutateResult, WeddingRepo } from "./repo";
 import type { Session } from "./session";
-import { secretBytes } from "./secret";
+import { ryeSecretBytes } from "./secret";
 import type { WeddingStore } from "./store";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
@@ -74,7 +74,8 @@ export const restingKey = (id: string) => `weddings/commons/resting/${id}.json`;
 
 /* ---- the take-down link: signed with the same secret and method as the wedding report's switch link ---- */
 export const TAKEDOWN_DAYS = 30;
-const secret = secretBytes;
+// Fix-S (QA2-08): Rye's own secret when it is set, JWT_SECRET until then
+const secret = ryeSecretBytes;
 
 /** A link good for TAKEDOWN_DAYS days (or until `expires`, a time string or epoch seconds), naming only the public id. */
 export async function signTakedown(id: string, expires: string | number = `${TAKEDOWN_DAYS}d`): Promise<string> {

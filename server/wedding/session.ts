@@ -1,7 +1,7 @@
 /*
  * The wedding cookie and the other signed things: sessions, sign-in links
  * and Rye's switch link. All are HS256 tokens signed with the site secret
- * (secret.ts: JWT_SECRET, never a fallback). Each kind carries its own `purpose`
+ * (secret.ts: JWT_SECRET, never a fallback; Rye's switch uses RYE_LINKS_SECRET when it is set). Each kind carries its own `purpose`
  * or none, so one can never be passed off as another.
  */
 
@@ -10,7 +10,7 @@ import { jwtVerify, SignJWT } from "jose";
 import { ENV } from "../_core/env";
 import type { Role, Seat } from "../../shared/wedding/types";
 import { isSid } from "./keys";
-import { secretBytes } from "./secret";
+import { ryeSecretBytes, secretBytes } from "./secret";
 
 export const COOKIE_DAYS = 180;
 export const MAGIC_MINUTES = 30;
@@ -133,12 +133,13 @@ export async function signSwitch(wid: string): Promise<string> {
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("30d")
-    .sign(secret());
+    .sign(ryeSecretBytes());
 }
 
 export async function readSwitch(token: string): Promise<{ wid: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    // Fix-S (QA2-08): Rye's own secret when it is set, JWT_SECRET until then
+    const { payload } = await jwtVerify(token, ryeSecretBytes(), { algorithms: ["HS256"] });
     if (payload.purpose !== "switch" || typeof payload.wid !== "string") return null;
     return { wid: payload.wid };
   } catch {

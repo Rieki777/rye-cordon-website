@@ -8,6 +8,9 @@
  * Only tests and local development (NODE_ENV=development) may run without
  * one. They then get a random secret made for this process alone, never a
  * fixed string anyone could look up.
+ *
+ * Rye's own links (the switch, the take-down links and the voice inbox) use
+ * RYE_LINKS_SECRET instead when it is set: ryeSecret below.
  */
 
 import { randomBytes } from "crypto";
@@ -36,3 +39,21 @@ export function signingSecret(env: Env = process.env): string {
 
 /** The same secret as bytes, for jose. */
 export const secretBytes = (): Uint8Array => new TextEncoder().encode(signingSecret());
+
+/**
+ * Fix-S (QA2-08): Rye's own links (the voice inbox link and its cookie, the
+ * switch in a report mail, and the two take-down links) may have a secret of
+ * their own, RYE_LINKS_SECRET. Changing it voids those links alone, so a
+ * forwarded inbox link can be stopped without voiding every couple's links.
+ * While it is unset they use JWT_SECRET, as before, so no live link breaks.
+ * Set but shorter than SECRET_MIN, the server refuses to start.
+ */
+export function ryeSecret(env: Env = process.env): string {
+  const s = env.RYE_LINKS_SECRET ?? "";
+  if (!s) return signingSecret(env);
+  if (s.length >= SECRET_MIN) return s;
+  throw new Error(`RYE_LINKS_SECRET is too short (${s.length} characters). Set it to a random value of at least ${SECRET_MIN} characters, or remove it.`);
+}
+
+/** Rye's links' secret as bytes, for jose. */
+export const ryeSecretBytes = (): Uint8Array => new TextEncoder().encode(ryeSecret());

@@ -14,7 +14,7 @@
  * POST /api/inbox/:id/heard  marks a message as listened to.
  */
 
-import { secretBytes } from "./wedding/secret";
+import { ryeSecretBytes } from "./wedding/secret";
 import {
   GetObjectCommand,
   ListObjectsV2Command,
@@ -162,7 +162,8 @@ const metaKey = (id: string) => `inbox/${id}/meta.json`;
 /* ---------------- auth for Rye's inbox ---------------- */
 
 // the one signing secret of the site: it refuses to run in production without a real one
-const secret = () => secretBytes();
+// Fix-S (QA2-08): Rye's own secret when it is set, JWT_SECRET until then
+const secret = () => ryeSecretBytes();
 
 export async function makeInboxToken(days = INBOX_DAYS) {
   return new SignJWT({ scope: "inbox" })
