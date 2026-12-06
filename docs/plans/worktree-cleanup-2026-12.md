@@ -1,5 +1,26 @@
 # Worktree cleanup, December 2026: the list
 
+## Second pass (R-31), measured 2026-12-06 20:51 UTC
+
+Rye: [also as a rule lets clean up old worktrees.] 19 worktrees were registered at the time of measuring. Already done without asking, because they were the coordinator's own finished work: the ten archived lane worktrees from this round, and the scratch worktree `revert70`.
+
+| Do | Folder | What it is | What it holds that git does not |
+|---|---|---|---|
+| ASK: archive the session, then remove | `jovial-ritchie-f17462` | session "multiplayer.earth: 3 fresh QA passes", PR 34 merged, last active 2026-11-27 | nothing (clean, merged) |
+| ASK: archive the session, then remove | `space-of-love-walk-822d26` | session "Space of Love: walk it end to end", PR 37 merged, last active 2026-11-26 | nothing (clean, merged) |
+| ASK: archive the session, then remove | `wedding-rite-2de556` | session "Vedic Civilization Wedding Rite (design and build lead)", PR 25 merged, last active 2026-11-27 | nothing (clean, merged) |
+| ASK: remove (R-22 said leave for now) | `agent-a6ab1ea6383351136` | subagent worktree, no session, 2026-11-25 | `e2e-failures/`: one 84 KB failure screenshot |
+| ASK: remove (R-22) | `agent-a7e76f5cff27e9d14` | subagent worktree, no session, 2026-11-25 | `.tmp-pw/`: 18 files, 2.5 MB of test screenshots and a scratch script |
+| ASK: remove (R-22) | `agent-ac7aa6bfd438559ea` | subagent worktree `lane-c1`, no session, 2026-11-25 | `.scratch/`: 40 files, 59 MB of crops, a server log and scratch scripts |
+| ASK: remove (R-22) | `agent-ac76e5b51284d4503` | subagent worktree, branch pushed, 2026-10-15 | 740 uncommitted added lines in `divine-union-studio/package.json` and its lockfile (2026-10-31): dependency additions a reinstall can redo |
+| ASK: delete (R-22) | `agent-a14b62f39708f6937` | not a worktree any more (its git record is gone), September and October | nothing: all 180 files outside `node_modules` are already in git's history, byte for byte |
+| ASK: delete (R-22) | `srv3240.log` | a stray 41-byte log: "Server running on http://localhost:3240/" | nothing |
+| KEEP | `rye-cordon-website` | the main checkout, PR 2 open, 25 changed files | in use |
+| KEEP | `multiplayer-earth-overhaul-1c6dea` | session "multiplayer.earth website overhaul", active today | in use, 1 changed file |
+| KEEP | `city-of-light-art-acc444` | session "City-of-light background mockups", PR 32 still open | clean, but its PR is open |
+| KEEP | `lane4-tools-a7556d`, `fix-s-server-limits-25b982`, `fix-w2-site-pages-b5624c`, `lanes-sessions-fixes-coord-e63498` | lanes working now, and this coordinator | in use |
+
+
 Measured 2026-12-05 04:31 UTC by the coordinator session, for Rye's yes (ruling R-7 in `fixes-2026-12-ledger.md`). Nothing has been removed.
 
 ## What was done (2026-12-05 20:37 UTC)
