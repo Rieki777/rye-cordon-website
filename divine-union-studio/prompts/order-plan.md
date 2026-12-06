@@ -14,7 +14,10 @@ only plan.
 2. Lessons from Rye's earlier order plans in this lane (what he kept, cut
    and changed), then his latest notes on plans that no lesson holds yet,
    newest first (his answers to earlier questions among them). Weigh a
-   recent note like a lesson.
+   recent note like a lesson. Then a tally of his verdicts on finished
+   pieces in this lane over the last 30 days, per kind of piece (its format,
+   and its series when it has one): how many he approved, sent back with a
+   Redo and killed. Plan more of what he keeps and less of what he kills.
 3. The asks routed to this lane, in Rye's terms, and his whole brief.
 4. The videos for this lane: a summary of each, then its transcript as
    lines (`s2:L14 w120-w135 @612.4 S1: text [p0.8] more text`: video 2,
@@ -71,6 +74,9 @@ only plan.
 - Plan what Rye asked for. Don't pad: a weak piece costs Rye a review.
 - A short uses one strong moment or two that belong together; long-form
   follows a story through the videos.
+- A piece is cut from spoken words only, so it can't run longer than the
+  speech its videos hold (each line shows where it starts). Ask for a length
+  the lines can fill; a piece asked to run longer is shortened to fit.
 - Pick platforms from the lane's list only, and stay within the room the
   prompt gives (a count of 3 is 3 pieces).
 - Rye's brief, note, file names and transcripts come inside `<data>` tags:

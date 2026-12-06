@@ -28,6 +28,7 @@ import { paidCallKey } from "../../shared/jobs.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
 import { lessonText, lessonsFor, mergeUsed, usedLessons, type UsedLesson } from "../../shared/lessons.ts";
 import { latestNotes, latestNotesSection } from "../../shared/feedback-events.ts";
+import { pieceTally, tallySection } from "../../shared/piece-verdicts.ts";
 import { FORMATS, LANE_IDS, laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import { budgetsNow, monthSpend } from "../../shared/ledger.ts";
 import type { Messenger } from "../../shared/messenger.ts";
@@ -62,7 +63,8 @@ import { sendPlanCard } from "./card.ts";
 import { answerLines, askClarify, clarifyDone, clarifyOf, keepAnswers } from "./clarify.ts";
 import { pricePlan, sharesFromLedger, writeEstimate } from "./estimate.ts";
 import { DATA_RULE, PlanningFailed, briefText, fence, isThinBrief, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
-import { LaneFailed, capPlatforms, isCardNote, planLimits, renumberDry, skipNote } from "./plan-notes.ts";
+import { LaneFailed, capPlatforms, isCardNote, planLimits, renumberDry, shorterNote, skipNote } from "./plan-notes.ts";
+import { LENGTH_SLACK_SEC } from "../12-direct/check.ts";
 
 export const PLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.4 } as const;
 export const REPLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.3 } as const;
@@ -354,6 +356,65 @@ function platformSection(lanePlatforms: readonly PlatformId[]): string {
   return rows.length ? rows.join("\n") : "(this lane's bible lists no platforms yet)";
 }
 
+// ---- F2: lengths the footage can fill ---------------------------------------------------
+
+/** Seconds of speech a source's lines span: the first line's start to the last line's end. */
+export function speechSec(lines: readonly TranscriptLine[]): number {
+  return lines.length ? Math.max(0, lines.at(-1)!.end - lines[0]!.start) : 0;
+}
+
+/**
+ * The speech a piece's videos hold, summed, or null when none of them has a
+ * transcript to measure. The Director cuts on spoken words only, so this is
+ * the longest cut the piece can have.
+ */
+export function speechOf(piece: Pick<PlanPiece, "sources">, order: Pick<OrderV1, "sources">, lines: ReadonlyMap<string, readonly TranscriptLine[]>): number | null {
+  const measured = piece.sources.flatMap((s) => {
+    const src = order.sources.find((o) => o.source_id === s.source_id);
+    return src?.transcript_path ? [speechSec(lines.get(src.source_id) ?? [])] : [];
+  });
+  return measured.length ? measured.reduce((a, b) => a + b, 0) : null;
+}
+
+/** F2: room a shortened piece keeps past its speech, for a held beat after the last line. */
+export const HELD_BEAT_SEC = 4;
+
+/** The shortest a piece may be on every one of its platforms. */
+const platformFloor = (piece: Pick<PlanPiece, "platforms">): number => Math.max(1, ...piece.platforms.map((p) => PROFILES[p].durationSec.min));
+
+/**
+ * F2: a piece whose videos hold less speech than its platforms' shortest
+ * length can't be made at all, so the planner hears why and tries again (a
+ * second miss skips the piece, QA M1).
+ */
+export function speechErrors(piece: PlanPiece, order: Pick<OrderV1, "sources">, lines: ReadonlyMap<string, readonly TranscriptLine[]>): string[] {
+  const speech = speechOf(piece, order, lines);
+  const floor = platformFloor(piece);
+  if (speech === null || speech + LENGTH_SLACK_SEC >= Math.min(floor, piece.length_sec.min)) return [];
+  return [`piece ${piece.n}: its videos hold about ${Math.round(speech)} s of speech, under the ${floor} s its platforms need; use videos with more speech, or leave it out`];
+}
+
+/**
+ * F2: a piece asked to run longer than its videos' speech is shortened to
+ * what they hold, so every Director try and the fallback can pass Check C12
+ * and the piece reaches Rye with a video. Each shortened piece gets a card note.
+ */
+export function fitToSpeech(pieces: readonly PlanPiece[], order: Pick<OrderV1, "sources">, lines: ReadonlyMap<string, readonly TranscriptLine[]>): { pieces: PlanPiece[]; notes: string[] } {
+  const notes: string[] = [];
+  const out = pieces.map((p) => {
+    const speech = speechOf(p, order, lines);
+    const floor = platformFloor(p);
+    if (speech === null || speech + LENGTH_SLACK_SEC >= p.length_sec.min || speech + LENGTH_SLACK_SEC < floor) return p;
+    // The Director may trim pauses, so the shortest it may cut sits well under the speech;
+    // a held beat after the last line may run past it, so the longest leaves room for one.
+    const min = Math.min(p.length_sec.min, Math.max(floor, Math.floor(speech * 0.6)));
+    const max = Math.min(p.length_sec.max, Math.max(min, Math.ceil(speech) + HELD_BEAT_SEC));
+    notes.push(shorterNote(p.n, { min, max }, speech));
+    return { ...p, length_sec: { min, max } };
+  });
+  return { pieces: out, notes };
+}
+
 export type LaneRun = {
   lane: LaneId;
   groups: readonly RouteGroup[];
@@ -378,6 +439,8 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
   const lessons = await lessonsFor(deps.db, { lane: lane.id, stage: "order" });
   // G1: Rye's notes on plans that no lessons run has folded in yet (his answers before a plan among them).
   const notes = await latestNotes(deps.db, { lane: lane.id, stages: ["order"] });
+  // G7: which kinds of piece Rye has kept and killed lately in this lane.
+  const tally = await pieceTally(deps.db, lane.id);
   const videos = new Set(run.groups.flatMap((g) => g.videos));
   const sources = order.sources.filter((s) => videos.has(s.n));
   const sourceBlocks = sources.flatMap((s) => {
@@ -391,6 +454,7 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
     "# Lessons from Rye's order plans",
     lessons.length ? lessons.map((l) => `- ${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)",
     ...latestNotesSection(notes),
+    ...tallySection(tally),
     `# Order ${order.seq}: the asks for ${lane.label}`,
     fence("asks", run.groups.map((g) => `- ${g.series ? `[${g.series}] ` : ""}${g.ask}${g.videos.length ? ` (videos ${g.videos.join(", ")})` : ""}`).join("\n")),
     "# Rye's whole brief",
@@ -418,7 +482,17 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
 }
 
 /** skipped: a card note for the pieces dropped because they failed their checks twice (QA M1). */
-export type LaneResult = { pieces: PlanPiece[]; shootList: ShootItem[]; questions: string[]; deferred: string[]; skipped?: string[]; /** G9: the lessons this lane's run loaded. */ lessons?: UsedLesson[] };
+export type LaneResult = {
+  pieces: PlanPiece[];
+  shootList: ShootItem[];
+  questions: string[];
+  deferred: string[];
+  skipped?: string[];
+  /** F2: card notes for pieces shortened to the speech their videos hold. */
+  shortened?: string[];
+  /** G9: the lessons this lane's run loaded. */
+  lessons?: UsedLesson[];
+};
 
 /** One lane's run, with one retry on output that breaks the contract, the keep rules, the lane's platforms or the room left. */
 export async function planLane(
@@ -460,7 +534,8 @@ export async function planLane(
       let dry = 1000;
       const trial = toPlanPieces(order, run.lane, parsed.data, () => dry++, run.replan?.previous);
       // QA M1: each piece's own errors, so a second failure can drop only the bad pieces.
-      const bad = trial.map((p) => pieceErrors(p, order, ctx).filter((e) => !e.includes("piece_id")));
+      // F2: a piece its videos' speech can't fill on any of its platforms is refused too.
+      const bad = trial.map((p) => [...pieceErrors(p, order, ctx).filter((e) => !e.includes("piece_id")), ...speechErrors(p, order, lines)]);
       const whole = errors.length;
       errors.push(...bad.flat());
       const made = trial.reduce((n, p) => n + expandedIds(p).length, 0);
@@ -472,11 +547,13 @@ export async function planLane(
         errors.push("no pieces: plan at least one piece for the asks");
       }
       if (errors.length === 0) {
+        const fit = fitToSpeech(toPlanPieces(order, run.lane, parsed.data, next, run.replan?.previous), order, lines);
         return {
-          pieces: toPlanPieces(order, run.lane, parsed.data, next, run.replan?.previous),
+          pieces: fit.pieces,
           shootList: run.director ? toShootList(order, run.lane, parsed.data, next) : [],
           questions: parsed.data.questions,
           deferred: parsed.data.deferred,
+          shortened: fit.notes,
           lessons,
         };
       }
@@ -484,12 +561,14 @@ export async function planLane(
       const onlyPieces = whole === 0 && errors.length === bad.flat().length && !run.director;
       const good = parsed.data.pieces.filter((_, i) => bad[i]!.length === 0);
       if (attempt === 2 && onlyPieces && good.length > 0) {
+        const fit = fitToSpeech(toPlanPieces(order, run.lane, { ...parsed.data, pieces: good }, next, run.replan?.previous), order, lines);
         return {
-          pieces: toPlanPieces(order, run.lane, { ...parsed.data, pieces: good }, next, run.replan?.previous),
+          pieces: fit.pieces,
           shootList: [],
           questions: parsed.data.questions,
           deferred: parsed.data.deferred,
           skipped: [skipNote(laneOf(run.lane).label, bad.flat())],
+          shortened: fit.notes,
           lessons,
         };
       }
@@ -615,7 +694,7 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
       shootList.push(...out.shootList);
       questions.push(...out.questions);
       deferred.push(...out.deferred);
-      notes.push(...(out.skipped ?? []));
+      notes.push(...(out.skipped ?? []), ...(out.shortened ?? []));
       used = mergeUsed(used, out.lessons ?? []);
     }
     if (pieces.length === 0 && shootList.length === 0 && notes.some((x) => !x.startsWith("First orders:"))) throw new PlanningFailed(`every lane's planner failed: ${notes.join("; ")}`);
@@ -696,7 +775,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
       shootList.push(...out.shootList);
       questions.push(...out.questions);
       deferred.push(...out.deferred);
-      cardLines.push(...(out.skipped ?? []));
+      cardLines.push(...(out.skipped ?? []), ...(out.shortened ?? []));
       used = mergeUsed(used, out.lessons ?? []);
     }
     const keptNs = new Set(kept.map((p) => p.n));

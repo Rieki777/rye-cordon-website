@@ -94,6 +94,17 @@ export function fakeTranscript(text = "There is a tax on your aura. It is four h
   return { engine: "deepgram", duration_sec: duration, speakers: 1, utterances: [{ start: 1, end: t, speaker: 0, text, words }] };
 }
 
+/**
+ * F2: a transcript whose speech runs about this long, so a planned piece up to
+ * that length fits it (the plan shortens a piece to the speech its videos hold).
+ * Its first two lines are fakeTranscript's.
+ */
+export function longTranscript(speechSec = 900): Transcript {
+  const line = "There is a tax on your aura. It is four hundred dollars.";
+  // 12 words at 0.4 s each: 4.8 s a pair of lines.
+  return fakeTranscript(Array.from({ length: Math.ceil(speechSec / 4.8) }, () => line).join(" "), Math.max(612.4, speechSec + 5));
+}
+
 export type SeedOrder = {
   orderId?: string;
   lane?: LaneId;

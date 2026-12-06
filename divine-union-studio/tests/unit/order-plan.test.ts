@@ -12,14 +12,15 @@ import { orderJsonKey, planKey, type Plan, type PlanPiece } from "../../shared/o
 import { getOrder } from "../../shared/orders.ts";
 import { renderPlanCard } from "../../stations/10-plan/card.ts";
 import { AUPHONIC_USD_PER_MINUTE, TYPICAL_SHARE, miningUsd, pieceUsd, planningUsd, pricePlan, readyText, transcriptionUsd } from "../../stations/10-plan/estimate.ts";
-import { planOrder, type PlanDeps } from "../../stations/10-plan/plan.ts";
+import { fitToSpeech, planOrder, speechErrors, speechOf, type PlanDeps } from "../../stations/10-plan/plan.ts";
+import { transcriptLines } from "../../shared/transcript-lines.ts";
 import { laneRegistryLines } from "../../stations/10-plan/route.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
-import { ORDER_ID, SOURCE_A, SOURCE_B, modelPiece, orderSheet, planPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, fakeTranscript, longTranscript, modelPiece, orderSheet, planPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -96,7 +97,9 @@ describe("lane walls", () => {
 
 describe("the plan, the card and the ledger", () => {
   test("plan v1 goes to R2 and order.json, the order waits at G0, and the card goes out with its buttons", async () => {
-    const { seq } = await seedOrder(db, blobs, { status: "understanding" });
+    // Speech enough for the long-form (F2 shortens a piece to what its videos hold).
+    const transcript = longTranscript();
+    const { seq } = await seedOrder(db, blobs, { status: "understanding", sources: [{ sourceId: SOURCE_A, transcript }, { sourceId: SOURCE_B, transcript }] });
     agent.enqueue(
       route([{ lane: "divine-union", series: null, ask: "a YouTube piece and shorts", videos: [1, 2] }], ["posting"]),
       lanePlan([
@@ -262,4 +265,43 @@ test("the order sheet's sources come from order_files in pick order, with transc
     [SOURCE_B, 2, 612.4],
   ]);
   expect((await db.select().from(agentRuns).orderBy(asc(agentRuns.id))).map((r) => r.purpose)).toEqual(["order_route", "order_route", "order_plan"]);
+});
+
+// F2 (e2e sheet): a piece can't run longer than the speech its videos hold (the Director cuts on words).
+describe("F2: lengths the footage can fill", () => {
+  const order = orderSheet();
+  // Video 1 holds about 4.7 s of speech; video 2 about 60 s.
+  const lines = new Map([
+    [SOURCE_A, transcriptLines(fakeTranscript(), 1)],
+    [SOURCE_B, transcriptLines(longTranscript(60), 2)],
+  ]);
+  const on = (...ids: string[]) => ids.map((source_id) => ({ source_id, hint_lines: [] }));
+
+  test("the speech a piece's videos hold is summed; a video with no transcript isn't measured", () => {
+    expect(speechOf(planPiece(1, { sources: on(SOURCE_A) }), order, lines)).toBeCloseTo(4.7, 1);
+    expect(speechOf(planPiece(1, { sources: on(SOURCE_A, SOURCE_B) }), order, lines)).toBeGreaterThan(64);
+    const untranscribed = { sources: order.sources.map((s) => ({ ...s, transcript_path: null })) };
+    expect(speechOf(planPiece(1, { sources: on(SOURCE_A) }), untranscribed, lines)).toBeNull();
+  });
+
+  test("a piece longer than its speech is shortened, with a card note; one that fits is left alone", () => {
+    const fit = fitToSpeech([planPiece(1, { sources: on(SOURCE_A) }), planPiece(2, { sources: on(SOURCE_B) })], order, lines);
+    expect(fit.pieces.map((p) => p.length_sec)).toEqual([
+      { min: 3, max: 9 },
+      { min: 30, max: 45 },
+    ]);
+    expect(fit.notes).toEqual(["Shorter than asked: piece 1 is 3 to 9 s, since its videos hold about 5 s of speech."]);
+    // The note is one the card prints.
+    const sheet = orderSheet();
+    expect(renderPlanCard(sheet, { ...sheet.plan!, pieces: [fit.pieces[0]!], notes: fit.notes }, "G1").text).toContain(`
+${fit.notes[0]}`);
+  });
+
+  test("a piece its speech can't fill on its platforms is refused, so the planner tries again", () => {
+    const tiny = new Map([[SOURCE_A, transcriptLines(fakeTranscript("Hi."), 1)]]);
+    expect(speechErrors(planPiece(1, { sources: on(SOURCE_A) }), order, tiny)).toEqual([
+      "piece 1: its videos hold about 0 s of speech, under the 3 s its platforms need; use videos with more speech, or leave it out",
+    ]);
+    expect(speechErrors(planPiece(1, { sources: on(SOURCE_A) }), order, lines)).toEqual([]);
+  });
 });

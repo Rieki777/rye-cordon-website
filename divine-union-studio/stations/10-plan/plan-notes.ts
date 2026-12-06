@@ -19,7 +19,13 @@ export class LaneFailed extends PlanningFailed {
   }
 }
 
-const CARD_NOTE = /^(.+ pieces (skipped|kept as they were): |First orders: )/;
+const CARD_NOTE = /^(.+ pieces (skipped|kept as they were): |First orders: |Shorter than asked: )/;
+
+/** F2: "Shorter than asked: piece 2 is 3 to 4 s, since its videos hold about 5 s of speech." */
+export function shorterNote(n: number, length: { min: number; max: number }, speechSec: number): string {
+  const span = length.min === length.max ? `${length.max} s` : `${length.min} to ${length.max} s`;
+  return `Shorter than asked: piece ${n} is ${span}, since its videos hold about ${Math.max(1, Math.round(speechSec))} s of speech.`;
+}
 
 // ---- First-order defaults (the steelman's quick win) ---------------------------------------
 

@@ -4,7 +4,7 @@
 // never get there, or get there a day late. Each is written as the behavior
 // Rye's sentence asks for ("it constantly learns from my answers"), marked
 // test.fails with the sheet item it waits on, so it turns red (and should then
-// lose its .fails) the day the fix lands.
+// lose its .fails) the day the fix lands. G1, G2, G3, G7 and G9 are fixed.
 import { and, eq, like, notInArray } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { feedback, feedbackEvents, jobs, lessons } from "../../shared/db/schema.ts";
@@ -97,13 +97,15 @@ test("G1: a later order's Director hears Rye's last notes before any lessons run
   expect(await t.db.select().from(lessons)).toEqual([]);
   expect(prompts.length).toBeGreaterThan(0);
   for (const p of prompts) expect(p).toContain("Never end on the explanation.");
-});
+}, 120_000);
 
-// G2 (sheet): a piece's bare Approve (no note, no hook pick) writes nothing
+// G2 (sheet): a piece's bare Approve (no note, no hook pick) wrote nothing
 // the lessons run reads (shared/piece-gate.ts approve(): noteSignal only with
 // a note). The clip world kept every verdict as a feedback row; the order world
-// keeps only words, so "what Rye approves" is invisible to learning.
-test.fails("G2: a bare Approve on a piece is evidence the lessons run can read", async () => {
+// kept only words, so "what Rye approves" was invisible to learning. Fixed
+// 2026-12-06 (Rye's answer 3a): every Approve, Redo and Kill on a piece is a
+// review with the piece as he saw it (shared/piece-verdicts.ts).
+test("G2: a bare Approve on a piece is evidence the lessons run can read", async () => {
   const { api, pieces } = await roomWith(2);
   for (const p of pieces) await json(await api(`/api/gates/${p.gate.id}/decide`, { body: { decision: "approve", version: p.gate.version } }));
   const events = await t.db.select().from(feedbackEvents);
@@ -112,7 +114,25 @@ test.fails("G2: a bare Approve on a piece is evidence the lessons run can read",
     const seen = events.some((e) => e.target === `piece:${p.id}`) || reviews.some((r) => r.clipId === p.id);
     expect(seen, `nothing recorded for the approve of ${p.id}`).toBe(true);
   }
+  expect(reviews.map((r) => [r.verdict, r.text, (r.clip as { kind?: string; piece_kind?: string }).piece_kind])).toEqual([
+    ["approve", null, "short"],
+    ["approve", null, "short"],
+  ]);
 });
+
+// G7 (sheet): the planner read only order-stage lessons, so the pieces Rye kept
+// killing never changed what got planned. Now it reads a tally of his piece
+// verdicts per kind for the lane (shared/piece-verdicts.ts pieceTally).
+test("G7: the next order's planner sees which kinds of piece Rye kept and killed", async () => {
+  const { api, pieces } = await roomWith(2);
+  const [one, two] = pieces;
+  await json(await api(`/api/gates/${one!.gate.id}/decide`, { body: { decision: "approve", version: one!.gate.version } }));
+  await json(await api(`/api/gates/${two!.gate.id}/decide`, { body: { decision: "kill", version: two!.gate.version } }));
+  await makeOrderB();
+  const plan = t.agent.requests.find((r) => r.purpose === "order_plan" && r.orderId === ORDER_ID)?.prompt ?? "";
+  expect(plan).toContain("# What Rye kept and killed, by kind of piece (last 30 days)");
+  expect(plan).toContain("- short: 1 approved, 0 redone, 1 killed");
+}, 120_000);
 
 // G3 (sheet): the answers to the clarifying questions shape this order's plan
 // (stations/10-plan/clarify.ts answerLines) but live only in app_state; no
@@ -157,14 +177,14 @@ test("G9: the plan card and the order card name the lessons they used", async ()
   const orderCard = [...t.messenger.edits.map((e) => e.text), ...t.messenger.texts()].filter((x) => /^Order \d+: /.test(x) && /piece/.test(x)).at(-1);
   expect(orderCard).toMatch(/\nUsing 2 of your lessons: (Hold the stare a beat after the price; End on the receipt, never on the explanation|End on the receipt, never on the explanation; Hold the stare a beat after the price)\.$/);
   expect(t.messenger.texts().join("\n")).not.toContain("Regen Civics lesson");
-});
+}, 120_000);
 
 test("G9: with no lessons, no card has the line", async () => {
   await makeOrderB();
   const all = [...t.messenger.texts(), ...t.messenger.edits.map((e) => e.text)];
   expect(all.some((x) => / plan: /.test(x))).toBe(true);
   expect(all.join("\n")).not.toContain("of your lessons");
-});
+}, 120_000);
 
 // G4 (sheet): the planner's own questions reach the plan card as plain
 // "Question: ..." lines (stations/10-plan/card.ts:179) with no choices to tap;

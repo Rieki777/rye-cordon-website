@@ -13,7 +13,7 @@ import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
-import { ORDER_ID, modelPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, longTranscript, modelPiece, routeOut, seedOrder } from "../helpers/order-plans.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -45,7 +45,8 @@ test("the note's words: no piece number, no platform id, plain", () => {
 // (shared/lanes.ts mayRoute), so a whole lane skipped beside another planned one can't happen any more.
 describe("a lane whose planner fails twice", () => {
   test("keeps its good pieces and skips only the bad ones", async () => {
-    await seedOrder(db, blobs, { status: "understanding" });
+    const transcript = longTranscript(60);
+    await seedOrder(db, blobs, { status: "understanding", sources: [{ sourceId: SOURCE_A, transcript }, { sourceId: SOURCE_B, transcript }] });
     const bad = modelPiece({ intent: "Too long for TikTok", format: "longform", platforms: ["youtube_long", "tiktok"], length_sec: { min: 300, max: 500 } });
     const good = modelPiece({ intent: "The aura tax" });
     agent.enqueue(success(routeOut([{ lane: "divine-union", series: null, ask: "shorts and a long one", videos: [1] }]), 0.05, 1), lanePlan([bad, good]), lanePlan([bad, good]));

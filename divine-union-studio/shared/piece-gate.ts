@@ -10,17 +10,23 @@
 //
 // Every note, and every implicit signal (a hook pick, a platform turned off,
 // overruling the critic), is a feedback_events row with lane, stage,
-// platform and target. The order's own status is 1.2's order driver's (app/order-jobs.ts).
+// platform and target. Every verdict, words or none, is also a review in
+// `feedback` with the piece as Rye saw it (Ask and Learn G2, Rye's answer 3:
+// a plain Approve is a vote for what the piece did; shared/piece-verdicts.ts);
+// the decision's note points at that review, so the lessons run reads it once.
+// The order's own status is 1.2's order driver's (app/order-jobs.ts).
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Conn, Tx } from "./db/client.ts";
-import { gates, pieces, reviewNotes } from "./db/schema.ts";
+import { feedback, gates, pieces, reviewNotes } from "./db/schema.ts";
+import { appendVerdictText, type Verdict } from "./feedback.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import type { Effects, GateRow, Who } from "./gates.ts";
 import { laneOf } from "./lanes.ts";
 // M1 1.6b: package
 import { settlePackages } from "./packages.ts";
+import { recordPieceReview } from "./piece-verdicts.ts";
 import { platformLabel, type PlatformName } from "./platforms.ts";
 import { fillStates, pinLine, type ReviewNote } from "./review-notes.ts";
 import { IllegalTransition, movePiece, type PieceStatus } from "./status.ts";
@@ -162,7 +168,7 @@ async function move(tx: Tx, piece: PieceRow, to: PieceStatus, update: Parameters
   }
 }
 
-type Signal = { stage: string; text: string; summary: string; platform?: string | null; target?: string };
+type Signal = { stage: string; text: string; summary: string; platform?: string | null; target?: string; reviewId?: number | null };
 
 async function record(tx: Tx, piece: PieceRow, who: Who, s: Signal): Promise<void> {
   await recordFeedback(
@@ -176,6 +182,7 @@ async function record(tx: Tx, piece: PieceRow, who: Who, s: Signal): Promise<voi
       target: s.target ?? targetRef("piece", piece.id),
       text: s.text,
       summary: s.summary,
+      reviewId: s.reviewId ?? null,
       by: who.by,
       via: who.via,
     },
@@ -191,10 +198,21 @@ async function mustBeNewest(tx: Tx, gate: GateRow): Promise<void> {
   if (newest && newest.id !== gate.id) throw new NotAllowed(`piece ${gate.subjectRef} has a newer review than this one`);
 }
 
-/** Rye's words on the decision: taste at the edit stage, about the piece. */
-async function noteSignal(tx: Tx, piece: PieceRow, who: Who, decision: string, note: string | null): Promise<void> {
+/** Rye's words on the decision: taste at the edit stage, about the piece, tied to the decision's review. */
+async function noteSignal(tx: Tx, piece: PieceRow, who: Who, decision: string, note: string | null, reviewId: number | null): Promise<void> {
   if (note === null) return;
-  await record(tx, piece, who, { stage: "edit", text: note, summary: `${decision} note on piece ${piece.id}` });
+  await record(tx, piece, who, { stage: "edit", text: note, summary: `${decision} note on piece ${piece.id}`, reviewId });
+}
+
+/** The gate's newest review with this verdict: where words added after the decision go. */
+async function reviewOfGate(tx: Tx, gateId: string, verdict: Verdict): Promise<number | null> {
+  const [row] = await tx
+    .select({ id: feedback.id })
+    .from(feedback)
+    .where(and(eq(feedback.gateId, gateId), eq(feedback.verdict, verdict)))
+    .orderBy(desc(feedback.id))
+    .limit(1);
+  return row?.id ?? null;
 }
 
 function parseChoice(raw: unknown): PieceChoice {
@@ -203,18 +221,20 @@ function parseChoice(raw: unknown): PieceChoice {
   return parsed.data;
 }
 
-async function approve(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<void> {
+async function approve(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<number> {
   if (opts.batch && !BATCHABLE_FORMATS.includes(piece.format)) {
     throw new NotAllowed(`piece ${piece.id} is a ${piece.format}: it needs its own Approve, never a batch`);
   }
   const choice = parseChoice(opts.choice);
   const fills = await fillStates(tx, piece.id, piece.edlVersion);
+  // G2: the piece as Rye kept it, before it moves.
+  const reviewId = await recordPieceReview(tx, gate.id, piece, "approve", note, { hook: choice.hook, platforms: choice.platforms });
   await move(tx, piece, "approved");
   const saved = { ...choice, ...(Object.keys(fills).length ? { fills } : {}) };
   await tx.update(gates).set({ choice: saved }).where(eq(gates.id, gate.id));
   // M1 1.6b: package. The piece's packages on this version are approved, or excluded where turned off.
   await settlePackages(tx, piece.id, piece.edlVersion, choice.platforms ?? {});
-  await noteSignal(tx, piece, who, "Approve", note);
+  await noteSignal(tx, piece, who, "Approve", note, reviewId);
   const hooks = opts.review?.hooks ?? [];
   if (choice.hook && hooks.length > 1) {
     const others = hooks.filter((h) => h !== choice.hook);
@@ -232,9 +252,10 @@ async function approve(tx: Tx, gate: GateRow, piece: PieceRow, note: string | nu
   if (opts.review?.critic === "flagged") {
     await record(tx, piece, who, { stage: "critic", text: "Approved a piece the critic flagged", summary: "Overruled the critic" });
   }
+  return reviewId;
 }
 
-async function redo(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<void> {
+async function redo(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<number> {
   if (piece.redoCount >= PIECE_MAX_REDOS) throw new NotAllowed(`piece ${piece.id} has had ${PIECE_MAX_REDOS} Redos`);
   const ids = [...new Set(opts.pins ?? [])];
   const found = await pinsOf(tx, piece, ids);
@@ -247,16 +268,20 @@ async function redo(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null,
   }
   const hold: RedoHold = { pins: pins.map((n) => n.id), voice: opts.voicePending === true };
   await tx.update(gates).set({ choice: hold }).where(eq(gates.id, gate.id));
+  const reviewId = await recordPieceReview(tx, gate.id, piece, "redo", note);
   await move(tx, piece, "redo", { redoCount: piece.redoCount + 1, redoNote: await redoNoteOf(tx, piece, note, hold) });
-  await noteSignal(tx, piece, who, "Redo", note);
+  await noteSignal(tx, piece, who, "Redo", note, reviewId);
+  return reviewId;
 }
 
-async function kill(tx: Tx, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<void> {
+async function kill(tx: Tx, gate: GateRow, piece: PieceRow, note: string | null, opts: PieceDecideOptions, who: Who): Promise<number> {
+  const reviewId = await recordPieceReview(tx, gate.id, piece, "kill", note);
   await move(tx, piece, "killed");
-  await noteSignal(tx, piece, who, "Kill", note);
+  await noteSignal(tx, piece, who, "Kill", note, reviewId);
   if (opts.review?.critic === "passed") {
     await record(tx, piece, who, { stage: "critic", text: "Killed a piece the critic passed", summary: "Overruled the critic" });
   }
+  return reviewId;
 }
 
 export const pieceReviewEffects: Effects = {
@@ -272,10 +297,9 @@ export const pieceReviewEffects: Effects = {
     // QA M7: a piece that stopped on an error can be killed from the room (Retry is the other way on).
     const failedKill = decision === "kill" && piece.status === "failed";
     if (piece.status !== want && !failedKill) throw new NotAllowed(`piece ${piece.id} is ${piece.status}, not ${want === "redo" ? "waiting on its Redo" : "in review"}`);
-    if (decision === "approve") await approve(tx, gate, piece, note, opts, who);
-    else if (decision === "redo") await redo(tx, gate, piece, note, opts, who);
-    else await kill(tx, piece, note, opts, who);
-    return null;
+    if (decision === "approve") return approve(tx, gate, piece, note, opts, who);
+    if (decision === "redo") return redo(tx, gate, piece, note, opts, who);
+    return kill(tx, gate, piece, note, opts, who);
   },
   addNote: async (tx, gate, decision, note, opts, who) => {
     const piece = await lockPiece(tx, gate.subjectRef);
@@ -295,7 +319,11 @@ export const pieceReviewEffects: Effects = {
       }
     }
     const what = decision === "approve" ? "Approve" : decision === "redo" ? "Redo" : "Kill";
-    await noteSignal(tx, piece, who, what, note);
-    return null;
+    // The words join the decision's review (a Kill's why, a spoken Redo's words), so the lessons run reads them with it.
+    const verdict: Verdict = decision === "approve" ? "approve" : decision === "redo" ? "redo" : "kill";
+    const reviewId = await reviewOfGate(tx, gate.id, verdict);
+    if (reviewId !== null) await appendVerdictText(tx, gate.id, verdict, note);
+    await noteSignal(tx, piece, who, what, note, reviewId);
+    return reviewId;
   },
 };

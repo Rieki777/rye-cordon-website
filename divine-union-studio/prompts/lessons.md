@@ -56,6 +56,13 @@ should be a few confirms and at most one or two adds or edits.
   note that states a rule is enough for an `add`.
 - Approvals are evidence too. If the approved clips share a trait (length,
   pace, framing, or the laugh type where the lane has one), confirm or add the lesson that says so.
+- A review whose clip has `"kind": "piece"` is Rye's call on one finished
+  piece: its kind (`piece_kind`), intent, length, platforms, the hook he
+  kept, and the Director's guess. A plain Approve with no words is a vote
+  for what that piece did. When several such verdicts say which pieces to
+  make (a kind or an intent he keeps killing, or keeps approving), the
+  lesson is about planning: stage `order`. When they say how a piece is
+  cut, it is `edit`.
 - Compare the story brain's guess with Rye's verdict. A clip it rated highly
   that Rye killed is the most useful review there is: find what it missed.
 - Scope every lesson: `clips` (which moments to pick, where a clip starts

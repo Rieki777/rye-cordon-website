@@ -44,16 +44,35 @@ export type PlanSnapshot = {
   est_usd_total: number;
 };
 
-/** M1 1.2: a piece as Rye saw it at G-final (1.7 fills it). Its review's clip_id is the piece id, its source_id the order id. */
+/**
+ * A piece as Rye saw it at G-final (Ask and Learn G2, shared/piece-verdicts.ts).
+ * Its review's clip_id is the piece id, its source_id the order id.
+ */
 export type PieceSnapshot = {
   kind: "piece";
+  /** "14-2a" */
   code: string;
   piece_id: string;
   lane: string;
+  series: string | null;
   format: string;
+  /** Its format, and its series when it has one: what the planner's tally counts by (G7). */
+  piece_kind: string;
+  /** What the plan said the piece is. */
+  intent: string | null;
+  /** The platforms it was for; an Approve leaves out the ones Rye turned off. */
   platforms: string[];
+  /** The cut's length as rendered; null when nothing rendered. */
   length_sec: number | null;
+  /** The length the plan asked for. */
+  target_sec: { min: number; max: number } | null;
+  /** The hook variant an Approve kept, "h1" to "h9"; null when none was picked. */
+  hook: string | null;
+  /** The Director's guess that Rye approves this version as is. */
+  approve_odds: number | null;
   edl_version: number;
+  /** Redos before this verdict. */
+  redos: number;
 };
 
 export type Snapshot = ClipSnapshot | LongformSnapshot | PlanSnapshot | PieceSnapshot;

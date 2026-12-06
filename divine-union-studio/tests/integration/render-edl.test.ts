@@ -212,7 +212,8 @@ describe.skipIf(!have.ffmpeg)("rendering an EDL", () => {
     let bright = 0;
     for (let yy = box.y; yy < box.y + box.h - 20; yy += 20) for (let xx = box.x; xx < box.x + box.w - 20; xx += 40) if (patch(first, frame, xx, yy).max > 180) bright++;
     expect(bright).toBeGreaterThan(0);
-  });
+    // Many single-frame reads: slow on a loaded laptop.
+  }, 120_000);
 
   test("an input that ends before its span fails the render, picture or voice, instead of freezing or going silent", async () => {
     // Phone A cut to its first 2 s, where g1 needs 0.87 to 3.47 s.

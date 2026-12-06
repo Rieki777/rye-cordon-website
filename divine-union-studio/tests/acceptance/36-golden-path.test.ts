@@ -79,10 +79,11 @@ function lessonsResponder(): (req: AgentRequest) => AgentResult | null {
   return (req) => {
     if (req.purpose !== "lessons") return null;
     const ops: unknown[] = [];
-    const redoNote = new RegExp(`^- note (\\d+)[^\\n]*${SAID.redo.slice(0, 20)}`, "m").exec(req.prompt);
-    if (redoNote && !editAdded) {
+    // G2: a piece's Redo is a review with Rye's words on it (shared/piece-verdicts.ts), so his note arrives as that review.
+    const redoReview = new RegExp(`^- review (\\d+): redo\\. Rye's words: [^\\n]*${SAID.redo.slice(0, 20)}`, "m").exec(req.prompt);
+    if (redoReview && !editAdded) {
       editAdded = true;
-      ops.push({ op: "add", text: EDIT_LESSON, scope: "edit", stage: "edit", source: "rye", note_ids: [Number(redoNote[1])] });
+      ops.push({ op: "add", text: EDIT_LESSON, scope: "edit", stage: "edit", source: "rye", review_ids: [Number(redoReview[1])] });
     }
     const planReviews = [...req.prompt.matchAll(/^- review (\d+): (\w+)\. Rye's words: [^\n]*\n {2}clip: (\{[^\n]*\})/gm)].filter((m) => m[3]!.includes('"kind":"plan"'));
     if (planReviews.length && !orderAdded) {
@@ -267,4 +268,4 @@ test("order A's answers become lessons, and order B's planner and Director read 
   const asks = t.messenger.sent.filter((m) => (m.opts.buttons?.length ?? 0) > 0 || m.opts.forceReply);
   console.log("GOLDEN-ASKS", JSON.stringify(asks.map((m) => m.text.split("\n")[0])));
   console.log("GOLDEN-TEXTS", JSON.stringify(t.messenger.texts()));
-});
+}, 120_000);

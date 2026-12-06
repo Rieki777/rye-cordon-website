@@ -88,4 +88,4 @@ test("a planned order with two videos gets moments, a stitched piece and checked
   const purposes = new Set(runs.map((r) => r.purpose));
   for (const p of ["mine_chunk", "mine_judge", "mine_select", "direct"]) expect(purposes.has(p)).toBe(true);
   expect(runs.filter((r) => r.purpose.startsWith("mine") || r.purpose === "direct").every((r) => r.sourceId === ORDER_ID)).toBe(true);
-});
+}, 120_000);

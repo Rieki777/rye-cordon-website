@@ -30,7 +30,7 @@ import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
-import { ORDER_ID, modelPiece, seedOrder } from "../helpers/order-plans.ts";
+import { ORDER_ID, SOURCE_A, SOURCE_B, longTranscript, modelPiece, seedOrder } from "../helpers/order-plans.ts";
 
 let db: Db;
 let drop: () => Promise<void>;
@@ -49,7 +49,9 @@ beforeEach(async () => {
   blobs = new MemoryBlobStore();
   agent = new FakeAgent();
   messenger = new FakeMessenger();
-  ({ seq } = await seedOrder(db, blobs, { status: "understanding" }));
+  // Speech enough for the long-form (F2 shortens a piece to what its videos hold).
+  const transcript = longTranscript();
+  ({ seq } = await seedOrder(db, blobs, { status: "understanding", sources: [{ sourceId: SOURCE_A, transcript }, { sourceId: SOURCE_B, transcript }] }));
   agent.enqueue(
     success({ groups: [{ lane: "divine-union", series: null, ask: "a long one and shorts", videos: [1, 2] }], deferred: [], clarify: [] }),
     success({
