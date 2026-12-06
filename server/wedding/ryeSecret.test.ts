@@ -6,6 +6,7 @@
  */
 
 import { randomBytes } from "crypto";
+import { SignJWT } from "jose";
 import { afterEach, describe, expect, it } from "vitest";
 import { requireInbox, makeInboxToken } from "../voiceQuest";
 import { readTakedown, signTakedown } from "./commons";
@@ -64,6 +65,24 @@ describe("Rye's own links' secret", () => {
       return t;
     })();
     expect(await readTakedown(shortOld)).toBeNull();
+  });
+
+  it("S8: through the old secret, only a link made to last 60 days or less opens; one made to last longer never does", async () => {
+    delete process.env.RYE_LINKS_SECRET;
+    const now = Math.floor(Date.now() / 1000);
+    const honest = await signTakedown("abcdefghijkl");
+    const inbox = await makeInboxToken();
+    const forever = await signTakedown("abcdefghijkl", now + 365 * 24 * 60 * 60);
+    const noExp = await new SignJWT({ id: "abcdefghijkl", purpose: "takedown" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().sign(new TextEncoder().encode(signingSecret()));
+    // before Rye's own secret is set, JWT_SECRET is his own: nothing changes for links already sent
+    expect(await readTakedown(forever)).toEqual({ id: "abcdefghijkl" });
+    process.env.RYE_LINKS_SECRET = fresh();
+    expect(await readTakedown(honest)).toEqual({ id: "abcdefghijkl" });
+    expect(await inboxOpens(inbox)).toBe(true);
+    expect(await readTakedown(forever)).toBeNull();
+    expect(await readTakedown(noExp)).toBeNull();
+    // a link of Rye's own secret is read as it was made
+    expect(await readTakedown(await signTakedown("abcdefghijkl", now + 365 * 24 * 60 * 60))).toEqual({ id: "abcdefghijkl" });
   });
 
   it("set with RYE_LINKS_OLD=off: Rye's old links stop, new ones open, and every couple's session still opens", async () => {

@@ -599,6 +599,48 @@ describe("Fix-S (R-25): twelve a day for the whole site, three a day from one ad
   });
 });
 
+describe("Fix-S (N1): a billed reading stays spent for its address, whatever happens while it is written", () => {
+  let during: (() => Promise<unknown>) | null = null;
+  const racy: ReadingWriter = {
+    model: "racy",
+    write: async (_m, input) => {
+      if (during) await during();
+      return { text: fakeReading(input), model: "racy" };
+    },
+  };
+  const S = server(racy);
+
+  it("a yes taken back while the reading is written ends \"changed\", and the address's slot is not given back", async () => {
+    const here = "10.6.98.1";
+    const cs = [await readyCouple(S.base), await readyCouple(S.base), await readyCouple(S.base)];
+    for (const c of cs) c.a.ip = here;
+    // the race, twice: each reading is billed, then a yes is taken back before it is kept
+    for (const c of cs.slice(0, 2)) {
+      during = () => c.b.raw("POST", "/api/w/do", { sid: c.sidB, json: { step: "love.reading", yes: false } });
+      expect(await ask(c.a, c.sidA)).toMatchObject({ status: 409, body: { refused: "changed" } });
+    }
+    during = null;
+    expect((await ask(cs[2].a, cs[2].sidA)).status).toBe(200);
+    // three billed from this address today: the fourth is refused, whichever design asks
+    const four = await readyCouple(S.base);
+    four.a.ip = here;
+    expect(await ask(four.a, four.sidA)).toMatchObject({ status: 429, body: { refused: "address-limit" } });
+  });
+});
+
+describe("Fix-S (N1): the site's day gives back a call that was never sent", () => {
+  it("give puts one back on that day, and never below nothing", async () => {
+    const store = memoryStore();
+    const day = createSiteDay(store, () => T0, 2);
+    expect([await day.take(), await day.take(), await day.take()]).toEqual([true, true, false]);
+    await day.give();
+    expect(await day.take()).toBe(true);
+    const fresh = createSiteDay(memoryStore(), () => T0, 2);
+    await fresh.give();
+    expect([await fresh.take(), await fresh.take(), await fresh.take()]).toEqual([true, true, false]);
+  });
+});
+
 describe("the reading route, one at a time", () => {
   let release: () => void = () => undefined;
   const slow: ReadingWriter = {

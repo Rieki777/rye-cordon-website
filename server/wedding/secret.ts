@@ -72,12 +72,24 @@ export function ryeSecretsToRead(env: Env = process.env): Uint8Array[] {
   return own === old || env.RYE_LINKS_OLD === "off" ? [enc(own)] : [enc(own), enc(old)];
 }
 
-/** Fix-S (S8): a token of Rye's links, read with his secret or (for links sent before it was set) JWT_SECRET; throws when neither opens it */
+/** the longest any of Rye's links is made to last (the inbox link, 60 days) */
+export const RYE_LINK_MAX_DAYS = 60;
+
+/**
+ * Fix-S (S8): a token of Rye's links, read with his secret or (for links sent before it was set) JWT_SECRET; throws
+ * when neither opens it. A token read with the old secret must also say when it was made and when it runs out, at
+ * most 60 days apart, as every honest link does, so a token made to last for ever cannot open through the fallback.
+ */
 export async function verifyRyeToken(token: string): Promise<JWTPayload> {
-  let last: unknown;
-  for (const key of ryeSecretsToRead()) {
+  let last: unknown = new Error("no secret");
+  const keys = ryeSecretsToRead();
+  for (let i = 0; i < keys.length; i++) {
     try {
-      return (await jwtVerify(token, key, { algorithms: ["HS256"] })).payload;
+      const { payload } = await jwtVerify(token, keys[i], { algorithms: ["HS256"] });
+      if (i > 0 && !(typeof payload.iat === "number" && typeof payload.exp === "number" && payload.exp - payload.iat <= RYE_LINK_MAX_DAYS * 24 * 60 * 60)) {
+        throw new Error("an old link that lasts too long");
+      }
+      return payload;
     } catch (e) {
       last = e;
     }
