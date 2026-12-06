@@ -54,7 +54,7 @@ function CharacterCard({ id, onPick }: { id: PathId; onPick: (id: PathId) => voi
         </div>
       </div>
       <div className={`p-6 md:p-7 flex flex-col flex-1 ${c.featured ? "md:justify-center md:p-10" : ""}`}>
-        <p className="mpe-mono text-[0.7rem] mb-2" style={{ color: c.accent }}>
+        <p className="mpe-mono text-[0.75rem] mb-2" style={{ color: c.accent }}>
           {c.calling}
         </p>
         <p className="mpe-hand text-2xl leading-none -mb-1">me as</p>
@@ -275,13 +275,13 @@ export default function Quest() {
                   <div className="relative aspect-[16/10] lg:aspect-[4/5]">
                     <img src={c.image} alt={c.imageAlt} className="absolute inset-0 w-full h-full object-cover" />
                     <div className="absolute inset-x-3 bottom-3 p-5 bg-[color:var(--paper)] border-[1.5px] border-[color:var(--ink)] rounded-md">
-                      <p className="mpe-mono text-[0.7rem] mb-1" style={{ color: c.accent }}>
+                      <p className="mpe-mono text-[0.75rem] mb-1" style={{ color: c.accent }}>
                         You're playing with me as
                       </p>
                       <p className="mpe-display text-3xl">{c.name}</p>
                       <p className="mpe-soft text-sm mt-1">{c.calling}</p>
                       {takingRole && (
-                        <p className="mpe-chip mpe-mono text-[0.62rem] mt-2 inline-flex" style={{ color: "var(--teal)" }}>
+                        <p className="mpe-chip mpe-mono text-[0.75rem] mt-2 inline-flex" style={{ color: "var(--teal)" }}>
                           Taking: {takingRole.title}
                         </p>
                       )}

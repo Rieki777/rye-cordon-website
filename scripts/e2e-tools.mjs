@@ -17,13 +17,19 @@
  *   await checkTools({ ctx, page, sid }, "Z wedding");
  */
 
-import { BASE, DESK, PHONE, check as kitCheck, closeDetails, mapSvg, must, openLandPanel, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openLandPanel, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
 /** E2E_TOOLS_ONLY=<pattern> runs only the checks whose names match it (case aside), while working on one. */
 const ONLY = process.env.E2E_TOOLS_ONLY ? new RegExp(process.env.E2E_TOOLS_ONLY, "i") : null;
-const check = (name, page, fn) => (ONLY && !ONLY.test(name) ? Promise.resolve(true) : kitCheck(name, page, fn));
+/** how many checks this file has run (not filtered out), so a caller that ran none can say so */
+let ran = 0;
+const check = (name, page, fn) => {
+  if (ONLY && !ONLY.test(name)) return Promise.resolve(true);
+  ran++;
+  return kitCheck(name, page, fn);
+};
 
 /**
  * How long any one screen change may take before a check gives up. CI runs these scripts on a machine 12 to 16 times
@@ -35,7 +41,7 @@ const itemsOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.items;
 
 /** Through the API, to put the design back as it was: one step as the partner. */
 async function apiDo(ctx, sid, step) {
-  const r = await ctx.request.post(`${BASE}/api/w/do`, { data: step, headers: { "X-Wedding": sid } });
+  const r = await ctx.request.post(`${BASE}/api/w/do`, { data: step, headers: { "X-Wedding": sid, ...FRESH } });
   must(r.ok(), `${step.step} answered ${r.status()}`);
   return r.json().catch(() => ({}));
 }
@@ -219,8 +225,9 @@ const scaleLine = async (page, pxm) => {
  * every tap target there is (each rect, oval, round and line, in the land's meters, wherever it is on the page), so no
  * finger can touch anything near it. The moved-click checks make their case there instead of hunting for one.
  */
-async function roomiest(page, plan, { anyRoom = false } = {}) {
-  const best = await mapSvg(page).evaluate((e, { poly, w, d }) => {
+async function roomiest(page, plan, { anyRoom = false, strip = null } = {}) {
+  const t0 = Date.now();
+  const best = await mapSvg(page).evaluate((e, { poly, w, d, strip }) => {
     const toUser = e.getScreenCTM().inverse();
     const shapes = [];
     for (const g of e.querySelectorAll("[data-hit]")) {
@@ -268,6 +275,17 @@ async function roomiest(page, plan, { anyRoom = false } = {}) {
       }
       return c;
     };
+    // a strip (w by h meters, centered on the point) is clear when every point of it is: sampled at most 1.5 m apart, which
+    // no tap target fits between (each is at least 44 px across, more than 2 m at the scales the checks run at)
+    const samples = (p) => {
+      if (!strip) return [p];
+      const nx = Math.max(2, Math.ceil(strip.w / 1.5));
+      const ny = Math.max(2, Math.ceil(strip.h / 1.5));
+      const out = [];
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) out.push({ x: p.x - strip.w / 2 + (strip.w * i) / nx, y: p.y - strip.h / 2 + (strip.h * j) / ny });
+      return out;
+    };
+    const reach = strip ? Math.hypot(strip.w, strip.h) / 2 : 0;
     let out = null;
     const step = Math.max(w, d) / 90;
     for (let x = step; x < w; x += step)
@@ -275,17 +293,30 @@ async function roomiest(page, plan, { anyRoom = false } = {}) {
         const p = { x, y };
         if (!inside(p)) continue;
         const edge = Math.min(...poly.map((a, i) => seg(p, a, poly[(i + 1) % poly.length])));
-        if (edge < 3) continue;
-        let r = edge - 1;
-        for (const sh of shapes) {
-          r = Math.min(r, away(sh, p));
+        if (edge - reach < 2) continue;
+        let r = edge - reach - 1;
+        // a strip's middle must be clear by at least its half height before its samples are asked
+        if (strip) {
+          let mid = Infinity;
+          for (const sh of shapes) {
+            mid = Math.min(mid, away(sh, p));
+            if (mid < strip.h / 2) break;
+          }
+          if (mid < strip.h / 2) continue;
+        }
+        for (const q of samples(p)) {
+          for (const sh of shapes) {
+            r = Math.min(r, away(sh, q));
+            if (out && r <= out.r) break;
+          }
           if (out && r <= out.r) break;
         }
         if (!out || r > out.r) out = { x, y, r };
       }
     return out;
-  }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM });
-  must(best && (anyRoom || best.r > 0), "the map has no spot clear of every tap target");
+  }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM, strip }, { timeout: WAIT });
+  console.log(`      (the roomiest ${strip ? "strip" : "spot"} took ${Date.now() - t0} ms to find)`);
+  if (!best || (!anyRoom && best.r <= 0)) throw new NoCase(`no ${strip ? `strip of land ${strip.w.toFixed(1)} by ${strip.h.toFixed(1)} m` : "spot"} inside the line is clear of every tap target at ${(await mapSvg(page).evaluate((e) => Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b))).toFixed(1)} px per meter`);
   return best;
 }
 
@@ -820,12 +851,15 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await fresh(page, sid);
       await moreTool(page, "A note");
       const z = await zoomTo(page);
-      const spot = await roomiest(page, v0.plan);
       // each at least 64 px across on the screen (so its 44 px target adds nothing past its edge, and the bare land beside
-      // it stays well inside 24 px of a click in it), and never smaller than the land draws a place; the room must hold
-      // the quiet corner's side and a meter more (its pointer area and the bare land past it) each way from the spot
+      // it stays well inside 24 px of a click in it), and never smaller than the land draws a place; the strip they need,
+      // with the bare land past the quiet corner (its stroke and a fingertip), must be clear of every tap target
       const side = Math.max(Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02, 64 / z);
-      must(spot.r >= side + 1, `the roomiest spot is ${spot.r.toFixed(1)} m clear, too little for two named areas of ${side.toFixed(1)} m side by side`);
+      const margin = 1.2;
+      const room = await roomiest(page, v0.plan, { strip: { w: 2 * side + margin, h: side } });
+      // a layout with no such strip cannot hold this case: said and counted, not passed and not failed
+      if (room.r <= 0.3) throw new NoCase(`no strip of land ${(2 * side + margin).toFixed(1)} by ${side.toFixed(1)} m is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
+      const spot = { x: room.x - (2 * side + margin) / 2 + margin + side, y: room.y, r: room.r };
       const ca = { x: spot.x - side / 2, y: spot.y };
       const cb = { x: spot.x + side / 2, y: spot.y };
       for (const [label, at] of [["the quiet corner", ca], ["the still corner", cb]]) await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label, at, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
@@ -1525,15 +1559,26 @@ async function shapes({ ctx, page, sid, tag }) {
  * that holds the same cookie (no new design is made). `label` names the lines it prints.
  */
 export async function checkTools({ ctx, page, sid }, label) {
-  if (!sid) return;
+  // a caller with no design to give runs no tools check: that fails, never vanishes
+  must(sid, `the tools checks for ${label} were given no design`);
+  const ran0 = ran;
   const view = await viewOf(ctx, sid);
   const wedding = view.plan.kind !== "land" && !view.plan.couple?.together;
   const other = await person({ ...(page.__phone ? DESK : PHONE), storageState: await ctx.storageState() }, `${label}-other`);
-  for (const p of [{ ctx, page }, other]) {
-    const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
-    await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
-    await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
-    await shapes({ ctx: p.ctx, page: p.page, sid, tag });
+  // these checks read the map in the page many times (its scale, every tap target); a busy machine has taken longer than
+  // a click's 10 s over one such read, so here every step gets the screen change's budget, and the caller's is given back
+  for (const c of [ctx, other.ctx]) c.setDefaultTimeout(WAIT);
+  try {
+    for (const p of [{ ctx, page }, other]) {
+      const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
+      await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+      await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+      await shapes({ ctx: p.ctx, page: p.page, sid, tag });
+    }
+  } finally {
+    ctx.setDefaultTimeout(ACT_MS);
+    await other.ctx.close().catch(() => {});
   }
-  await other.ctx.close().catch(() => {});
+  // with no filter asking for fewer, a run of the tools checks that ran none of them fails loud
+  must(ran > ran0 || ONLY, `the tools checks for ${label} ran none`);
 }

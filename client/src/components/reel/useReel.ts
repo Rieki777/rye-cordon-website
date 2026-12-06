@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { blogPosts, getReadingTime } from "@/data/blogPosts";
+import { blogIndex } from "@/data/blogIndex";
 import { COURSE, ytThumb } from "@/data/course";
 
 export type ReelEntry = {
@@ -24,7 +24,7 @@ export type ReelEntry = {
   likes?: number;
 };
 
-const writings: ReelEntry[] = blogPosts.map((p) => ({
+const writings: ReelEntry[] = blogIndex.map((p) => ({
   id: `w:${p.slug}`,
   kind: "writing",
   title: p.title,
@@ -34,7 +34,7 @@ const writings: ReelEntry[] = blogPosts.map((p) => ({
   lane: p.source === "linkedin" ? "LinkedIn" : "Writings",
   platform: p.source,
   publishedAt: new Date(p.date).toISOString(),
-  minutes: getReadingTime(p.content),
+  minutes: p.minutes,
 }));
 
 /* the DAO course lives on DAO Universe's channel, so the YouTube feed never brings it */

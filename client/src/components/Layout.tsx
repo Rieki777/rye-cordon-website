@@ -49,7 +49,7 @@ function NewsletterForm() {
     return (
       <div className="flex items-center gap-2 text-gold-warm text-sm">
         <CheckCircle className="w-4 h-4" />
-        <span>You're in. Watch for something worth reading.</span>
+        <span>You are on the list. A letter comes now and then.</span>
       </div>
     );
   }
@@ -60,7 +60,7 @@ function NewsletterForm() {
         e.preventDefault();
         if (email.trim()) subscribe.mutate({ email: email.trim() });
       }}
-      className="flex gap-2"
+      className="flex flex-wrap gap-2"
     >
       <div className="relative flex-1">
         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cream/40" />
@@ -80,6 +80,12 @@ function NewsletterForm() {
       >
         {subscribe.isPending ? "..." : "Join"}
       </button>
+      {subscribe.isError && (
+        <p role="alert" className="w-full text-sm text-cream/80">
+          That did not go through. Try again later, or{" "}
+          <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">write to me</Link>.
+        </p>
+      )}
     </form>
   );
 }
@@ -178,7 +184,7 @@ export default function Layout({ children }: LayoutProps) {
               : "bg-[#f8f2e3]/70 backdrop-blur-sm"
             : scrolled
               ? "bg-white/70 dark:bg-background/80 backdrop-blur-xl shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
-              : "bg-white/20 dark:bg-transparent backdrop-blur-sm"
+              : "bg-white/80 dark:bg-transparent backdrop-blur-sm"
         }`}
       >
         <nav className="container flex items-center justify-between h-16 md:h-20">
@@ -192,14 +198,14 @@ export default function Layout({ children }: LayoutProps) {
               <Link
                 key={link.href}
                 href={link.href}
-                className={`${night ? "font-['IBM_Plex_Mono'] uppercase tracking-[0.1em] text-[0.72rem]" : "text-sm"} font-medium transition-colors duration-300 relative group ${
+                className={`${night ? "font-['IBM_Plex_Mono'] uppercase tracking-[0.1em] text-[0.75rem]" : "text-sm"} font-medium transition-colors duration-300 relative group ${
                   night
                     ? location === link.href
                       ? "text-[#24261d]"
                       : "text-[#24261d]/70 hover:text-[#7a5230]"
                     : location === link.href
                       ? "text-emerald-deep"
-                      : "text-foreground/70 hover:text-emerald-deep"
+                      : "text-foreground/85 hover:text-emerald-deep"
                 }`}
               >
                 {night && link.href === "/" ? (
@@ -369,7 +375,7 @@ export default function Layout({ children }: LayoutProps) {
                 className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
-                Field Notes
+                Field notes
               </h2>
               <p className="text-cream/70 text-sm leading-relaxed mb-3">
                 Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
@@ -423,15 +429,15 @@ export default function Layout({ children }: LayoutProps) {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/contact" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Get in Touch
+                Get in touch
               </Link>
-              <span className="text-cream/30">|</span>
+              <span className="text-cream/30" aria-hidden="true">|</span>
               <Link href="/work-with-me" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Work With Me
+                Work with me
               </Link>
-              <span className="text-cream/30">|</span>
+              <span className="text-cream/30" aria-hidden="true">|</span>
               <Link href="/speaking" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Book a Talk
+                Book a talk
               </Link>
             </div>
           </div>

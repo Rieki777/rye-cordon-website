@@ -20,14 +20,14 @@ export default function Sources() {
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <section className="ex-card fj-ruled md:max-w-[860px] !pt-9" aria-labelledby="sources-title">
-            <p className="mpe-mono text-[0.72rem] mb-4" style={{ color: "var(--teal)" }}>
+            <p className="mpe-mono text-[0.75rem] mb-4" style={{ color: "var(--teal)" }}>
               Sources · where the numbers come from
             </p>
             <h1 id="sources-title" className="mpe-display text-[2.6rem] leading-[0.98] sm:text-6xl">
               The numbers, <span className="mpe-gold-text">and where they live.</span>
             </h1>
             <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
-              Every number on this site, with where it comes from. If you need more detail for a grant, an article or a
+              The numbers this site leans on, with where each comes from. If you need more detail for a grant, an article or a
               stage introduction, write to me and I'll send what I have.
             </p>
             <ul className="sources-list mt-8">

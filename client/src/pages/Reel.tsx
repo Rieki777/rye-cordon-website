@@ -15,8 +15,8 @@ import { LITE, SLOW } from "@/lib/lite";
 type Filter = "all" | "video" | "writing";
 const FILTERS: Array<[Filter, string, string]> = [
   ["all", "Everything", "All"],
-  ["video", "📽️ Videos", "📽️"],
-  ["writing", "📜 Writings", "📜"],
+  ["video", "Videos", "Videos"],
+  ["writing", "Writings", "Writings"],
 ];
 const FILTER_NAME: Record<Filter, string> = { all: "Everything", video: "Videos", writing: "Writings" };
 
@@ -75,7 +75,7 @@ function Media({ item, active, reduce, eager }: { item: ReelEntry; active: boole
             allowFullScreen
           />
         ) : (
-          <button type="button" className="reel-poster" onClick={() => setPlay(true)} aria-label={`Play ${item.title}`}>
+          <button type="button" className="reel-poster" onClick={() => setPlay(true)} aria-label={`Play ${item.title}${item.publishedAt ? `, ${when(item.publishedAt)}` : ""}`}>
             {thumb && <img src={thumb} alt="" loading={load} decoding="async" fetchPriority={eager ? "high" : "auto"} />}
             <span className="reel-play">
               <Play className="w-7 h-7" fill="currentColor" aria-hidden="true" />
@@ -245,7 +245,7 @@ export default function Reel() {
         {/* phones hide the side card, so the page keeps its heading here */}
         <h1 className="sr-only reel-h1-phone">Media</h1>
         <aside className="reel-side">
-          <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
+          <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
             Fresh from the studio
           </p>
           <h1 className="mpe-display text-5xl mt-2">Media</h1>
@@ -289,6 +289,20 @@ export default function Reel() {
           </p>
         )}
 
+        {!loading && list.length > 3 && (
+          <a
+            href="#reel-end-card"
+            className="skip-to-content"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById("reel-end-card")?.focus();
+              document.getElementById("reel-end-card")?.scrollIntoView({ block: "center" });
+            }}
+          >
+            Skip the list of pieces
+          </a>
+        )}
+
         <div ref={feed} className="reel-feed" role="feed" aria-busy={loading} aria-label="Reel. Use the up and down arrow keys to move between pieces." tabIndex={-1}>
           {loading && (
             <div className="reel-slide" aria-hidden="true">
@@ -321,17 +335,17 @@ export default function Reel() {
                   {it.caption && <p className="reel-caption">{it.caption}</p>}
                   <div className="reel-actions">
                     {isVideo(it) ? (
-                      <a href={it.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5 !px-4">
+                      <a href={it.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5 !px-4" aria-label={`Watch on ${it.platform ?? "YouTube"}: ${it.title}, ${when(it.publishedAt)}`}>
                         Watch on {it.platform ?? "YouTube"}
                         <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                       </a>
                     ) : (
-                      <Link href={it.url} className="mpe-btn mpe-btn-gold !py-2.5 !px-4">
+                      <Link href={it.url} className="mpe-btn mpe-btn-gold !py-2.5 !px-4" aria-label={`Read it: ${it.title}, ${when(it.publishedAt)}`}>
                         Read it
                         <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
                     )}
-                    <button type="button" className="mpe-btn mpe-btn-ghost !py-2.5 !px-3" onClick={() => share(it)} aria-label={`Share ${it.title}`}>
+                    <button type="button" className="mpe-btn mpe-btn-ghost !py-2.5 !px-3" onClick={() => share(it)} aria-label={`Share ${it.title}, ${when(it.publishedAt)}`}>
                       <Share2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
@@ -340,7 +354,7 @@ export default function Reel() {
             </article>
           ))}
           {!loading && (
-            <article data-i={list.length} className="reel-slide" aria-labelledby="reel-end">
+            <article id="reel-end-card" tabIndex={-1} data-i={list.length} className="reel-slide" aria-labelledby="reel-end">
               <div className="reel-card reel-end">
                 <div className="reel-info">
                   <p className="mpe-hand text-2xl">that's the reel for now</p>

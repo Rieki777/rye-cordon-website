@@ -60,7 +60,7 @@ function LinkedInCard({ post }: { post: BlogPost }) {
   const id = activityId(post.sourceUrl);
   const date = (
     <div className="flex items-center justify-between gap-3">
-      <span className="inline-flex items-center gap-1.5 rounded border border-[#0A66C2]/40 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-[#0A66C2]">
+      <span className="inline-flex items-center gap-1.5 rounded border border-[#07407f]/40 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-[#07407f]">
         <Linkedin className="w-3.5 h-3.5" aria-hidden="true" />
         LinkedIn
       </span>
@@ -120,7 +120,7 @@ function LinkedInCard({ post }: { post: BlogPost }) {
             Load the post from LinkedIn
           </button>
         )}
-        <Link href={`/blog/${post.slug}`} className="text-center sm:text-left py-2 text-emerald-deep underline underline-offset-4 hover:text-gold-warm">
+        <Link href={`/blog/${post.slug}`} className="text-center sm:text-left py-2 text-emerald-deep underline underline-offset-4 hover:text-gold-ink">
           Or read it here on my site
         </Link>
       </div>
@@ -147,14 +147,14 @@ export default function Blog() {
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container text-center">
-          <GlassCard variant="light" className="p-8 md:p-12 max-w-3xl mx-auto">
+          <GlassCard variant="medium" className="p-8 md:p-12 max-w-3xl mx-auto">
             <motion.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
+              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
             >
-              Writings
+              From Rye Cordon
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
@@ -163,7 +163,7 @@ export default function Blog() {
               className="text-3xl md:text-5xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Field Notes
+              Writings
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}
@@ -196,8 +196,8 @@ export default function Blog() {
             <GlassCard variant="light" className="p-5 md:p-6">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#0A66C2]/15 flex items-center justify-center shrink-0">
-                    <Linkedin className="w-5 h-5 text-[#0A66C2]" />
+                  <div className="w-10 h-10 rounded-lg bg-[#07407f]/15 flex items-center justify-center shrink-0">
+                    <Linkedin className="w-5 h-5 text-[#07407f]" />
                   </div>
                   <div>
                     <h2
@@ -215,7 +215,7 @@ export default function Blog() {
                   <Button asChild
                       size="sm"
                       variant="outline"
-                      className="border-[#0A66C2]/40 text-[#0A66C2] hover:bg-[#0A66C2] hover:text-white text-xs"
+                      className="border-[#07407f]/40 text-[#07407f] hover:bg-[#07407f] hover:text-white text-xs"
                     >
                     <a
                     href="https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/"
@@ -278,8 +278,8 @@ export default function Blog() {
                       )}
                       <div className="p-5 flex flex-col h-full">
                         <div className="flex items-center gap-2 mb-2">
-                          <Linkedin className="w-3.5 h-3.5 text-[#0A66C2]" />
-                          <span className="text-foreground/60 text-sm">
+                          <Linkedin className="w-3.5 h-3.5 text-[#07407f]" />
+                          <span className="text-foreground/70 text-sm">
                             {new Date(post.date).toLocaleDateString("en-US", {
                               timeZone: "UTC",
                               year: "numeric",
@@ -287,12 +287,12 @@ export default function Blog() {
                               day: "numeric",
                             })}
                           </span>
-                          <span className="text-foreground/50">|</span>
-                          <Clock className="w-3.5 h-3.5 text-foreground/60" />
-                          <span className="text-foreground/60 text-sm">{getReadingTime(post.content)} min</span>
+                          <span className="text-foreground/50" aria-hidden="true">|</span>
+                          <Clock className="w-3.5 h-3.5 text-foreground/70" />
+                          <span className="text-foreground/70 text-sm">{getReadingTime(post.content)} min</span>
                         </div>
                         <h3
-                          className="text-base text-emerald-deep mb-2 group-hover:text-gold-warm transition-colors line-clamp-2"
+                          className="text-base text-emerald-deep mb-2 group-hover:text-gold-ink transition-colors line-clamp-2"
                           style={{ fontFamily: "'DM Serif Display', serif" }}
                         >
                           {post.title}
@@ -300,7 +300,7 @@ export default function Blog() {
                         <p className="text-foreground/75 leading-relaxed flex-1 line-clamp-3">
                           {post.excerpt}
                         </p>
-                        <div className="mt-3 flex items-center gap-1 text-[#0A66C2] text-xs font-medium group-hover:text-gold-warm transition-colors">
+                        <div className="mt-3 flex items-center gap-1 text-[#07407f] text-xs font-medium group-hover:text-gold-ink transition-colors">
                           Read <ArrowRight className="w-3 h-3" />
                         </div>
                       </div>
@@ -405,11 +405,11 @@ export default function Blog() {
                     )}
                     <div className="p-6 flex-1 flex flex-col h-full">
                       <div className="flex items-center gap-2 mb-3">
-                        <span className="text-gold-warm text-sm font-semibold uppercase tracking-wider">
+                        <span className="text-gold-ink text-sm font-semibold uppercase tracking-wider">
                           {post.category.replace(/-/g, " ")}
                         </span>
                         <span className="text-foreground/50">·</span>
-                        <span className="text-foreground/60 text-sm">
+                        <span className="text-foreground/70 text-sm">
                           {new Date(post.date).toLocaleDateString("en-US", {
                             timeZone: "UTC",
                             year: "numeric",
@@ -417,13 +417,13 @@ export default function Blog() {
                           })}
                         </span>
                         <span className="text-foreground/50">·</span>
-                        <span className="text-foreground/60 text-sm flex items-center gap-1">
+                        <span className="text-foreground/70 text-sm flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" />
                           {getReadingTime(post.content)} min read
                         </span>
                       </div>
                       <h3
-                        className="text-lg text-emerald-deep mb-3 group-hover:text-gold-warm transition-colors line-clamp-2"
+                        className="text-lg text-emerald-deep mb-3 group-hover:text-gold-ink transition-colors line-clamp-2"
                         style={{ fontFamily: "'DM Serif Display', serif" }}
                       >
                         {post.title}
@@ -432,10 +432,10 @@ export default function Blog() {
                         {post.excerpt}
                       </p>
                       <div className="mt-4 flex items-center justify-between">
-                        <span className="text-sm text-foreground/60 capitalize">
+                        <span className="text-sm text-foreground/70 capitalize">
                           via {post.source}
                         </span>
-                        <span className="flex items-center gap-1 text-emerald-deep text-sm font-medium group-hover:text-gold-warm transition-colors">
+                        <span className="flex items-center gap-1 text-emerald-deep text-sm font-medium group-hover:text-gold-ink transition-colors">
                           Read <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>

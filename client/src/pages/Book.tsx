@@ -44,21 +44,21 @@ function DownloadGate() {
         <div className="flex items-center justify-center gap-2 text-emerald-deep mb-5">
           <CheckCircle className="w-5 h-5 text-gold-warm" />
           <p className="font-medium">
-            Sent. Check your inbox, and welcome to the NeighborGood.
+            You are on the list. The PDFs are right here to keep.
           </p>
         </div>
         <div className="space-y-4">
           <a href={BOOK_CHILDRENS} target="_blank" rel="noopener noreferrer" className="block group">
-            <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-warm/5 transition-all">
+            <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-ink/5 transition-all">
               <div className="flex items-start gap-4">
                 <div className="w-12 h-12 rounded-full bg-gold-warm/15 flex items-center justify-center shrink-0">
                   <Sparkles className="w-6 h-6 text-gold-warm" />
                 </div>
                 <div>
-                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
+                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
                     Illustrated edition
                   </h4>
-                  <p className="text-gold-warm text-xs font-medium mt-2 flex items-center gap-1">
+                  <p className="text-gold-ink text-xs font-medium mt-2 flex items-center gap-1">
                     <Download className="w-3.5 h-3.5" /> 44 pages, illustrated PDF
                   </p>
                 </div>
@@ -72,7 +72,7 @@ function DownloadGate() {
                   <BookMarked className="w-6 h-6 text-emerald-deep" />
                 </div>
                 <div>
-                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
+                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
                     Complete edition
                   </h4>
                   <p className="text-emerald-deep text-xs font-medium mt-2 flex items-center gap-1">
@@ -103,7 +103,8 @@ function DownloadGate() {
       </h3>
       <p className="text-foreground/70 text-center mb-5">
         The whole book is free to read right here, no email needed. If you want
-        the PDFs to keep or print, drop your address and they are yours.
+        the PDFs to keep or print, drop your address and they are yours, and you join
+        my infrequent letters.
       </p>
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1">
@@ -128,7 +129,7 @@ function DownloadGate() {
       </div>
       {subscribe.isError && (
         <p className="text-red-700 text-sm mt-2 text-center">
-          That didn't go through. Check the email and try again.
+          That did not go through. The whole book is still free to read right here.
         </p>
       )}
     </form>
@@ -146,7 +147,7 @@ export default function Book() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
+              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
             >
               The Books
             </motion.p>
@@ -237,7 +238,7 @@ export default function Book() {
                         <span className="text-foreground/75 text-sm">
                           {edition.spreads.length} chapters · {readingMinutes(edition)} min
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-emerald-deep font-semibold group-hover:text-gold-warm">
+                        <span className="inline-flex items-center gap-1.5 text-emerald-deep font-semibold group-hover:text-gold-ink">
                           Read it
                           <ArrowRight className="w-4 h-4" />
                         </span>
@@ -275,7 +276,8 @@ export default function Book() {
           </div>
 
           <p className="text-center mt-8 text-sm"><span className="inline-block px-4 py-1.5 rounded-full bg-[#24261d]/75 text-cream">
-            More days are being written. The Quest invites you to write your own.
+            More days are being written. Want to write one?{" "}
+            <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">Write to me</Link>.
           </span></p>
         </div>
       </section>
