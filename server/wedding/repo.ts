@@ -7,6 +7,7 @@
  * lookups are brought in step, so a replaced link stops opening anything.
  */
 
+import { StepError } from "../../shared/wedding/steps";
 import type { DocName, Docs, Shared } from "../../shared/wedding/types";
 import {
   docPath,
@@ -27,6 +28,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const DELETE_AFTER_DAYS = 3;
 export const IDLE_DELETE_DAYS = 60;
 const CACHE_MAX = 500;
+/**
+ * Fix-S (QA2-04): a design's five documents together, as stored. Measured 2026-12-05: the sample design is 43 KB;
+ * every count at its limit with the sample's kind of words is 2.7 MB; the circle's whole share of every list with
+ * the longest words it may send is 5.4 MB. A change that grows a design past its ceiling is refused "full"; a change
+ * that shrinks it always goes through, so a design over the line can always be cleared.
+ */
+export const DESIGN_MAX_BYTES = 8_000_000;
+/** the ceiling for a change the circle makes, so the partners keep room of their own above it */
+export const CIRCLE_MAX_BYTES = 6_000_000;
+/** the documents kept in memory, in all; the oldest go first */
+const CACHE_BYTES = 256_000_000;
 
 export interface MutateResult<T> {
   docs: Docs;
@@ -36,6 +48,9 @@ export interface MutateResult<T> {
 
 export class WeddingRepo {
   private cache = new Map<string, Docs>();
+  /** Fix-S: each cached design's documents in bytes, as stored */
+  private sizes = new Map<string, Record<DocName, number>>();
+  private cacheBytes = 0;
   private queues = new Map<string, Promise<unknown>>();
   private emailQueue: Promise<unknown> = Promise.resolve();
   /** the commons sets this: a shared design takes its public copy with it when it is deleted, whichever way it goes */
@@ -60,14 +75,25 @@ export class WeddingRepo {
     return next;
   }
 
-  private remember(wid: string, docs: Docs) {
-    this.cache.delete(wid);
+  private remember(wid: string, docs: Docs, sizes?: Record<DocName, number>) {
+    this.forget(wid);
+    const sz = sizes ?? sizesOf(docs);
     this.cache.set(wid, docs);
-    while (this.cache.size > CACHE_MAX) {
+    this.sizes.set(wid, sz);
+    this.cacheBytes += sumOf(sz);
+    while (this.cache.size > CACHE_MAX || this.cacheBytes > CACHE_BYTES) {
       const oldest = this.cache.keys().next().value;
-      if (oldest === undefined || this.queues.has(oldest)) break;
-      this.cache.delete(oldest);
+      if (oldest === undefined || oldest === wid || this.queues.has(oldest)) break;
+      this.forget(oldest);
     }
+  }
+
+  /** take a design out of the memory cache (it is read fresh next time) */
+  private forget(wid: string) {
+    const sz = this.sizes.get(wid);
+    if (sz) this.cacheBytes -= sumOf(sz);
+    this.sizes.delete(wid);
+    this.cache.delete(wid);
   }
 
   private async read(wid: string): Promise<Docs | null> {
@@ -79,7 +105,7 @@ export class WeddingRepo {
       const [plan, circle, day, after, priv] = parts.map((p) => JSON.parse(p as string));
       const docs = { plan, circle, day, after, priv } as Docs;
       if (docs.plan?.id !== wid) return null;
-      this.remember(wid, docs);
+      this.remember(wid, docs, Object.fromEntries(DOC_NAMES.map((n, i) => [n, Buffer.byteLength(parts[i] as string)])) as Record<DocName, number>);
       return docs;
     } catch {
       return null;
@@ -118,7 +144,7 @@ export class WeddingRepo {
    * ones with the list of what changed. It may throw to refuse. Returns null
    * when the wedding is gone.
    */
-  mutate<T>(wid: string, fn: (docs: Docs) => MutateResult<T>): Promise<MutateResult<T> | null> {
+  mutate<T>(wid: string, fn: (docs: Docs) => MutateResult<T>, opts: { maxBytes?: number } = {}): Promise<MutateResult<T> | null> {
     return this.enqueue(wid, async () => {
       const before = await this.read(wid);
       if (!before) return null;
@@ -127,21 +153,30 @@ export class WeddingRepo {
         return null;
       }
       const out = fn(before);
-      if (out.touched.length) await this.save(wid, before, out.docs, out.touched);
+      if (out.touched.length) {
+        // Fix-S (QA2-04): each touched document is written as this text; a change that grows the design past its ceiling is refused
+        const text = new Map(out.touched.map((n) => [n, JSON.stringify(out.docs[n])] as const));
+        const was = this.sizes.get(wid) ?? sizesOf(before);
+        const sizes = { ...was };
+        for (const [n, t] of Array.from(text)) sizes[n] = Buffer.byteLength(t);
+        const total = sumOf(sizes);
+        if (total > (opts.maxBytes ?? DESIGN_MAX_BYTES) && total > sumOf(was)) throw new StepError("full", "design");
+        await this.save(wid, before, out.docs, out.touched, text, sizes);
+      }
       return out;
     });
   }
 
-  private async save(wid: string, before: Docs, after: Docs, touched: DocName[]) {
+  private async save(wid: string, before: Docs, after: Docs, touched: DocName[], text?: Map<DocName, string>, sizes?: Record<DocName, number>) {
     try {
-      await Promise.all(touched.map((n) => this.store.put(docPath(wid, n), JSON.stringify(after[n]))));
+      await Promise.all(touched.map((n) => this.store.put(docPath(wid, n), text?.get(n) ?? JSON.stringify(after[n]))));
       if (touched.some((n) => n === "priv" || n === "circle" || n === "plan")) await this.syncKeys(before, after);
       if (touched.includes("priv")) await this.syncEmails(wid, before, after);
     } catch (e) {
-      this.cache.delete(wid); // read it fresh next time
+      this.forget(wid); // read it fresh next time
       throw e;
     }
-    this.remember(wid, after);
+    this.remember(wid, after, sizes);
   }
 
   /** put the key lookups the wedding should have, and take away the ones it should not */
@@ -236,7 +271,7 @@ export class WeddingRepo {
 
   private async removeNow(wid: string) {
     const docs = await this.read(wid);
-    this.cache.delete(wid);
+    this.forget(wid);
     // the public copy goes first: if it cannot be removed, nothing else is, and the delete is tried again
     if (docs?.plan.shared && this.onGone) await this.onGone(docs.plan.shared);
     // lane SEC3: and its copies in settlements, the same way: if they cannot be removed, nothing else is
@@ -278,3 +313,9 @@ export class WeddingRepo {
     return gone;
   }
 }
+
+/** Fix-S: each document of a design in bytes, as it is stored */
+function sizesOf(docs: Docs): Record<DocName, number> {
+  return Object.fromEntries(DOC_NAMES.map((n) => [n, Buffer.byteLength(JSON.stringify(docs[n]))])) as Record<DocName, number>;
+}
+const sumOf = (sz: Record<DocName, number>) => DOC_NAMES.reduce((a, n) => a + (sz[n] ?? 0), 0);

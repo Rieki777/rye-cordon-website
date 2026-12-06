@@ -18,7 +18,7 @@ import { circleOpen } from "../../shared/wedding/stages";
 import { stripHidden } from "../../shared/wedding/text";
 import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sha256hex, sidOf, type KeyKind } from "./keys";
-import { addressOf, createLimiter, type Bucket } from "./limits";
+import { addressOf, createByteBudget, createLimiter, type Bucket } from "./limits";
 import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
 import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neighbors";
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
@@ -29,7 +29,7 @@ import { mountReading, writerFromEnv, type ReadingWriter } from "./reading";
 import type { Outbound } from "./outbound";
 import { mountSettlements, type SettleHandle, type SettleOptions } from "./settlement";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
-import { WeddingRepo, type MutateResult } from "./repo";
+import { CIRCLE_MAX_BYTES, WeddingRepo, type MutateResult } from "./repo";
 import {
   clearSessionCookie,
   cookieName,
@@ -69,7 +69,16 @@ export interface WeddingOptions {
   /** lane 6b: who writes readings (tests give a fake; null means not set up), and the site's budget for it (tests) */
   reading?: ReadingWriter | null;
   readingOutbound?: Outbound;
+  /** Fix-S (QA2-07): bytes of photos and ground pictures one address may send in a day (tests) */
+  photoBytesPerDay?: number;
 }
+
+/**
+ * Fix-S (QA2-07): photos on notes and ground pictures, per address and day. A planting day on one Wi-Fi (the
+ * circle's 80 MB of photos, the partners' photos of the day, a ground picture or two) fits, and so does a couple
+ * bringing a whole album in on their first day; one address can no longer fill the store with fresh designs.
+ */
+export const PHOTO_BYTES_PER_DAY = 250_000_000;
 
 export interface WeddingHandle {
   repo: WeddingRepo;
@@ -196,6 +205,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   const mailer = opts.mailer ?? resendMailer;
   const repo = new WeddingRepo(store, now);
   const limiter = createLimiter(opts.limits, now);
+  const photoBytes = createByteBudget(opts.photoBytesPerDay ?? PHOTO_BYTES_PER_DAY, 24 * 60 * 60 * 1000, now);
   const pending = new Set<Promise<unknown>>();
 
   /* ---- is the store really usable? A broken bucket must never look healthy. ---- */
@@ -533,7 +543,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         photosBefore = photoIds(d);
         const a = applyStep(d, step, actor, ctx);
         return { docs: a.docs, touched: a.touched, result: a };
-      });
+      }, partner ? {} : { maxBytes: CIRCLE_MAX_BYTES });
       if (!out) throw new HttpError("closed");
       if (!partner) limiter.count("steps", circleBudget);
       const applied = out.result;
@@ -565,7 +575,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   mountDownload({ router, store, limiter, now, route, fail, auth });
 
   /* ---- photos kept with journal notes ---- */
-  const photos = mountPhotos({ router, store, now, limiter, route, fail, auth });
+  const photos = mountPhotos({ router, store, now, limiter, bytes: photoBytes, route, fail, auth });
 
   /* ---- the ground picture ---- */
   const picture = express.raw({ type: IMAGE_TYPES, limit: LIMITS.imageBytes });
@@ -592,6 +602,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       // and its true size must be the one declared: the picture can become public when the design is shared
       const clean = acceptImage(body, { w, h }, LIMITS.imagePx);
       if (!clean) return fail(res, "bad");
+      if (!photoBytes.take(addressOf(req), clean.body.length)) return fail(res, "slow-down");
 
       const id = nanoid(16);
       await repo.putGround(sess.wid, id, clean.body, clean.type);
@@ -734,7 +745,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     designOf: async (req) => (await auth(req)).sess.wid,
     route,
     fail,
-    over: (wid) => limiter.over("library", wid),
+    over: (wid, req) => limiter.over("libraryAddr", addressOf(req)) || limiter.over("library", wid),
   });
 
   /* ---- what the open data says about a place (Open-Meteo, RESOLVE), partners only ---- */
@@ -758,7 +769,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     },
     route,
     fail,
-    over: (wid) => limiter.over("place", wid),
+    over: (wid, req) => limiter.over("placeAddr", addressOf(req)) || limiter.over("place", wid),
   });
 
   /* ---- which wild neighbors GBIF has recorded near the design's pin, open to any role of a design ---- */
@@ -771,7 +782,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     },
     route,
     fail,
-    over: (wid) => limiter.over("neighbors", wid),
+    over: (wid, req) => limiter.over("neighborsAddr", addressOf(req)) || limiter.over("neighbors", wid),
   });
 
   /* ---- settlements of many domains (lane SETTLE): their own routes, /api/w/settle and /api/space/settlements, mounted before the commons' catch-all ---- */
