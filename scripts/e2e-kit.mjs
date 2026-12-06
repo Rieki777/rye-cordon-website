@@ -290,7 +290,7 @@ export const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" }) {
   await page.goto(`${BASE}/w/new?way=${way}`);
   // the button rests for its first seconds ("Getting ready"): its Begin name only shows once it works
-  const begin = page.getByRole("button", { name: /Begin, and invite my beloved/ });
+  const begin = page.getByRole("button", { name: /Begin, and invite your beloved/ });
   await restThenBegin(page, "Getting ready", /^Begin, and invite/);
   if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
   if (b) await press(page, page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: b, exact: true }));

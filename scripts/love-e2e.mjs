@@ -109,7 +109,7 @@ async function enterBirth(page, { date, time, town, solo = false }) {
   const first = form.getByRole("list", { name: "Matching towns" }).getByRole("button").first();
   await first.waitFor({ timeout: 8000 });
   await press(page, first);
-  await press(page, form.getByRole("button", { name: "Keep my birth details", exact: true }));
+  await press(page, form.getByRole("button", { name: "Save your birth details", exact: true }));
   const chart = charts.locator("[data-chart]").first();
   const choose = charts.locator("[data-birth-choose]");
   await chart.or(choose).first().waitFor({ timeout: 20000 });
@@ -492,7 +492,7 @@ if (ca && cb) {
     const said = await panel.innerText();
     must(/Ben is an? /.test(said), "Ben's chart is not said of Ben");
     must((await panel.locator("[data-birth-form]").count()) === 0, "a form on Ben's side");
-    must((await panel.getByRole("button", { name: "Remove my birth details" }).count()) === 0, "a remove button on Ben's side");
+    must((await panel.getByRole("button", { name: "Remove your birth details" }).count()) === 0, "a remove button on Ben's side");
     await shot(pa, "their-chart", panel);
     await scan(pa, "desktop their chart");
   });
@@ -538,8 +538,8 @@ await check("one person designing land alone reads their own chart, worded for o
   await pl.getByRole("radiogroup", { name: "Where would you like to begin?" }).waitFor();
   await pl.getByLabel(/call this land/i).fill("Hill Field");
   await pl.getByLabel("Your name, if you like", { exact: true }).fill("Cai");
-  await beginReady(pl, /^Begin my design/);
-  await press(pl, pl.getByRole("button", { name: /^Begin my design/ }));
+  await beginReady(pl, /^Begin your design/);
+  await press(pl, pl.getByRole("button", { name: /^Begin your design/ }));
   await pl.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(pl);
   must(await keepLink(pl, 15000), "the new design's first screen never showed (no private link card)");

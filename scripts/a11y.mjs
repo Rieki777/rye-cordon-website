@@ -102,7 +102,7 @@ async function hectare(width) {
     await page.goto(`${BASE}/w/new?way=land`, { waitUntil: "load", timeout: 60000 });
     await page.getByRole("radio", { name: /A full hectare/ }).click();
     await page.getByLabel(/call this land/i).fill("Accessibility Field");
-    await begin(page, "^Begin my design");
+    await begin(page, "^Begin your design");
     await page.waitForURL(/\/w\/[^/]+\/(place|design)/, { timeout: 30000 });
     sid = sidOf(page);
     await page.goto(`${BASE}/w/${sid}/design`, { waitUntil: "load", timeout: 60000 });
@@ -340,7 +340,7 @@ async function wedding(width) {
     await form.getByLabel("Birth time", { exact: true }).fill("07:30");
     await form.getByRole("button", { name: "Pick the time zone myself", exact: true }).click();
     await form.getByLabel("Time zone", { exact: true }).selectOption("Europe/Lisbon");
-    await form.getByRole("button", { name: "Keep my birth details", exact: true }).click();
+    await form.getByRole("button", { name: "Save your birth details", exact: true }).click();
     const chart = page.locator("[data-love-charts] [data-chart]").first();
     const choose = page.locator("[data-birth-choose]");
     await chart.or(choose).first().waitFor({ timeout: 30000 });

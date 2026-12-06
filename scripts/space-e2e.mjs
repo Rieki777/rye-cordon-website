@@ -89,8 +89,8 @@ async function beginLand(page, { name, nameA, starter }) {
   await page.getByLabel(/call this land/i).fill(name);
   await page.getByLabel("Your name, if you like", { exact: true }).fill(nameA);
   if (starter) await press(page, page.getByRole("radio", { name: starter }));
-  await beginReady(page, /^Begin my design/); // the Begin button rests for 6 seconds (a form sent sooner is treated as a bot)
-  await press(page, page.getByRole("button", { name: /^Begin my design/ }));
+  await beginReady(page, /^Begin your design/); // the Begin button rests for 6 seconds (a form sent sooner is treated as a bot)
+  await press(page, page.getByRole("button", { name: /^Begin your design/ }));
   await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(page);
   // a new design's first screen carries "This is your private link": only "Done, it is kept" closes it
@@ -1297,8 +1297,8 @@ async function hectare() {
     await p.waitForURL(/\/w\/new\?way=land&from=/, { timeout: 10000 });
     await p.getByText(/Starting from Willow Hectare food forest/).waitFor();
     await p.getByLabel(/call this land/i).fill("My own hectare");
-    await beginReady(p, /^Begin my design/);
-    await press(p, p.getByRole("button", { name: /^Begin my design/ }));
+    await beginReady(p, /^Begin your design/);
+    await press(p, p.getByRole("button", { name: /^Begin your design/ }));
     await p.waitForURL(/\/w\/[^/]+\/design/, { timeout: 30000 });
     await ready(p);
     const rsid = sidOf(p);
@@ -1651,7 +1651,7 @@ async function pot() {
     await pg.getByLabel("The day", { exact: true }).fill("2026-11-01");
     await pg.getByLabel("What I noticed", { exact: true }).fill("The light came in low and gold.");
     await pg.getByLabel("Slept there under the stars").check();
-    await press(pg, pg.getByRole("button", { name: "Keep this visit", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Save this visit", exact: true }));
     const visits = pg.getByRole("list", { name: "Your visits, oldest first" });
     await visits.waitFor();
     must(/November 1, 2026|1 November 2026|Sunday, November 1/i.test(await visits.innerText()), `the visit says: ${await visits.innerText()}`);

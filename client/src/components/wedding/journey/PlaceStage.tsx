@@ -168,7 +168,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
           />
           <Check label="Slept there under the stars" checked={night} onChange={(e) => setNight(e.target.checked)} />
           <ButtonRow className="mt-3">
-            <Button type="submit">Keep this visit</Button>
+            <Button type="submit">Save this visit</Button>
             <Button variant="quiet" onClick={() => setOpen(false)}>
               Not now
             </Button>

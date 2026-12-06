@@ -47,7 +47,7 @@ export const DOOR = {
   eyebrow: "Part of Space of Love",
   title: "The wedding rite",
   lead: "In the books I love most, a wedding takes a year. Two people find their land, design it down to the last apple tree, and at dawn everyone they love plants it with them. The trees are the vow. I built this so any couple can walk that year.",
-  begin: "Begin our wedding",
+  begin: "Begin your wedding",
   sample: "Walk through a sample wedding",
   stepsTitle: "the year, in seven steps",
   steps: [
@@ -493,7 +493,7 @@ export const KINFOLK = {
     lead: "In the books, Anastasia says the most a parent can give a child is a small motherland: a piece of land that is theirs. She asks that it be said to them plainly. Say who this land is for, in your own words. Only the people designing this land read it here.",
     label: "This land is for",
     save: "Save",
-    clear: "Take it out",
+    clear: "Remove",
     empty: "Nothing said yet.",
   },
   names: {
@@ -616,24 +616,24 @@ export const SPACE = {
   ways: [
     {
       id: "wedding",
-      title: "We are planning our wedding",
+      title: "Planning a wedding",
       text: "The whole rite, over a year: the land, the design, your elders, the circle of people who will plant with you, and the dawn.",
       href: "/w/new?way=wedding",
     },
     {
       id: "together",
-      title: "We are already together, and ready to marry a land",
+      title: "Already together, and ready to marry a land",
       text: "You chose each other long ago. Now choose a place, design it side by side, and say your words to it.",
       href: "/w/new?way=together",
     },
     {
       id: "land",
-      title: "I am designing a piece of land",
+      title: "Designing a piece of land",
       text: "Just the map: your land, your plants and your water. One person can begin alone, and ask someone to design with you whenever you like.",
       href: "/w/new?way=land",
     },
   ] as { id: "wedding" | "together" | "land"; title: string; text: string; href: string }[],
-  open: "Open my design",
+  open: "Open your design",
   openNote: "Use the private link you were given when you began.",
   sample: "Walk through a sample",
   sampleNote: "A whole wedding, already begun. Nothing you do there is saved.",
@@ -658,7 +658,7 @@ export const SPACE = {
 /** The first page of a new design, for each way in. */
 export const NEW_WAY = {
   wedding: {
-    eyebrow: "Our wedding, the first page",
+    eyebrow: "Your wedding, the first page",
     hint: "This is for adults planning their own wedding.",
   },
   together: {
@@ -668,7 +668,7 @@ export const NEW_WAY = {
     hand: "The years you already share are reason enough to marry a land.",
     madeTitle: "You have begun.",
     madeLead: "Your Space of Love now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved.",
-    begin: "Begin, and invite my beloved",
+    begin: "Begin, and invite your beloved",
     hint: "This is for adults marrying a land together.",
     inviteShare: "Come and design our land with me.",
     inviteNote: "It works once. The first person to open it becomes your beloved in this design.",
@@ -681,7 +681,7 @@ export const NEW_WAY = {
     landLabel: "What do you call this land?",
     landHint: "A few words is plenty.",
     nameLabel: "Your name, if you like",
-    begin: "Begin my design",
+    begin: "Begin your design",
     hint: "You get a private link, like a house key. You can always find it again in Settings. When you are ready, you can ask someone to design with you.",
   },
 };
@@ -920,8 +920,8 @@ export const WHO_MEET = {
   label: "What I hope to share, and what I hope someone hopes for",
   hint: "Write what you would want to say in one of those long talks.",
   privacy: "This is kept in your design and never shown on a page to anyone else. If you give someone a link for other eyes, keep in mind that it opens the design.",
-  save: "Keep this",
-  clear: "Take it out",
+  save: "Save",
+  clear: "Remove",
   kept: "Kept.",
 };
 

@@ -552,7 +552,7 @@ function NewInner() {
         </div>
         <ButtonRow className="mt-4">
           <Button type="submit" size="large" disabled={!ready || busy || shared.state === "loading"}>
-            {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite my beloved"}
+            {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite your beloved"}
           </Button>
         </ButtonRow>
         <p className="wr-hint mt-2" role="status" aria-live="polite">

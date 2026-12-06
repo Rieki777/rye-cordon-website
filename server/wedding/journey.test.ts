@@ -243,9 +243,9 @@ describe("Space of Love, the app's home", () => {
     expect(html).toMatch(/href="\/w\/new\?way=land"/);
     for (const w of SPACE.ways) expect(html).toContain(w.title);
     expect(SPACE.ways.map((w) => w.title)).toEqual([
-      "We are planning our wedding",
-      "We are already together, and ready to marry a land",
-      "I am designing a piece of land",
+      "Planning a wedding",
+      "Already together, and ready to marry a land",
+      "Designing a piece of land",
     ]);
     expect(SPACE.ways[2].text).toContain("One person can begin alone");
   });

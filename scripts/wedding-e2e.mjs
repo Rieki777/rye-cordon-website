@@ -562,7 +562,7 @@ async function weddingX() {
     const first = form.getByRole("list", { name: "Matching towns" }).getByRole("button").first();
     await first.waitFor({ timeout: 8000 });
     await press(pa, first);
-    await press(pa, form.getByRole("button", { name: "Keep my birth details", exact: true }));
+    await press(pa, form.getByRole("button", { name: "Save your birth details", exact: true }));
     // a time close to a change of line asks which window it was: take the first one
     const chart = charts.locator("[data-chart]").first();
     const choose = charts.locator("[data-birth-choose]");
@@ -571,7 +571,7 @@ async function weddingX() {
     await chart.waitFor({ timeout: 20000 });
     const said = await charts.innerText();
     must(/Gene Keys/.test(said) && /Human Design/.test(said), "the chart does not name Human Design and the Gene Keys");
-    for (const b of ["Change my birth details", "Remove my birth details"]) await charts.getByRole("button", { name: b, exact: true }).waitFor();
+    for (const b of ["Change your birth details", "Remove your birth details"]) await charts.getByRole("button", { name: b, exact: true }).waitFor();
     const v = await mine(pa);
     must(v.plan.couple.love?.birth?.a?.date === "1984-03-12" && v.plan.couple.love.birth.a.zone, "the server does not hold the birth details of the first partner");
     must(!v.plan.couple.love.birth.b, "the other partner's birth details were set by the first partner");
@@ -1236,12 +1236,12 @@ async function landDesigner(opts, label) {
   const landOf = async () => (await viewOf(ctx, sid)).plan.land;
 
   /* ---- the Space of Love home ---- */
-  await check("/space: three ways in, Open my design, a sample, and the Space of Love tab in the nav", pg, async () => {
+  await check("/space: three ways in, Open your design, a sample, and the Space of Love tab in the nav", pg, async () => {
     await pg.goto(`${BASE}/space`);
     await pg.getByRole("heading", { level: 1, name: "Space of Love" }).waitFor();
     const hrefs = await pg.locator("#ways a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     must(JSON.stringify(hrefs) === JSON.stringify(["/w/new?way=wedding", "/w/new?way=together", "/w/new?way=land"]), `the three ways in link to ${JSON.stringify(hrefs)}`);
-    must((await pg.getByRole("link", { name: "Open my design", exact: true }).getAttribute("href")) === "/w", "Open my design does not go to /w");
+    must((await pg.getByRole("link", { name: "Open your design", exact: true }).getAttribute("href")) === "/w", "Open your design does not go to /w");
     const sample = await pg.getByRole("link", { name: /sample/i }).first().getAttribute("href");
     must(/^\/games\/wedding\/sample/.test(sample ?? ""), `the sample link goes to ${sample}`);
     must((await pg.locator("a[href='/space']").count()) > 0, "the site nav has no Space of Love tab");
@@ -1254,8 +1254,8 @@ async function landDesigner(opts, label) {
     await press(pg, pg.locator("#ways a[href='/w/new?way=land']"));
     await pg.waitForURL(/\/w\/new\?way=land/);
     // the Begin button rests for its first 6 seconds ("Getting your land ready"), then works
-    await restThenBegin(pg, "Getting your land ready", /^Begin my design/);
-    await pg.getByRole("button", { name: /^Begin my design/ }).waitFor();
+    await restThenBegin(pg, "Getting your land ready", /^Begin your design/);
+    await pg.getByRole("button", { name: /^Begin your design/ }).waitFor();
     must((await pg.getByRole("group", { name: "You are" }).count()) === 0, "the land form asks God or Goddess, which a land design does not need");
     await axeScan(pg, "/w/new?way=land", width);
   });
@@ -1264,8 +1264,8 @@ async function landDesigner(opts, label) {
   await check("begin a land design: its name and mine, then straight to the land", pg, async () => {
     await pg.getByLabel(/call this land/i).fill(phone ? "Heron Field" : "Willow Bend");
     await pg.getByLabel("Your name, if you like", { exact: true }).fill(phone ? "Ife" : "Asha");
-    await beginReady(pg, /^Begin my design/);
-    await press(pg, pg.getByRole("button", { name: /^Begin my design/ }));
+    await beginReady(pg, /^Begin your design/);
+    await press(pg, pg.getByRole("button", { name: /^Begin your design/ }));
     await pg.waitForURL(/\/w\/[^/]+\/place/);
     await ready(pg);
     sid = sidOf(pg);

@@ -3,7 +3,7 @@
  * Which of my designs? (lane SETTLE). The designs this phone holds as their
  * partner, the same list as "Your designs on this device" on /space, are
  * offered by name; any other can be opened here with its private link, the
- * way "Open my design" opens one, and joins that same list from then on. A
+ * way "Open your design" opens one, and joins that same list from then on. A
  * link that opens a design for someone else (an elder, a guest) is refused:
  * only a design's own partners act for it. When nothing is chosen yet, the
  * design the settlement was begun from (`prefer`), or the only design there
