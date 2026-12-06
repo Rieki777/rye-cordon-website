@@ -869,6 +869,9 @@ export async function finish(title) {
   await browser.close();
   const secs = ((Date.now() - t0) / 1000).toFixed(0);
   console.log(`The clipping check measured ${clipStats.buttons} buttons and links on ${clipStats.screens} screens (fewest on one screen: ${clipStats.screens ? clipStats.fewest : 0}).`);
+  // a run that ran no check at all (a lane that stopped before its first, a filter that matched nothing, a server that
+  // never answered) tested nothing: it fails, loud, rather than passing as "0 checks passed"
+  if (!failed.length && passed === 0) failed.push({ scope: "script", name: "the run itself", url: "", msg: "no check ran at all" });
   if (failed.length) {
     console.error(`\n${title}: ${failed.length} failed, ${passed} passed, in ${secs}s. Screenshots are in e2e-failures/.`);
     for (const f of failed) console.error(`  - [${f.scope}] ${f.name}\n      ${f.url}\n      ${f.msg.replace(/\n/g, "\n      ")}`);
