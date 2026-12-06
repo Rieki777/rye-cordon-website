@@ -1,6 +1,8 @@
 # Worktree cleanup, December 2026: the list
 
-## Second pass (R-31), measured 2026-12-06 20:51 UTC
+## Second pass (R-31): done 2026-12-06 21:27 UTC on Rye's yes; every ASK row removed, one empty `jovial-ritchie` folder left held open by a process; C: free 41.3 to 52.5 GB.
+
+Measured 2026-12-06 20:51 UTC
 
 Rye: [also as a rule lets clean up old worktrees.] 19 worktrees were registered at the time of measuring. Already done without asking, because they were the coordinator's own finished work: the ten archived lane worktrees from this round, and the scratch worktree `revert70`.
 
