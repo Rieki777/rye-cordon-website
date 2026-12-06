@@ -45,9 +45,10 @@ const FILES: Record<string, { type: string; body: Uint8Array }> = {
   "multiplayer/legacy/real.jpg": { type: "image/jpeg", body: bytes([0xff, 0xd8, 0xff, 0xe0], "JFIF-and-the-rest") },
 };
 const fakeClient = {
-  async send(cmd: { input: { Key: string; Range?: string } }) {
+  async send(cmd: { input: { Key: string; Range?: string }; constructor: { name: string } }) {
     const f = FILES[cmd.input.Key];
     if (!f) throw Object.assign(new Error("none"), { name: "NoSuchKey" });
+    if (cmd.constructor.name === "HeadObjectCommand") return { ContentType: f.type, ContentLength: f.body.length };
     let body = f.body;
     let contentRange: string | undefined;
     const r = cmd.input.Range?.match(/^bytes=(\d*)-(\d*)$/);
@@ -107,6 +108,7 @@ describe("GET /storage", () => {
   it("says so when the bytes asked for are past the end", async () => {
     const res = await fetch(`${base}/storage/multiplayer/legacy/doc.pdf`, { headers: { Range: "bytes=9999-" } });
     expect(res.status).toBe(416);
+    expect(res.headers.get("content-range")).toBe(`bytes */${FILES["multiplayer/legacy/doc.pdf"].body.length}`);
   });
 
   it("serves a WebP file stored under a .jpg name as image/webp, and a real JPEG as image/jpeg", async () => {

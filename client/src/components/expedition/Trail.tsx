@@ -320,7 +320,7 @@ export const LEGEND = [
 export function Legend({ className = "" }: { className?: string }) {
   return (
     <aside className={`ex-card ex-legend ${className}`} aria-label="Map legend">
-      <p className="mpe-mono text-[0.7rem] mb-3">Legend</p>
+      <p className="mpe-mono text-[0.75rem] mb-3">Legend</p>
       <ul className="grid gap-2.5 text-[0.95rem] leading-snug">
         {LEGEND.map((l) => (
           <li key={l.t} className="flex gap-2.5 items-center">

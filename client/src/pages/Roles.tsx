@@ -32,7 +32,7 @@ export default function Roles() {
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <section className="ex-card fj-ruled md:max-w-[860px] !pt-9" aria-labelledby="roles-title">
-            <p className="mpe-mono text-[0.72rem] mb-4" style={{ color: "var(--teal)" }}>
+            <p className="mpe-mono text-[0.75rem] mb-4" style={{ color: "var(--teal)" }}>
               The roles board · every game I'm building
             </p>
             <h1 id="roles-title" className="mpe-display text-[2.8rem] leading-[0.98] sm:text-6xl md:text-7xl">
