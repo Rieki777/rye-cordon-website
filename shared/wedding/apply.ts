@@ -1359,6 +1359,16 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     const wasOpen = new Set(docs.plan.items.filter((i) => i.role === "healing" && i.gift.open).map((i) => i.id));
     if (out.plan.items.some((i) => i.role === "healing" && i.gift.open && !wasOpen.has(i.id))) throw new StepError("not-allowed", "healing-whole");
   }
+  // nor may a step leave one held by someone bringing it: a thing a guest is bringing (an offer placed on a thing is a claim
+  // on it) does not become one, whether its gift is closed in the same step or before. Only what one already held is let be
+  if (changed.has("plan") || changed.has("circle")) {
+    const healingNow = new Set(out.plan.items.filter((i) => i.role === "healing").map((i) => i.id));
+    if (healingNow.size) {
+      const before = new Set(docs.plan.items.filter((i) => i.role === "healing").map((i) => i.id));
+      const heldBefore = new Set(docs.circle.claims.filter((c) => isLive(c) && before.has(c.itemId)).map((c) => c.id));
+      if (out.circle.claims.some((c) => isLive(c) && healingNow.has(c.itemId) && !heldBefore.has(c.id))) throw new StepError("not-allowed", "healing-whole");
+    }
+  }
 
   const touched = Array.from(changed);
   for (const name of touched) out[name].v += 1;

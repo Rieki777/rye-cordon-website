@@ -323,7 +323,8 @@ describe("R-21: a healing whole is never a gift (made together on the day)", () 
     try {
       f();
     } catch (e) {
-      return e instanceof StepError && e.code === "not-allowed";
+      // the rule's own refusal, not any other that a step might meet first
+      return e instanceof StepError && e.message === "not-allowed: healing-whole";
     }
     return false;
   };
@@ -353,6 +354,26 @@ describe("R-21: a healing whole is never a gift (made together on the day)", () 
     expect(refused(() => run(offered.docs, { step: "offer.place", id: offered.id, itemId: it.id } as never, PA))).toBe(true);
     const opened = run(d1, { step: "gifts.openFirst" }, PA).docs;
     expect(opened.plan.items.find((i) => i.id === it.id)!.gift.open).toBe(false);
+  });
+  it("a thing a guest is bringing, or an offer was placed on, cannot become one: not with its gift closed in the same step, nor after", () => {
+    const { docs } = seededWedding();
+    const zone = itemIn({ role: "zone", label: "a meeting place", at: { x: 70, y: 30 }, area: { w: 6, h: 6 }, gift: { open: true } } as never);
+    const { docs: d1, it: z } = added(docs, zone);
+    const claimed = run(d1, { step: "claim.add", itemId: z.id, qty: 1, name: "Ana" }, GUEST).docs;
+    expect(refused(() => run(claimed, { step: "item.update", id: z.id, patch: { role: "healing", gift: { open: false } } }, PA))).toBe(true);
+    const closed = run(claimed, { step: "item.update", id: z.id, patch: { gift: { open: false } } }, PA).docs;
+    expect(refused(() => run(closed, { step: "item.update", id: z.id, patch: { role: "healing" } }, PA))).toBe(true);
+    // an offer placed on it holds it too
+    const offered = run(d1, { step: "offer.add", name: "Ana", text: "I could bring a spade" } as never, GUEST);
+    const placed = run(offered.docs, { step: "offer.place", id: offered.id, itemId: z.id } as never, PA).docs;
+    expect(refused(() => run(placed, { step: "item.update", id: z.id, patch: { role: "healing", gift: { open: false } } }, PA))).toBe(true);
+    // once what it made is let go, nobody is bringing it
+    const madeClaim = placed.circle.claims.find((c) => c.itemId === z.id && !c.releasedAt)!;
+    const letGo = run(placed, { step: "claim.release", id: madeClaim.id }, PA).docs;
+    expect(run(letGo, { step: "item.update", id: z.id, patch: { role: "healing", gift: { open: false } } }, PA).docs.plan.items.find((i) => i.id === z.id)!.role).toBe("healing");
+    // with nobody bringing it, it becomes one as before
+    const free = run(d1, { step: "item.update", id: z.id, patch: { role: "healing", gift: { open: false } } }, PA).docs;
+    expect(free.plan.items.find((i) => i.id === z.id)!.role).toBe("healing");
   });
   it("no view offers it as a gift, and on the day it stands with the places made that day", () => {
     const { docs, ids } = seededWedding();
