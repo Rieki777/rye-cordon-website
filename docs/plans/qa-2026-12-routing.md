@@ -70,9 +70,27 @@ Seam: Fix-S and PR 62 both change `shared/wedding/apply.ts` (Fix-S: the counts i
 | passed on | - | `/health` names the store; `/api/reel` lists views and likes | NOT: nothing private (the counts are shown on the Media page) |
 | passed on | - | a blog card title "ONC: A New Coin for a New Society: A Solution for UBI…" against his no-UBI-claim rule | ASK [default: leave his archive as it is] |
 
+## QA-3, accessibility and speed (0 high, 5 med, 11 low, 12 not measured)
+
+| Id | Sev | Finding | Verdict |
+|---|---|---|---|
+| QA3-01 | MED | on a phone a thing's panel covers the screen but focus and screen-reader order stay on the list behind it | HOLD for lane 4 (`plan/DetailSheet.tsx`, `ItemPanel.tsx`, `DesignStage.tsx`), after PR C |
+| QA3-02 | MED | the household's "Skip the map" link sits outside the zoomed map: focus lands on nothing visible | HOLD for lane 4 (`map/overlays.tsx`), after PR C |
+| QA3-03 | MED | gold and brown section labels at 1.9 to 3.8:1 on cream and on panels over paintings | FIX, Fix-W2 third PR (the uses on light grounds; a token change only if every use is measured) |
+| QA3-04 | LOW | 9 px tagline, 11 px nav buttons and eyebrows on every page | FIX, Fix-W2 third PR |
+| QA3-05 | LOW | Media page: five videos all named "Play ReGen Civics: Open Session"; 135 Tab stops and no way past | FIX, Fix-W2 third PR |
+| QA3-06 | LOW | the charts' tab bars ignore Home and End | FIX, Fix-W1 second PR (`love/Charts.tsx`, `love/Practice.tsx`, `pages/wedding/Library.tsx`) |
+| QA3-07 | LOW | "Skip the map" is 88 by 22 px | HOLD for lane 4 (`map/overlays.tsx`) |
+| QA3-08 | LOW | the sky ship's tag still moves under reduced motion | NOT: kept on purpose in `index.css`, finite and small |
+| QA3-S1 | MED | about 500 KB of Google Fonts, 8 families, on every page behind a blocking stylesheet | FIX, Fix-W2 PR 65 (to verify it covers all 8 families, not 2) |
+| QA3-S2 | MED | phone-class CPU: the home page blocks taps for about 4 times as long as on desktop | FIX, Fix-W2 third PR, measure first (`Home.tsx`, `ScrollPainting.tsx`, `DayArc.tsx`; `LiveGameStrip.tsx` is imported nowhere) |
+| QA3-S3 | LOW | layout shift of 0.10 on every text page: the footer shows during the loading fallback and drops away | FIX, Fix-W2 third PR (`client/src/App.tsx` joins its zone) |
+| QA3-S4 to S6 | LOW | home and Media load every blog post's text; Media pulls 1.1 MB of paintings; Story loads avatars at full size | FIX, Fix-W2 third PR |
+| QA3-S7 | LOW | designer first load 2 MB, five palette pictures of 118 to 144 KB | FIX, Fix-W2 third PR (the picture files only, no code in `plan/**`) |
+
 ## Not yet in
 
-- QA-3 (accessibility and speed): running. Found so far: `scripts/a11y.mjs` checks WCAG 2.1 only, drops moderate and minor, and covers no keyboard, no target size, no zoom, no print view.
+- `scripts/a11y.mjs` checks WCAG 2.1 only, drops moderate and minor, and covers no keyboard, no target size, no zoom, no print view (QA-3). A gap in the gates, not a defect a person meets: for the closing decision list.
 - Wave B (QA-5 to 7): waits for PR 64, PR 62 and PR C.
 
 ## Non-findings
