@@ -592,11 +592,17 @@ export async function restThenBegin(page, resting, beginRe, { mustRest = true } 
   // On a busy machine the page itself may take longer to come than the rest lasts (10 s was measured): then the form is
   // ready when it first shows, and its rest cannot be seen. Wait for either, with the file's 30 s budget; a check of the
   // rest itself (mustRest) still asks to see it, and a form begun only to get a design made (createWedding) does not.
-  const ready = (src) => [...document.querySelectorAll("button")].some((b) => new RegExp(src).test((b.textContent ?? "").trim()) && !b.disabled);
-  const seen = await Promise.race([
-    rest.waitFor({ timeout: 30000 }).then(() => "rest", () => null),
-    page.waitForFunction(ready, beginRe.source, { timeout: 30000, polling: 150 }).then(() => "ready", () => null),
-  ]);
+  // the working Begin, found by its accessible name with the pattern's own flags; a race that one side wins stops the other
+  const begin = page.getByRole("button", { name: beginRe });
+  let done = false;
+  const working = async () => {
+    for (const end = Date.now() + 30000; !done && Date.now() < end; await page.waitForTimeout(150)) {
+      if ((await begin.count()) && (await begin.first().isEnabled().catch(() => false))) return "ready";
+    }
+    return null;
+  };
+  const seen = await Promise.race([rest.waitFor({ timeout: 30000 }).then(() => "rest", () => null), working()]);
+  done = true;
   must(seen !== null, `neither "${resting}" nor a working Begin button came within 30 s`);
   if (seen === "rest") must(await rest.isDisabled(), `the "${resting}" button is not disabled while it rests`);
   else must(!mustRest, `the "${resting}" button was never seen: the form was already working when it first showed`);
