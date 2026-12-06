@@ -29,7 +29,7 @@ export const TROUBLE: Record<Trouble, string> = {
   full: "This design has as many of those as it can hold.",
   "has-claims": "Someone is already bringing this, so it has to stay for now.",
   bad: "Something in that did not fit. Have another look and try again.",
-  resting: "This design is resting for now. Nothing has been lost. Come back to the same link in a little while.",
+  resting: "This design is resting for now. Come back to the same link later.",
   closed: "This page has closed. Open your link again to come back in.",
   offline: "That did not reach me. Check your connection and try again in a moment.",
   "slow-down": "That was a lot at once. Give it a minute and try again.",
