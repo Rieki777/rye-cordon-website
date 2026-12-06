@@ -13,6 +13,7 @@ import { MiningCeiling, mineLane } from "../stations/11-mine/mine.ts";
 import { errorText } from "../shared/notify.ts";
 import { OrderBudgetReached } from "../shared/ledger.ts";
 import { getPiece } from "../shared/pieces.ts";
+import { noMaterials } from "../shared/review-source.ts";
 import { movePiece } from "../shared/status.ts";
 import { reopenAfterRevise } from "../stations/05-review/piece-review.ts";
 import { directPiece, reviseEdl, type DirectDeps, type FramePin } from "../stations/12-direct/director.ts";
@@ -84,6 +85,14 @@ export const reviseJob = (pieceId: string, fromVersion: number, payload: ReviseP
   payload: payload as unknown as Record<string, unknown>,
 });
 
+/** F5: whether the piece's current version has a video the room can approve (its master rendered). */
+async function hasVideo(ctx: Ctx, pieceId: string): Promise<boolean> {
+  const piece = await getPiece(ctx.deps.db, pieceId);
+  if (!piece) return false;
+  const m = await (ctx.deps.review ?? noMaterials).materials(ctx.deps.db, piece).catch(() => null);
+  return m ? m.master !== null : true;
+}
+
 export const directReviseSpec: JobSpec = {
   kind: "direct_revise",
   // M1 1.7: a piece in redo whose note is written gets its revise. A Redo still waiting on a voice
@@ -113,7 +122,7 @@ export const directReviseSpec: JobSpec = {
       } catch (err) {
         // Red team H5: Rye stopped the order at its budget, so his Redo isn't made; review reopens on the current version.
         if (err instanceof OrderBudgetReached && err.stopped && !payload.critic) {
-          await reopenAfterRevise(db, job.subject, { kind: "failed", error: "the order was stopped at its budget, so this Redo was not made" });
+          await reopenAfterRevise(db, job.subject, { kind: "failed", error: "the order was stopped at its budget, so this Redo was not made" }, new Date(), { video: await hasVideo(ctx, job.subject) });
           return { done: true };
         }
         throw err;
@@ -126,7 +135,9 @@ export const directReviseSpec: JobSpec = {
       if (res.ok) await movePiece(db, job.subject, "making", { redoNote: null, step: null });
       else {
         // No new version: review reopens on the current one, and Rye hears why (the card and the room show it too).
-        const gate = await reopenAfterRevise(db, job.subject, res.taken ? { kind: "taken" } : { kind: "failed", error: res.errors[0] ?? "no reason given" });
+        const gate = await reopenAfterRevise(db, job.subject, res.taken ? { kind: "taken" } : { kind: "failed", error: res.errors[0] ?? "no reason given" }, new Date(), {
+          video: await hasVideo(ctx, job.subject),
+        });
         const piece = gate ? await getPiece(db, job.subject) : null;
         if (piece?.lastError) {
           const [order] = await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, piece.orderId));

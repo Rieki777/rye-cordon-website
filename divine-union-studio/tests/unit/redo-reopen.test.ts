@@ -20,6 +20,8 @@ import { studioResponder } from "../helpers/fake-studio.ts";
 import { MemoryBlobStore } from "../helpers/fake-storage.ts";
 import { FakeMessenger } from "../helpers/fake-telegram.ts";
 import { P02A, seedMakingOrder } from "../helpers/mining.ts";
+import { fixtureMaterials } from "../helpers/review.ts";
+import { FixtureReviewSource } from "../../shared/review-source.ts";
 import { ORDER_ID } from "../helpers/order-plans.ts";
 
 let db: Db;
@@ -30,6 +32,8 @@ afterAll(() => drop());
 let blobs: MemoryBlobStore;
 let agent: FakeAgent;
 let messenger: FakeMessenger;
+// What the room shows: v1 rendered, so it has a video to approve (F5's test takes it away).
+let review: FixtureReviewSource;
 const config = testConfig();
 const deps = (): DirectDeps => ({ db, blobs, agent, config, messenger });
 beforeEach(async () => {
@@ -37,6 +41,8 @@ beforeEach(async () => {
   blobs = new MemoryBlobStore();
   agent = new FakeAgent().otherwise(studioResponder());
   messenger = new FakeMessenger();
+  review = new FixtureReviewSource();
+  review.set(P02A, fixtureMaterials(P02A));
 });
 
 /** P02A mined and directed (v1), in review, then Redone with this note. */
@@ -54,7 +60,7 @@ async function redone(note: string) {
 
 /** The revise as the worker runs it: its scheduler makes the job, then the job runs. */
 async function revise(): Promise<void> {
-  const ctx = { deps: deps(), shuttingDown: false } as unknown as Ctx;
+  const ctx = { deps: { ...deps(), review }, shuttingDown: false } as unknown as Ctx;
   await directReviseSpec.schedule(ctx);
   const [job] = await db.select().from(jobs).where(and(eq(jobs.kind, "direct_revise"), eq(jobs.subject, P02A)));
   if (!job) throw new Error("no revise job");
@@ -112,4 +118,18 @@ test("a revise that loses the version to another edit reopens review on that edi
   // The old Redo's gate can't be decided now.
   expect(await decideGate(db, old.id, "kill", "nah", "rye", "web", old.version)).toMatchObject({ ok: false, reason: "not_allowed" });
   expect((await getPiece(db, P02A))?.status).toBe("in_review");
+});
+
+// F5 (e2e sheet): a piece whose edit never rendered has no video, and the room refuses its Approve,
+// so the line after a failed re-edit offers only what works.
+test("F5: after a failed re-edit, a piece with no video isn't offered Approve as is", async () => {
+  await redone("Cut the middle.");
+  review.set(P02A, { ...fixtureMaterials(P02A), master: null });
+  const bad = success({ ops: [{ op: "drop_segment", segment: "g9" }], approve_odds: 0.5 });
+  agent.enqueue(bad, bad);
+  await revise();
+  const noVideo = "The re-edit didn't pass its checks: your change couldn't be applied to the edit. Redo again with a different note, or Kill.";
+  expect(await getPiece(db, P02A)).toMatchObject({ status: "in_review", failedStage: "revise", lastError: noVideo });
+  expect(messenger.sent.map((m) => m.text)).toEqual([`Piece 2 of order ${await seq()}: ${noVideo}`]);
+  expect(messenger.sent.map((m) => m.text).join(" ")).not.toContain("Approve");
 });

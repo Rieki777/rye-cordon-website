@@ -89,11 +89,17 @@ function plainReviseError(error: string): string {
   return plainText(one).replace(/\.$/, "").replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 }
 
-/** What the card and the room say about a reopened review, and what Rye can do from it. */
-export function reopenReason(miss: ReviseMiss, redoLeft: boolean): string {
+/**
+ * What the card and the room say about a reopened review, and what Rye can do
+ * from it. F5: a piece with no video (its edit never rendered) can't be
+ * approved, so the line offers only Redo and Kill.
+ */
+export function reopenReason(miss: ReviseMiss, redoLeft: boolean, video = true): string {
   const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${plainReviseError(miss.error)}.` : "Another edit landed first.";
-  const redo = miss.kind === "failed" ? "Redo again with a different note, " : "Redo again on the new version, ";
-  return `${why} ${redoLeft ? redo : ""}Approve as is, or Kill.`;
+  const redo = miss.kind === "failed" ? "Redo again with a different note" : "Redo again on the new version";
+  const ways = [redoLeft ? redo : null, video ? "Approve as is" : null].filter((x): x is string => x !== null);
+  if (!ways.length) return `${why} Kill it, since there's no video to approve.`;
+  return `${why} ${ways.join(", ")}, or Kill.`;
 }
 
 /**
@@ -101,14 +107,15 @@ export function reopenReason(miss: ReviseMiss, redoLeft: boolean): string {
  * goes redo -> in_review (its note cleared, the reason kept on the piece),
  * and a fresh piece_review gate opens on its current EDL version. The old
  * Redo's gate is no longer the newest, so it can't be decided. The Redo
- * still counts toward PIECE_MAX_REDOS (its revise was paid for). Null, and
+ * still counts toward PIECE_MAX_REDOS (its revise was paid for). opts.video:
+ * false when the current version has no video to approve (F5). Null, and
  * no change, when the piece isn't in redo any more (killed meanwhile, or a
  * retried job that already reopened it).
  */
-export async function reopenAfterRevise(db: Db, pieceId: string, miss: ReviseMiss, now = new Date()): Promise<GateRow | null> {
+export async function reopenAfterRevise(db: Db, pieceId: string, miss: ReviseMiss, now = new Date(), opts: { video?: boolean } = {}): Promise<GateRow | null> {
   return reviewIn(db, pieceId, now, async (tx, piece) => {
     if (piece.status !== "redo") return false;
-    const reason = reopenReason(miss, piece.redoCount < PIECE_MAX_REDOS);
+    const reason = reopenReason(miss, piece.redoCount < PIECE_MAX_REDOS, opts.video ?? true);
     return movePiece(tx, pieceId, "in_review", { step: "review", redoNote: null, failedStage: REOPEN_STAGE, lastError: reason });
   });
 }

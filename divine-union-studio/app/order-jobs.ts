@@ -95,7 +95,9 @@ export const orderAdvanceSpec: JobSpec = {
       }
       if (live.every((p) => p.status === "approved")) {
         await moveOrder(db, order.id, "done");
-        const why = live.length ? "every piece approved" : "nothing left to make";
+        // F3: a killed piece isn't approved; the line counts both.
+        const killed = (await piecesOf(db, order.id, ["killed"])).length;
+        const why = !live.length ? "nothing left to make" : killed ? `${live.length} approved, ${killed} killed` : "every piece approved";
         await messenger.send(orderDoneLine(order.seq, why, live.length > 0)).catch(() => undefined);
         return { done: true };
       }

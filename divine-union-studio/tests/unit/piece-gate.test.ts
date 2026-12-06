@@ -255,6 +255,9 @@ test("a reopened review offers Redo only while Redos are left", async () => {
   expect(reopenReason({ kind: "failed", error: "C07: x." }, false)).toBe("The re-edit didn't pass its checks: captions show up before the words are said. Approve as is, or Kill.");
   expect(reopenReason({ kind: "taken" }, true)).toBe("Another edit landed first. Redo again on the new version, Approve as is, or Kill.");
   expect(reopenReason({ kind: "taken" }, false)).toBe("Another edit landed first. Approve as is, or Kill.");
+  // F5: no video, no Approve as is; with no Redo left either, only Kill.
+  expect(reopenReason({ kind: "failed", error: "C07: x" }, true, false)).toBe("The re-edit didn't pass its checks: captions show up before the words are said. Redo again with a different note, or Kill.");
+  expect(reopenReason({ kind: "failed", error: "C07: x" }, false, false)).toBe("The re-edit didn't pass its checks: captions show up before the words are said. Kill it, since there's no video to approve.");
   // A long Check error is cut, so the card stays short.
   expect(reopenReason({ kind: "failed", error: "x".repeat(1000) }, true).length).toBeLessThan(400);
 });

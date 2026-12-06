@@ -91,11 +91,11 @@ test("approve with a hook pick, Redo with a frame note back as v2, kill with why
   // The long-form needs its own Approve.
   const long = board.pieces[5];
   await json(await api(`/api/gates/${long.gate.id}/decide`, { body: { decision: "approve", version: long.gate.version } }));
-  // The order's status is 1.2's order driver's: with every live piece approved, its next run makes it done and says so.
+  // The order's status is 1.2's order driver's: with every live piece approved, its next run makes it done and says so (F3: the Kill counted).
   await orderAdvanceSpec.run(t.app.ctx, { subject: orderId } as Job, new AbortController().signal);
   const [order] = await t.db.select().from(orders).where(eq(orders.id, orderId));
   expect(order?.status).toBe("done");
-  expect(t.messenger.texts()).toContain(`Order ${seq} is done: every piece approved. Get the files: /review ${seq}, then Package and download.`);
+  expect(t.messenger.texts()).toContain(`Order ${seq} is done: 5 approved, 1 killed. Get the files: /review ${seq}, then Package and download.`);
 
   // Every note is a feedback_events row with its lane, stage, platform and target.
   const events = await t.db.select().from(feedbackEvents).orderBy(feedbackEvents.id);
