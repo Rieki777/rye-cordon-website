@@ -95,7 +95,7 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
     group: "On the laptop",
     laptop: true,
     lines: [
-      { cmd: "pnpm drop:file", text: "a drop from the laptop, for files too big for the phone: a /drop link, the show, a brief and the files" },
+      { cmd: "pnpm drop:file", text: "a drop from the laptop, for files too big for the phone: railway (or a /drop link), the show, a brief and the files" },
       { cmd: "pnpm youtube:auth civics", text: "one-time YouTube sign-in per channel" },
       { cmd: "pnpm look:swap C", text: "put your chosen Divine Union look into its brand kit" },
     ],

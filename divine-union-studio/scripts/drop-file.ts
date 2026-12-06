@@ -1,8 +1,8 @@
 // pnpm drop:file <link> <lane> "<brief>" <file> [file...]: a drop from the
 // laptop, through the drop page's own API, for files too big or too awkward
-// for a phone (or for a test run). The link is a one-time /drop link (from
-// /drop in Telegram, or `railway ssh -- node scripts/studio-link.ts /drop`
-// on studio-api). It signs in once, makes a draft order in the lane, uploads
+// for a phone (or for a test run). The link is a one-time /drop link from
+// /drop in Telegram, or the word railway: studio-api makes one through the
+// Railway CLI and it's used at once. It signs in once, makes a draft order in the lane, uploads
 // each file in parts straight to R2 on presigned URLs (as the page's Uppy
 // does), adds the brief and sends the order. The Studio then plans it, and
 // the plan card comes to Telegram as for any drop.
@@ -23,7 +23,7 @@ const MIME: Record<string, string> = { ".mov": "video/quicktime", ".mp4": "video
 
 function usage(msg?: string): never {
   if (msg) console.error(msg);
-  console.error('Usage: pnpm drop:file <one-time /drop link> <du|civics> "<brief>" <file> [file...] [--dry-run]');
+  console.error('Usage: pnpm drop:file <one-time /drop link | railway> <du|civics> "<brief>" <file> [file...] [--dry-run]');
   process.exit(2);
 }
 
@@ -40,6 +40,20 @@ export async function fingerprint(file: string, size: number, lastModified: numb
   } finally {
     await fh.close();
   }
+}
+
+/**
+ * "railway" in place of the link: studio-api makes one, as /drop does
+ * (`railway ssh` runs scripts/studio-link.ts there, so the session secret
+ * never leaves Railway). Needs the Railway CLI, signed in and linked to the
+ * Studio's project. The link is used at once and never printed.
+ */
+async function linkFromRailway(): Promise<string> {
+  const { execFileSync } = await import("node:child_process");
+  const out = execFileSync("railway", ["ssh", "--", "node", "scripts/studio-link.ts", "/drop"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], shell: process.platform === "win32" });
+  const link = /https:\/\/\S+\/enter\?t=\S+/.exec(out)?.[0];
+  if (!link) usage("Railway didn't give a link. Check `railway status` shows the Divine-Union-Studio project, or use /drop's link.");
+  return link;
 }
 
 /** Signs in with the one-time link: the 303 sets the session and CSRF cookies. */
@@ -61,7 +75,7 @@ async function main(): Promise<void> {
   const lane = LANE_WORDS[laneWord.toLowerCase()];
   if (!lane) usage(`No lane ${laneWord}. Lanes: du, civics.`);
 
-  const s = await signIn(link);
+  const s = await signIn(link === "railway" ? await linkFromRailway() : link);
   const api = async <T>(p: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
     const method = init.method ?? "GET";
     const res = await fetch(`${s.base}${p}`, {

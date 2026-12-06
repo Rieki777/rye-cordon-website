@@ -148,7 +148,7 @@ pnpm look:swap <C|D|E> [--dry-run]  put Rye's chosen Divine Union look into
                       docs/lanes/divine-union/launch/look-swap.md)
 pnpm otio:validate <folder|file.otio>  read an unzipped Resolve bundle's .otio
                       files with the real opentimelineio (needs uvx; dev only)
-pnpm drop:file <link> <du|civics> "<brief>" <file...> [--dry-run]  a drop from
+pnpm drop:file <link|railway> <du|civics> "<brief>" <file...> [--dry-run]  a drop from
                       the laptop through the drop page's own API (big files,
                       test runs). The link is a one-time /drop link
 pnpm map:commands [--check]  write shared/command-list.ts into the Studio
