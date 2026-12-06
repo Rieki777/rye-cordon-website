@@ -23,6 +23,7 @@ import {
   findItText,
   giftGroups,
   GROUP_TITLES,
+  handsFor,
   householdStatus,
   leftWords,
   offerState,
@@ -34,6 +35,7 @@ import {
 } from "../../client/src/components/wedding/circle/helpers";
 import { SampleProvider, WeddingProvider } from "../../client/src/components/wedding/store";
 import { demoDocs } from "../../shared/wedding/demo";
+import { FIRST_NIGHT } from "../../shared/wedding/dayWords";
 import type { Actor, ClaimView, Item } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 
@@ -196,6 +198,19 @@ describe("the visiting numbers and the map", () => {
     expect(st.words).toMatch(/^Bringing /);
     const fiona = hs.find((x) => x.name.includes("Fraser"))!;
     expect(householdStatus(fiona, view.circle.claims, items).words).toContain("waiting for your answer");
+  });
+  it("says hands offered for a work item as hands, never as a count of a plant, for the app's tasks, its named gifts and a label a person types", () => {
+    expect(handsFor("dig the pond", 4)).toBe("4 pairs of hands to dig the pond");
+    expect(handsFor("cut the fence trench", 1)).toBe("a pair of hands to cut the fence trench");
+    expect(handsFor(FIRST_NIGHT.label, 6)).toBe("6 pairs of hands for “Our first shelter and table”");
+    expect(handsFor("An afternoon of company", 2)).toBe("2 pairs of hands for “An afternoon of company”");
+    expect(handsFor("An hour of house work", 1)).toBe("a pair of hands for “An hour of house work”");
+    expect(handsFor("Hands for weeding", 3)).toBe("3 pairs of hands for “Hands for weeding”");
+    expect(handsFor("Dig the pond.", 2)).toBe("2 pairs of hands for “Dig the pond”");
+    // in the visiting line itself
+    const work = { ...view.plan.items[0], id: "w1", role: "work", label: FIRST_NIGHT.label, qty: 6 } as Item;
+    const said = householdStatus({ id: "z", name: "Z", praise: "p" }, [{ id: "c", itemId: "w1", qty: 6, pending: false, householdId: "z", name: "Z", who: "Z" } as never], [work]).words;
+    expect(said).toBe("Bringing 6 pairs of hands for “Our first shelter and table”");
   });
   it("shows the bringer's name on the map, or taken when the view gives none", () => {
     const items = [base({ id: "a", qty: 1 }), base({ id: "b", qty: 10, role: "fence-tree" }), base({ id: "c", qty: 3, role: "great-tree" })];
