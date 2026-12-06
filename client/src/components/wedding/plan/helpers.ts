@@ -808,6 +808,16 @@ export function groveChoiceItem(at: Point, plan: Pick<Plan, "items" | "land">): 
   return groveItem(tree?.at && dist(tree.at, at) <= reach ? tree.at : at, room);
 }
 
+/**
+ * A place chosen from the palette, as it stands where it is put: the family grove round the family tree, a home of its
+ * look, a home named for one wild neighbor with its name. The map and the List view both place through this.
+ */
+export function placeChoiceItem(c: Extract<Choice, { kind: "place" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn {
+  if (c.grove) return groveChoiceItem(at, plan);
+  const placed = placeItem(c.role, at, plan, c.label);
+  return c.look ? { ...placed, look: c.look } : placed;
+}
+
 /** A gift with no spot on the land. */
 export function giftItem(role: ItemRole): ItemIn {
   const word = roleLabel(role);

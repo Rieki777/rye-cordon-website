@@ -1369,6 +1369,34 @@ async function shapes({ ctx, page, sid, tag }) {
     }
   });
 
+  await check(`shapes ${tag}: the list offers the family grove only while the design has none, and one added there is the grove`, page, async () => {
+    const before = await ids();
+    const groveName = "The family grove";
+    const openForm = async () => {
+      await press(page, page.getByRole("button", { name: "Add something without the map", exact: true }));
+      const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add something", exact: true }) });
+      await form.waitFor({ timeout: WAIT });
+      return form;
+    };
+    const offered = async (form) => (await form.getByLabel("What is it?").locator("option", { hasText: groveName }).count()) > 0;
+    try {
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      let form = await openForm();
+      if (!(await itemsOf(ctx, sid)).some((i) => i.role === "zone" && i.grove)) {
+        must(await offered(form), "the list does not offer the family grove to a design with none");
+        await form.getByLabel("What is it?").selectOption({ label: groveName });
+        await press(page, form.getByRole("button", { name: "Add to the design", exact: true }));
+        const [it] = await newItems(ctx, sid, before, 1, "the family grove added from the list");
+        must(it.role === "zone" && it.grove === true, `the family grove added from the list is ${it.role} "${it.label}" with grove ${it.grove ?? "unset"}`);
+        form = await openForm();
+      }
+      must(!(await offered(form)), "the list offers the family grove again to a design that has one");
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`shapes ${tag}: an area of your own shape tapped point by point, closed on its first point, keeps those points`, page, async () => {
     const before = await ids();
     try {

@@ -28,7 +28,7 @@ import {
   landmarkWord,
   onLand,
   paletteFor,
-  placeItem,
+  placeChoiceItem,
   rowItem,
   singleItem,
   wordsFor,
@@ -221,7 +221,9 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const act = useDesignAct();
   const { land } = plan;
   const design = kindOf(plan);
-  const groups = useMemo(() => paletteFor(land, design, { healing: HEALING_PARTNERS }), [land, design]);
+  // the family grove is offered only to a design with none, as the map's palette does
+  const hasGrove = plan.items.some((i) => i.role === "zone" && i.grove);
+  const groups = useMemo(() => paletteFor(land, design, { hasGrove, healing: HEALING_PARTNERS }), [land, design, hasGrove]);
   const entries = useMemo(() => groups.flatMap((g) => g.entries.map((e) => ({ ...e, group: g.id }))), [groups]);
   const [open, setOpen] = useState(false);
   const [what, setWhat] = useState("");
@@ -281,11 +283,9 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
         }
       } else at = point(x, y);
       if (!at) return;
-      if (kind === "place" && entry?.choice.kind === "place") {
-        // a home of a look (Custom features) keeps its look, and a home named for one neighbor its name, as on the map
-        const placed = placeItem(entry.choice.role, at, plan, entry.choice.label);
-        item = entry.choice.look ? { ...placed, look: entry.choice.look } : placed;
-      } else if (kind === "layer" && entry?.choice.kind === "layer") item = layerPlantItem(entry.choice.layer, at, layerLabel);
+      // a place stands as the map puts it: the family grove as the grove, a home with its look, a named home with its name
+      if (kind === "place" && entry?.choice.kind === "place") item = placeChoiceItem(entry.choice, at, plan);
+      else if (kind === "layer" && entry?.choice.kind === "layer") item = layerPlantItem(entry.choice.layer, at, layerLabel);
       else if (kind === "line" && entry?.choice.kind === "line") {
         const end = point(x2, y2);
         if (!end) return;

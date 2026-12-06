@@ -21,7 +21,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import MapKey, { PartnerHealingKey } from "../../client/src/components/wedding/map/MapKey";
 import { asItemIn, runUndo, sameItems, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
-import { copyItem } from "../../client/src/components/wedding/plan/helpers";
+import { copyItem, paletteFor, placeChoiceItem, type Choice } from "../../client/src/components/wedding/plan/helpers";
 import { itemFromPublic } from "../../client/src/components/wedding/journey/newBody";
 import { StepError, stepSchema } from "../../shared/wedding/steps";
 import type { Docs, Item, Point, Shared } from "../../shared/wedding/types";
@@ -410,3 +410,16 @@ describe("R-21: a healing whole is never a gift (made together on the day)", () 
   });
 });
 
+describe("a place chosen from the palette (placeChoiceItem): the map and the List view place through it", () => {
+  it("the family grove is the grove, a home keeps its look; the grove is offered only to a design with none", () => {
+    const p = seededWedding().docs.plan;
+    const entries = (hasGrove: boolean) => paletteFor(p.land, "wedding", { hasGrove }).flatMap((g) => g.entries);
+    const at = { x: 50, y: 50 };
+    const place = (key: string) => entries(false).find((e) => e.key === key)!.choice as Extract<Choice, { kind: "place" }>;
+    const grove = placeChoiceItem(place("place:grove"), at, p);
+    expect(grove.role).toBe("zone");
+    expect(grove.grove).toBe(true);
+    expect(placeChoiceItem(place("home:earthship"), at, p).look).toBe("earthship");
+    expect(entries(true).some((e) => e.key === "place:grove")).toBe(false);
+  });
+});
