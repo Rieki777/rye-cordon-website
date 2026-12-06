@@ -230,3 +230,15 @@ export async function isKnownSharedPage(pathname: string, known: SharedLookups |
   }
   return true;
 }
+
+/**
+ * An address under /api that no handler claimed. The page fallback used to answer these with the
+ * site's 13 KB HTML page and a 404, so a caller's res.json() failed on "<". The routers already
+ * answer {"error":"not-found"} with no-store (/api/w/nope, /api/space/nope); this makes every
+ * unclaimed /api address, whatever the method, answer the same.
+ */
+export const isApiPath = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
+
+export function apiNotFound(res: Response) {
+  res.status(404).set("Cache-Control", "no-store").json({ error: "not-found" });
+}

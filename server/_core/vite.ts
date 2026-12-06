@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { caseRedirectTarget, isKnownSharedPage, isPrivatePage, isRealPage, type SharedLookups, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
+import { apiNotFound, caseRedirectTarget, isApiPath, isKnownSharedPage, isPrivatePage, isRealPage, type SharedLookups, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -34,6 +34,7 @@ export async function setupVite(app: Express, server: Server) {
   app.use(vite.middlewares);
   app.use("*", async (req, res, next) => {
     const url = req.originalUrl;
+    if (isApiPath(url.split("?")[0])) return void apiNotFound(res);
 
     try {
       const clientTemplate = path.resolve(
@@ -95,6 +96,8 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
   let policy: string | null = null;
   app.use("*", async (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
+    // an /api address nobody claimed is a JSON 404, not the page
+    if (isApiPath(pathname)) return void apiNotFound(res);
     // "/Games" and "/Blog/greatest-gift": the same page, so send the visit to its lower-case address
     const lowered = caseRedirectTarget(pathname, lookups);
     if (lowered) {
