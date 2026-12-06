@@ -289,7 +289,7 @@ export default function BookReader() {
 
           {page === total - 1 ? (
             <Link href="/book">
-              <Button className="bg-gold-warm hover:bg-gold-ink/90 text-cream font-semibold h-12 px-5">
+              <Button className="bg-gold-ink hover:bg-gold-ink/90 text-cream font-semibold h-12 px-5">
                 Back to the books
               </Button>
             </Link>

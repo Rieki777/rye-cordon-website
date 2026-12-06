@@ -214,7 +214,7 @@ export default function Resources() {
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container text-center">
-          <GlassCard variant="light" className="p-8 md:p-12 max-w-3xl mx-auto">
+          <GlassCard variant="medium" className="p-8 md:p-12 max-w-3xl mx-auto">
             <motion.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}

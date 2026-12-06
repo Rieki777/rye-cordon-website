@@ -331,7 +331,7 @@ export default function BlogPost() {
               animate={{ opacity: 1, y: 0 }}
             >
               <Link href="/blog">
-                <span className="inline-flex items-center gap-1.5 text-sm text-emerald-deep/70 hover:text-emerald-deep transition-colors mb-6 cursor-pointer">
+                <span className="inline-flex items-center gap-1.5 text-sm text-emerald-deep hover:text-gold-ink transition-colors mb-6 cursor-pointer">
                   <ArrowLeft className="w-4 h-4" />
                   Back to Writings
                 </span>

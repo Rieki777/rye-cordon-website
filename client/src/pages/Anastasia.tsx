@@ -33,7 +33,7 @@ export default function Anastasia() {
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <article className="ex-card fj-ruled md:max-w-[820px] !pt-9 an" aria-labelledby="anastasia-title">
-            <p className="mpe-mono text-[0.72rem] mb-4" style={{ color: "var(--teal)" }}>
+            <p className="mpe-mono text-[0.75rem] mb-4" style={{ color: "var(--teal)" }}>
               The story behind the games
             </p>
             <h1 id="anastasia-title" className="mpe-display text-[2.5rem] leading-[0.98] sm:text-6xl">

@@ -147,7 +147,7 @@ export default function Blog() {
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container text-center">
-          <GlassCard variant="light" className="p-8 md:p-12 max-w-3xl mx-auto">
+          <GlassCard variant="medium" className="p-8 md:p-12 max-w-3xl mx-auto">
             <motion.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -287,7 +287,7 @@ export default function Blog() {
                               day: "numeric",
                             })}
                           </span>
-                          <span className="text-foreground/50">|</span>
+                          <span className="text-foreground/50" aria-hidden="true">|</span>
                           <Clock className="w-3.5 h-3.5 text-foreground/70" />
                           <span className="text-foreground/70 text-sm">{getReadingTime(post.content)} min</span>
                         </div>

@@ -245,7 +245,7 @@ export default function Reel() {
         {/* phones hide the side card, so the page keeps its heading here */}
         <h1 className="sr-only reel-h1-phone">Media</h1>
         <aside className="reel-side">
-          <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
+          <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
             Fresh from the studio
           </p>
           <h1 className="mpe-display text-5xl mt-2">Media</h1>

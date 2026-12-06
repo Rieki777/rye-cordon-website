@@ -2003,7 +2003,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
         </button>
         {open && (
           <div id="lg-panel" className="lg-panel" role="region" aria-label="Your food forest">
-            <p className="mpe-mono text-[0.68rem] mb-1" style={{ color: "#4b6b3a" }}>
+            <p className="mpe-mono text-[0.75rem] mb-1" style={{ color: "#4b6b3a" }}>
               Field guide · {layerCount} of 9 layers
             </p>
             <p className="mpe-display text-[1.45rem] leading-tight">Your food forest</p>

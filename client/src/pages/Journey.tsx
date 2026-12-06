@@ -225,7 +225,7 @@ export default function Journey() {
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container">
-          <GlassCard variant="light" className="p-8 md:p-12 text-center max-w-3xl mx-auto">
+          <GlassCard variant="medium" className="p-8 md:p-12 text-center max-w-3xl mx-auto">
             <motion.p
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}

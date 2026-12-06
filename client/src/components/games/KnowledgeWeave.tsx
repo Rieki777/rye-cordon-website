@@ -226,7 +226,7 @@ export default function KnowledgeWeave() {
       {/* Board */}
       <div className="relative mpe-card p-3 sm:p-5 overflow-hidden">
         <div className="flex items-center justify-between gap-3 px-1 pb-3">
-          <span className="mpe-mono text-[0.65rem] mpe-faint">Village vitality</span>
+          <span className="mpe-mono text-[0.75rem] mpe-faint">Village vitality</span>
           <span className="mpe-chip mpe-mono" style={{ color: statusCopy.color }}>
             <span className="mpe-dot" />
             {statusCopy.label} {alive}/6
@@ -373,7 +373,7 @@ export default function KnowledgeWeave() {
         </div>
 
         <div className="mpe-card p-5 md:p-6 mb-6 min-h-[132px]">
-          <p className="mpe-mono text-[0.65rem] mpe-gold mb-3">What's happening</p>
+          <p className="mpe-mono text-[0.75rem] mpe-gold mb-3">What's happening</p>
           <p className="text-lg leading-relaxed" aria-live="polite">
             {story}
           </p>
