@@ -1529,7 +1529,18 @@ async function shapes({ ctx, page, sid, tag }) {
       await putBack(ctx, sid, before);
     }
   });
+}
 
+/**
+ * A shape drawn near a corner, then the land made an oval. Each change of the line lays the living fence along it again
+ * (fitToLine): measured on these designs, 12 to 16 fence rows come back as new rows, some of other plants, and no step
+ * gives a row its old id back. So this runs after every other tools check on the design, one per size, and the callers
+ * use the design for nothing after checkTools. It takes back its own pond and puts the line back, and fails if the line
+ * does not come back.
+ */
+async function cornerToOval({ ctx, page, sid, tag }) {
+  const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
+  const land = async () => (await viewOf(ctx, sid)).plan.land;
   await check(`shapes ${tag}: a shape drawn near a corner, then the land made an oval, is moved whole inside the new line, and I say so`, page, async () => {
     const before = await ids();
     const land0 = await land();
@@ -1569,8 +1580,10 @@ async function shapes({ ctx, page, sid, tag }) {
       });
     } finally {
       await putBack(ctx, sid, before);
-      // the land as it was: its own line again (through the API)
-      await apiDo(ctx, sid, { step: "land.set", boundary: land0.boundary ?? null, ...(land0.boundary && land0.boundarySoft ? { boundarySoft: true } : {}) }).catch(() => {});
+      // the land as it was: its own line again (through the API), and said if it is not
+      await apiDo(ctx, sid, { step: "land.set", boundary: land0.boundary ?? null, ...(land0.boundary && land0.boundarySoft ? { boundarySoft: true } : {}) });
+      const land1 = await land();
+      must(JSON.stringify(land1.boundary ?? null) === JSON.stringify(land0.boundary ?? null), "the land's line did not come back as it was after the corner check");
     }
   });
 }
@@ -1598,6 +1611,8 @@ export async function checkTools({ ctx, page, sid }, label) {
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await shapes({ ctx: p.ctx, page: p.page, sid, tag });
     }
+    // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
+    for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
   } finally {
     ctx.setDefaultTimeout(ACT_MS);
     await other.ctx.close().catch(() => {});
