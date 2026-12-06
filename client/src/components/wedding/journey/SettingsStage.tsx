@@ -25,7 +25,7 @@ import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { LandLoveStory } from "@/components/wedding/love/LandLoveStory";
 import SettlementCard from "@/components/wedding/settlement/SettlementCard";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
+import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
 import { stagesFor } from "@shared/wedding/stages";
 import { crownLine, who, unwed } from "@shared/wedding/terms";
@@ -456,7 +456,7 @@ export default function SettingsStage() {
               isLand ? LAND_COPY.inviteTitle : "Invitation for your beloved",
               isLand ? LAND_COPY.inviteNote : "Not used yet. The first person to open it becomes your beloved.",
               all.invite,
-              isLand ? LAND_COPY.inviteShare : "Come and plan our wedding with me.",
+              isLand ? LAND_COPY.inviteShare : plan.couple.together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me.",
             )}
             {linkCard(
               "elder",
@@ -472,7 +472,7 @@ export default function SettingsStage() {
                 checked={hasGuest}
                 onChange={(e) => void act({ step: "guestLink.set", on: e.target.checked })}
               />
-              {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, "Come and choose a tree for our wedding.") : null}
+              {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, unwed(plan, "Come and choose a tree for our wedding.")) : null}
             </div>
             )}
           </>

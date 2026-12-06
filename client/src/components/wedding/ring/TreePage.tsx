@@ -80,7 +80,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
       ? null
       : item.when === "later"
         ? `Planned for ${item.round?.trim() || "a later season"}.`
-        : `Planned for the ${w.land ? "planting day" : "wedding day"}.`
+        : `Planned for the ${w.land ? "planting day" : plan.couple.together ? "day" : "wedding day"}.`
     : inGround
     ? view.day.date
       ? `In the ground since ${longDate(view.day.date)}${age !== undefined && age > 0 ? `, ${yearsWords(age)} ago` : ""}.`
@@ -89,7 +89,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
       ? `To be planted in ${item.round?.trim() || "a later season"}.`
       : alone
         ? "In the design, and not in the ground yet."
-        : `To be planted on the ${w.land ? "planting day" : "wedding day"}.`;
+        : `To be planted on the ${w.land ? "planting day" : plan.couple.together ? "day" : "wedding day"}.`;
 
   const toForm = () => {
     const f = document.getElementById("tree-add");
