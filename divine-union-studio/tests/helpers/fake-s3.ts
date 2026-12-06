@@ -27,7 +27,8 @@ export class FakeS3 implements MultipartStore {
   }
 
   async create(key: string, contentType: string): Promise<{ uploadId: string }> {
-    const uploadId = `up-${this.next++}`;
+    // R2's ids run to about 400 characters; order_files.upload_id must hold one.
+    const uploadId = `up-${this.next++}-`.padEnd(400, "r2");
     this.open.set(uploadId, { key, contentType, parts: new Map() });
     this.created.push(uploadId);
     return { uploadId };

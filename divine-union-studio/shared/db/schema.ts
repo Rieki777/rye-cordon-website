@@ -710,8 +710,9 @@ export const orderFiles = mysqlTable(
     bytes: bigint("bytes", { mode: "number" }).notNull(),
     lastModified: bigint("last_modified", { mode: "number" }).notNull(),
     r2Key: varchar("r2_key", { length: 512 }).notNull(),
-    // The R2 multipart upload. Null for the brief's single PUT and for a reused file.
-    uploadId: varchar("upload_id", { length: 255 }),
+    // The R2 multipart upload. Null for the brief's single PUT and for a reused file. R2's ids run past
+    // 255 characters (a 218 MB drop failed on one), so 1024.
+    uploadId: varchar("upload_id", { length: 1024 }),
     partSize: int("part_size").notNull(),
     status: mysqlEnum("status", ORDER_FILE_STATUSES).notNull(),
     // The upload it became (complete) or links to (reused).

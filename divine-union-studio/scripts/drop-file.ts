@@ -49,8 +49,9 @@ export async function fingerprint(file: string, size: number, lastModified: numb
  * Studio's project. The link is used at once and never printed.
  */
 async function linkFromRailway(): Promise<string> {
-  const { execFileSync } = await import("node:child_process");
-  const out = execFileSync("railway", ["ssh", "--", "node", "scripts/studio-link.ts", "/drop"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], shell: process.platform === "win32" });
+  const { execSync } = await import("node:child_process");
+  // One fixed command line (nothing from the user in it), so a shell finds railway.cmd on Windows too.
+  const out = execSync("railway ssh -- node scripts/studio-link.ts /drop", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const link = /https:\/\/\S+\/enter\?t=\S+/.exec(out)?.[0];
   if (!link) usage("Railway didn't give a link. Check `railway status` shows the Divine-Union-Studio project, or use /drop's link.");
   return link;
