@@ -18,7 +18,17 @@ describe("a tap on the map is read where the finger went down", () => {
     const m = pressMemory<{ x: number; y: number }>();
     m.down(down(113, 277, 1000), { x: 50, y: 40 });
     m.up({ pointerId: 1, timeStamp: 1080 });
-    expect(m.click(click(103, 267, 1090))).toEqual({ x: 113, y: 277, pressed: true, land: { x: 50, y: 40 } });
+    expect(m.click(click(103, 267, 1090))).toEqual({ x: 113, y: 277, pressed: true, land: { x: 50, y: 40 }, under: null });
+  });
+
+  it("review D: the memory keeps what the press went down on, read from its own target at pointerdown", () => {
+    const m = pressMemory();
+    m.down(down(10, 10, 1000), undefined, "garden");
+    m.up({ pointerId: 1, timeStamp: 1050 });
+    expect(m.click(click(14, 10, 1060))).toMatchObject({ pressed: true, under: "garden" });
+    m.down(down(10, 10, 2000), undefined, null);
+    m.forget();
+    expect(m.click(click(14, 10, 2010))).toMatchObject({ pressed: false });
   });
 
   it("a click with no press means the click's own point", () => {
@@ -122,21 +132,29 @@ describe("a tap on the map is read where the finger went down", () => {
 describe("what a tap means (resolveTap, both of LandMap's click handlers)", () => {
   const pickThe = (id: string | null) => () => id;
   it("review 2: a press on bare land is a tap on the land, even when the click was moved onto a thing", () => {
-    expect(resolveTap(true, null, "fence-row", pickThe(null))).toEqual({ kind: "land" });
+    expect(resolveTap(true, null, "fence-row", true, pickThe(null))).toEqual({ kind: "land" });
   });
   it("a press on a thing means it (the pick among overlaps), wherever the click was sent: onto another thing, or onto the land", () => {
-    expect(resolveTap(true, "garden", "fence-row", pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
-    expect(resolveTap(true, "garden", null, pickThe("tree-in-garden"))).toEqual({ kind: "thing", id: "tree-in-garden" });
+    expect(resolveTap(true, "garden", "fence-row", true, pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+    expect(resolveTap(true, "garden", null, true, pickThe("tree-in-garden"))).toEqual({ kind: "thing", id: "tree-in-garden" });
     // the pick finding nothing within reach keeps the target under the press
-    expect(resolveTap(true, "garden", null, pickThe(null))).toEqual({ kind: "thing", id: "garden" });
+    expect(resolveTap(true, "garden", null, true, pickThe(null))).toEqual({ kind: "thing", id: "garden" });
   });
   it("review 4: a pin under the press opens the pin, and a thing under the press is not lost to a click moved onto a pin", () => {
-    expect(resolveTap(true, "pin:note-1", "garden", pickThe("garden"))).toEqual({ kind: "pin", id: "pin:note-1" });
-    expect(resolveTap(true, "garden", "pin:note-1", pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+    expect(resolveTap(true, "pin:note-1", "garden", true, pickThe("garden"))).toEqual({ kind: "pin", id: "pin:note-1" });
+    expect(resolveTap(true, "garden", "pin:note-1", true, pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+  });
+  it("review C: a click with no press and detail 0 (element.click(), a screen reader) keeps the element it was sent to, never a pick at its meaningless point", () => {
+    expect(resolveTap(false, null, "garden", false, pickThe("a-tree-at-0-0"))).toEqual({ kind: "thing", id: "garden" });
+    // a real click with no press of its own (its press was far off) is picked at its own point
+    expect(resolveTap(false, null, "garden", true, pickThe("tree-in-garden"))).toEqual({ kind: "thing", id: "tree-in-garden" });
+  });
+  it("review D: what the press went down on decides, read at the press: a press on a name card (no tap target) is a tap on the land", () => {
+    expect(resolveTap(true, null, null, true, pickThe("the-thing-under-the-card"))).toEqual({ kind: "land" });
   });
   it("with no press, the element the click was sent to decides, as before", () => {
-    expect(resolveTap(false, null, "garden", pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
-    expect(resolveTap(false, null, "pin:note-1", pickThe(null))).toEqual({ kind: "pin", id: "pin:note-1" });
-    expect(resolveTap(false, null, null, pickThe(null))).toEqual({ kind: "land" });
+    expect(resolveTap(false, null, "garden", true, pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+    expect(resolveTap(false, null, "pin:note-1", true, pickThe(null))).toEqual({ kind: "pin", id: "pin:note-1" });
+    expect(resolveTap(false, null, null, true, pickThe(null))).toEqual({ kind: "land" });
   });
 });

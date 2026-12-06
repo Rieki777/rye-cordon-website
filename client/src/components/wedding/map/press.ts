@@ -21,10 +21,12 @@ export interface ScreenPoint {
   x: number;
   y: number;
 }
-/** The point a click means, whether it is its press's, and the land point taken when the press went down. */
+/** The point a click means, whether it is its press's, and what the press went down on (its land point, its tap target). */
 export interface TapPoint<L = unknown> extends ScreenPoint {
   pressed: boolean;
   land?: L;
+  /** the tap target the press went down on (a thing's or a pin's id), null for the ground or anything else */
+  under?: string | null;
 }
 interface PressDown {
   clientX: number;
@@ -44,11 +46,12 @@ export const PRESS_KEPT_MS = 1500;
 export const CLICK_NEAR_PX = 24;
 
 export function pressMemory<L = unknown>() {
-  let press: { x: number; y: number; id: number; at: number; up: number | null; land?: L } | null = null;
+  let press: { x: number; y: number; id: number; at: number; up: number | null; land?: L; under: string | null } | null = null;
   // the fingers down now, with when each went down
   const fingers = new Map<number, number>();
   return {
-    down(e: PressDown, land?: L) {
+    /** a press on the map; `under` is the tap target it went down on, read from its own target, not found again later */
+    down(e: PressDown, land?: L, under: string | null = null) {
       // a primary pointer goes down only when no other is on the screen: any finger still counted ended unheard
       if (e.isPrimary) fingers.clear();
       fingers.forEach((at, id) => {
@@ -56,7 +59,7 @@ export function pressMemory<L = unknown>() {
       });
       fingers.set(e.pointerId, e.timeStamp);
       // a second finger is a pinch, never a tap; a press on a handle is that handle's drag, not a tap on the map
-      press = fingers.size > 1 || holdsDrag(e.target) ? null : { x: e.clientX, y: e.clientY, id: e.pointerId, at: e.timeStamp, up: null, land };
+      press = fingers.size > 1 || holdsDrag(e.target) ? null : { x: e.clientX, y: e.clientY, id: e.pointerId, at: e.timeStamp, up: null, land, under };
     },
     up(e: { pointerId: number; timeStamp: number }) {
       fingers.delete(e.pointerId);
@@ -66,6 +69,10 @@ export function pressMemory<L = unknown>() {
       fingers.delete(e.pointerId);
       if (press && press.id === e.pointerId) press = null;
     },
+    /** a press something else answered (a name card's button): nothing is left for a later click */
+    forget() {
+      press = null;
+    },
     /**
      * The point a click means: its press's, when the press is fresh, the click is a real one (`detail` 0 is the
      * keyboard's, a screen reader's or a script's) and it came near the press; the click's own otherwise. Read once.
@@ -74,7 +81,7 @@ export function pressMemory<L = unknown>() {
       const p = press;
       press = null;
       const fresh = !!p && (p.up !== null ? e.timeStamp - p.up <= CLICK_AFTER_UP_MS : e.timeStamp - p.at <= PRESS_KEPT_MS);
-      if (p && fresh && e.detail > 0 && Math.hypot(e.clientX - p.x, e.clientY - p.y) <= CLICK_NEAR_PX) return { x: p.x, y: p.y, pressed: true, land: p.land };
+      if (p && fresh && e.detail > 0 && Math.hypot(e.clientX - p.x, e.clientY - p.y) <= CLICK_NEAR_PX) return { x: p.x, y: p.y, pressed: true, land: p.land, under: p.under };
       return { x: e.clientX, y: e.clientY, pressed: false };
     },
   };
@@ -84,13 +91,14 @@ export type PressMemory<L = unknown> = ReturnType<typeof pressMemory<L>>;
 export type Tap = { kind: "thing"; id: string } | { kind: "pin"; id: string } | { kind: "land" };
 
 /**
- * What a tap means. With a press, what lies under the press decides (`underPress`: the topmost tap target there, a pin or
- * a thing; for a thing, the pick, the smallest it is truly on); with nothing there it is a tap on the land, wherever the
- * browser sent the click. With no press, the element the click was sent to decides, as ever.
+ * What a tap means. With a press, what the press went down on decides (`underPress`: a pin, or a thing, and then the pick,
+ * the smallest it is truly on); on nothing it is a tap on the land, wherever the browser sent the click. With no press,
+ * the element the click was sent to decides: through the pick at the click's point for a real click (`real`, detail
+ * above 0), and as it is for the keyboard's, a screen reader's or a script's, whose point means nothing (0,0).
  */
-export function resolveTap(pressed: boolean, underPress: string | null, clicked: string | null, pick: () => string | null): Tap {
+export function resolveTap(pressed: boolean, underPress: string | null, clicked: string | null, real: boolean, pick: () => string | null): Tap {
   const hit = pressed ? underPress : clicked;
   if (hit && hit.startsWith("pin:")) return { kind: "pin", id: hit };
-  if (hit) return { kind: "thing", id: pick() ?? hit };
+  if (hit) return { kind: "thing", id: pressed || real ? (pick() ?? hit) : hit };
   return { kind: "land" };
 }

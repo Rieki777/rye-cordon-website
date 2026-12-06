@@ -466,20 +466,13 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     const svg = inner.current;
     const pt = press.current!.click(e);
     setKeyOpened(false);
-    // the land point is the one taken when the finger went down; what lies under it is asked where it is on the screen now
+    // the land point is the one taken when the finger went down, and what it went down on decides (press.ts)
     const at = pt.land ?? (svg ? clientToLand(svg, pt.x, pt.y) : null);
-    let under: string | null = null;
-    if (pt.pressed && svg && at && typeof document !== "undefined" && typeof document.elementsFromPoint === "function") {
-      const q = new DOMPoint(at.x, at.y).matrixTransform(svg.getScreenCTM() ?? undefined);
-      const g = document
-        .elementsFromPoint(q.x, q.y)
-        .map((el) => el.closest("[data-hit]"))
-        .find((el) => !!el && svg.contains(el));
-      under = g ? g.getAttribute("data-hit") : null;
-    }
-    const t = resolveTap(pt.pressed, under, clicked, () => (at ? pickAt(at, model.feet, model.itemById, hitM / 2, u) : null));
+    const real = e.detail > 0;
+    const t = resolveTap(pt.pressed, pt.under ?? null, clicked, real, () => (at ? pickAt(at, model.feet, model.itemById, hitM / 2, u) : null));
     if (t.kind === "pin") return choose(t.id);
-    if (t.kind === "thing") return choose(t.id, pt.pressed ? (at ?? undefined) : undefined);
+    // a finger's or a mouse's tap tells where on the thing it was (a placing tool puts the new thing there); the keyboard's does not
+    if (t.kind === "thing") return choose(t.id, real ? (at ?? undefined) : undefined);
     if (open) setOpen(null);
     if (at) onLand?.(at);
   };
@@ -664,7 +657,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       data-ink={ink ? "true" : undefined}
       data-season={season}
       data-mood={dusk ? "dusk" : undefined}
-      onPointerDownCapture={(e) => press.current!.down(e, clientToLand(e.currentTarget, e.clientX, e.clientY))}
+      onPointerDownCapture={(e) => {
+        const g = e.target instanceof Element ? e.target.closest("[data-hit]") : null;
+        press.current!.down(e, clientToLand(e.currentTarget, e.clientX, e.clientY), g ? g.getAttribute("data-hit") : null);
+      }}
       onClick={
         onLand || calloutOn
           ? (e) => tap(e, null)
@@ -817,7 +813,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
             cardAction
               ? {
                   label: cardAction.label,
-                  run: cardAction.run,
+                  run: () => {
+                    press.current!.forget();
+                    cardAction.run();
+                  },
                   minH: hitM,
                   btnRef: actionBtn,
                   onEscape: () => {
