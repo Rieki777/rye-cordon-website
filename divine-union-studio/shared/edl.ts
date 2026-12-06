@@ -509,6 +509,10 @@ export const readingTimeSec = (text: string): number => Math.max(0.7, 0.25 + tex
 export const CUE_BREAK_GAP_SEC = 0.3;
 /** A cue never lingers more than this after its last word. */
 export const CUE_LINGER_SEC = 1.5;
+/** F7: a phrase too quick to read may join a neighbour, up to max_words plus this many words. */
+export const MERGE_EXTRA = 2;
+/** F7: how late a phrase may come up after its first word, to give the one before it its reading time. */
+export const MAX_CAPTION_LAG_SEC = 0.5;
 
 /** What a masked word reads as in the captions (Captions.mask). */
 export const MASK_TEXT = "[ ]";
@@ -550,12 +554,53 @@ export function captionCues(edl: Pick<Edl, "segments" | "variants" | "captions" 
         cur = [];
       }
     });
+    // F7: a phrase too quick to read (fast speech filled max_words, or a segment's last few
+    // words) is repaired before Check C06 reads it, the same way here for the renderer:
+    // 1. it joins a neighbour, when the two together read in time and stay within MERGE_EXTRA
+    //    words of max_words (so the caption still fits its box);
+    // 2. else the next phrase comes up to MAX_CAPTION_LAG_SEC later, giving this one the time.
+    // Where neither is enough, the phrases stay as they were and Check says so.
+    const cap = edl.captions.max_words + MERGE_EXTRA;
+    const startOf = (c: { words: WordInfo[] }): number => Math.max(t.start, round3(at(c.words[0]!, "start") - lead));
+    const onScreen = (list: readonly { words: WordInfo[] }[], i: number, lag: readonly number[] = []): number => {
+      const c = list[i]!;
+      const next = list[i + 1];
+      const until = next ? startOf(next) + (lag[i + 1] ?? 0) : t.end;
+      return Math.min(until, round3(at(c.words.at(-1)!, "end") + CUE_LINGER_SEC), t.end) - (startOf(c) + (lag[i] ?? 0));
+    };
+    const need = (c: { words: WordInfo[] }): number => readingTimeSec(c.words.map(shown).join(" "));
+    const readable = (list: readonly { words: WordInfo[] }[], i: number): boolean => onScreen(list, i) >= need(list[i]!) - 1e-3;
+    for (let i = 0; i < mine.length; ) {
+      if (readable(mine, i)) {
+        i++;
+        continue;
+      }
+      // Each way to join it, the smaller join first: with the next phrase, or with the one before.
+      const joins = [i, i - 1]
+        .filter((j) => j >= 0 && j + 1 < mine.length && mine[j]!.words.length + mine[j + 1]!.words.length <= cap)
+        .map((j) => ({ j, list: [...mine.slice(0, j), { words: [...mine[j]!.words, ...mine[j + 1]!.words] }, ...mine.slice(j + 2)] }))
+        .sort((x, y) => x.list[x.j]!.words.length - y.list[y.j]!.words.length);
+      const ok = joins.find((x) => readable(x.list, x.j));
+      if (!ok) {
+        i++;
+        continue;
+      }
+      mine.splice(0, mine.length, ...ok.list);
+      i = Math.max(0, ok.j - 1);
+    }
+    const lag = mine.map(() => 0);
+    for (let i = 0; i + 1 < mine.length; i++) {
+      const short = need(mine[i]!) - onScreen(mine, i, lag);
+      if (short <= 1e-3) continue;
+      const more = lag[i + 1]! + short;
+      // The next phrase may come up a little late, never after its own last word is said.
+      if (more <= MAX_CAPTION_LAG_SEC + 1e-6 && startOf(mine[i + 1]!) + more < at(mine[i + 1]!.words.at(-1)!, "end")) lag[i + 1] = round3(more);
+    }
     mine.forEach((c, i) => {
-      const first = c.words[0]!;
       const last = c.words.at(-1)!;
       const next = mine[i + 1];
-      const start = Math.max(t.start, round3(at(first, "start") - lead));
-      const until = next ? round3(at(next.words[0]!, "start") - lead) : t.end;
+      const start = round3(startOf(c) + lag[i]!);
+      const until = next ? round3(startOf(next) + lag[i + 1]!) : t.end;
       const end = Math.min(until, round3(at(last, "end") + CUE_LINGER_SEC), t.end);
       const texts = c.words.map(shown);
       cues.push({

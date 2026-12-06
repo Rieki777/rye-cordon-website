@@ -2,8 +2,8 @@
 // sources, the segment times from the words (never the model's), the
 // moments' end holds, the assets, the recipe and the enhance asks. Check runs
 // after (check.ts).
-import { segmentTimes, wordParts, type Edl, type EdlCheck, type ModelEdl, type WordIndex } from "../../shared/edl.ts";
-import type { CheckMoment } from "./check.ts";
+import { segmentTimes, wordParts, type Edl, type EdlCheck, type ModelEdl, type ModelSegment, type WordIndex, type WordInfo } from "../../shared/edl.ts";
+import { DIP_SEC, PAD_MARGIN_SEC, type CheckMoment } from "./check.ts";
 
 export type EdlMeta = Pick<Edl, "piece_id" | "order_id" | "lane" | "series" | "version" | "made_by" | "recipe" | "fps" | "sources" | "assets">;
 
@@ -14,6 +14,82 @@ export class BadAnchors extends Error {
     super(errors.join("; "));
     this.errors = errors;
   }
+}
+
+/** F7: how far, in words, an edge may move to reach a clean boundary. */
+export const SNAP_WORDS = 6;
+
+/**
+ * F7: a segment's edges on clean word boundaries, before Check C01 looks. An
+ * in word joined to the word before it (a gap under DIP_SEC, connected speech)
+ * moves to the nearest word that starts after a real gap; an out word joined to
+ * the next moves to the nearest that ends before one. Moving out keeps more of
+ * the moment, so it wins a tie. An edge with a hold or a protected pause after
+ * it never moves, and no move drops a word a protected pause follows. A pad
+ * that would reach into the next word over is cut to the room there is.
+ */
+export function snapToWords(s: ModelSegment, words: WordIndex): ModelSegment {
+  const a = words.get(s.in_word);
+  const b = words.get(s.out_word);
+  if (!a || !b || a.src !== b.src || a.k > b.k) return s;
+  const own = words.of(a.src);
+  const at = (k: number): WordInfo | undefined => own[k - 1];
+  const paused = new Set(s.protected_pauses.map((p) => p.after_word));
+  const cleanBefore = (w: WordInfo): boolean => {
+    const prev = at(w.k - 1);
+    return !prev || w.start - prev.end >= DIP_SEC;
+  };
+  const cleanAfter = (w: WordInfo): boolean => {
+    const next = at(w.k + 1);
+    return !next || next.start - w.end >= DIP_SEC;
+  };
+  let inK = a.k;
+  if (!cleanBefore(a)) {
+    for (let d = 1; d <= SNAP_WORDS; d++) {
+      const out = at(a.k - d);
+      if (out && cleanBefore(out)) {
+        inK = out.k;
+        break;
+      }
+      // Inward drops words a..k-1: never past the out word or a protected pause.
+      const dropped = own.slice(a.k - 1, a.k - 1 + d);
+      const inn = at(a.k + d);
+      if (inn && inn.k <= b.k && !dropped.some((w) => paused.has(w.id)) && cleanBefore(inn)) {
+        inK = inn.k;
+        break;
+      }
+    }
+  }
+  let outK = b.k;
+  const held = s.hold_after_ms > 0 || paused.has(b.id);
+  if (!held && !cleanAfter(b)) {
+    for (let d = 1; d <= SNAP_WORDS; d++) {
+      const out = at(b.k + d);
+      if (out && cleanAfter(out)) {
+        outK = out.k;
+        break;
+      }
+      const dropped = own.slice(b.k - d, b.k);
+      const inn = at(b.k - d);
+      if (inn && inn.k >= inK && !dropped.some((w) => paused.has(w.id)) && cleanAfter(inn)) {
+        outK = inn.k;
+        break;
+      }
+    }
+  }
+  const first = at(inK)!;
+  const last = at(outK)!;
+  const prev = at(inK - 1);
+  const next = at(outK + 1);
+  // A pad longer than the gap would start (or end) the cut inside the next word over.
+  const fit = (pad: number, gap: number | null): number => (gap !== null && pad / 1000 > gap - 1e-6 ? Math.max(0, Math.floor((gap - PAD_MARGIN_SEC) * 1000 + 1e-6)) : pad);
+  return {
+    ...s,
+    in_word: first.id,
+    out_word: last.id,
+    pad_in_ms: fit(s.pad_in_ms, prev ? first.start - prev.end : null),
+    pad_out_ms: fit(s.pad_out_ms, next ? next.start - last.end : null),
+  };
 }
 
 const UNCHECKED: EdlCheck = { ok: false, errors: ["not checked yet"], warnings: [], flags: [], rules: "", checked_at: "" };
@@ -30,7 +106,8 @@ export function buildEdl(model: ModelEdl, meta: EdlMeta, words: WordIndex, momen
     const hold = moments.find((m) => m.out_word === s.out_word && m.end_hold_ms > 0)?.end_hold_ms ?? 0;
     const holdAfter = Math.max(s.hold_after_ms, hold);
     const pauses = hold > 0 && !s.protected_pauses.some((p) => p.after_word === s.out_word && p.ms >= hold) ? [...s.protected_pauses.filter((p) => p.after_word !== s.out_word), { after_word: s.out_word, ms: hold }] : s.protected_pauses;
-    const fixed = { ...s, hold_after_ms: holdAfter, protected_pauses: pauses };
+    // F7: edges on clean word boundaries, so a mechanical cut never fails C01.
+    const fixed = snapToWords({ ...s, hold_after_ms: holdAfter, protected_pauses: pauses }, words);
     if (!words.has(s.in_word) || !words.has(s.out_word)) {
       errors.push(`C11 ${s.id}: ${[s.in_word, s.out_word].filter((w) => !words.has(w)).join(" and ")} not in the transcripts`);
       return [];

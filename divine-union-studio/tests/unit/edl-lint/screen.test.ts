@@ -18,10 +18,14 @@ describe("C06: reading time", () => {
   test("pass: calm six-word phrases", () => {
     expect(codes(errorsOf(edlFixture(words)))).not.toContain("C06");
   });
-  test("fail: one word at a time flashes by", () => {
+  test("fail: one word at a time flashes by, where no repair reads in time", () => {
+    // F7: quick phrases join a neighbour (up to max_words plus 2) or take time from the next; the rest still fail.
     const errors = errorsOf(edlFixture(words, { captions: { mode: "calm", emphasis: [], max_words: 1, lead_frames: 0 } })).filter((e) => e.startsWith("C06"));
-    expect(errors.length).toBeGreaterThan(5);
-    expect(errors[0]).toBe('C06 h1/full: "There" is on screen 0.40 s; it needs 0.70 s');
+    expect(errors).toEqual([
+      'C06 h1/full: "assessed" is on screen 0.40 s; it needs 0.72 s',
+      'C06 h1/full: "this" is on screen 0.40 s; it needs 0.70 s',
+      'C06 h1/full: "morning." is on screen 0.45 s; it needs 0.72 s',
+    ]);
   });
 });
 

@@ -3,6 +3,7 @@
 import { describe, expect, test } from "vitest";
 import {
   Edl,
+  MERGE_EXTRA,
   ModelEdl,
   WordIndex,
   beatWindows,
@@ -154,9 +155,10 @@ describe("captions", () => {
   test("calm phrases of at most max_words, never across a join, in on the word minus the lead", () => {
     const edl = edlFixture(words, { captions: { mode: "calm", emphasis: ["s1:w6"], max_words: 4, lead_frames: 2 } });
     const cues = captionCues(edl, words);
-    expect(cues.every((c) => c.words.length <= 4)).toBe(true);
-    expect(cues.map((c) => c.words.length)).toEqual([4, 2, 4, 2, 4, 2]);
-    expect(cues.map((c) => c.segment)).toEqual(["g1", "g1", "g1", "g1", "g2", "g2"]);
+    // F7: "this morning." at the segment's end is too quick to read alone, so it joins the phrase before (max_words plus at most 2).
+    expect(cues.every((c) => c.words.length <= 4 + MERGE_EXTRA)).toBe(true);
+    expect(cues.map((c) => c.words.length)).toEqual([4, 2, 6, 4, 2]);
+    expect(cues.map((c) => c.segment)).toEqual(["g1", "g1", "g1", "g2", "g2"]);
     // First word at 0.15 s on the output, two frames early.
     expect(cues[0]?.start).toBeCloseTo(0.15 - 2 / 30, 2);
     expect(cues.find((c) => c.words.includes("s1:w6"))?.emphasis).toEqual(["s1:w6"]);
@@ -234,7 +236,8 @@ describe("applyEdlOps", () => {
       ["g1", "s1:w1"],
     ]);
     const edl = buildEdl(res.model, metaOf(edlFixture(words)), words);
-    expect(edl.segments[0]).toMatchObject({ in: 7.85, out: 10.8 });
+    // F7: the 150 ms pad before w14 would start inside w13 (100 ms gap), so it is cut to the 80 ms there is room for.
+    expect(edl.segments[0]).toMatchObject({ in: 7.92, out: 10.8, pad_in_ms: 80 });
   });
 
   test("beats, captions, hooks, versions, sound and framing", () => {
