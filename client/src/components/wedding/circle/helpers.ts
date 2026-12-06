@@ -235,6 +235,19 @@ export function timeWords(hm: string | undefined): string {
 
 /* ---------------- the couple's side ---------------- */
 
+/**
+ * A work item offered as hands: "4 pairs of hands to dig the pond", "a pair of
+ * hands for an hour of house work". A work item's label is a task ("dig the
+ * pond") or a named thing ("An hour of house work"), never a plant, so it is
+ * never counted like one ("4 of dig the pond").
+ */
+export function handsFor(label: string, qty: number): string {
+  const t = label.trim();
+  const low = /^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+  const how = /^(a|an|the|some)\s/i.test(t) ? "for" : "to";
+  return `${qty > 1 ? `${qty} pairs of hands` : "a pair of hands"} ${how} ${low}`;
+}
+
 type Held = Pick<ClaimView, "id" | "itemId" | "qty" | "pending" | "householdId" | "name" | "who">;
 
 /** "Bringing the pear by the pond and 12 of the hazels", or "Not yet opened", or "Opened". */
@@ -245,6 +258,7 @@ export function householdStatus(h: Household, claims: Held[], items: Item[]): { 
   const describe = (c: Held) => {
     const it = items.find((i) => i.id === c.itemId);
     const label = it?.label ?? "a gift";
+    if (it?.role === "work") return handsFor(label, c.qty);
     return c.qty > 1 ? `${c.qty} of ${label}` : label;
   };
   if (done.length) {
