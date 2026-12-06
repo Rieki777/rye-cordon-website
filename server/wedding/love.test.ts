@@ -408,10 +408,10 @@ describe("the charts", () => {
     expect(before.match(/<p /g)?.length).toBe(2);
   });
 
-  it("lane 6b: promise both kinds of people the truth: worked out on this phone, and nothing sent unless a reading is asked for", () => {
+  it("lane 6b: promise both kinds of people the truth: worked out in this browser, and nothing sent unless a reading is asked for", () => {
     // someone who never asks for a reading
     for (const p of [CHARTS.privacy, CHARTS.soloPrivacy]) {
-      expect(p).toContain("worked out on this phone");
+      expect(p).toContain("worked out in this browser");
       expect(p).toMatch(/Nothing is sent to any other service unless (both of you|you) ask for a written reading/);
       expect(p).toContain("never a birth date, time or town");
       expect(p).toContain("work out roughly when you were born");
