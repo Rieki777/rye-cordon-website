@@ -22,9 +22,9 @@ const fadeUp = {
 
 const BG = "/images/bg/resources.webp";
 const VILLAGE_IMG = "/storage/multiplayer/legacy/pCByqDVmfpRgbzjE.png";
-const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
-const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
-const REGENCIVICS_ICON = "/storage/multiplayer/legacy/kUfzmyzTMplHLABt.png";
+const SEEDS_ICON = "/images/legacy/seeds-icon-96.webp";
+const HYPHA_ICON = "/images/legacy/hypha-icon-96.webp";
+const REGENCIVICS_ICON = "/images/legacy/regen-civics-icon-96.webp";
 
 const BOOK_CHILDRENS = "/storage/multiplayer/legacy/QFfHxSeZHaGRfLsE.pdf";
 const BOOK_FULL = "/storage/multiplayer/legacy/SYbsbMzlBalxPPVw.pdf";
