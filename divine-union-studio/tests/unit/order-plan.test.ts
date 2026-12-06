@@ -196,11 +196,12 @@ describe("the plan, the card and the ledger", () => {
 
 describe("the estimate", () => {
   const sheet = orderSheet();
-  test("each piece is priced from the run caps; mining per chunk; a 25-piece, 6-video hour lands in $15 to $20 at 60% of the caps", () => {
+  test("each piece is priced from the run caps; mining per chunk; a 25-piece, 6-video hour lands in $25 to $30 at 60% of the caps", () => {
     // M1 1.6b: packaging is priced as its run and its lint retry half the time.
     // Red team H5: runs at 60% of their caps without history; the judge per batch, not per piece.
-    expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 1.5 * 0.2) * TYPICAL_SHARE, 4);
-    expect(pieceUsd({ format: "longform" })).toBeCloseTo((1.0 + 2 * 0.1 + 1.5 * 0.2) * TYPICAL_SHARE, 4);
+    // F8: the Director's caps are $1.00 a Short and $2.50 a long-form (a Short's first pass cost $0.56 live).
+    expect(pieceUsd({ format: "short" })).toBeCloseTo((1.0 + 2 * 0.1 + 1.5 * 0.2) * TYPICAL_SHARE, 4);
+    expect(pieceUsd({ format: "longform" })).toBeCloseTo((2.5 + 2 * 0.1 + 1.5 * 0.2) * TYPICAL_SHARE, 4);
     expect(miningUsd([{ duration_sec: 612 }])).toBeCloseTo((2 * 0.25 + 2 * 0.15 + 0.2 + 0.2) * TYPICAL_SHARE, 4);
     const priced = pricePlan(sheet.plan!, sheet.sources, {});
     const [short, long] = priced.plan.pieces;
@@ -216,10 +217,11 @@ describe("the estimate", () => {
         ...Array.from({ length: 8 }, (_, i) => planPiece(i + 2, { count: 3, sources: [{ source_id: six[i % 6]!.source_id, hint_lines: [] }] })),
       ],
     };
-    // At 35% this hour was quoted at $7 to $10; priced at 60% with every run it pays for, it is about $17.60.
+    // At 35% this hour was quoted at $7 to $10; priced at 60% with every run it pays for, it was about $17.60,
+    // and with the Director's real caps (F8) it is about $27.
     const total = pricePlan(big, six, {}).plan.est_usd_total;
-    expect(total).toBeGreaterThanOrEqual(15);
-    expect(total).toBeLessThanOrEqual(20);
+    expect(total).toBeGreaterThanOrEqual(25);
+    expect(total).toBeLessThanOrEqual(30);
   });
 
   test("voice tier B adds Auphonic minutes; a lane whose budget is short gets tier A only, not dropped", () => {

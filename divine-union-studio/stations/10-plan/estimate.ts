@@ -8,7 +8,7 @@
 // pays for is priced, the planning and transcription it already paid too.
 import type { Db } from "../../shared/db/client.ts";
 import type { LaneId } from "../../shared/lanes.ts";
-import { estimate as ledgerEstimate, runShares } from "../../shared/ledger.ts";
+import { estimate as ledgerEstimate, runAverages } from "../../shared/ledger.ts";
 import { pieceCount, type OrderSource, type Plan, type PlanPiece } from "../../shared/order-contract.ts";
 import { DEFAULT_ROUTES } from "../../shared/providers/routes.ts";
 import { DEEPGRAM_USD_PER_MINUTE } from "../02-transcribe/deepgram.ts";
@@ -22,8 +22,9 @@ export const RUN_CAPS_USD = {
   mine_select: 0.2,
   /** The blind stranger test: a mine_select run of its own, once per lane. */
   stranger: 0.2,
-  direct: 0.4,
-  direct_long: 1.0,
+  /** F8: the Director's own caps (stations/12-direct/director.ts DIRECT_CAPS and DIRECT_LONG_CAPS). */
+  direct: 1.0,
+  direct_long: 2.5,
   critic: 0.1,
   package: 0.2,
 } as const;
@@ -52,13 +53,18 @@ const LEDGER_NOTE: Record<RunKind, string> = {
 };
 const priced = (kind: RunKind, shares: Shares): number => RUN_CAPS_USD[kind] * (shares[kind] ?? TYPICAL_SHARE);
 
-/** Each kind of run's share of its cap, from the last 60 days of the ledger; a kind with too little history is left out (TYPICAL_SHARE). */
+/**
+ * Each kind of run's share of its cap as it is now, from what such runs spent
+ * on average over the last 60 days of the ledger; a kind with too little
+ * history is left out (TYPICAL_SHARE). F8: measured against today's cap, so
+ * raising a cap doesn't raise the price of runs that never needed it.
+ */
 export async function sharesFromLedger(db: Db, now = new Date()): Promise<Shares> {
-  const byNote = await runShares(db, now);
+  const byNote = await runAverages(db, now);
   const out: Shares = {};
   for (const [kind, note] of Object.entries(LEDGER_NOTE) as [RunKind, string][]) {
-    const share = byNote.get(note);
-    if (share !== undefined) out[kind] = Math.min(1, share);
+    const avg = byNote.get(note);
+    if (avg !== undefined) out[kind] = Math.min(1, avg / RUN_CAPS_USD[kind]);
   }
   return out;
 }

@@ -21,7 +21,8 @@ import { getOrder } from "../../shared/orders.ts";
 import { setOrderBudget } from "../../shared/status.ts";
 import { onButton } from "../../stations/05-review/review.ts";
 import { renderPlanCard } from "../../stations/10-plan/card.ts";
-import { TYPICAL_SHARE, miningUsd, pieceUsd, planningUsd, pricePlan, sharesFromLedger, transcriptionUsd } from "../../stations/10-plan/estimate.ts";
+import { RUN_CAPS_USD, TYPICAL_SHARE, miningUsd, pieceUsd, planningUsd, pricePlan, sharesFromLedger, transcriptionUsd } from "../../stations/10-plan/estimate.ts";
+import { DIRECT_CAPS, DIRECT_LONG_CAPS } from "../../stations/12-direct/director.ts";
 import { testConfig } from "../helpers/config.ts";
 import { createTestDb } from "../helpers/db.ts";
 import { FakeAgent, success } from "../helpers/fake-agent.ts";
@@ -190,7 +191,7 @@ test("the estimate prices every run the order pays for, at the ledger's own shar
   // No history: every run at 60% of its cap.
   expect(await sharesFromLedger(db)).toEqual({});
   expect(TYPICAL_SHARE).toBe(0.6);
-  expect(pieceUsd({ format: "short" })).toBeCloseTo((0.4 + 2 * 0.1 + 1.5 * 0.2) * 0.6, 4);
+  expect(pieceUsd({ format: "short" })).toBeCloseTo((1.0 + 2 * 0.1 + 1.5 * 0.2) * 0.6, 4);
   // A 10-minute source: 2 chunks, 2 judge batches of 6 candidates a chunk, select and the stranger test.
   expect(miningUsd([{ duration_sec: 612 }])).toBeCloseTo((2 * 0.25 + 2 * 0.15 + 0.2 + 0.2) * 0.6, 4);
   expect(planningUsd(1)).toBeCloseTo((0.15 + 0.4) * 0.6, 4);
@@ -200,15 +201,18 @@ test("the estimate prices every run the order pays for, at the ledger's own shar
   expect(priced.plan.est_usd_total).toBeCloseTo(short!.est_usd + long!.est_usd + miningUsd(used) + planningUsd(1) + transcriptionUsd(sheet.sources), 3);
   expect(priced.byLane.get("divine-union")?.deepgramUsd).toBeCloseTo(transcriptionUsd(sheet.sources), 4);
 
-  // Five settled director runs that spent 20% of their caps: the director is priced at 20%.
+  // Five settled director runs that spent $0.08 each, reserved at the old $0.40 cap: the director is
+  // priced at $0.08 a run, its share of today's cap (F8: a raised cap doesn't raise the price).
   for (let i = 0; i < 5; i++) {
     const r = await reserve(ledgerDeps(), { lane: "divine-union", provider: "anthropic", estimateUsd: 0.4, key: `d${i}`, note: "director" });
     await settle(db, r.key, 0.08);
   }
   const shares = await sharesFromLedger(db);
-  expect(shares.direct).toBeCloseTo(0.2, 6);
+  expect(shares.direct).toBeCloseTo(0.08 / RUN_CAPS_USD.direct, 6);
   expect(shares.critic).toBeUndefined();
-  expect(pieceUsd({ format: "short" }, shares)).toBeCloseTo(0.4 * 0.2 + (2 * 0.1 + 1.5 * 0.2) * 0.6, 4);
+  expect(pieceUsd({ format: "short" }, shares)).toBeCloseTo(0.08 + (2 * 0.1 + 1.5 * 0.2) * 0.6, 4);
+  // The estimate's caps are the Director's own.
+  expect([RUN_CAPS_USD.direct, RUN_CAPS_USD.direct_long]).toEqual([DIRECT_CAPS.maxBudgetUsd, DIRECT_LONG_CAPS.maxBudgetUsd]);
 });
 
 test("the plan card shows the estimate as a range, up to where the order pauses", () => {

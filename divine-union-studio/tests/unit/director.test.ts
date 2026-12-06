@@ -114,6 +114,16 @@ describe("direct", () => {
     expect(row).toMatchObject({ madeBy: "fallback", approveOdds: null });
   });
 
+  // F8: a Director run that stops on its cap or its turns would only repeat it; the fallback makes the piece, and says why.
+  test("a Director run that stops on its spending cap goes straight to the fallback", async () => {
+    await mined();
+    agent.enqueue((req) => ({ outcome: "error_max_budget_usd", output: null, costUsd: req.maxBudgetUsd, turns: 3 }));
+    const edl = await directPiece(deps(), P02A);
+    expect(agent.requests.map((r) => r.purpose)).toEqual(["direct"]);
+    expect(edl.made_by).toBe("fallback");
+    expect(edl.check.warnings.join(" ")).toContain("the Director stopped before it finished (it reached its spending cap;");
+  });
+
   test("a failure and a good retry is the Director's", async () => {
     await mined();
     const model = await studioModel(P02A);

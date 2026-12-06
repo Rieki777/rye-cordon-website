@@ -16,7 +16,8 @@ import { getPiece } from "../shared/pieces.ts";
 import { noMaterials } from "../shared/review-source.ts";
 import { movePiece } from "../shared/status.ts";
 import { reopenAfterRevise } from "../stations/05-review/piece-review.ts";
-import { directPiece, reviseEdl, type DirectDeps, type FramePin } from "../stations/12-direct/director.ts";
+import { DirectStopped, directPiece, plainStop, reviseEdl, type DirectDeps, type FramePin } from "../stations/12-direct/director.ts";
+import { FINAL_STOPS } from "../shared/agent.ts";
 import { parseMineSubject } from "../stations/12-direct/steps.ts";
 import type { Ctx } from "./context.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
@@ -85,6 +86,15 @@ export const reviseJob = (pieceId: string, fromVersion: number, payload: ReviseP
   payload: payload as unknown as Record<string, unknown>,
 });
 
+/** Rye hears why a Redo made no new version: the reason the card and the room show too. Never throws. */
+async function tellReopened(ctx: Ctx, pieceId: string): Promise<void> {
+  const db = ctx.deps.db;
+  const piece = await getPiece(db, pieceId);
+  if (!piece?.lastError) return;
+  const [order] = await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, piece.orderId));
+  await ctx.deps.messenger.send(`Piece ${piece.n} of order ${order?.seq ?? piece.orderId}: ${piece.lastError}`).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
+}
+
 /** F5: whether the piece's current version has a video the room can approve (its master rendered). */
 async function hasVideo(ctx: Ctx, pieceId: string): Promise<boolean> {
   const piece = await getPiece(ctx.deps.db, pieceId);
@@ -122,7 +132,13 @@ export const directReviseSpec: JobSpec = {
       } catch (err) {
         // Red team H5: Rye stopped the order at its budget, so his Redo isn't made; review reopens on the current version.
         if (err instanceof OrderBudgetReached && err.stopped && !payload.critic) {
-          await reopenAfterRevise(db, job.subject, { kind: "failed", error: "the order was stopped at its budget, so this Redo was not made" }, new Date(), { video: await hasVideo(ctx, job.subject) });
+          await reopenAfterRevise(db, job.subject, { kind: "stopped", why: "the order was stopped at its budget, so this Redo was not made" }, new Date(), { video: await hasVideo(ctx, job.subject) });
+          return { done: true };
+        }
+        // F8: a revise that stopped for good (its cap, its turns) would only repeat: review reopens and Rye hears why, once.
+        if (err instanceof DirectStopped && FINAL_STOPS.has(err.outcome) && !payload.critic) {
+          const gate = await reopenAfterRevise(db, job.subject, { kind: "stopped", why: plainStop(err.outcome) }, new Date(), { video: await hasVideo(ctx, job.subject) });
+          if (gate) await tellReopened(ctx, job.subject);
           return { done: true };
         }
         throw err;
@@ -138,11 +154,7 @@ export const directReviseSpec: JobSpec = {
         const gate = await reopenAfterRevise(db, job.subject, res.taken ? { kind: "taken" } : { kind: "failed", error: res.errors[0] ?? "no reason given" }, new Date(), {
           video: await hasVideo(ctx, job.subject),
         });
-        const piece = gate ? await getPiece(db, job.subject) : null;
-        if (piece?.lastError) {
-          const [order] = await db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, piece.orderId));
-          await ctx.deps.messenger.send(`Piece ${piece.n} of order ${order?.seq ?? piece.orderId}: ${piece.lastError}`).catch((err) => console.error(`Couldn't tell Rye: ${errorText(err)}`));
-        }
+        if (gate) await tellReopened(ctx, job.subject);
       }
       return { done: true };
     }),

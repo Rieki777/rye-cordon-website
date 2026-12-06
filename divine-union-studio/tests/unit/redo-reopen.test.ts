@@ -133,3 +133,19 @@ test("F5: after a failed re-edit, a piece with no video isn't offered Approve as
   expect(messenger.sent.map((m) => m.text)).toEqual([`Piece 2 of order ${await seq()}: ${noVideo}`]);
   expect(messenger.sent.map((m) => m.text).join(" ")).not.toContain("Approve");
 });
+
+// F8 (live order 2): a revise that stopped on its spending cap died after one try and left the piece
+// in redo, where only Kill works. Now review reopens on the current version and Rye hears why, once.
+test("F8: a revise that stops on its spending cap reopens review, and Rye hears it in plain words", async () => {
+  const old = await redone("Cut the middle.");
+  agent.enqueue((req) => ({ outcome: "error_max_budget_usd", output: null, costUsd: req.maxBudgetUsd + 0.07, turns: 2 }));
+  await revise();
+  const stopped = "The re-edit stopped before it finished: it reached its spending cap. Redo again with a different note, Approve as is, or Kill.";
+  expect(await getPiece(db, P02A)).toMatchObject({ status: "in_review", edlVersion: 1, redoNote: null, failedStage: "revise", lastError: stopped });
+  const fresh = await newestGate();
+  expect(fresh.id).not.toBe(old.id);
+  expect(fresh).toMatchObject({ kind: "piece_review", status: "open", subjectVersion: 1 });
+  expect(messenger.sent.map((m) => m.text)).toEqual([`Piece 2 of order ${await seq()}: ${stopped}`]);
+  // One run: the stop would only repeat, so nothing tried again.
+  expect(agent.requests.filter((r) => r.purpose === "direct_revise")).toHaveLength(1);
+});

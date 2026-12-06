@@ -13,7 +13,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { describeStop, runAgent, stopped, type AgentDeps, type AgentRunner } from "../../shared/agent.ts";
+import { FINAL_STOPS, describeStop, runAgent, stopped, type AgentDeps, type AgentResult, type AgentRunner } from "../../shared/agent.ts";
 import { FileBrandKits, motionsFor, templateCatalog, type BrandKit, type BrandKits } from "../../shared/brand.ts";
 import { getJson, putJson, type BlobStore } from "../../shared/blob.ts";
 import type { Config } from "../../shared/config.ts";
@@ -44,15 +44,40 @@ import { fallbackModel } from "./fallback.ts";
 import { applyEdlOps } from "./ops.ts";
 import { BadAnchors, buildEdl, toModel, type EdlMeta } from "./times.ts";
 
-export const DIRECT_CAPS = { maxTurns: 6, maxBudgetUsd: 0.4 } as const;
-export const DIRECT_LONG_CAPS = { maxTurns: 6, maxBudgetUsd: 1.0 } as const;
-export const REVISE_CAPS = { maxTurns: 4, maxBudgetUsd: 0.3 } as const;
+// F8 (live order 2, 2026-12-06): a Short's first Director pass cost $0.56 (two
+// runs), and a revise stopped on its $0.30 cap after 2 turns at $0.37, once
+// batch A's brief, direction and latest notes grew the prompts. A turn reads
+// the whole prompt again, about $0.15 to $0.20 a turn for a Short at Opus-class
+// prices, and a run takes 2 or 3 turns. The caps leave about twice that.
+// stations/10-plan/estimate.ts RUN_CAPS_USD prices runs from these (a test
+// keeps them equal).
+export const DIRECT_CAPS = { maxTurns: 6, maxBudgetUsd: 1.0 } as const;
+export const DIRECT_LONG_CAPS = { maxTurns: 6, maxBudgetUsd: 2.5 } as const;
+export const REVISE_CAPS = { maxTurns: 4, maxBudgetUsd: 0.8 } as const;
 const LONG_FORMATS = new Set(["longform", "episode"]);
 
 export type DirectDeps = { db: Db; blobs: BlobStore; agent: AgentRunner; config: Config; messenger?: Messenger; kits?: BrandKits };
 export type DirectOptions = { jobKey?: string; signal?: AbortSignal; now?: Date };
 
 export class DirectFailed extends Error {}
+
+/** F8: a Director or revise run that ended without an answer; outcome says how (a FINAL_STOPS one is never retried). */
+export class DirectStopped extends DirectFailed {
+  readonly outcome: AgentResult["outcome"];
+  constructor(message: string, outcome: AgentResult["outcome"]) {
+    super(message);
+    this.outcome = outcome;
+  }
+}
+
+/** F8: why a run stopped, in Rye's words. */
+export function plainStop(outcome: AgentResult["outcome"]): string {
+  if (outcome === "error_max_budget_usd") return "it reached its spending cap";
+  if (outcome === "error_max_turns") return "it ran out of turns";
+  if (outcome === "error_max_structured_output_retries") return "it couldn't put its answer in the right shape";
+  if (outcome === "timed_out") return "it took too long";
+  return "it was stopped";
+}
 
 const agentDepsOf = (d: DirectDeps): AgentDeps => ({ db: d.db, agent: d.agent, dailyBudgetUsd: d.config.dailyClaudeBudgetUsd, timeZone: d.config.timezone, budgets: d.config.budgets, blobs: d.blobs });
 const kitsOf = (d: DirectDeps): BrandKits => d.kits ?? new FileBrandKits(d.config.docsDir);
@@ -408,6 +433,7 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
   await recordLessonsUsed(deps.db, s.piece.orderId, `direct-${pieceSuffix(s.piece.id)}`, lessons);
   let prompt = first;
   let errors: string[] = [];
+  let stoppedBy: string | null = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = await runAgent(agentDepsOf(deps), {
       purpose: "direct",
@@ -422,7 +448,14 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `direct-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw stopped(new DirectFailed(`the Director stopped: ${describeStop(res)}`), res);
+    if (res.outcome !== "success") {
+      // F8: a final stop (its cap, its turns) would only repeat: the fallback below makes the piece instead.
+      if (FINAL_STOPS.has(res.outcome)) {
+        stoppedBy = `the Director stopped before it finished (${plainStop(res.outcome)}; ${describeStop(res)})`;
+        break;
+      }
+      throw stopped(new DirectStopped(`the Director stopped: ${describeStop(res)}`, res.outcome), res);
+    }
     const parsed = ModelEdl.safeParse(res.output);
     if (parsed.success) {
       const built = assemble(s, withBed(parsed.data, bed, s.kit), version, "director", opts.now);
@@ -441,7 +474,8 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
     const again = assemble(s, plain.model, version, "fallback", opts.now);
     if (again.errors.length < built.errors.length) [fb, built] = [plain, again];
   }
-  const check = { ...built.edl.check, warnings: [...fb.warnings, `the Director's edit failed Check twice: ${errors.slice(0, 5).join("; ")}`, ...built.edl.check.warnings] };
+  const why = stoppedBy ?? `the Director's edit failed Check twice: ${errors.slice(0, 5).join("; ")}`;
+  const check = { ...built.edl.check, warnings: [...fb.warnings, why, ...built.edl.check.warnings] };
   return save({ ...built.edl, check }, null);
 }
 
@@ -525,7 +559,7 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
       signal: opts.signal,
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `revise-${attempt}`) } : {}),
     });
-    if (res.outcome !== "success") throw stopped(new DirectFailed(`the Director's revise stopped: ${describeStop(res)}`), res);
+    if (res.outcome !== "success") throw stopped(new DirectStopped(`the Director's revise stopped: ${describeStop(res)}`, res.outcome), res);
     const parsed = ReviseOutput.safeParse(res.output);
     if (parsed.success) {
       const out = await applyAndSave(deps, s, current, [...parsed.data.ops, ...music], critic ? "critic_fix" : "revise", parsed.data.approve_odds, redo.note, opts.now);

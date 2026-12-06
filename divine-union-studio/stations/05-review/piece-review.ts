@@ -70,8 +70,12 @@ async function reviewIn(db: Db, pieceId: string, now: Date, enter: (tx: Conn, pi
   return out.gate;
 }
 
-/** Why a Redo's revise ended without a new version: Check failed twice (its first error), or another edit took the version. */
-export type ReviseMiss = { kind: "failed"; error: string } | { kind: "taken" };
+/**
+ * Why a Redo's revise ended without a new version: Check failed twice (its
+ * first error), another edit took the version, or the run stopped before it
+ * finished (F8: its spending cap, its turns, the order's budget), said plainly.
+ */
+export type ReviseMiss = { kind: "failed"; error: string } | { kind: "taken" } | { kind: "stopped"; why: string };
 
 /** The failed_stage a reopened review carries, with its reason in last_error. Any later move of the piece clears both. */
 export const REOPEN_STAGE = "revise";
@@ -95,8 +99,9 @@ function plainReviseError(error: string): string {
  * approved, so the line offers only Redo and Kill.
  */
 export function reopenReason(miss: ReviseMiss, redoLeft: boolean, video = true): string {
-  const why = miss.kind === "failed" ? `The re-edit didn't pass its checks: ${plainReviseError(miss.error)}.` : "Another edit landed first.";
-  const redo = miss.kind === "failed" ? "Redo again with a different note" : "Redo again on the new version";
+  const why =
+    miss.kind === "failed" ? `The re-edit didn't pass its checks: ${plainReviseError(miss.error)}.` : miss.kind === "stopped" ? `The re-edit stopped before it finished: ${miss.why.replace(/\.$/, "")}.` : "Another edit landed first.";
+  const redo = miss.kind === "taken" ? "Redo again on the new version" : "Redo again with a different note";
   const ways = [redoLeft ? redo : null, video ? "Approve as is" : null].filter((x): x is string => x !== null);
   if (!ways.length) return `${why} Kill it, since there's no video to approve.`;
   return `${why} ${ways.join(", ")}, or Kill.`;

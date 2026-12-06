@@ -422,6 +422,25 @@ const SHARE_WINDOW_MS = 60 * 24 * 3_600_000;
  * manual runs are left out.
  */
 export async function runShares(c: Conn, now = new Date()): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const [note, s] of await runSpend(c, now)) if (s.capped > 0) out.set(note, s.spent / s.capped);
+  return out;
+}
+
+/**
+ * F8: what each kind of Claude run spent on average, by its note, over the
+ * same window and runs as runShares. A share is only as good as the cap it
+ * was measured against; when a cap changes, the average still holds, so the
+ * G0 estimate prices from it (stations/10-plan/estimate.ts sharesFromLedger).
+ */
+export async function runAverages(c: Conn, now = new Date()): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const [note, s] of await runSpend(c, now)) out.set(note, s.spent / s.n);
+  return out;
+}
+
+/** Each kind's settled runs in the window (at least SHARE_MIN_RUNS of them): how many, their caps and their spend, in dollars. */
+async function runSpend(c: Conn, now: Date): Promise<Map<string, { n: number; capped: number; spent: number }>> {
   const reserved = await c
     .select({ key: spendLedger.idempotencyKey, note: spendLedger.note, amountUsd: spendLedger.amountUsd, trialId: spendLedger.trialId })
     .from(spendLedger)
@@ -444,8 +463,8 @@ export async function runShares(c: Conn, now = new Date()): Promise<Map<string, 
     s.spent += spent;
     byNote.set(r.note!, s);
   }
-  const out = new Map<string, number>();
-  for (const [note, s] of byNote) if (s.n >= SHARE_MIN_RUNS && s.capped > 0) out.set(note, s.spent / s.capped);
+  const out = new Map<string, { n: number; capped: number; spent: number }>();
+  for (const [note, s] of byNote) if (s.n >= SHARE_MIN_RUNS) out.set(note, { n: s.n, capped: s.capped / 1_000_000, spent: s.spent / 1_000_000 });
   return out;
 }
 
