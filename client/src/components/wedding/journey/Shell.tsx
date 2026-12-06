@@ -241,7 +241,7 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
           ? "This Space of Love is resting"
           : status === "gone"
             ? "This Space of Love is gone"
-            : "No signal just now · Space of Love",
+            : "Out of reach just now · Space of Love",
   );
   // lane TRUST: a design that is gone leaves this browser's list of designs too
   useEffect(() => {
@@ -290,8 +290,8 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
     );
   } else {
     body = (
-      <Page title="No signal just now" lead={TROUBLE.offline}>
-        <p className="mt-2 text-[var(--wr-soft)]">This page will try again by itself. You can also reload it when your phone finds a signal.</p>
+      <Page title="Out of reach just now" lead="I cannot reach this design just now. Check your connection.">
+        <p className="mt-2 text-[var(--wr-soft)]">This page will try again by itself. You can also reload it once your connection is back.</p>
         <ButtonRow className="mt-4">
           <Button href="/space" variant="outline">
             {GONE.back}

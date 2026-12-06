@@ -149,7 +149,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Kind words for a form that did not go through. They never name an error. */
 function kindWords(t: Trouble | "unkept"): string {
-  if (t === "offline") return "No signal just now. What you typed is still here, so you can try again when your phone finds a signal.";
+  if (t === "offline") return "That did not reach me. What you typed is still here, so you can try again once your connection is back.";
   // the limit is five new designs an hour from one place, so the words say an hour, truthfully
   if (t === "slow-down") return "That is as many new designs as one place can begin in an hour. Please try again in an hour. What you typed is still here.";
   return "I could not make that just yet. Nothing you typed is lost, so please try again.";

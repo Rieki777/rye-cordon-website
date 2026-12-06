@@ -294,7 +294,7 @@ export const READING = {
     "could-not": "I could not write one that kept to my rules, so nothing was kept. You can try again later.",
     unavailable: "The reading could not be written just now, and nothing was kept. Try again in a little while.",
     changed: "Something changed while it was being written, a yes or a birth date, so it was not kept. Ask again when you are ready.",
-    offline: "No signal just now. Nothing was sent.",
+    offline: "That did not reach me, so nothing was sent. Try again once your connection is back.",
   } as Record<string, string>,
   needsYesSolo: "Say yes first.",
 };
