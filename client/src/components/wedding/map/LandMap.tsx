@@ -21,6 +21,7 @@ import { inGrove } from "@shared/wedding/grove";
 import { LineMarks } from "./lines";
 import { Ground, HedgeBand, PlantMarks, type GroundPic } from "./plants";
 import { GroundContext, MapViewContext, clientToLand, zoomStep } from "./view";
+import { pressMemory, resolveTap, type PressMemory } from "./press";
 import { useArt } from "./sprites";
 
 export { itemAria, clientToLand };
@@ -41,7 +42,8 @@ export interface LandMapProps {
   pins?: Pin[];
   /** print mode: ink line on white, no glows */
   ink?: boolean;
-  onItem?: (id: string) => void;
+  /** a thing tapped; `at` is the land point the finger went down on, when a finger or mouse did (not the keyboard) */
+  onItem?: (id: string, at?: Point) => void;
   /** a tap on bare land, in meters */
   onLand?: (point: Point) => void;
   /** the accessible description of this map */
@@ -209,6 +211,24 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
 
   // how big the map is on screen, so tap targets can be 44 px whatever the land size
   const inner = useRef<SVGSVGElement | null>(null);
+  // A tap is read where the finger (or the mouse) went down on the map, not where the browser puts its click: a touch
+  // screen may move that click toward a nearby thing (press.ts). The memory takes the map's pointer events
+  const press = useRef<PressMemory<Point> | null>(null);
+  if (!press.current) press.current = pressMemory<Point>();
+  // A press is heard going down on the map, and its end wherever it goes: the frame takes the pointer while it pans
+  // (pointer capture), and then the end never passes through the map. Unheard, the finger would stay "down" and the next
+  // tap be taken for a second finger
+  useEffect(() => {
+    const m = press.current!;
+    const up = (e: PointerEvent) => m.up(e);
+    const cancel = (e: PointerEvent) => m.cancel(e);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", cancel, true);
+    return () => {
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", cancel, true);
+    };
+  }, []);
   const [px, setPx] = useState(390);
   // true once the map has really been measured on a screen (never on a page rendered to a string)
   const [seen, setSeen] = useState(false);
@@ -428,13 +448,33 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // one thing on the map holds its place in the tab order; the arrow keys move from there
   const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (model.order[0]?.id ?? null);
 
-  const choose = (id: string) => {
+  const choose = (id: string, at?: Point) => {
     if (id.startsWith("pin:")) {
       setOpen({ kind: "pin", id: id.slice(4) });
       return;
     }
     if (itemCards) setOpen({ kind: "item", id });
-    onItem?.(id);
+    onItem?.(id, at);
+  };
+  /**
+   * A tap, read where the finger went down (press.ts). What lies under that point decides it: a pin, or a thing (the
+   * smallest it is truly on, pickAt), and with no tap target there it is a tap on the land. The element the browser sent
+   * the click to does not decide, since a touch screen may have moved the click onto a thing or off one. A click with no
+   * press on the map (the keyboard, a screen reader, a script) keeps the element it was sent to, as ever.
+   */
+  const tap = (e: { clientX: number; clientY: number; timeStamp: number; detail: number }, clicked: string | null) => {
+    const svg = inner.current;
+    const pt = press.current!.click(e);
+    setKeyOpened(false);
+    // the land point is the one taken when the finger went down, and what it went down on decides (press.ts)
+    const at = pt.land ?? (svg ? clientToLand(svg, pt.x, pt.y) : null);
+    const real = e.detail > 0;
+    const t = resolveTap(pt.pressed, pt.under ?? null, clicked, real, () => (at ? pickAt(at, model.feet, model.itemById, hitM / 2, u) : null));
+    if (t.kind === "pin") return choose(t.id);
+    // a finger's or a mouse's tap tells where on the thing it was (a placing tool puts the new thing there); the keyboard's does not
+    if (t.kind === "thing") return choose(t.id, real ? (at ?? undefined) : undefined);
+    if (open) setOpen(null);
+    if (at) onLand?.(at);
   };
   // the card's button, when the map was given one, and whether a key opened the card (then the focus goes to the button)
   const actionBtn = useRef<SVGGElement | null>(null);
@@ -617,13 +657,13 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       data-ink={ink ? "true" : undefined}
       data-season={season}
       data-mood={dusk ? "dusk" : undefined}
+      onPointerDownCapture={(e) => {
+        const g = e.target instanceof Element ? e.target.closest("[data-hit]") : null;
+        press.current!.down(e, clientToLand(e.currentTarget, e.clientX, e.clientY), g ? g.getAttribute("data-hit") : null);
+      }}
       onClick={
         onLand || calloutOn
-          ? (e) => {
-              if (open) setOpen(null);
-              setKeyOpened(false);
-              onLand?.(clientToLand(e.currentTarget, e.clientX, e.clientY));
-            }
+          ? (e) => tap(e, null)
           : undefined
       }
     >
@@ -711,11 +751,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 })}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setKeyOpened(false);
-                  // the finger means the smallest thing it is truly on, not whichever target happens to lie on top
-                  const svg = e.currentTarget.ownerSVGElement;
-                  const at = svg ? clientToLand(svg, e.clientX, e.clientY) : null;
-                  choose((at && pickAt(at, model.feet, model.itemById, hitM / 2, u)) ?? it.id);
+                  // the finger means the smallest thing it is truly on, not whichever target happens to lie on top, nor the
+                  // one the browser moved the click to: it is read where the finger went down
+                  tap(e, it.id);
                 }}
                 onKeyDown={(e) => onKey(e, it.id)}
               >
@@ -756,7 +794,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
                 aria-label={`${pn.kind === "note" ? "A note" : "A thought from an elder"}${pn.label ? `: ${pn.label}` : ""}`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  choose(`pin:${pn.id}`);
+                  tap(e, `pin:${pn.id}`);
                 }}
                 onKeyDown={(e) => onKey(e, `pin:${pn.id}`)}
               >
@@ -775,7 +813,10 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
             cardAction
               ? {
                   label: cardAction.label,
-                  run: cardAction.run,
+                  run: () => {
+                    press.current!.forget();
+                    cardAction.run();
+                  },
                   minH: hitM,
                   btnRef: actionBtn,
                   onEscape: () => {

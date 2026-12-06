@@ -59,6 +59,13 @@ export const COUPLE_STAGES = ["story", "conditions", "place", "design", "elders"
 export const t0 = Date.now();
 export const failed = [];
 let passed = 0;
+/** checks that could not build the case they test on the layout they were given: neither passed nor failed, and counted */
+export const notBuilt = [];
+/**
+ * Thrown by a check that makes its own case and could not, on this layout: it is said in one line and counted at the end,
+ * never a pass and never a quiet nothing (a run where no check ran at all still fails).
+ */
+export class NoCase extends Error {}
 let shotN = 0;
 // three lanes run side by side (the weddings, the sample and headers, the phone),
 // so each lane carries its own name for the lines it prints
@@ -73,6 +80,12 @@ export async function check(name, page, fn) {
     console.log(`  ok    [${scope}] ${name} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
     return true;
   } catch (e) {
+    if (e instanceof NoCase) {
+      notBuilt.push({ scope, name, why: e.message });
+      console.log(`  CASE  [${scope}] ${name}
+        could not be built here: ${e.message}`);
+      return true;
+    }
     const msg = String(e?.message ?? e).split("\n").filter(Boolean).slice(0, 6).join("\n          ");
     let url = "(no page)";
     try { url = page ? page.url() : url; } catch { /* page gone */ }
@@ -234,10 +247,13 @@ export const browser = await chromium.launch();
 export const DESK = { bypassCSP: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" };
 export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: "reduce" };
 
+/** How long one click, fill or read on a page may take before it fails, unless a check gives it more. */
+export const ACT_MS = 10000;
+
 export const opened = [];
 export async function person(opts, tag) {
   const ctx = await browser.newContext({ ...opts, bypassCSP: true });
-  ctx.setDefaultTimeout(10000);
+  ctx.setDefaultTimeout(ACT_MS);
   // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
@@ -291,7 +307,7 @@ export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" 
   await page.goto(`${BASE}/w/new?way=${way}`);
   // the button rests for its first seconds ("Getting ready"): its Begin name only shows once it works
   const begin = page.getByRole("button", { name: /Begin, and invite your beloved/ });
-  await restThenBegin(page, "Getting ready", /^Begin, and invite/);
+  await restThenBegin(page, "Getting ready", /^Begin, and invite/, { mustRest: false });
   if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
   if (b) await press(page, page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: b, exact: true }));
   await page.getByLabel("Your name, if you like").fill(nameA);
@@ -354,7 +370,7 @@ export async function addHousehold(page, name, praise, first) {
   await page.getByLabel(/^What (we|I) admire in what you grow, make or tend$/).fill(praise);
   await press(page, page.getByRole("button", { name: "Save this household" }));
   await until(async () => LINK_RE.test(await mainText(page)), 8000, `the private link of ${name}`).catch(async (e) => {
-    const v = await (await page.context().request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(page) } })).json().catch(() => null);
+    const v = await (await page.context().request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(page), ...FRESH } })).json().catch(() => null);
     throw new Error(`${e.message}. The server holds ${v?.circle?.households?.length ?? "?"} households. The page says: ${(await mainText(page)).replace(/\s+/g, " ").slice(0, 700)}\nCalls: ${page.__net.join(" ; ")}`);
   });
   return (await mainText(page)).match(LINK_RE)[0];
@@ -499,9 +515,16 @@ export async function tapMap(page, fx, fy) {
   await page.waitForTimeout(120);
 }
 
+/**
+ * A new connection for each call the scripts make to the API themselves. Node closes a connection left idle 5 s, and a call
+ * sent on it just then is reset (ECONNRESET): after a check spends longer than that on the page, its next call could meet
+ * one. Nothing the app does goes through these calls.
+ */
+export const FRESH = { Connection: "close" };
+
 /** What the server holds for the person on this page (the API, to know the truth under the screen). */
 export async function viewOf(ctx, sid) {
-  const r = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } });
+  const r = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid, ...FRESH } });
   must(r.ok(), `/api/w/me answered ${r.status()}`);
   return r.json();
 }
@@ -587,19 +610,35 @@ export async function closeDetails(page) {
  * The new-design form's button rests for its first seconds (named `resting`, disabled), then takes its Begin name and works.
  * Checks both halves and returns once it works.
  */
-export async function restThenBegin(page, resting, beginRe) {
+export async function restThenBegin(page, resting, beginRe, { mustRest = true } = {}) {
   const rest = page.getByRole("button", { name: resting, exact: true });
-  await rest.waitFor({ timeout: 5000 });
-  must(await rest.isDisabled(), `the "${resting}" button is not disabled while it rests`);
+  // On a busy machine the page itself may take longer to come than the rest lasts (10 s was measured): then the form is
+  // ready when it first shows, and its rest cannot be seen. Wait for either, with the file's 30 s budget; a check of the
+  // rest itself (mustRest) still asks to see it, and a form begun only to get a design made (createWedding) does not.
+  // the working Begin, found by its accessible name with the pattern's own flags; a race that one side wins stops the other
+  const begin = page.getByRole("button", { name: beginRe });
+  let done = false;
+  const working = async () => {
+    for (const end = Date.now() + 30000; !done && Date.now() < end; await page.waitForTimeout(150)) {
+      if ((await begin.count()) && (await begin.first().isEnabled().catch(() => false))) return "ready";
+    }
+    return null;
+  };
+  const seen = await Promise.race([rest.waitFor({ timeout: 30000 }).then(() => "rest", () => null), working()]);
+  done = true;
+  must(seen !== null, `neither "${resting}" nor a working Begin button came within 30 s`);
+  if (seen === "rest") must(await rest.isDisabled(), `the "${resting}" button is not disabled while it rests`);
+  else must(!mustRest, `the "${resting}" button was never seen: the form was already working when it first showed`);
   await beginReady(page, beginRe);
 }
 
 /** Wait until a Begin button (named by `name`) is there and works: it rests for its first 6 seconds, which a form sent sooner would be taken for a bot's. */
 export async function beginReady(page, name) {
+  // the pattern with its own flags (an "i" kept), and a button's accessible name where it has one, its text otherwise
   await page.waitForFunction(
-    (src) => [...document.querySelectorAll("button")].some((b) => new RegExp(src).test((b.textContent ?? "").trim()) && !b.disabled),
-    name.source,
-    { timeout: 20000, polling: 150 },
+    ({ src, flags }) => [...document.querySelectorAll("button")].some((b) => new RegExp(src, flags).test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()) && !b.disabled),
+    { src: name.source, flags: name.flags },
+    { timeout: 30000, polling: 150 },
   );
 }
 
@@ -852,7 +891,14 @@ export async function finish(title) {
   for (const c of opened) await c.close().catch(() => {});
   await browser.close();
   const secs = ((Date.now() - t0) / 1000).toFixed(0);
+  if (notBuilt.length) {
+    console.log(`${notBuilt.length} ${notBuilt.length === 1 ? "check" : "checks"} could not build ${notBuilt.length === 1 ? "its" : "their"} case on the layout given, and tested nothing there:`);
+    for (const n of notBuilt) console.log(`  - [${n.scope}] ${n.name}: ${n.why}`);
+  }
   console.log(`The clipping check measured ${clipStats.buttons} buttons and links on ${clipStats.screens} screens (fewest on one screen: ${clipStats.screens ? clipStats.fewest : 0}).`);
+  // a run that ran no check at all (a lane that stopped before its first, a filter that matched nothing, a server that
+  // never answered) tested nothing: it fails, loud, rather than passing as "0 checks passed"
+  if (!failed.length && passed === 0) failed.push({ scope: "script", name: "the run itself", url: "", msg: "no check ran at all" });
   if (failed.length) {
     console.error(`\n${title}: ${failed.length} failed, ${passed} passed, in ${secs}s. Screenshots are in e2e-failures/.`);
     for (const f of failed) console.error(`  - [${f.scope}] ${f.name}\n      ${f.url}\n      ${f.msg.replace(/\n/g, "\n      ")}`);
