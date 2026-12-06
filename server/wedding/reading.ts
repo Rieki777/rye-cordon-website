@@ -246,7 +246,19 @@ export function createSiteDay(store: WeddingStore, now: () => number, cap: numbe
     chain = run.catch(() => undefined);
     return run;
   };
-  return { take };
+  /** Fix-S (N1): give back one call taken on `day` (UTC) for a request that was never sent */
+  const give = (day: string = new Date(now()).toISOString().slice(0, 10)): Promise<void> => {
+    const run = chain.then(async () => {
+      const key = `${PREFIX}${day}.json`;
+      const raw = await store.get(key);
+      if (!raw) return;
+      const n = Number((JSON.parse(raw) as { n?: unknown }).n) || 0;
+      if (n > 0) await store.put(key, JSON.stringify({ n: n - 1 }));
+    });
+    chain = run.catch(() => undefined);
+    return run;
+  };
+  return { take, give };
 }
 
 /* ---------------- the route ---------------- */
@@ -273,7 +285,15 @@ export function mountReading(d: ReadingDeps) {
   const refuse = (res: Response, code: ReadingRefusal) => void res.status(STATUS[code]).json({ error: "reading", refused: code });
   const today = () => new Date(now()).toISOString().slice(0, 10);
   /** one billed request: counted against the site's day (kept) and minute before it is made */
-  const takeCall = async () => (await siteDay.take()) && outbound.take(READING_HOST);
+  const takeCall = async (day: string) => {
+    if (!(await siteDay.take())) return false;
+    // Fix-S (N1): the minute's budget said no, so nothing is sent: the site's day gets its call back
+    if (!outbound.take(READING_HOST)) {
+      await siteDay.give(day);
+      return false;
+    }
+    return true;
+  };
   /** Fix-S (R-25): readings asked for from each address today (UTC); only today's are kept */
   const byAddress = new Map<string, number>();
   let addressDay = "";
@@ -334,19 +354,29 @@ export function mountReading(d: ReadingDeps) {
       if (billed && asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "address-limit");
       // counted at once, before anything is awaited, so two asks at the same moment cannot both slip under it
       if (billed) byAddress.set(ip, asksFrom(ip, day) + 1);
-      /** the address's slot back, when the ask came to nothing the address can be blamed for */
-      const giveBack = () => {
+      /**
+       * Fix-S (N1): the address's slot, and the site's call, back only while nothing has been sent. Once the writer
+       * has been asked, a billed request was made and both stay spent, whatever happens next ("changed" included),
+       * so one address with many designs cannot spend the site's day by changing a yes while each reading is written.
+       */
+      let tookSite = false;
+      let sent = false;
+      const giveBack = async () => {
+        if (sent) return;
         if (billed && addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
+        if (tookSite) await siteDay.give(day).catch(() => undefined);
+        tookSite = false;
       };
       inFlight.add(wid);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), READING_LIMITS.timeoutMs);
       try {
-        if (!(await takeCall())) {
+        if (!(await takeCall(day))) {
           // nothing was sent, so nothing is spent of this address's day
-          giveBack();
+          await giveBack();
           return refuse(res, "site-limit");
         }
+        tookSite = true;
         // counted in the design before anything is sent, so a draft that is never kept still counts
         const stamp = JSON.stringify([love.birth, love.readingYes]);
         const counted = await repo.mutate(wid, (cur): MutateResult<boolean> => {
@@ -361,14 +391,15 @@ export function mountReading(d: ReadingDeps) {
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
         });
         if (!counted?.result) {
-          giveBack();
+          await giveBack();
           return refuse(res, "changed");
         }
+        sent = true;
         let got = await writer.write(msg, input, undefined, stop.signal);
         let problems = got === null ? ["no reading came back"] : checkReading(got.text, input);
         if (problems.length) {
           // once more, saying what to mend; the redraft is a billed request too, counted first
-          if (!(await takeCall())) return refuse(res, "could-not");
+          if (!(await takeCall(day))) return refuse(res, "could-not");
           const note = `A note: an earlier draft was set aside because ${problems.slice(0, 6).join("; ")}. Write it fresh, keeping every rule.`;
           got = await writer.write(msg, input, note, stop.signal);
           problems = got === null ? ["no reading came back"] : checkReading(got.text, input);
@@ -387,15 +418,12 @@ export function mountReading(d: ReadingDeps) {
           next.updatedAt = at;
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
         });
-        if (!out?.result) {
-          giveBack();
-          return refuse(res, "changed");
-        }
+        if (!out?.result) return refuse(res, "changed");
         res.json({ view: viewFor(out.docs, actor) });
       } catch (e) {
         // never the message: it is the SDK's, and says nothing we need
         console.error("[Reading] no reading:", e instanceof Anthropic.APIError ? `status ${e.status}` : stop.signal.aborted ? "timed out" : "no answer");
-        giveBack();
+        await giveBack();
         if (!res.headersSent) refuse(res, "unavailable");
       } finally {
         clearTimeout(timer);
