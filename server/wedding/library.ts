@@ -40,6 +40,10 @@ export interface LibraryResult {
 export interface LibraryClient {
   search(q: string, layer?: Layer): Promise<LibraryResult>;
   companions(id: string): Promise<LibraryResult>;
+  /** Fix-S: true when this search would be answered without asking Permapeople (kept, or already being asked) */
+  knowsSearch?(q: string, layer?: Layer): boolean;
+  /** Fix-S: the same, for a plant's companions */
+  knowsCompanions?(id: string): boolean;
 }
 
 export interface LibraryOptions {
@@ -151,6 +155,14 @@ export function createLibrary(opts: LibraryOptions = {}): LibraryClient {
     }
   }
 
+  /** this key's answer is kept and fresh, or being fetched for another caller: asking costs no outside call */
+  const knows = (key: string) => {
+    const hit = cache.get(key);
+    return (hit !== undefined && now() - hit.at < KEEP_MS) || running.has(key);
+  };
+  const searchKey = (q: string, layer?: Layer) => `s|${normalizeQuery(q)}|${layer ?? ""}`;
+  const companionsId = (id: string) => /^pp-([1-9][0-9]{0,11})$/.exec(id)?.[1];
+
   /** cached, shared between identical callers at the same moment, never throws */
   function cached(key: string, work: () => Promise<LibraryPlant[] | null>): Promise<LibraryResult> {
     const hit = cache.get(key);
@@ -179,7 +191,7 @@ export function createLibrary(opts: LibraryOptions = {}): LibraryClient {
       const nq = normalizeQuery(q);
       const e = env();
       if (!e.PERMAPEOPLE_KEY_ID || !e.PERMAPEOPLE_KEY_SECRET) return Promise.resolve({ plants: [], offline: true });
-      return cached(`s|${nq}|${layer ?? ""}`, async () => {
+      return cached(searchKey(q, layer), async () => {
         const facet = layer ? permapeopleLayer(layer) : undefined;
         const path = `/search?q=${encodeURIComponent(nq)}&per_page=40${facet ? `&Layer=${encodeURIComponent(facet)}` : ""}`;
         const list = listOf(await get(path));
@@ -223,6 +235,11 @@ export function createLibrary(opts: LibraryOptions = {}): LibraryClient {
         return out;
       });
     },
+    knowsSearch: (q, layer) => knows(searchKey(q, layer)),
+    knowsCompanions: (id) => {
+      const n = companionsId(id);
+      return n !== undefined && knows(`c|${n}`);
+    },
   };
 }
 
@@ -232,8 +249,11 @@ export interface LibraryRouteDeps {
   designOf: (req: Request) => Promise<string>;
   route: (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: () => void) => void;
   fail: (res: Response, code: "bad" | "slow-down") => void;
-  /** count one hit for this design and the caller's address (Fix-S, QA2-06); true when over a limit */
-  over: (designId: string, req: Request) => boolean;
+  /**
+   * count one hit for this design and the caller's address (Fix-S, QA2-06); true when over a limit. `kept`: the
+   * answer is already here and costs no outside call, so the address's budget is not spent on it.
+   */
+  over: (designId: string, req: Request, kept?: boolean) => boolean;
 }
 
 const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -258,7 +278,7 @@ export function addLibraryRoutes(router: Router, d: LibraryRouteDeps): void {
         if (!l || !/^[1-9]$/.test(l)) return d.fail(res, "bad");
         layer = Number(l) as Layer;
       }
-      if (d.over(design, req)) return d.fail(res, "slow-down");
+      if (d.over(design, req, d.library.knowsSearch?.(q, layer) ?? false)) return d.fail(res, "slow-down");
       answer(res, await d.library.search(q, layer));
     }),
   );
@@ -269,7 +289,7 @@ export function addLibraryRoutes(router: Router, d: LibraryRouteDeps): void {
       const design = await d.designOf(req);
       const id = req.params.id;
       if (typeof id !== "string" || !LIBRARY_ID.test(id)) return d.fail(res, "bad");
-      if (d.over(design, req)) return d.fail(res, "slow-down");
+      if (d.over(design, req, d.library.knowsCompanions?.(id) ?? false)) return d.fail(res, "slow-down");
       answer(res, await d.library.companions(id));
     }),
   );

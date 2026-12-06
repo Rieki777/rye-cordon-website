@@ -85,6 +85,22 @@ describe("Rye's own links' secret", () => {
     expect(await readTakedown(await signTakedown("abcdefghijkl", now + 365 * 24 * 60 * 60))).toEqual({ id: "abcdefghijkl" });
   });
 
+  it("S8 edge: a 60 day link whose two times were read across a second's tick still opens; a minute past that, it does not", async () => {
+    delete process.env.RYE_LINKS_SECRET;
+    const key = new TextEncoder().encode(signingSecret());
+    const iat = Math.floor(Date.now() / 1000);
+    const lasting = (seconds: number) =>
+      new SignJWT({ id: "abcdefghijkl", purpose: "takedown" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt(iat).setExpirationTime(iat + seconds).sign(key);
+    const day60 = 60 * 24 * 60 * 60;
+    const tick = await lasting(day60 + 1);
+    const edge = await lasting(day60 + 60);
+    const past = await lasting(day60 + 61);
+    process.env.RYE_LINKS_SECRET = fresh();
+    expect(await readTakedown(tick)).toEqual({ id: "abcdefghijkl" });
+    expect(await readTakedown(edge)).toEqual({ id: "abcdefghijkl" });
+    expect(await readTakedown(past)).toBeNull();
+  });
+
   it("set with RYE_LINKS_OLD=off: Rye's old links stop, new ones open, and every couple's session still opens", async () => {
     delete process.env.RYE_LINKS_SECRET;
     const oldSwitch = await signSwitch("wid-test-0001");

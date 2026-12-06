@@ -768,7 +768,8 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     designOf: async (req) => (await auth(req)).sess.wid,
     route,
     fail,
-    over: (wid, req) => limiter.over("libraryAddr", addressOf(req)) || limiter.over("library", wid),
+    // a kept answer costs no outside call, so it spends nothing of the address's day (it still counts for the design)
+    over: (wid, req, kept) => (!kept && limiter.over("libraryAddr", addressOf(req))) || limiter.over("library", wid),
   });
 
   /* ---- what the open data says about a place (Open-Meteo, RESOLVE), partners only ---- */

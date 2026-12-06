@@ -14,7 +14,7 @@ import { StepError, type Step } from "../../shared/wedding/steps";
 import type { Docs, Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { jpegOf } from "./imagefixtures";
-import type { LibraryClient } from "./library";
+import { createLibrary, type LibraryClient } from "./library";
 import { createByteBudget } from "./limits";
 import { MAX_UNATTACHED, SIDES } from "./photos";
 import { CIRCLE_MAX_BYTES, DESIGN_MAX_BYTES, WeddingRepo } from "./repo";
@@ -77,7 +77,7 @@ const fakeLibrary: LibraryClient = {
   companions: async () => ({ plants: [] }),
 };
 
-function setup(extra: { limits?: Record<string, number>; photoBytesPerDay?: number } = {}) {
+function setup(extra: { limits?: Record<string, number>; photoBytesPerDay?: number; library?: (now: () => number) => LibraryClient } = {}) {
   const ctx = { server: undefined as unknown as ReturnType<ReturnType<typeof express>["listen"]>, base: "", store: memoryStore() as WeddingStore, handle: undefined as unknown as WeddingHandle, clock: T0 };
   beforeAll(async () => {
     const app = express();
@@ -87,7 +87,7 @@ function setup(extra: { limits?: Record<string, number>; photoBytesPerDay?: numb
       now: () => ctx.clock,
       limits: { create: 1000, give: 1000, mail: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, image: 1000, photo: 1000, library: 1000, ...extra.limits },
       mailer: async () => true,
-      library: fakeLibrary,
+      library: extra.library ? extra.library(() => ctx.clock) : fakeLibrary,
       ...(extra.photoBytesPerDay ? { photoBytesPerDay: extra.photoBytesPerDay } : {}),
     });
     ctx.server = app.listen(0);
@@ -203,6 +203,46 @@ describe("QA2-06: one address has a daily budget of outside lookups, whatever th
     expect((await look(there, "fig")).status).toBe(200);
     S.clock = T0 + DAY + 1;
     expect((await look(one, "fig")).status).toBe(200);
+  });
+});
+
+describe("Fix-S: a library answer already kept spends nothing of the address's day", () => {
+  const asked: string[] = [];
+  const S = setup({
+    limits: { libraryAddr: 3 },
+    // Permapeople as a fake: made up keys, every answer an empty list, each call written down
+    library: (now) =>
+      createLibrary({
+        now,
+        env: { PERMAPEOPLE_KEY_ID: "made-up-id", PERMAPEOPLE_KEY_SECRET: "made-up-secret" },
+        fetch: (async (url: string) => {
+          asked.push(String(url));
+          return new Response(JSON.stringify({ plants: [] }), { status: 200 });
+        }) as typeof fetch,
+      }),
+  });
+
+  it("asking again for a search or companions already kept is answered, and only a new one counts", async () => {
+    S.clock = T0;
+    const W = await design(S.base, "10.9.7.1");
+    const look = (q: string) => W.a.raw("GET", `/api/w/library/plants?q=${q}`, { sid: W.sid });
+    const friends = (id: string) => W.a.raw("GET", `/api/w/library/plants/${id}/companions`, { sid: W.sid });
+    expect((await look("apple")).status).toBe(200);
+    expect((await friends("pp-1")).status).toBe(200);
+    expect((await look("pear")).status).toBe(200);
+    expect(asked).toHaveLength(3);
+    // the three new ones are this address's day; the same three again cost Permapeople nothing and are answered
+    for (let i = 0; i < 5; i++) {
+      expect((await look("apple")).status).toBe(200);
+      expect((await look("Apple ")).status).toBe(200);
+      expect((await friends("pp-1")).status).toBe(200);
+      expect((await look("pear")).status).toBe(200);
+    }
+    expect(asked).toHaveLength(3);
+    // a new one would ask Permapeople, so it is refused
+    expect(await look("fig")).toEqual({ status: 429, body: { error: "slow-down" } });
+    expect(await friends("pp-2")).toEqual({ status: 429, body: { error: "slow-down" } });
+    expect(asked).toHaveLength(3);
   });
 });
 

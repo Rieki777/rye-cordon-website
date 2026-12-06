@@ -74,6 +74,8 @@ export function ryeSecretsToRead(env: Env = process.env): Uint8Array[] {
 
 /** the longest any of Rye's links is made to last (the inbox link, 60 days) */
 export const RYE_LINK_MAX_DAYS = 60;
+/** A link's made and runs-out times are whole seconds read at two moments, so an honest 60 day link can read a second long. */
+export const RYE_LINK_SLACK_SECONDS = 60;
 
 /**
  * Fix-S (S8): a token of Rye's links, read with his secret or (for links sent before it was set) JWT_SECRET; throws
@@ -86,7 +88,7 @@ export async function verifyRyeToken(token: string): Promise<JWTPayload> {
   for (let i = 0; i < keys.length; i++) {
     try {
       const { payload } = await jwtVerify(token, keys[i], { algorithms: ["HS256"] });
-      if (i > 0 && !(typeof payload.iat === "number" && typeof payload.exp === "number" && payload.exp - payload.iat <= RYE_LINK_MAX_DAYS * 24 * 60 * 60)) {
+      if (i > 0 && !(typeof payload.iat === "number" && typeof payload.exp === "number" && payload.exp - payload.iat <= RYE_LINK_MAX_DAYS * 24 * 60 * 60 + RYE_LINK_SLACK_SECONDS)) {
         throw new Error("an old link that lasts too long");
       }
       return payload;
