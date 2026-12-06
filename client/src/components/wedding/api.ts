@@ -10,11 +10,14 @@
 import type { StepErrorCode } from "@shared/wedding/steps";
 import type { Links, PlanKind, View, Word } from "@shared/wedding/types";
 
-/** `your-share`: a guest or household has added as many of a thing as one person may; `day-full`: one connection has sent as many photos as it may today. */
-export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down" | "your-share" | "day-full";
+/**
+ * `your-share`: a guest or household has added as many of a thing as one person may; `day-full`: one connection has sent as many photos as it may today;
+ * `hidden-full`: as many rhymes are hidden as are kept, so another cannot be hidden.
+ */
+export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down" | "your-share" | "day-full" | "hidden-full";
 
 /** Every refusal the screens have words for (the words are TROUBLE in store.tsx). */
-const KNOWN = new Set<string>(["not-allowed", "not-found", "not-yours", "taken", "full", "has-claims", "bad", "resting", "closed", "offline", "slow-down", "your-share", "day-full"]);
+const KNOWN = new Set<string>(["not-allowed", "not-found", "not-yours", "taken", "full", "has-claims", "bad", "resting", "closed", "offline", "slow-down", "your-share", "day-full", "hidden-full"]);
 
 export type Reply<T> = { ok: true; data: T; status: number } | { ok: false; error: Trouble; status: number };
 

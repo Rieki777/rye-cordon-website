@@ -35,6 +35,7 @@ export const TROUBLE: Record<Trouble, string> = {
   "slow-down": "That was a lot at once. Give it a minute and try again.",
   "your-share": "You have added as many of those as one person can here. Thank you for every one.",
   "day-full": "That is as many photos as can be sent from this connection today. Try again tomorrow.",
+  "hidden-full": "As many rhymes are hidden as I can keep, so this one stays on the wall. To hide it, first show one of the hidden ones again.",
 };
 
 export interface WeddingCtx {

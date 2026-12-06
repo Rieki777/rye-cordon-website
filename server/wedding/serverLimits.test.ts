@@ -11,7 +11,7 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyStep, newDocs } from "../../shared/wedding/apply";
 import { StepError, type Step } from "../../shared/wedding/steps";
-import type { Docs, Links } from "../../shared/wedding/types";
+import { LIMITS, type Docs, type Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { jpegOf } from "./imagefixtures";
 import { createLibrary, type LibraryClient } from "./library";
@@ -296,6 +296,18 @@ describe("S3, S7: over HTTP, a guest is told their own share, and can always let
     const sidG = (await g.open(W.links.guest!)).body.sid as string;
     for (let i = 0; i < 5; i++) expect((await g.do(sidG, { step: "rhyme.add", name: "Pia", text: `rhyme ${i}` })).status).toBe(200);
     expect(await g.do(sidG, { step: "rhyme.add", name: "Pia", text: "one more" })).toEqual({ status: 409, body: { error: "your-share" } });
+  });
+
+  it("nit 4: a partner hiding a rhyme past the hidden ones kept is told so in its own key, and the rhyme stays", async () => {
+    S.clock = T0;
+    const W = await design(S.base);
+    await S.handle.repo.mutate(W.wid, (cur) => {
+      const rhymes = Array.from({ length: LIMITS.rhymes + 1 }, (_, i) => ({ id: `rh${i}`, guestId: `gx${i}`, name: "n", text: `t${i}`, createdAt: "t", ...(i < LIMITS.rhymes ? { hidden: true } : {}) }));
+      return { docs: { ...cur, circle: { ...cur.circle, rhymes } }, touched: ["circle"], result: undefined };
+    });
+    expect(await W.a.do(W.sid, { step: "rhyme.hide", id: `rh${LIMITS.rhymes}`, hidden: true })).toEqual({ status: 409, body: { error: "hidden-full" } });
+    const me = (await W.a.raw("GET", "/api/w/me", { sid: W.sid })).body;
+    expect(me.circle.rhymes).toHaveLength(LIMITS.rhymes + 1);
   });
 
   it("between the circle's ceiling and the design's, a guest may not add but may let go, and the partners still add", async () => {
