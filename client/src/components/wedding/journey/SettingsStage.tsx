@@ -261,7 +261,7 @@ export default function SettingsStage() {
   const confirmBox = (kind: Kind) =>
     confirming === kind ? (
       <Notice tone="ask" title="Replace this link">
-        <p className="m-0">The old link stops working at once. {kind === "me" ? "You will be moved to the new one, and any other phone of yours will need it." : "Anyone who has it will need the new one."}</p>
+        <p className="m-0">The old link stops working at once. {kind === "me" ? "You will be moved to the new one, and any other phone or computer of yours will need it." : "Anyone who has it will need the new one."}</p>
         <ButtonRow className="mt-2">
           <Button onClick={() => void rotate(kind)}>Replace it</Button>
           <Button variant="quiet" onClick={() => setConfirming(null)}>
@@ -428,7 +428,7 @@ export default function SettingsStage() {
         >
           <Field
             label="Your email for signing back in"
-            hint="So you can get back in from another phone. Only you see it. Leave it empty to remove it."
+            hint="So you can get back in from another phone or computer. Only you see it. Leave it empty to remove it."
             type="email"
             autoComplete="email"
             inputMode="email"

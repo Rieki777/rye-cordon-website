@@ -63,7 +63,7 @@ export default function SettlementNew() {
     }
     setTrouble(
       r.error === "not-allowed"
-        ? "That design did not open as yours on this phone. Open it again with its private link."
+        ? "That design did not open as yours in this browser. Open it again with its private link."
         : r.error === "slow-down"
           ? "That is a lot of settlements for one hour. Try again a little later."
           : r.error === "offline"

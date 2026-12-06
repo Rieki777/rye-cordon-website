@@ -498,7 +498,7 @@ describe("the reading route, with a fake writer", () => {
       const r = await ask(w, sid, charts);
       expect(r).toMatchObject({ status: 409, body: { refused: "phones-differ" } });
     }
-    expect(READING.refused["phones-differ"]).toMatch(/open your own link on the phone that will ask, say yes there, and ask from it/);
+    expect(READING.refused["phones-differ"]).toMatch(/open your own link in the browser that will ask, say yes there, and ask from it/);
     // the way out: Sarah opens her own link on John's phone and says yes there, to the words that phone shows
     await yesOf(c.b, c.sidB, await markOf(c));
     expect((await ask(c.a, c.sidA, CHARTS)).status).toBe(200);

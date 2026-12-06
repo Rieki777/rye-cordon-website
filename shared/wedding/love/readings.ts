@@ -406,7 +406,7 @@ export const CREDITS = {
   link: "More at genekeys.com",
   sourcesLabel: "Sources",
   sources: [
-    "The positions of the Sun, Moon and planets are worked out on this phone with astronomy-engine, by Don Cross (MIT licence).",
+    "The positions of the Sun, Moon and planets are worked out in this browser with astronomy-engine, by Don Cross (MIT licence).",
     "The way gates, lines, spheres, type and authority are read from them follows the open source village-os project, checked against genekeys.com, humandesignchart.org and arcanepattern.com.",
     "The 64 gates, nine centers and 36 channels are the Human Design bodygraph of Ra Uru Hu (Jovian Archive). The six line names are his.",
     "The sphere names and the line words per sphere are Richard Rudd's, from the Gene Keys (genekeys.com).",

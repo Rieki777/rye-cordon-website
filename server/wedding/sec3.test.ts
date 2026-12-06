@@ -458,7 +458,7 @@ describe("6. 'Forget on this device' ends this browser's session for the design"
   });
 
   it("the words say this browser is signed out, and what to do when it could not be", () => {
-    expect(DEVICE_COPY.forgot).toMatch(/^Forgotten on this device/);
+    expect(DEVICE_COPY.forgot).toMatch(/^Forgotten in this browser/);
     expect(DEVICE_COPY.forgot).toMatch(/signed out/);
     expect(DEVICE_COPY.forgot).toMatch(/history/);
     expect(DEVICE_COPY.forgotOffline).toMatch(/clear this site's data/);

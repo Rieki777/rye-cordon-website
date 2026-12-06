@@ -461,7 +461,7 @@ function EmailControl({ claim }: { claim: ClaimView }) {
         });
       }}
     >
-      <Field label={`Email for ${who}`} type="email" value={email} autoComplete="off" hint="So they can find their choice again on another phone. Leave it empty to clear it." onChange={(e) => { setEmail(e.target.value); setSaved(false); }} />
+      <Field label={`Email for ${who}`} type="email" value={email} autoComplete="off" hint="So they can find their choice again on another phone or computer. Leave it empty to clear it." onChange={(e) => { setEmail(e.target.value); setSaved(false); }} />
       {why ? (
         <Notice tone="care" title={false}>
           {why}

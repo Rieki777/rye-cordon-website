@@ -1853,18 +1853,18 @@ async function landDesigner(opts, label) {
   if (!phone) LAND.privacyDone.resolve(true);
   // last, because forgetting a design here makes this browser meet it as new again
   if (!phone) {
-    await check("/space lists the design under Your designs on this device, and Forget on this device removes it (the design itself stays)", pg, async () => {
+    await check("/space lists the design under Your designs in this browser, and Forget in this browser removes it (the design itself stays)", pg, async () => {
       await pg.goto(`${BASE}/space`);
       const sec = pg.locator("[data-on-this-device]");
-      await sec.getByRole("heading", { name: "Your designs on this device" }).waitFor({ timeout: 10000 });
+      await sec.getByRole("heading", { name: "Your designs in this browser" }).waitFor({ timeout: 10000 });
       const mine = sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" });
       must((await mine.count()) === 1, `the list holds ${await mine.count()} entries for Willow Bend`);
       must((await mine.getByRole("link", { name: /^Open Willow Bend/ }).count()) === 1, "the entry has no Open");
       await axeScan(pg, "/space with a design on this device", width);
       const keyBefore = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).me;
       must(keyBefore, "no private link to try after forgetting");
-      await press(pg, mine.getByRole("button", { name: /^Forget on this device/ }));
-      await waitText(pg, "Forgotten on this device, and this browser is signed out of it", 4000);
+      await press(pg, mine.getByRole("button", { name: /^Forget in this browser/ }));
+      await waitText(pg, "Forgotten in this browser, and it is signed out of it", 4000);
       must((await sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" }).count()) === 0, "the design is still listed after it was forgotten");
       // this browser is signed out of it (going back in its history no longer opens it); the design itself is untouched: its private link still opens it
       must(!(await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).ok(), "this browser is still signed in to the design it forgot");

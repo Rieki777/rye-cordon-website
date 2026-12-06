@@ -58,7 +58,7 @@ export function SignInForm() {
 export const CIRCLE_CLOSED = {
   title: "This link has closed",
   lead: "The link you opened was closed or replaced, so it no longer opens.",
-  body: "That is nothing you did. Ask the person who sent it to you for a new link, and open the new one on this phone.",
+  body: "That is nothing you did. Ask the person who sent it to you for a new link, and open the new one.",
   back: "Go to Space of Love",
   /** for a visitor this phone has never seen: it may be the person who began the design */
   began: "If you began this design and gave an email, I can send you a new way in.",
@@ -101,7 +101,7 @@ export default function EnterHelp({ trouble }: { trouble: Trouble | null }) {
     <div className="pt-16">
       <Page
         title="Open your private link"
-        lead="Your Space of Love opens from a link, like a house key. It looks like multiplayer.earth/w followed by a # and a few letters. Open that link on this phone and you are in."
+        lead="Your Space of Love opens from a link, like a house key. It looks like multiplayer.earth/w followed by a # and a few letters. Open that link and you are in."
       >
         {trouble ? <Notice tone="care">{TROUBLE[trouble]}</Notice> : null}
         {/* lane TRUST: the designs this browser remembers, for the one who began them */}

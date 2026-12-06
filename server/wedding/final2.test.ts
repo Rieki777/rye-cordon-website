@@ -79,10 +79,10 @@ describe("Share locations", () => {
   it("sends the open link with words that promise no page of its own", () => {
     const plan = demoDocs().plan;
     const m = openLinkMessage(plan, "https://x/w?to=day#k");
-    expect(m).toContain("same phone you chose your things with");
+    expect(m).toContain("same browser you chose your things in");
     expect(m).not.toMatch(/your page|here is where your things go/i);
     expect(shareMessage(plan, "u", "Sam")).toMatch(/^Sam, here/);
-    expect(SHARE_LOC.copiedHere).toBe("Copied on this phone");
+    expect(SHARE_LOC.copiedHere).toBe("Copied");
     expect(SHARE_LOC.guestsLand).not.toMatch(/guest/i);
   });
 

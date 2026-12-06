@@ -514,7 +514,7 @@ function NewInner() {
           <Field
             label="Your email, if you like"
             error={emailError}
-            hint="So you can get back in from another phone. Only you ever see it."
+            hint="So you can get back in from another phone or computer. Only you ever see it."
             type="email"
             value={email}
             onChange={(e) => {

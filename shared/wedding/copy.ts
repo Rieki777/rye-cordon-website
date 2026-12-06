@@ -308,7 +308,7 @@ export const ELDER_PROMPTS: string[] = [
 /** Who can see what, where it is kept, and how to delete it. Short paragraphs. */
 export const PRIVACY_NOTE: string[] = [
   "Every wedding here is private. Only the two of you, and the people you send a link to, can see it. Each link shows a person only what is meant for them. Nobody in your circle sees another household's words, and nobody but you sees an email address. If you both ask for a written reading of your charts and love story, the words it shows you first are sent to Anthropic's Claude to write it.",
-  "Your private reflections stay on your phone until you share them with your beloved. Nobody else reads them.",
+  "Your private reflections stay in this browser until you share them with your beloved. Nobody else reads them.",
   "Your wedding is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
   "You can download everything as one file, or delete everything, at any time from Settings. If your beloved has joined, a delete waits three days, so they can save a copy first. This is for adults planning their own wedding.",
 ];
@@ -794,7 +794,7 @@ export const GONE = {
   restingBody: "Nothing has been lost. Come back to the same link in a little while. If you wonder why, write to me, Rye. I made this place.",
   goneTitle: "This Space of Love is gone",
   goneLead: "It has been deleted, and nothing of it is kept. Goodbye, and thank you for walking it. Anything deleted cannot be brought back.",
-  closedBody: "Open the link you were sent again, on this phone. If you cannot find it, and you gave an email when you began, ask for a new way in.",
+  closedBody: "Open the link you were sent again. If you cannot find it, and you gave an email when you began, ask for a new way in.",
   back: "Go to Space of Love",
   again: "Begin something new",
 };

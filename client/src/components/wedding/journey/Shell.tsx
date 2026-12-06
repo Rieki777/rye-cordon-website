@@ -254,7 +254,7 @@ function FallbackPage({ status }: { status: FallbackStatus }) {
   } else if (status === "closed") {
     body = (
       <Page title="This page has closed">
-        <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again, on this phone. If it was replaced, ask the person who sent it to you for a new one. If you began this design and gave an email, I can send you a new way in.</p>
+        <p className="mt-2 text-[var(--wr-soft)]">Open the link you were sent again. If it was replaced, ask the person who sent it to you for a new one. If you began this design and gave an email, I can send you a new way in.</p>
         <SignInForm />
         <OnThisDevice className="mt-8" />
         <ButtonRow className="mt-6">

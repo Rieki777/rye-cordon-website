@@ -30,12 +30,12 @@ export const FIRST_LINK_DAYS = 7;
 export const FIRST_LINK = {
   title: "This is your private link",
   lead: "Keep it like a house key. Anyone who has it can open this design as you, and it is the only way back in unless you give an email.",
-  send: "Send it to yourself: Share opens your phone's own list, so you can mail it to yourself or keep it in your notes. Or copy it somewhere safe.",
+  send: "Send it to yourself: Share opens the ways this phone or computer can send it, so you can mail it to yourself or keep it in your notes. Or copy it somewhere safe.",
   /** where the browser has no share list, only Copy shows */
   sendCopy: "Copy it, and keep it somewhere safe: mail it to yourself, or keep it in your notes.",
   /** the box's own label, under the card's title */
   box: "Link",
-  device: "This browser will also remember it, under Your designs on this device on the Space of Love page, until you forget it there.",
+  device: "This browser will also remember it, under Your designs in this browser on the Space of Love page, until you forget it there.",
   emailLabel: "Your email, if you like",
   emailHint: "So I can send you a new way in if this link is ever lost. Only you ever see it.",
   emailSave: "Save this email",

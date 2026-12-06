@@ -431,7 +431,7 @@ describe("the charts", () => {
       expect(said).toMatch(/say yes again/);
       expect(said).toContain("What is kept: the reading");
       expect(said).toContain("never in a shared copy");
-      expect(said).toMatch(solo ? /until you say yes/ : /until both of you have said yes, each on your own phone/);
+      expect(said).toMatch(solo ? /until you say yes/ : /until both of you have said yes, each with your own link/);
     }
     expect(READING.termsLinks.map((l) => l.url)).toEqual(["https://www.anthropic.com/legal/commercial-terms", "https://www.anthropic.com/legal/privacy"]);
   });

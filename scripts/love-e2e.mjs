@@ -328,7 +328,7 @@ async function walkReading() {
     must(/could work out roughly when each of you was born from it/.test(said), "it does not say what a chart can tell, before the yes");
     must(/Your own story is sent as you wrote it, so read it first/.test(said), "it does not say the story is sent as written");
     must(/What is kept: the reading/.test(said), "it does not say what is kept");
-    must(/Nothing is sent until both of you have said yes, each on your own phone/.test(said), "it does not say both must say yes");
+    must(/Nothing is sent until both of you have said yes, each with your own link/.test(said), "it does not say both must say yes");
     await press(pa, panel.locator("[data-reading-sent] summary"));
     const sent = await panel.locator("[data-reading-sent]").innerText();
     must(sent.includes("Write the reading for Asha and Ben."), "the message shown is not for Asha and Ben");
@@ -340,7 +340,7 @@ async function walkReading() {
     must(r.status() === 409 && (await r.json()).refused === "needs-yes", `before any yes the server answered ${r.status()}`);
     await press(pa, panel.getByRole("button", { name: "Yes, I agree to send this" }));
     await until(async () => /You have said yes/.test(await panel.innerText()), 8000, "Asha's yes");
-    must(/Ben has not said yes yet\. Ben says it on their own phone/.test(await panel.innerText()), "it does not say Ben has not said yes");
+    must(/Ben has not said yes yet\. Ben says it with their own link/.test(await panel.innerText()), "it does not say Ben has not said yes");
     const still = await api(A.ctx, pa).post("/reading", { charts: {} });
     must((await still.json()).refused === "needs-yes", "one yes was enough for the server");
     cleanWords(said, "reading consent");
