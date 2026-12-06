@@ -422,10 +422,12 @@ type TabId = "you" | "them" | "together" | "practice" | "reading";
 /** Tabs that keep every panel in the page (hidden when not chosen), moved through with the arrow keys. */
 function Tabs({ tabs, chosen, onChoose, label }: { tabs: { id: TabId; label: string }[]; chosen: TabId; onChoose: (t: TabId) => void; label: string }) {
   const onKey = (e: KeyboardEvent, i: number) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
+    // as the design stage's tabs: the arrows step round, Home and End go to the first and the last
+    const n = tabs.length;
+    const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to < 0) return;
     e.preventDefault();
-    const next = tabs[(i + d + tabs.length) % tabs.length];
+    const next = tabs[to];
     onChoose(next.id);
     document.getElementById(`lv-tab-${next.id}`)?.focus();
   };

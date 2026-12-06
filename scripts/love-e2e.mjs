@@ -279,11 +279,26 @@ async function walkPractice(page, charts, tag, them) {
     must(/Idea 2 of \d+/i.test(await deck.innerText()), "the deck does not count its ideas");
     await scan(page, `${tag} practice`);
   });
-  await check(`${tag}: the topics move with the arrow keys`, page, async () => {
+  await check(`${tag}: the topics move with the arrow keys, and Home and End go to the first and the last`, page, async () => {
     if (page.__phone) return;
     await panel.getByRole("tab", { name: "A clear yes", exact: true }).click();
     await page.keyboard.press("ArrowRight");
     must((await panel.getByRole("tab", { name: "Asking each other", exact: true }).getAttribute("aria-selected")) === "true", "ArrowRight did not choose the next topic");
+    const topics = panel.getByRole("tablist", { name: "What to do with it" }).getByRole("tab");
+    await page.keyboard.press("End");
+    must((await topics.last().getAttribute("aria-selected")) === "true", "End did not choose the last topic");
+    must(await topics.last().evaluate((el) => el === document.activeElement), "End did not move focus to the last topic");
+    await page.keyboard.press("Home");
+    must((await topics.first().getAttribute("aria-selected")) === "true", "Home did not choose the first topic");
+    // the charts' own tabs, the same way
+    const main = charts.getByRole("tablist", { name: "The charts" }).getByRole("tab");
+    await main.first().click();
+    await page.keyboard.press("End");
+    must((await main.last().getAttribute("aria-selected")) === "true", "End did not choose the last of the charts' tabs");
+    await page.keyboard.press("Home");
+    must((await main.first().getAttribute("aria-selected")) === "true", "Home did not choose the first of the charts' tabs");
+    // back where the walk was, for the checks after this one
+    await press(page, tab(charts, "What to do"));
   });
   await check(`${tag}: the credits are two short lines with the genekeys.com link, and Sources open on request`, page, async () => {
     const credits = charts.locator("[data-love-credits]");

@@ -44,10 +44,12 @@ export function PracticeView({ facts, theirName }: { facts: PairFacts; theirName
   const deck = [...(t?.tries ?? []), ...(you?.tries ?? [])].filter((x, i, xs) => xs.indexOf(x) === i);
 
   const onKey = (e: KeyboardEvent, i: number) => {
-    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (!d) return;
+    // as the design stage's tabs: the arrows step round, Home and End go to the first and the last
+    const n = topics.length;
+    const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to < 0) return;
     e.preventDefault();
-    const next = topics[(i + d + topics.length) % topics.length];
+    const next = topics[to];
     setTopic(next.key);
     document.getElementById(`lv-topic-${next.key}`)?.focus();
   };
