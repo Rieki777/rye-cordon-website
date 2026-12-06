@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Download, BookOpen, Heart, Leaf, FileText, Sprout, Users, Star, X, Sparkles, BookMarked, ExternalLink, Globe } from "lucide-react";
+import { Download, BookOpen, Heart, Leaf, Sprout, Users, Star, X, Sparkles, BookMarked, ExternalLink, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
@@ -154,11 +154,11 @@ const resources: ResourceGroup[] = [
         websiteLabel: "hypha.earth",
       },
       {
-        title: "ReGen Civics Alliance Overview",
-        subtitle: "Draft V0.1",
+        title: "ReGen Civics",
+        subtitle: "The civic game board",
         description:
-          "An overview of the ReGen Civics Alliance. The emerging framework for regenerative civic infrastructure, village economy design, and community-scale governance. This is the current focus of my work.",
-        icon: FileText,
+          "The emerging framework for regenerative civic infrastructure, village economy design, and community-scale governance, played on the civic game board. This is the current focus of my work.",
+        icon: Globe,
         url: "https://regencivics.earth",
         urlLabel: "Visit ReGen Civics",
         isExternal: true,

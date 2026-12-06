@@ -15,8 +15,8 @@ import { LITE, SLOW } from "@/lib/lite";
 type Filter = "all" | "video" | "writing";
 const FILTERS: Array<[Filter, string, string]> = [
   ["all", "Everything", "All"],
-  ["video", "📽️ Videos", "📽️"],
-  ["writing", "📜 Writings", "📜"],
+  ["video", "Videos", "Videos"],
+  ["writing", "Writings", "Writings"],
 ];
 const FILTER_NAME: Record<Filter, string> = { all: "Everything", video: "Videos", writing: "Writings" };
 
