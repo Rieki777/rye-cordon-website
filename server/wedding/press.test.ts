@@ -1,130 +1,142 @@
 /**
  * Where a tap on the map is read (client/src/components/wedding/map/press.ts): where the finger went down, not where a
  * touch screen moved its click. Found by the note check on a phone: Chrome moved a tap's click 11.5 to 14.3 px toward a
- * fence row beside a garden, and the map picked the row.
+ * fence row beside a garden, and the map picked the row. The rules of the press memory, then the tap's resolution, which
+ * LandMap's two click handlers both go through.
  */
 import { describe, expect, it } from "vitest";
-import { CLICK_AFTER_UP_MS, PRESS_KEPT_MS, pressMemory } from "../../client/src/components/wedding/map/press";
+import { CLICK_AFTER_UP_MS, CLICK_NEAR_PX, PRESS_KEPT_MS, pressMemory, resolveTap } from "../../client/src/components/wedding/map/press";
 
-function clock() {
-  let t = 1000;
-  return { now: () => t, wait: (ms: number) => void (t += ms) };
-}
 const handle = { closest: (sel: string) => (sel === "[data-wr-drag]" ? {} : null) };
 const plain = { closest: () => null };
+/** a press: down at (x, y) at time t, by pointer id, a first finger or mouse unless told */
+const down = (x: number, y: number, t: number, pointerId = 1, isPrimary = true, target: unknown = plain) => ({ clientX: x, clientY: y, timeStamp: t, pointerId, isPrimary, target });
+const click = (x: number, y: number, t: number, detail = 1) => ({ clientX: x, clientY: y, timeStamp: t, detail });
 
 describe("a tap on the map is read where the finger went down", () => {
-  it("a press at one point and a click at another means the press's point", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 113, clientY: 277, pointerId: 1, target: plain });
-    c.wait(80);
-    m.up({ pointerId: 1 });
-    c.wait(10);
-    expect(m.click({ clientX: 103, clientY: 267 })).toEqual({ x: 113, y: 277 });
+  it("a press at one point and a click moved 14 px off means the press's point, with the land point taken at the press", () => {
+    const m = pressMemory<{ x: number; y: number }>();
+    m.down(down(113, 277, 1000), { x: 50, y: 40 });
+    m.up({ pointerId: 1, timeStamp: 1080 });
+    expect(m.click(click(103, 267, 1090))).toEqual({ x: 113, y: 277, pressed: true, land: { x: 50, y: 40 } });
   });
 
-  it("a click with no press means the click's own point (the keyboard, a script)", () => {
-    const m = pressMemory(clock().now);
-    expect(m.click({ clientX: 40, clientY: 50 })).toEqual({ x: 40, y: 50 });
+  it("a click with no press means the click's own point", () => {
+    const m = pressMemory();
+    expect(m.click(click(40, 50, 1000))).toEqual({ x: 40, y: 50, pressed: false });
   });
 
   it("a press is read once: the next click with no press of its own is its own point", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 10, clientY: 10, pointerId: 1 });
-    m.up({ pointerId: 1 });
-    expect(m.click({ clientX: 20, clientY: 20 })).toEqual({ x: 10, y: 10 });
-    expect(m.click({ clientX: 30, clientY: 30 })).toEqual({ x: 30, y: 30 });
+    const m = pressMemory();
+    m.down(down(10, 10, 1000));
+    m.up({ pointerId: 1, timeStamp: 1050 });
+    expect(m.click(click(20, 20, 1060))).toMatchObject({ x: 10, y: 10, pressed: true });
+    expect(m.click(click(30, 30, 1070))).toEqual({ x: 30, y: 30, pressed: false });
   });
 
-  it("a press that ended in a drag of the zoomed map leaves nothing for the next click", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    for (let i = 1; i <= 6; i++) m.move({ clientX: 100 + i * 5, clientY: 100, pointerId: 1 }, 2);
-    m.up({ pointerId: 1 });
-    // the frame swallows the drag's own click; a click that comes next, with no press, is read where it is
-    expect(m.click({ clientX: 300, clientY: 200 })).toEqual({ x: 300, y: 200 });
+  it("review 6: a click far from its press (a mouse dragged off onto bare land) is read where it came", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
+    m.up({ pointerId: 1, timeStamp: 1200 });
+    expect(m.click(click(100 + CLICK_NEAR_PX + 1, 100, 1210))).toEqual({ x: 125, y: 100, pressed: false });
+    m.down(down(100, 100, 2000));
+    m.up({ pointerId: 1, timeStamp: 2100 });
+    expect(m.click(click(300, 100, 2110))).toEqual({ x: 300, y: 100, pressed: false });
   });
 
-  it("at zoom 1 a small slide is still a tap (the map does not move), read where it went down", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    m.move({ clientX: 108, clientY: 100, pointerId: 1 }, 1);
-    m.up({ pointerId: 1 });
-    expect(m.click({ clientX: 108, clientY: 100 })).toEqual({ x: 100, y: 100 });
+  it("review 6: a click with detail 0 (the keyboard, a screen reader, a script) is never its press's", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
+    m.up({ pointerId: 1, timeStamp: 1050 });
+    expect(m.click(click(105, 100, 1060, 0))).toEqual({ x: 105, y: 100, pressed: false });
   });
 
-  it("zoomed in, a wander inside the slop is a tap; past it, a drag", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    m.move({ clientX: 106, clientY: 100, pointerId: 1 }, 2);
-    m.up({ pointerId: 1 });
-    expect(m.click({ clientX: 106, clientY: 100 })).toEqual({ x: 100, y: 100 });
+  it("a small slide is still read where it went down (the map does not move for it)", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
+    m.up({ pointerId: 1, timeStamp: 1100 });
+    expect(m.click(click(108, 100, 1105))).toMatchObject({ x: 100, y: 100, pressed: true });
   });
 
-  it("two fingers are a pinch, never a tap: nothing is kept for a click", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    m.down({ clientX: 200, clientY: 200, pointerId: 2 });
-    m.up({ pointerId: 2 });
-    m.up({ pointerId: 1 });
-    expect(m.click({ clientX: 150, clientY: 150 })).toEqual({ x: 150, y: 150 });
-    // and once both are up, the next single press is a tap again
-    m.down({ clientX: 60, clientY: 60, pointerId: 3 });
-    m.up({ pointerId: 3 });
-    expect(m.click({ clientX: 70, clientY: 70 })).toEqual({ x: 60, y: 60 });
+  it("two fingers are a pinch, never a tap: nothing is kept for a click; once both are up the next press is a tap", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000, 1, true));
+    m.down(down(200, 200, 1010, 2, false));
+    m.up({ pointerId: 2, timeStamp: 1200 });
+    m.up({ pointerId: 1, timeStamp: 1210 });
+    expect(m.click(click(150, 150, 1220))).toEqual({ x: 150, y: 150, pressed: false });
+    m.down(down(60, 60, 3000, 3, true));
+    m.up({ pointerId: 3, timeStamp: 3050 });
+    expect(m.click(click(70, 70, 3060))).toMatchObject({ x: 60, y: 60, pressed: true });
+  });
+
+  it("review 1: a finger whose lift was never heard (the frame took it while it panned) does not make the next tap a second finger", () => {
+    const m = pressMemory();
+    // the pan: down on the map, its up captured by the frame and never heard here
+    m.down(down(100, 100, 1000, 7, true));
+    // a new finger, 200 ms later, alone on the screen: Chrome gives it a new id and calls it primary
+    m.down(down(30, 40, 1200, 8, true));
+    m.up({ pointerId: 8, timeStamp: 1260 });
+    expect(m.click(click(44, 50, 1270))).toMatchObject({ x: 30, y: 40, pressed: true });
+  });
+
+  it("a second finger that is not primary while another is counted is still a pinch", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000, 7, true));
+    m.down(down(30, 40, 1100, 8, false));
+    expect(m.click(click(44, 50, 1150))).toEqual({ x: 44, y: 50, pressed: false });
   });
 
   it("a press on a handle dragged by hand (data-wr-drag: a corner, the gate, the move grip) is that handle's, not a tap", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1, target: handle });
-    m.up({ pointerId: 1 });
-    expect(m.click({ clientX: 120, clientY: 130 })).toEqual({ x: 120, y: 130 });
+    const m = pressMemory();
+    m.down(down(100, 100, 1000, 1, true, handle));
+    m.up({ pointerId: 1, timeStamp: 1050 });
+    expect(m.click(click(105, 110, 1060))).toEqual({ x: 105, y: 110, pressed: false });
   });
 
-  it("a cancelled press (the browser took the pointer) leaves nothing", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
+  it("a cancelled press (the browser took the pointer for a scroll) leaves nothing", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
     m.cancel({ pointerId: 1 });
-    expect(m.click({ clientX: 120, clientY: 130 })).toEqual({ x: 120, y: 130 });
+    expect(m.click(click(105, 110, 1050))).toEqual({ x: 105, y: 110, pressed: false });
   });
 
-  it("a press that ended off the map (no end seen here) is kept only a moment, and a new press replaces it", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    c.wait(PRESS_KEPT_MS + 1);
-    expect(m.click({ clientX: 5, clientY: 6 })).toEqual({ x: 5, y: 6 });
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    m.down({ clientX: 40, clientY: 40, pointerId: 4 });
-    // pointer 1 never ended here, so the second press counts as a second finger: nothing is read from either
-    expect(m.click({ clientX: 41, clientY: 41 })).toEqual({ x: 41, y: 41 });
+  it("review 7: freshness is measured by the events' own times, so a slow handler between them changes nothing", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
+    m.up({ pointerId: 1, timeStamp: 1050 });
+    // however late the handler runs, the click's own time says it came 30 ms after the lift
+    expect(m.click(click(104, 100, 1080))).toMatchObject({ pressed: true });
+    m.down(down(100, 100, 5000));
+    m.up({ pointerId: 1, timeStamp: 5050 });
+    expect(m.click(click(104, 100, 5050 + CLICK_AFTER_UP_MS + 1))).toMatchObject({ pressed: false });
   });
 
-  it("a finger lifted off the map does not count as still down: the next tap a while later is a tap", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    // its end is never seen here
-    c.wait(PRESS_KEPT_MS + 500);
-    m.down({ clientX: 30, clientY: 40, pointerId: 2 });
-    m.up({ pointerId: 2 });
-    expect(m.click({ clientX: 44, clientY: 50 })).toEqual({ x: 30, y: 40 });
+  it("a press whose lift is never heard is kept only a moment", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
+    expect(m.click(click(104, 100, 1000 + PRESS_KEPT_MS + 1))).toMatchObject({ pressed: false });
   });
+});
 
-  it("a click long after its press ended is its own point", () => {
-    const c = clock();
-    const m = pressMemory(c.now);
-    m.down({ clientX: 100, clientY: 100, pointerId: 1 });
-    m.up({ pointerId: 1 });
-    c.wait(CLICK_AFTER_UP_MS + 1);
-    expect(m.click({ clientX: 120, clientY: 130 })).toEqual({ x: 120, y: 130 });
+describe("what a tap means (resolveTap, both of LandMap's click handlers)", () => {
+  const pickThe = (id: string | null) => () => id;
+  it("review 2: a press on bare land is a tap on the land, even when the click was moved onto a thing", () => {
+    expect(resolveTap(true, null, "fence-row", pickThe(null))).toEqual({ kind: "land" });
+  });
+  it("a press on a thing means it (the pick among overlaps), wherever the click was sent: onto another thing, or onto the land", () => {
+    expect(resolveTap(true, "garden", "fence-row", pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+    expect(resolveTap(true, "garden", null, pickThe("tree-in-garden"))).toEqual({ kind: "thing", id: "tree-in-garden" });
+    // the pick finding nothing within reach keeps the target under the press
+    expect(resolveTap(true, "garden", null, pickThe(null))).toEqual({ kind: "thing", id: "garden" });
+  });
+  it("review 4: a pin under the press opens the pin, and a thing under the press is not lost to a click moved onto a pin", () => {
+    expect(resolveTap(true, "pin:note-1", "garden", pickThe("garden"))).toEqual({ kind: "pin", id: "pin:note-1" });
+    expect(resolveTap(true, "garden", "pin:note-1", pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+  });
+  it("with no press, the element the click was sent to decides, as before", () => {
+    expect(resolveTap(false, null, "garden", pickThe("garden"))).toEqual({ kind: "thing", id: "garden" });
+    expect(resolveTap(false, null, "pin:note-1", pickThe(null))).toEqual({ kind: "pin", id: "pin:note-1" });
+    expect(resolveTap(false, null, null, pickThe(null))).toEqual({ kind: "land" });
   });
 });

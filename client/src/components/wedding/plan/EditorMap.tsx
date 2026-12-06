@@ -126,17 +126,13 @@ function EditorMapBase(props: EditorMapProps) {
 
   const highlight = useMemo(() => (selectedId ? [selectedId] : []), [selectedId]);
 
-  // where the last tap went down, so a tap on a wide area while placing can still place at that spot
   const wrap = useRef<HTMLDivElement>(null);
-  const lastDown = useRef<{ x: number; y: number; t: number } | null>(null);
   const toolRef = useRef(tool);
   toolRef.current = tool;
+  // `tapped` is the land point the finger went down on, from the map's one press memory (map/press.ts); none from the keyboard
   const itemTap = useCallback(
-    (id: string) => {
+    (id: string, tapped?: Point) => {
       const t = toolRef.current;
-      const svg = wrap.current?.querySelector("svg.wr-map") as SVGSVGElement | null;
-      const down = lastDown.current;
-      const tapped = svg && down && Date.now() - down.t < 1500 ? clientToLand(svg, down.x, down.y) : undefined;
       // A note tapped onto a thing is about the thing, and keeps the spot the finger chose: a phone moves a tap that
       // falls near a thing onto it, and "this spot on the land" must still mean the spot that was tapped.
       if (!tapOnItemPlaces(t)) return onItem(id, t === "talk" ? tapped : undefined);
@@ -156,9 +152,6 @@ function EditorMapBase(props: EditorMapProps) {
     <div
       ref={wrap}
       onKeyDown={onKeyDown}
-      onPointerDownCapture={(e) => {
-        lastDown.current = { x: e.clientX, y: e.clientY, t: Date.now() };
-      }}
       tabIndex={-1}
       className="wr-editor-map outline-none"
     >
