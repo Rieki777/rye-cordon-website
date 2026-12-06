@@ -1339,6 +1339,29 @@ async function shapes({ ctx, page, sid, tag }) {
     }
   });
 
+  await check(`shapes ${tag}: the list's "Add something without the map" names a shape of your own, says the map draws it and adds nothing, and a home added there keeps its look`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      await press(page, page.getByRole("button", { name: "Add something without the map", exact: true }));
+      const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add something", exact: true }) });
+      const what = form.getByLabel("What is it?");
+      const add = form.getByRole("button", { name: "Add to the design", exact: true });
+      for (const name of ["A healing whole", "Water of your own shape"]) {
+        await what.selectOption({ label: name });
+        await form.locator("[data-shape-pointer]").filter({ hasText: /drawn round by hand on the map/ }).waitFor({ timeout: WAIT });
+        must(await add.isDisabled(), `"${name}" chosen in the list leaves Add to the design pressable, where it can add nothing`);
+      }
+      await what.selectOption({ label: "Earthship" });
+      await press(page, add);
+      const [it] = await newItems(ctx, sid, before, 1, "the Earthship added from the list");
+      must(it.role === "house" && it.look === "earthship", `the Earthship added from the list is ${it.role} with the look ${it.look ?? "none"}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`shapes ${tag}: an area of your own shape tapped point by point, closed on its first point, keeps those points`, page, async () => {
     const before = await ids();
     try {

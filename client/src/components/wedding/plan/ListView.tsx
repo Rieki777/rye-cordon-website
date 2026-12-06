@@ -242,7 +242,8 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const isChild = what === "child";
   const isOwn = what === "own";
   const entry = entries.find((e) => e.key === what);
-  const kind: "plant" | "place" | "gift" | "layer" | "line" | "none" = isChild || isOwn ? "plant" : entry ? (entry.choice.kind === "gift" ? "gift" : entry.choice.kind === "place" ? "place" : entry.choice.kind === "layer" ? "layer" : entry.choice.kind === "line" ? "line" : "plant") : "none";
+  // lane 4: a shape of its own is drawn by hand on the map; here it is named, said plainly, and never added as something else
+  const kind: "plant" | "place" | "gift" | "layer" | "line" | "shape" | "none" = isChild || isOwn ? "plant" : entry ? (entry.choice.kind === "shape" ? "shape" : entry.choice.kind === "gift" ? "gift" : entry.choice.kind === "place" ? "place" : entry.choice.kind === "layer" ? "layer" : entry.choice.kind === "line" ? "line" : "plant") : "none";
   // a row and a line are each told by where they start and where they end
   const twoPoints = (kind === "plant" && shape === "row") || kind === "line";
   const plantEntry = (): Extract<Choice, { kind: "plant" | "custom" }> | null => {
@@ -279,8 +280,11 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
         }
       } else at = point(x, y);
       if (!at) return;
-      if (kind === "place" && entry?.choice.kind === "place") item = placeItem(entry.choice.role, at, plan);
-      else if (kind === "layer" && entry?.choice.kind === "layer") item = layerPlantItem(entry.choice.layer, at, layerLabel);
+      if (kind === "place" && entry?.choice.kind === "place") {
+        // a home of a look (Custom features) keeps its look, and a home named for one neighbor its name, as on the map
+        const placed = placeItem(entry.choice.role, at, plan, entry.choice.label);
+        item = entry.choice.look ? { ...placed, look: entry.choice.look } : placed;
+      } else if (kind === "layer" && entry?.choice.kind === "layer") item = layerPlantItem(entry.choice.layer, at, layerLabel);
       else if (kind === "line" && entry?.choice.kind === "line") {
         const end = point(x2, y2);
         if (!end) return;
@@ -394,7 +398,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
 
         {kind === "layer" ? <Field label="What is it, if you know?" hint="You can name it later." value={layerLabel} maxLength={120} onChange={(e) => setLayerLabel(e.target.value)} autoComplete="off" /> : null}
 
-        {kind !== "gift" && kind !== "none" ? (
+        {kind !== "gift" && kind !== "none" && kind !== "shape" ? (
           <>
             <div className="mt-3">
               <Segmented
@@ -440,10 +444,15 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
             ) : null}
           </>
         ) : null}
+        {kind === "shape" ? (
+          <p className="mb-0 mt-3 text-[15px] text-[var(--wr-soft)]" data-shape-pointer>
+            This one is a shape of your own, drawn round by hand on the map, so it needs a mouse or a finger there. I cannot draw it from the list.
+          </p>
+        ) : null}
         {kind === "gift" ? <p className="mb-0 mt-3 text-[15px] text-[var(--wr-soft)]">This one has no spot on the land. You can say more about it after it is added.</p> : null}
 
         <div className="wr-btnrow mt-4">
-          <Button type="submit" disabled={kind === "none"}>
+          <Button type="submit" disabled={kind === "none" || kind === "shape"}>
             Add to the design
           </Button>
           <Button variant="quiet" onClick={() => setOpen(false)}>
