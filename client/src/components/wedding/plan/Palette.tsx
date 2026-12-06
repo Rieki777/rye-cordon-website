@@ -34,7 +34,9 @@ const same = (a: Choice | null, b: Choice) => {
   if (!a || a.kind !== b.kind || a.role !== b.role) return false;
   if (a.kind === "plant" && b.kind === "plant") return a.plantId === b.plantId;
   if (a.kind === "layer" && b.kind === "layer") return a.layer === b.layer && a.plantId === b.plantId;
-  return a.kind === "place" || a.kind === "gift" || a.kind === "line";
+  // lane 4: a home of one look is not a home of another, and a shape of its own is the one chosen
+  if (a.kind === "place" && b.kind === "place") return (a.look ?? null) === (b.look ?? null);
+  return a.kind === "gift" || a.kind === "line" || a.kind === "shape";
 };
 
 
@@ -111,7 +113,8 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
     return (
       <section aria-labelledby="pal-head" className="flex flex-col gap-2">
         <h2 id="pal-head" className="sr-only">What to place</h2>
-        {filter}
+        {/* "By ruling body" lives in Custom features; while one body is chosen it stays at the top, where it is let go */}
+        {body ? filter : null}
         {body ? (
           // one body's plants: its name is a label, not a tab to press
           groups.length ? (
@@ -150,6 +153,7 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
           {group.entries.length > 3 ? <div aria-hidden className="pointer-events-none absolute -right-4 bottom-2 top-0 w-10 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
           </div>
         ) : null}
+        {!body && group?.id === "custom" ? filter : null}
         {/* the hint belongs to the chosen tile: a group that does not hold it shows no hint of another group's */}
         {chosenHint && group?.entries.some((e) => e.hint === chosenHint && same(choice, e.choice)) ? <p className="m-0 text-sm text-[var(--wr-soft)]">{chosenHint}</p> : null}
         {ownButton}
@@ -162,7 +166,7 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
   return (
     <section aria-labelledby="pal-head" className="flex flex-col gap-1">
       <h2 id="pal-head" className="sr-only">What to place</h2>
-      {filter}
+      {body ? filter : null}
       {groups.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`pal-${g.id}`} className={`flex flex-col rounded-lg transition-shadow ${lit === g.id ? "ring-2 ring-[var(--wr-gold)] ring-offset-2 ring-offset-[var(--wr-paper)]" : ""}`}>
           <h3 id={`pal-${g.id}`} tabIndex={-1} className="wr-eyebrow mb-1 mt-3 outline-offset-2 first:mt-0">
@@ -184,6 +188,7 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
               </span>
             </button>
           ))}
+          {g.id === "custom" && !body ? <div className="mt-1">{filter}</div> : null}
         </div>
       ))}
       <div className="mt-3 flex flex-col gap-2">
@@ -196,7 +201,7 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
 }
 
 function shortTitle(g: PaletteGroup): string {
-  const t: Record<string, string> = { family: "Family tree", great: "Great trees", fruit: "Fruit", fence: "Living fence", berries: "Berries", forest: "Food forest", water: "Water", soil: "Soil and waste", shelter: "Shelter and ways", wild: "Wild neighbors", gifts: "Gifts, no spot" };
+  const t: Record<string, string> = { custom: "Custom features", family: "Family tree", great: "Great trees", fruit: "Fruit", fence: "Living fence", berries: "Berries", forest: "Food forest", water: "Water", soil: "Soil and waste", shelter: "Shelter and ways", wild: "Wild neighbors", gifts: "Gifts, no spot" };
   return t[g.id] ?? g.title;
 }
 

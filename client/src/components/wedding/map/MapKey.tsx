@@ -6,13 +6,15 @@
  * painted by one hand: the same crowns, the same water, the same roofs.
  */
 
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { DEFAULT_BUILDING_LOOK, DEFAULT_GARDEN_STYLE, LAYERS, type BuildingLook, type GardenStyle, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
 import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
 import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
 import { Garden, Gate, PlaceSymbol, Pond, ZonePatch } from "./places";
+import { HealingWhole } from "./shapes";
+import { HEALING_SOFT } from "@shared/wedding/healing";
 import { GrovePatch, TroddenRound } from "./grove";
 import { GROVE } from "@shared/wedding/copy";
 import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
@@ -25,6 +27,8 @@ export interface MapKeyProps {
   plan?: Pick<Plan, "items" | "land">;
   /** the picture address the map was given (the picture is listed only when the plan also has one) */
   ground?: string | null;
+  /** lane 4: the key is read by the partners themselves (their design stage), and may tell a healing whole in their own words; anywhere else it is told softly (R-18) */
+  forPartners?: boolean;
   /** print version: ink only */
   ink?: boolean;
   className?: string;
@@ -74,7 +78,14 @@ function sample(role: ItemRole, over: Partial<Item> = {}): Item {
 }
 const foot = (id: string, shape: Foot["shape"], cx: number, cy: number, rx: number, ry: number): Foot => ({ id, shape, cx, cy, rx, ry, angle: 0, first: { x: cx, y: cy }, crown: 0, kind: "place" });
 
-export default function MapKey({ show = {}, ink = false, className, plan, ground }: MapKeyProps) {
+/**
+ * The healing whole's key line in the partners' own words, given by the partners' design stage (R-18). The key holds
+ * none of their words itself, so a public page that draws it never downloads them; with none given it is the soft line.
+ */
+export const PartnerHealingKey = createContext<string | null>(null);
+
+export default function MapKey({ show = {}, ink = false, className, plan, ground, forPartners = false }: MapKeyProps) {
+  const partnerKey = useContext(PartnerHealingKey);
   const facts = plan ? keyFacts(plan, ground) : undefined;
   const layers = show.layers ?? facts?.layers ?? [];
   const lines = show.lines ?? facts?.lines ?? [];
@@ -208,8 +219,18 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     const item = sample(role, { at: { x: 12, y: 9 } });
     rows.push({
       key: `place-${role}`,
-      text: PLACE_TEXT[role] ?? role,
-      icon: <Swatch>{role === "zone" ? <ZonePatch item={item} foot={f} {...env} /> : <PlaceSymbol item={item} foot={f} {...env} />}</Swatch>,
+      text: role === "healing" ? (forPartners ? (partnerKey ?? HEALING_SOFT.key) : HEALING_SOFT.key) : (PLACE_TEXT[role] ?? role),
+      icon: (
+        <Swatch>
+          {role === "healing" ? (
+            <HealingWhole id="key-healing" ring={[{ x: 3, y: 9 }, { x: 7, y: 3.2 }, { x: 15, y: 2.8 }, { x: 21, y: 7 }, { x: 18.5, y: 14.6 }, { x: 9, y: 15.4 }]} u={0.6} season="summer" ink={ink} />
+          ) : role === "zone" ? (
+            <ZonePatch item={item} foot={f} {...env} />
+          ) : (
+            <PlaceSymbol item={item} foot={f} {...env} />
+          )}
+        </Swatch>
+      ),
     });
   }
   // lane GROVE: the family grove, drawn small the way the map draws it

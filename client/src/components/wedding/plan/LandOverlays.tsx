@@ -503,10 +503,20 @@ const WELCOME_CSS = `
  * only a greeting: it never takes a tap, and the thing stays ringed as the
  * selected one after it goes.
  */
-export function Welcome({ at, r, landW }: { at: Point; r: number; landW: number }) {
+export function Welcome({ at, r, landW, d }: { at: Point; r: number; landW: number; /** lane 4: a line or a shape of its own is greeted along itself, never by a circle the size of its reach */ d?: string }) {
   const ref = useRef<SVGGElement>(null);
   const u = useMetersPerPx(ref, landW);
   const radius = Math.max(r * 1.25, 22 * u);
+  if (d)
+    return (
+      <g ref={ref} pointerEvents="none" aria-hidden>
+        <style>{WELCOME_CSS}</style>
+        <g className="wr-welcome" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d={d} stroke="#f3e2b3" strokeOpacity={0.8} strokeWidth={6 * u} />
+          <path d={d} stroke="#c99a3b" strokeWidth={2 * u} />
+        </g>
+      </g>
+    );
   return (
     <g ref={ref} pointerEvents="none" aria-hidden>
       <style>{WELCOME_CSS}</style>

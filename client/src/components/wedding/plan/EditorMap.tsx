@@ -21,7 +21,8 @@ import { keyStep, movedBy, pathMiddle, r1, tapOnItemPlaces, withMoved } from "./
 import { SelectionHalo, EDITOR_MAP_CSS } from "./Halo";
 
 /** The land tools (scale, boundary, line, walk) and stamping, and the tap that places a child's corner, are started from the land panel, the palette and the item panel, not from the toolbar. */
-export type Tool = "select" | "place" | "row" | "area" | "child" | "talk" | "scale" | "boundary" | "line" | "stamp" | "walk" | "corner";
+/** lane 4: "shape" draws a thing in a shape of its own by hand; "reshape" moves the points of one already drawn. */
+export type Tool = "select" | "place" | "row" | "area" | "child" | "talk" | "scale" | "boundary" | "line" | "stamp" | "walk" | "corner" | "shape" | "reshape";
 
 export interface EditorMapProps {
   plan: Plan;

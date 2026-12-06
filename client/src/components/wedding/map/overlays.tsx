@@ -12,6 +12,8 @@ import { BARK, rng } from "./palette";
 import { clip } from "./model";
 import { CREAM, GOLD_LIGHT, INK, RING_GOLD, RIVER, SUGGEST, n2 } from "./palette";
 import { grownEdge } from "./paint";
+import { softPath } from "@shared/wedding/geometry";
+import { offsetRing } from "./shapes";
 
 export interface Pin {
   id: string;
@@ -29,6 +31,10 @@ export function pinOnLeft(p: Pin, s: number, size: number, w: number): boolean {
 
 /** A foot's outline as an SVG shape, grown by `pad` meters. */
 export function FootShape({ foot, pad = 0, corner, grown, ...rest }: { foot: Foot; pad?: number; corner?: number; grown?: boolean } & SVGAttributes<SVGElement>) {
+  // lane 4: a shape of its own is outlined by its soft curve, grown out by `pad` along the curve itself, bays and all
+  if (foot.ring && foot.ring.length >= 3) {
+    return <path d={softPath(pad ? offsetRing(foot.ring, pad) : foot.ring)} {...(rest as SVGAttributes<SVGPathElement>)} />;
+  }
   if (foot.shape === "circle" || foot.shape === "ellipse") {
     return <ellipse cx={n2(foot.cx)} cy={n2(foot.cy)} rx={n2(foot.rx + pad)} ry={n2(foot.ry + pad)} {...(rest as SVGAttributes<SVGEllipseElement>)} />;
   }

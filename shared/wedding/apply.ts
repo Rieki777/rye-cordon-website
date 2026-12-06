@@ -10,6 +10,7 @@
 import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
+import { inStep, outlineAllowed, ringTrouble, scaledOutline, toOutline } from "./outline";
 import { STEP_ROLES, StepError, type ItemIn, type Step } from "./steps";
 import { who } from "./terms";
 import {
@@ -382,7 +383,32 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     if (src.companionOf && ids.has(src.companionOf)) it.companionOf = src.companionOf;
     // lane GROVE: only a named area can be the family grove
     if (src.grove && src.role === "zone") it.grove = true;
+    if (src.outline) giveShape(it, src.outline, land);
     return it;
+  }
+
+  /**
+   * Lane 4: a shape of its own (shared/wedding/outline.ts). Only things that may have one, with a spot, and a ring that
+   * is large enough and does not cross itself. `at` becomes the middle of its box and `area` the box, kept in step.
+   */
+  function giveShape(it: Item, outline: Point[], land: Pick<Land, "widthM" | "depthM">) {
+    if (!outlineAllowed(it) || !it.at) throw new StepError("bad", "outline role");
+    const at = it.at;
+    // every point of a shape stands on the land: a shape that fits is moved in whole, one larger than the land is cut to
+    // its edge (so its box never passes the land's size either)
+    let ring = outline.map((q) => ({ x: at.x + q.x, y: at.y + q.y }));
+    const xs = ring.map((q) => q.x);
+    const ys = ring.map((q) => q.y);
+    const nudge = (lo: number, hi: number, size: number) => (hi - lo > size ? 0 : lo < 0 ? -lo : hi > size ? size - hi : 0);
+    const dx = nudge(Math.min(...xs), Math.max(...xs), land.widthM);
+    const dy = nudge(Math.min(...ys), Math.max(...ys), land.depthM);
+    ring = ring.map((q) => clampTo(land, { x: q.x + dx, y: q.y + dy }));
+    const trouble = ringTrouble(ring);
+    if (trouble) throw new StepError("bad", `outline ${trouble}`);
+    const s = toOutline(ring);
+    it.at = s.at;
+    it.area = s.area;
+    it.outline = s.outline;
   }
 
   /**
@@ -570,6 +596,18 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         plan.items = fit.items;
         land.gate = fit.gate;
         forgetItems(new Set(fit.report.removed));
+        // lane 4: a smaller frame keeps every shape of its own on the land, as a drawing or a move does; one that can no longer
+        // keep a shape at all (cut to a sliver) is left as the box it was, within the land
+        if (step.widthM !== undefined || step.depthM !== undefined)
+          for (const it of plan.items) {
+            if (!it.outline || !it.at) continue;
+            try {
+              giveShape(it, it.outline, land);
+            } catch {
+              delete it.outline;
+              if (it.area) it.area = { w: Math.min(it.area.w, land.widthM), h: Math.min(it.area.h, land.depthM) };
+            }
+          }
       }
       break;
     }
@@ -654,7 +692,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const row = p.row ? point(p.row) : undefined;
       const known = new Set(docs.plan.items.filter((i) => i.id !== old.id).map((i) => i.id));
       const it = mut("plan").items.find((i) => i.id === step.id)!;
-      const { gift, partnerOf, companionOf, at: _at, row: _row, path, layer, role, ...rest } = p;
+      const { gift, partnerOf, companionOf, at: _at, row: _row, path, layer, role, outline, ...rest } = p;
+      const box = it.area;
       // what an item is stays what it is, except among the plants and among the places that share a shape
       if (role && role !== it.role) {
         if (isLine(role) !== isLine(it.role) || (role === "layer-plant") !== (it.role === "layer-plant")) throw new StepError("bad", "role");
@@ -674,6 +713,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (it.path) it.at = it.path[0];
       }
       if (layer !== undefined && it.role === "layer-plant") it.layer = layer as Layer;
+      // lane 4: a new shape replaces the old (null takes it away); a new size stretches the shape to it; a thing that may not have one loses it;
+      // a shape moved or stretched still stands wholly on the land
+      if (outline === null) delete it.outline;
+      else if (outline) giveShape(it, outline, docs.plan.land);
+      else if (it.outline && !outlineAllowed(it)) delete it.outline;
+      else if (it.outline && box && rest.area && (rest.area.w !== box.w || rest.area.h !== box.h)) giveShape(it, scaledOutline(it.outline, rest.area.w / (box.w || 1), rest.area.h / (box.h || 1)), docs.plan.land);
+      else if (it.outline && at) giveShape(it, it.outline, docs.plan.land);
       // a remembrance is kept only as true, and only on a plant
       if (!it.remembrance || ROLE_KIND[it.role] !== "plant") delete it.remembrance;
       // lane GROVE: the grove mark is kept only as true, and only on a named area
@@ -847,6 +893,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     /* ---- claims ---- */
     case "claim.add": {
       const item = itemOrThrow(step.itemId);
+      // R-21: a healing whole is made together on the day, never brought: no claim on one, even one left open by old data
+      if (item.role === "healing") throw new StepError("not-allowed", "healing-whole");
       if (!item.gift.open) throw new StepError("not-allowed", "gift is not open");
       if (claimsFull(docs.circle.claims, isPartner)) throw new StepError("full", "claims");
       if (step.qty > leftOf(item, docs.circle.claims)) throw new StepError("taken", "qty");
@@ -943,6 +991,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const offer = docs.circle.offers.find((o) => o.id === step.id);
       if (!offer) throw new StepError("not-found", "offer");
       const item = itemOrThrow(step.itemId);
+      // R-21: an offer placed on a thing becomes a claim on it, and a healing whole is never claimed
+      if (item.role === "healing") throw new StepError("not-allowed", "healing-whole");
       if (offer.placedItemId) throw new StepError("taken", "offer is placed");
       if (claimsFull(docs.circle.claims, true)) throw new StepError("full", "claims");
       if (leftOf(item, docs.circle.claims) < 1) throw new StepError("taken", "qty");
@@ -1299,6 +1349,24 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     default: {
       const never: never = step;
       throw new StepError("bad", String((never as { step?: string }).step));
+    }
+  }
+
+  // R-21 (Rye): "a guest wouldn't bring a healing whole, that's something that would be made on the wedding day". No
+  // step may leave a healing whole open as a gift that was not open before it: not an add, a change, a change of what it
+  // is, a copy or a start over. One left open by old data is not opened again, and is never claimed (claim.add)
+  if (changed.has("plan")) {
+    const wasOpen = new Set(docs.plan.items.filter((i) => i.role === "healing" && i.gift.open).map((i) => i.id));
+    if (out.plan.items.some((i) => i.role === "healing" && i.gift.open && !wasOpen.has(i.id))) throw new StepError("not-allowed", "healing-whole");
+  }
+  // nor may a step leave one held by someone bringing it: a thing a guest is bringing (an offer placed on a thing is a claim
+  // on it) does not become one, whether its gift is closed in the same step or before. Only what one already held is let be
+  if (changed.has("plan") || changed.has("circle")) {
+    const healingNow = new Set(out.plan.items.filter((i) => i.role === "healing").map((i) => i.id));
+    if (healingNow.size) {
+      const before = new Set(docs.plan.items.filter((i) => i.role === "healing").map((i) => i.id));
+      const heldBefore = new Set(docs.circle.claims.filter((c) => isLive(c) && before.has(c.itemId)).map((c) => c.id));
+      if (out.circle.claims.some((c) => isLive(c) && healingNow.has(c.itemId) && !heldBefore.has(c.id))) throw new StepError("not-allowed", "healing-whole");
     }
   }
 

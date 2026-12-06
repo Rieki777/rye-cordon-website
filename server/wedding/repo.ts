@@ -34,6 +34,10 @@ const CACHE_MAX = 500;
  * the longest words it may send is 5.4 MB. A change that grows a design past its ceiling is refused "full"; a change
  * that shrinks it always goes through, so a design over the line can always be cleared. The ceiling is asked for by
  * the caller (only the steps a person takes, /do); joining, Rye's switch, a take-down and a reading never meet it.
+ * Lane 4 (PR 62), measured 2026-12-06: shapes of their own at their ceiling (all 1500 things each with a 64 point
+ * outline at the longest numbers) add 2.4 MB (1.6 KB a thing), so every count at its limit is about 5.1 MB, and the
+ * circle then has about 0.9 MB of its 6 MB before a change of theirs is refused (3.3 MB before shapes). A real design's
+ * shapes are a few kilobytes.
  */
 export const DESIGN_MAX_BYTES = 8_000_000;
 /** the ceiling for a change the circle makes, so the partners keep room of their own above it */

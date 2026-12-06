@@ -5,7 +5,8 @@
  * tests can reach them.
  */
 
-import { crownAt, itemName, pathLength, plantPoints } from "@shared/wedding/geometry";
+import { crownAt, inPoly, itemName, pathLength, plantPoints } from "@shared/wedding/geometry";
+import { insidePoint, ringOf } from "@shared/wedding/outline";
 import { BUILDING_LOOKS, GARDEN_STYLES, LAYERS, ROLE_KIND, buildingLook, gardenStyle, isLine, layerInfo, type BuildingLook, type GardenStyle, type Item, type ItemRole, type Layer, type Plan, type Point, type Years } from "@shared/wedding/types";
 
 /** Who has claimed an item, as the screens pass it in. */
@@ -115,6 +116,8 @@ export interface Foot {
   /** drawn width of one plant, 0 for places */
   crown: number;
   kind: "plant" | "place" | "gift";
+  /** lane 4: a shape of its own, in land meters: drawn, hit and outlined by this ring rather than its box */
+  ring?: Point[];
 }
 
 /**
@@ -254,6 +257,7 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
       };
     }
     if (item.area) {
+      const ring = ringOf(item);
       return {
         id: item.id,
         shape: "box",
@@ -262,13 +266,18 @@ export function footOf(item: Item, years: Years, w: number, d: number): Foot | n
         rx: item.area.w / 2,
         ry: item.area.h / 2,
         angle: 0,
-        first: grownPoint(item, plantPoints(item)[0] ?? at),
+        // a patch of its own shape is numbered inside its shape
+        first: ring ? (insidePoint(item) ?? at) : grownPoint(item, plantPoints(item)[0] ?? at),
         crown,
         kind,
+        ...(ring ? { ring } : {}),
       };
     }
     return { id: item.id, shape: "circle", cx: at.x, cy: at.y, rx: crown / 2, ry: crown / 2, angle: 0, first: at, crown, kind };
   }
+  // a shape of its own is exactly as large as it was drawn
+  const ring = ringOf(item);
+  if (ring && item.area) return { id: item.id, shape: "box", cx: at.x, cy: at.y, rx: item.area.w / 2, ry: item.area.h / 2, angle: 0, first: insidePoint(item) ?? at, crown: 0, kind, ring };
   let [pw, ph] = placeSize(item.role, Math.min(w, d));
   if (item.area) {
     pw = item.area.w;
@@ -476,7 +485,7 @@ export function potLand(plan: Pick<Plan, "items" | "land">): boolean {
   return Math.max(plan.land.widthM, plan.land.depthM) <= 8 && !(plan.land.boundary && plan.land.boundary.length >= 3) && plan.items.some((i) => i.size === "potted" || i.growing === "pot");
 }
 
-const KEY_PLACES: ItemRole[] = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone"];
+const KEY_PLACES: ItemRole[] = ["well", "tank", "greywater", "blackwater", "compost", "habitat", "building", "zone", "healing"];
 const KEY_LINES: ItemRole[] = ["creek", "swale", "path"];
 
 export function keyFacts(plan: Pick<Plan, "items" | "land">, ground?: string | null): KeyFacts {
@@ -721,6 +730,13 @@ function outside(f: Foot, p: Point, path: Point[] | undefined, thin: number): nu
     let best = Infinity;
     for (let i = 1; i < path.length; i++) best = Math.min(best, toSegment(p, path[i - 1], path[i]));
     return Math.max(0, best - thin);
+  }
+  // a shape of its own: inside its ring, or how far from its line
+  if (f.ring && f.ring.length >= 3) {
+    if (inPoly(p, f.ring)) return 0;
+    let best = Infinity;
+    for (let i = 0; i < f.ring.length; i++) best = Math.min(best, toSegment(p, f.ring[i], f.ring[(i + 1) % f.ring.length]));
+    return best;
   }
   const rad = (-f.angle * Math.PI) / 180;
   const dx = p.x - f.cx;

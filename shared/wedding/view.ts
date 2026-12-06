@@ -45,6 +45,8 @@ const ITEM_FIELDS = [
   "qty", "when", "round", "variety", "size", "partnerOf", "companionOf", "childName", "gift", "touchedBy", "touchedAt",
   // lane GROVE: the family grove is an ordinary named place
   "grove",
+  // lane 4: a shape of its own is geometry, and the look of a home a word from a fixed list: everyone who sees the map sees them
+  "outline", "look",
 ] as const satisfies readonly (keyof Item)[];
 const GIFT_FIELDS = ["open", "talkFirst", "findIt", "date", "note"] as const satisfies readonly (keyof Item["gift"])[];
 /** the land as the map draws it. Never the places they visited, nor what the place lookup found beyond the climate, zone and ecoregion kept on the land itself. */

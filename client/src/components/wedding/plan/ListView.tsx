@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import { Button, Card, Check, Field, Segmented, Select } from "@/components/wedding/kit";
 import { useDesignAct } from "./undo";
 import { itemName } from "@shared/wedding/geometry";
+import { ringArea } from "@shared/wedding/outline";
 import { plantsFor, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import type { ItemIn } from "@shared/wedding/steps";
 import { ROLE_KIND, isLine, layerInfo, type Item, type ItemRole, type Plan, type Point } from "@shared/wedding/types";
@@ -27,13 +28,15 @@ import {
   landmarkWord,
   onLand,
   paletteFor,
-  placeItem,
+  placeChoiceItem,
   rowItem,
   singleItem,
   wordsFor,
   type Choice,
   type DesignKind,
 } from "./helpers";
+import { healingMadeOnTheDay } from "@shared/wedding/healing";
+import { HEALING_PARTNERS } from "@shared/wedding/healingPartners";
 import { cornersOf, isCorner, possessive, standingIn } from "./corner";
 import { growingAtHome, growingLabel } from "./growing";
 import { groupByLayer, mixRows, styleOf } from "./garden";
@@ -49,7 +52,7 @@ const GROUPS: { id: string; title: string; roles: ItemRole[] }[] = [
   { id: "fence", title: "The living fence", roles: ["fence-tree", "fence-shrub"] },
   { id: "berries", title: "Berries and groundcover", roles: ["berry", "groundcover"] },
   { id: "small", title: "Small gifts for the trees", roles: ["companion"] },
-  { id: "forest", title: "Food forest plants", roles: ["layer-plant"] },
+  { id: "forest", title: "Food forest plants", roles: ["layer-plant", "healing"] },
   { id: "water", title: "Water, home and bees", roles: ["pond", "house", "garden", "mound", "gazebo", "sleep-shelter", "bath", "hives", "hens", "goats"] },
   { id: "water2", title: "Springs, tanks and lines of water", roles: ["well", "tank", "greywater", "creek", "swale"] },
   { id: "soil", title: "Soil and waste", roles: ["compost", "blackwater"] },
@@ -80,7 +83,9 @@ function kindWords(it: Item, design: DesignKind): string {
 
 /** "Open to guests", "3 of 12 taken", "Not offered". */
 /** Whether it is offered, and how much of it is taken. An open design with a planting day says it of its circle, never of guests. */
-function giftStatus(item: Item, claims: ClaimLike[], land = false): string {
+function giftStatus(item: Item, claims: ClaimLike[], land = false, kind: DesignKind = land ? "land" : "wedding"): string {
+  // R-21: a healing whole is never a gift; it is made together on the day
+  if (item.role === "healing") return healingMadeOnTheDay(kind).short;
   if (!item.gift.open) return land ? "Not open to the circle" : "Not offered to guests";
   const left = leftToClaim(item, claims);
   const taken = item.qty - left;
@@ -126,10 +131,10 @@ export default function ListView({ plan, claims, selectedId, onEdit }: ListViewP
           <p className="m-0 text-[15px] text-[var(--wr-soft)]">
             {kindWords(it, kind)}
             {isLine(it.role) || it.role === "garden" ? "" : `, ${ROLE_KIND[it.role] === "plant" ? `${it.qty} ${it.qty === 1 ? "plant" : "plants"}` : it.qty > 1 ? `${it.qty} of them` : "one"}`}
-            {it.row ? ", in a row" : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
+            {it.row ? ", in a row" : it.outline ? `, a shape of its own, about ${Math.round(ringArea(it) ?? 0).toLocaleString("en-US")} square meters` : it.area && ROLE_KIND[it.role] === "plant" ? ", in an area" : ""}
             {". "}
             {it.when === "day" ? `${ROLE_KIND[it.role] === "plant" ? words.first : words.firstThing}.` : it.round ? `${words.laterIn}: ${it.round}.` : `${words.laterIn}.`}
-            {noGifts(plan) ? "" : ` ${giftStatus(it, claims, words.land)}.`}
+            {noGifts(plan) ? "" : ` ${giftStatus(it, claims, words.land, kindOf(plan))}.`}
             {it.growing ? ` ${growingLabel(it.growing)}.` : ""}
           </p>
           )}
@@ -216,7 +221,9 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const act = useDesignAct();
   const { land } = plan;
   const design = kindOf(plan);
-  const groups = useMemo(() => paletteFor(land, design), [land, design]);
+  // the family grove is offered only to a design with none, as the map's palette does
+  const hasGrove = plan.items.some((i) => i.role === "zone" && i.grove);
+  const groups = useMemo(() => paletteFor(land, design, { hasGrove, healing: HEALING_PARTNERS }), [land, design, hasGrove]);
   const entries = useMemo(() => groups.flatMap((g) => g.entries.map((e) => ({ ...e, group: g.id }))), [groups]);
   const [open, setOpen] = useState(false);
   const [what, setWhat] = useState("");
@@ -238,7 +245,8 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const isChild = what === "child";
   const isOwn = what === "own";
   const entry = entries.find((e) => e.key === what);
-  const kind: "plant" | "place" | "gift" | "layer" | "line" | "none" = isChild || isOwn ? "plant" : entry ? (entry.choice.kind === "gift" ? "gift" : entry.choice.kind === "place" ? "place" : entry.choice.kind === "layer" ? "layer" : entry.choice.kind === "line" ? "line" : "plant") : "none";
+  // lane 4: a shape of its own is drawn by hand on the map; here it is named, said plainly, and never added as something else
+  const kind: "plant" | "place" | "gift" | "layer" | "line" | "shape" | "none" = isChild || isOwn ? "plant" : entry ? (entry.choice.kind === "shape" ? "shape" : entry.choice.kind === "gift" ? "gift" : entry.choice.kind === "place" ? "place" : entry.choice.kind === "layer" ? "layer" : entry.choice.kind === "line" ? "line" : "plant") : "none";
   // a row and a line are each told by where they start and where they end
   const twoPoints = (kind === "plant" && shape === "row") || kind === "line";
   const plantEntry = (): Extract<Choice, { kind: "plant" | "custom" }> | null => {
@@ -275,7 +283,8 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
         }
       } else at = point(x, y);
       if (!at) return;
-      if (kind === "place" && entry?.choice.kind === "place") item = placeItem(entry.choice.role, at, plan);
+      // a place stands as the map puts it: the family grove as the grove, a home with its look, a named home with its name
+      if (kind === "place" && entry?.choice.kind === "place") item = placeChoiceItem(entry.choice, at, plan);
       else if (kind === "layer" && entry?.choice.kind === "layer") item = layerPlantItem(entry.choice.layer, at, layerLabel);
       else if (kind === "line" && entry?.choice.kind === "line") {
         const end = point(x2, y2);
@@ -390,7 +399,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
 
         {kind === "layer" ? <Field label="What is it, if you know?" hint="You can name it later." value={layerLabel} maxLength={120} onChange={(e) => setLayerLabel(e.target.value)} autoComplete="off" /> : null}
 
-        {kind !== "gift" && kind !== "none" ? (
+        {kind !== "gift" && kind !== "none" && kind !== "shape" ? (
           <>
             <div className="mt-3">
               <Segmented
@@ -423,17 +432,28 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
               </div>
             )}
             {shape === "area" && kind === "plant" ? (
-              <div className="grid grid-cols-2 gap-x-3">
-                <Field label="Width (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={w} onChange={(e) => setW(e.target.value)} />
-                <Field label="Depth (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={h} onChange={(e) => setH(e.target.value)} />
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-x-3">
+                  <Field label="Width (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={w} onChange={(e) => setW(e.target.value)} />
+                  <Field label="Depth (m)" type="number" inputMode="decimal" min={0.5} step={0.5} value={h} onChange={(e) => setH(e.target.value)} />
+                </div>
+                {/* lane 4: the one thing the list cannot do, said plainly */}
+                <p className="m-0 mt-1 text-sm text-[var(--wr-soft)]" data-shape-pointer>
+                  Here an area is an oval, and you set its size. A shape of your own, drawn round by hand, needs a mouse or a finger on the map.
+                </p>
+              </>
             ) : null}
           </>
+        ) : null}
+        {kind === "shape" ? (
+          <p className="mb-0 mt-3 text-[15px] text-[var(--wr-soft)]" data-shape-pointer>
+            This one is a shape of your own, drawn round by hand on the map, so it needs a mouse or a finger there. I cannot draw it from the list.
+          </p>
         ) : null}
         {kind === "gift" ? <p className="mb-0 mt-3 text-[15px] text-[var(--wr-soft)]">This one has no spot on the land. You can say more about it after it is added.</p> : null}
 
         <div className="wr-btnrow mt-4">
-          <Button type="submit" disabled={kind === "none"}>
+          <Button type="submit" disabled={kind === "none" || kind === "shape"}>
             Add to the design
           </Button>
           <Button variant="quiet" onClick={() => setOpen(false)}>

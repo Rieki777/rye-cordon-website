@@ -15,6 +15,7 @@ import { stripUrls } from "./apply";
 import { TAKEN_DOWN } from "./copy";
 import { isRemembrance, readRemembrance } from "./remembrance";
 import { isNamesNote, readNames } from "./grove";
+import { outlineAllowed } from "./outline";
 import { INVISIBLE, stripHidden } from "./text";
 import { areaWords, inPoly, landArea } from "./geometry";
 import { defaultGate, layerOf } from "./land";
@@ -49,6 +50,8 @@ export interface PublicItem {
   qty: number;
   /** lane GROVE: this named area is the family grove, drawn as a clearing. A mark, never text. */
   grove?: true;
+  /** lane 4: a shape of its own, as offsets in meters from `at`: numbers only, never text */
+  outline?: Point[];
 }
 
 export interface PublicLand {
@@ -227,6 +230,8 @@ function publicItem(it: Item, kids: string[]): PublicItem | null {
   if (it.size && PLANT_SIZES.includes(it.size)) out.size = it.size;
   // lane GROVE: the family grove is an ordinary named place, and its mark is only a yes
   if (it.role === "zone" && it.grove === true) out.grove = true;
+  // lane 4: a shape of its own is only numbers, kept for a thing that may have one, at most as many points as a design keeps
+  if (it.outline && it.outline.length >= 3 && outlineAllowed(it)) out.outline = it.outline.slice(0, LIMITS.outlinePoints).map(pt);
   return out;
 }
 
@@ -357,6 +362,7 @@ export function planOfPublic(d: PublicDesign): Plan {
     ...(p.look ? { look: p.look } : {}),
     ...(p.size ? { size: p.size } : {}),
     ...(p.grove === true && p.role === "zone" ? { grove: true } : {}),
+    ...(Array.isArray(p.outline) && p.outline.length >= 3 ? { outline: p.outline } : {}),
     qty: p.qty,
     when: "day" as const,
     gift: { open: false },

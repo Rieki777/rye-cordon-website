@@ -11,6 +11,7 @@
  */
 
 import { dist, itemName, plantPoints } from "./geometry";
+import { insidePoint } from "./outline";
 import { compassVector, rowShares, spotNumbers, type ClaimLike } from "./land";
 import { laterRounds, roundName } from "./dayWords";
 import { namingKind } from "./terms";
@@ -70,7 +71,8 @@ export function landmarks(plan: Pick<Plan, "items">): Mark[] {
     const name = LANDMARK[it.role];
     if (!name || !it.at || seen.has(name)) continue;
     seen.add(name);
-    out.push({ id: it.id, name, at: it.at });
+    // lane 4: a shape of its own is found where it truly is, not at the middle of its box
+    out.push({ id: it.id, name, at: insidePoint(it) ?? it.at });
   }
   return out;
 }
@@ -98,13 +100,14 @@ export function byWords(plan: Pick<Plan, "items">, at: Point | undefined, selfId
  * something they can see. "From the gate, walk toward the pond. It is a little
  * to the left of it." Compass words only when nothing lies on the way.
  */
-export function landmarkWalk(item: Pick<Item, "id" | "at">, plan: Pick<Plan, "items" | "land">): string {
+export function landmarkWalk(item: Pick<Item, "id" | "at"> & Pick<Partial<Item>, "outline">, plan: Pick<Plan, "items" | "land">): string {
   const gate = plan.land.gate;
-  if (!item.at) return "It has no spot on the land, so bring it to the gate.";
-  const to = sub(item.at, gate);
+  const at = insidePoint(item);
+  if (!at) return "It has no spot on the land, so bring it to the gate.";
+  const to = sub(at, gate);
   const d = len(to);
   if (d < 3) return "It is right by the gate.";
-  const near = nearMark(plan, item.at, item.id);
+  const near = nearMark(plan, at, item.id);
   // a landmark on the way: within 30 degrees of the line from the gate, and not far past the spot
   let way: { m: Mark; angle: number; along: number } | null = null;
   for (const m of landmarks(plan)) {
@@ -121,7 +124,7 @@ export function landmarkWalk(item: Pick<Item, "id" | "at">, plan: Pick<Plan, "it
     // on screen y grows downward: a positive cross product is to the right of the way
     const cross = (v.x * to.y - v.y * to.x) / len(v);
     const side = Math.abs(cross) < 3 ? "" : cross > 0 ? "right" : "left";
-    const off = dist(way.m.at, item.at);
+    const off = dist(way.m.at, at);
     if (off <= 5) return `From the gate, walk to ${way.m.name}. It is right by ${way.m.name}.`;
     if (way.along < d - 3) return `From the gate, walk toward ${way.m.name} and on past it${side ? `, keeping a little to the ${side}` : ""}.`;
     return `From the gate, walk toward ${way.m.name}, and stop before you reach it${side ? `, a little to the ${side}` : ""}.`;
@@ -131,9 +134,10 @@ export function landmarkWalk(item: Pick<Item, "id" | "at">, plan: Pick<Plan, "it
 }
 
 /** The meters, second: "About 45 m from the gate: 45 m north and 5 m east." */
-export function metersWalk(item: Pick<Item, "at">, land: Pick<Land, "gate" | "upIs">): string {
-  if (!item.at) return "";
-  const v = sub(item.at, land.gate);
+export function metersWalk(item: Pick<Item, "at"> & Pick<Partial<Item>, "outline">, land: Pick<Land, "gate" | "upIs">): string {
+  const at = insidePoint(item);
+  if (!at) return "";
+  const v = sub(at, land.gate);
   const n = dot(v, compassVector("N", land.upIs));
   const e = dot(v, compassVector("E", land.upIs));
   const parts: string[] = [];
@@ -258,7 +262,7 @@ export function myThings(plan: Plan, day: Day, claims: ClaimIn[], allClaims: Cla
     const name = lower(item.label.trim() || itemName(item, kind)).replace(/^(the|a|an|our|my) /i, "");
     const qty = mine.reduce((n, c) => n + c.qty, 0);
     const what = `your ${name}`;
-    const by = byWords(plan, item.at, item.id);
+    const by = byWords(plan, insidePoint(item), item.id);
     const title = spot !== undefined ? `Spot ${spot}${by ? `, ${by}` : ""}: ${what}` : item.at ? `${cap(by || "on the land")}: ${what}` : `At the gate: ${what}`;
     const ids = new Set(mine.map((c) => c.id));
     const stretches = item.row ? mergeStretches(rowShares(item, allClaims.filter((c) => !c.pending || ids.has(c.id))).filter((s) => ids.has(s.claimId)).map((s) => ({ from: s.from, to: s.to }))) : [];

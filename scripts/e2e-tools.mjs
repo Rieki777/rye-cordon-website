@@ -17,7 +17,7 @@
  *   await checkTools({ ctx, page, sid }, "Z wedding");
  */
 
-import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openLandPanel, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -402,15 +402,39 @@ async function said(page) {
   return all.join(" ").replace(/\s+/g, " ").trim();
 }
 
-/** Whether an element is wholly on the screen as it is now, without scrolling: where a thumb can reach it. */
+/** Everything the page says aloud: its status lines and its polite live regions (the land panel tells a change to the line in its own). */
+async function heard(page) {
+  const all = await page.locator('#main-content [role=status], #main-content [aria-live="polite"]').allInnerTexts();
+  return all.join(" ").replace(/\s+/g, " ").trim();
+}
+
+/** Whether an element is wholly on the screen as it is now, without scrolling, and nothing lies over its middle: where a thumb can reach it. */
 async function inReach(loc) {
   if (!(await loc.count())) return false;
   const first = loc.first();
   if (!(await first.isVisible())) return false;
   return first.evaluate((el) => {
     const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+    if (!(r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth)) return false;
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === el || el.contains(hit));
   });
+}
+
+/**
+ * On a phone, a tool just chosen shows the map and Done where the person is, with no scrolling of the check's own: the whole
+ * map on the screen below the site's bar, and Done in reach. (On a short screen the map is not pinned, and the app brings it.)
+ */
+async function toolInSight(page, what) {
+  if (!page.__phone) return;
+  await page.waitForTimeout(250);
+  const m = await page.evaluate(() => {
+    const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 64;
+    const r = document.querySelector('svg[aria-label^="Map of the land"]')?.getBoundingClientRect();
+    return r ? { bar: Math.round(bar), top: Math.round(r.top), bottom: Math.round(r.bottom), screen: window.innerHeight, pinned: !!document.querySelector("[data-design-pinned]") } : null;
+  });
+  must(!!m && m.top >= m.bar - 1 && m.bottom <= m.screen + 1, `after choosing ${what} the map is not wholly on the screen: ${JSON.stringify(m)}`);
+  must(await inReach(page.getByRole("button", { name: "Done", exact: true })), `after choosing ${what}, Done is not on the screen where a thumb can reach it`);
 }
 
 /** The tools: on a phone they are in the Plant tab. */
@@ -433,6 +457,7 @@ async function moreTool(page, name) {
   const b = group.getByRole("button", { name, exact: true });
   await press(page, b);
   await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${name} to be pressed`);
+  await toolInSight(page, name);
 }
 
 /** The tool that is on, as its pressed button says. */
@@ -454,6 +479,7 @@ const GROUP = {
   soil: { chip: "Soil and waste", title: "Soil and waste" },
   shelter: { chip: "Shelter and ways", title: "Shelter and ways" },
   wild: { chip: "Wild neighbors", title: "Wild neighbors" },
+  custom: { chip: "Custom features", title: "Custom features" },
   gifts: { chip: "Gifts, no spot", title: "Gifts with no spot" },
 };
 
@@ -503,6 +529,7 @@ async function onMap(page, id) {
 
 /** Press Done under the map, which must be in reach, and see the tools go back to Select. */
 async function done(page) {
+  // as the app leaves the page: a person presses Done where it is
   const d = page.getByRole("button", { name: "Done", exact: true });
   must(await inReach(d), "Done is not on the screen where a thumb can reach it");
   await press(page, d.first());
@@ -1122,6 +1149,480 @@ async function everyGroup({ ctx, page, sid, tag, wedding }) {
   }
 }
 
+/* ------------------------------------------- shapes of their own (lane 4, B) */
+
+/** The area of a ring of points (the shoelace sum), in square meters. */
+const ringArea = (ring) => Math.abs(ring.reduce((t, a, i) => { const b = ring[(i + 1) % ring.length]; return t + a.x * b.y - b.x * a.y; }, 0)) / 2;
+const ringOfItem = (it) => it.outline.map((q) => ({ x: it.at.x + q.x, y: it.at.y + q.y }));
+
+/** A loop round `c` of radius `r` meters, as a hand draws it: `n` points, a little uneven, and with `shake` a little shaky. */
+function loopAround(c, r, n = 36, shake = 0) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const k = 1 + 0.16 * Math.sin(2 * a + 0.7) + shake * Math.sin(i * 2.9) * Math.cos(i * 1.3);
+    out.push({ x: c.x + Math.cos(a) * r * k, y: c.y + Math.sin(a) * r * 0.75 * k });
+  }
+  return out;
+}
+
+/**
+ * On a phone the map, the line under it and the tabs are pinned under the site's bar: the page is scrolled just so
+ * far that they are pinned, the way a person sees them while working on the map, and nothing of the map is under the bar.
+ */
+async function mapInSight(page) {
+  if (!page.__phone) return mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "nearest" }));
+  await page.evaluate(() => {
+    const pin = document.querySelector("[data-design-pinned]");
+    // not pinned (a short screen: the map scrolls with the page): as a person does, nothing when the whole map is in sight
+    // below the site's bar, and otherwise the least scroll that shows it
+    if (!pin) {
+      const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 64;
+      const r = document.querySelector('svg[aria-label^="Map of the land"]')?.getBoundingClientRect();
+      if (!r) return;
+      if (r.top < bar) window.scrollBy(0, r.top - bar - 4);
+      else if (r.bottom > window.innerHeight) window.scrollBy(0, r.bottom - window.innerHeight + 4);
+      return;
+    }
+    const stuck = parseFloat(getComputedStyle(pin).top) || 0;
+    window.scrollTo(0, Math.max(0, pin.getBoundingClientRect().top + window.scrollY - stuck));
+  });
+  await page.waitForTimeout(200);
+}
+
+/** A real drag through points in meters: the mouse held down, or one finger on the screen (CDP touch), let go at the end. */
+async function dragThrough(page, pts) {
+  await mapInSight(page);
+  const scr = [];
+  for (const p of pts) scr.push(await screenOf(page, p));
+  if (page.__phone) {
+    const cdp = await page.context().newCDPSession(page);
+    const tp = (s) => [{ x: s.x, y: s.y, radiusX: 4, radiusY: 4, force: 1, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: tp(scr[0]) });
+    for (const s of scr.slice(1)) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: tp(s) });
+      await page.waitForTimeout(10);
+    }
+    // the finger stops before it lifts, so the browser takes no fling from it
+    await page.waitForTimeout(250);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await cdp.detach().catch(() => {});
+  } else {
+    await page.mouse.move(scr[0].x, scr[0].y);
+    await page.mouse.down();
+    for (const s of scr.slice(1)) await page.mouse.move(s.x, s.y, { steps: 2 });
+    await page.mouse.up();
+  }
+  await page.waitForTimeout(300);
+}
+
+/** A tap on the map for a shape drawn point by point, with the whole map in sight. */
+async function tapShape(page, m) {
+  await mapInSight(page);
+  const svg = mapSvg(page);
+  const s = await screenOf(page, m);
+  const position = { x: Math.round(s.x - s.rx), y: Math.round(s.y - s.ry) };
+  if (page.__phone) await svg.tap({ position });
+  else await svg.click({ position });
+  await page.waitForTimeout(150);
+}
+
+/** Pick an entry of Custom features by its name. */
+async function custom(page, name) {
+  const g = await group(page, "custom");
+  const b = g.getByRole("button", { name, exact: false }).first();
+  await press(page, b);
+  await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${name} to be chosen`);
+  // a shape of one's own is drawn on the map; a home goes down with a tap, from the palette the person is in
+  if (/own shape/i.test(String(name))) await toolInSight(page, String(name));
+}
+
+/** A place for a shape of radius `r` meters: inside the line with room round it, as far from everything as the map allows. */
+async function roomFor(page, land, r) {
+  await mapInSight(page);
+  const [c] = await bareSpots(page, land, 1, { margin: r + 3 });
+  return c;
+}
+
+/** The ring of a stored thing lies inside the land, and the map draws it as a shape of its own. */
+async function shapedOnMap(page, it) {
+  await onMap(page, it.id);
+  await until(async () => (await mapSvg(page).locator(`[data-item="${it.id}"][data-shaped]`).count()) > 0, WAIT, `the map to paint ${it.label} in its own shape`);
+}
+
+async function shapes({ ctx, page, sid, tag }) {
+  const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
+  const land = async () => (await viewOf(ctx, sid)).plan.land;
+
+  await check(`shapes ${tag}: Custom features comes second, holds the four homes and the five shapes, and By ruling body`, page, async () => {
+    await fresh(page, sid);
+    await toolsHere(page);
+    const titles = page.__phone
+      ? await page.getByRole("group", { name: "Kinds of things to place" }).getByRole("button").allTextContents()
+      : await page.locator("section[aria-labelledby=pal-head] [role=group] > h3").allTextContents();
+    must(titles.map((t) => t.trim().toLowerCase())[1] === "custom features", `the palette's groups come ${titles.join(", ")}`);
+    const g = await group(page, "custom");
+    const names = (await g.getByRole("button").allTextContents()).map((t) => t.trim());
+    for (const n of ["Solarpunk ceramic dome", "Earthship", "Cob roundhouse", "Bamboo home", "Water of your own shape", "A swale of your own shape", "A healing whole", "An area of your own shape", "A patch of plants of your own shape"])
+      must(names.some((x) => x.startsWith(n)), `Custom features has no "${n}": ${names.join(", ")}`);
+    // By ruling body belongs to Custom features: in its group on a wide screen; on a phone, under its row of tiles while its
+    // tab is the one chosen, and gone with another tab
+    const ruling = () => page.locator("section[aria-labelledby=pal-head]").getByRole("button", { name: "By ruling body", exact: true });
+    if (page.__phone) {
+      must((await ruling().count()) === 1, "By ruling body is not shown with the Custom features tab");
+      await press(page, page.getByRole("group", { name: "Kinds of things to place" }).getByRole("button", { name: GROUP.forest.chip, exact: true }));
+      await until(async () => (await ruling().count()) === 0, WAIT, "By ruling body to go with the Food forest tab chosen");
+    } else must((await g.getByRole("button", { name: "By ruling body", exact: true }).count()) === 1, `By ruling body is not in Custom features: ${names.join(", ")}`);
+  });
+
+  await check(`shapes ${tag}: an earthship from Custom features is a house that looks like one, where it was put`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "Earthship");
+      const [a] = await bareSpots(page, await land(), 1, { margin: 6 });
+      await tapAt(page, a);
+      const [it] = await newItems(ctx, sid, before, 1, "the earthship to be placed");
+      must(it.role === "house" && it.look === "earthship" && near(it.at, a, 1.2), `the earthship is ${it.role} of look ${it.look} at ${fmt(it.at)}, tapped ${fmt(a)}`);
+      await onMap(page, it.id);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  const drawn = async (what, name, role, { shake = 0, r = 7 } = {}) => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, name);
+      const l = await land();
+      const c = await roomFor(page, l, r);
+      const loop = loopAround(c, r, 36, shake);
+      await dragThrough(page, [...loop, loop[0]]);
+      const [it] = await newItems(ctx, sid, before, 1, `${what} drawn by hand to be stored (the line says "${await said(page)}")`);
+      must(it.role === role && it.outline?.length >= 3, `${what} was stored as ${it.role} with ${it.outline?.length ?? 0} points`);
+      const ring = ringOfItem(it);
+      const inside = ring.filter((p) => onLand(l, p)).length;
+      must(inside === ring.length, `${inside} of ${ring.length} points of ${what} are on the land`);
+      const want = ringArea(loop);
+      const got = ringArea(ring);
+      must(Math.abs(got - want) / want < 0.35, `${what} covers ${Math.round(got)} m2, and the hand drew ${Math.round(want)} m2`);
+      const mid = { x: (Math.min(...loop.map((p) => p.x)) + Math.max(...loop.map((p) => p.x))) / 2, y: (Math.min(...loop.map((p) => p.y)) + Math.max(...loop.map((p) => p.y))) / 2 };
+      must(near(it.at, mid, Math.max(1.5, r * 0.15)), `${what} stands at ${fmt(it.at)}, drawn round ${fmt(mid)}`);
+      must(Math.abs(it.area.w - (Math.max(...ring.map((p) => p.x)) - Math.min(...ring.map((p) => p.x)))) < 0.1, `${what}'s area is not its ring's box: ${JSON.stringify(it.area)}`);
+      await shapedOnMap(page, it);
+      return it;
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  };
+
+  await check(`shapes ${tag}: water of your own shape, drawn by a shaky hand, is a pond along the stroke, painted with its living edge`, page, async () => {
+    await drawn("the pond", "Water of your own shape", "pond", { shake: 0.08 });
+  });
+
+  await check(`shapes ${tag}: a healing whole drawn by hand is stored in its shape, painted, and its details say what it is`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "A healing whole");
+      const l = await land();
+      const c = await roomFor(page, l, 5);
+      const loop = loopAround(c, 5, 30, 0.03);
+      await dragThrough(page, [...loop, loop[0]]);
+      const [it] = await newItems(ctx, sid, before, 1, `the healing whole to be stored (the line says "${await said(page)}")`);
+      must(it.role === "healing" && it.outline?.length >= 3 && /healing whole/.test(it.label), `the healing whole is ${it.role} "${it.label}"`);
+      await shapedOnMap(page, it);
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      await press(page, page.getByRole("button", { name: `Edit ${it.label}`, exact: true }).first());
+      const scope = page.__phone ? page.getByRole("region").filter({ has: page.getByRole("button", { name: /^Show (more of the details|the map again)$/ }) }) : await openTab(page, "Details");
+      await scope.getByText(/Miyawaki style/).first().waitFor({ timeout: WAIT });
+      const t = await scope.innerText();
+      must(/humanure and compost/.test(t) && /microbiology, the life of your soil/.test(t), `the healing whole's details say: ${t.slice(0, 300)}`);
+      must(!/handl|wash|glove|safe/i.test(t.match(/A healing whole:[^\n]*/)?.[0] ?? ""), "the healing whole's line gives advice on handling humanure");
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: the list's "Add something without the map" names a shape of your own, says the map draws it and adds nothing, and a home added there keeps its look`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      await press(page, page.getByRole("button", { name: "Add something without the map", exact: true }));
+      const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add something", exact: true }) });
+      const what = form.getByLabel("What is it?");
+      const add = form.getByRole("button", { name: "Add to the design", exact: true });
+      for (const name of ["A healing whole", "Water of your own shape"]) {
+        await what.selectOption({ label: name });
+        await form.locator("[data-shape-pointer]").filter({ hasText: /drawn round by hand on the map/ }).waitFor({ timeout: WAIT });
+        must(await add.isDisabled(), `"${name}" chosen in the list leaves Add to the design pressable, where it can add nothing`);
+      }
+      await what.selectOption({ label: "Earthship" });
+      await press(page, add);
+      const [it] = await newItems(ctx, sid, before, 1, "the Earthship added from the list");
+      must(it.role === "house" && it.look === "earthship", `the Earthship added from the list is ${it.role} with the look ${it.look ?? "none"}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: the list offers the family grove only while the design has none, and one added there is the grove`, page, async () => {
+    const before = await ids();
+    const groveName = "The family grove";
+    const openForm = async () => {
+      await press(page, page.getByRole("button", { name: "Add something without the map", exact: true }));
+      const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Add something", exact: true }) });
+      await form.waitFor({ timeout: WAIT });
+      return form;
+    };
+    const offered = async (form) => (await form.getByLabel("What is it?").locator("option", { hasText: groveName }).count()) > 0;
+    try {
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      let form = await openForm();
+      if (!(await itemsOf(ctx, sid)).some((i) => i.role === "zone" && i.grove)) {
+        must(await offered(form), "the list does not offer the family grove to a design with none");
+        await form.getByLabel("What is it?").selectOption({ label: groveName });
+        await press(page, form.getByRole("button", { name: "Add to the design", exact: true }));
+        const [it] = await newItems(ctx, sid, before, 1, "the family grove added from the list");
+        must(it.role === "zone" && it.grove === true, `the family grove added from the list is ${it.role} "${it.label}" with grove ${it.grove ?? "unset"}`);
+        form = await openForm();
+      }
+      must(!(await offered(form)), "the list offers the family grove again to a design that has one");
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: an area of your own shape tapped point by point, closed on its first point, keeps those points`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "An area of your own shape");
+      const l = await land();
+      // points a good finger's width apart on a phone's map, so only a tap on the first point closes the shape
+      const c = await roomFor(page, l, 11);
+      const pts = [{ x: c.x - 10, y: c.y - 4 }, { x: c.x + 1, y: c.y - 8 }, { x: c.x + 10, y: c.y - 2 }, { x: c.x + 6, y: c.y + 7 }, { x: c.x - 4, y: c.y + 8 }];
+      for (const p of pts) await tapShape(page, p);
+      must(/tap the first point/i.test(await said(page)), `after five points the line says "${await said(page)}"`);
+      await tapShape(page, pts[0]);
+      const [it] = await newItems(ctx, sid, before, 1, `the area to be stored when its first point was tapped (the line says "${await said(page)}")`);
+      must(it.role === "zone" && it.outline?.length === 5, `the tapped area is ${it.role} with ${it.outline?.length ?? 0} points`);
+      const ring = ringOfItem(it);
+      must(pts.every((p, i) => near(ring[i], p, 1)), `the area's points are ${ring.map(fmt).join(" ")}, the taps ${pts.map(fmt).join(" ")}`);
+      await shapedOnMap(page, it);
+      await done(page);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: a swale of your own shape is drawn along the stroke by hand, and point by point with Done`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "A swale of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 10);
+      const stroke = Array.from({ length: 30 }, (_, i) => ({ x: c.x - 10 + (20 * i) / 29, y: c.y + 2.5 * Math.sin(i / 5) }));
+      await dragThrough(page, stroke);
+      const [one] = await newItems(ctx, sid, before, 1, `the swale drawn by hand to be stored (the line says "${await said(page)}")`);
+      must(one.role === "swale" && one.path?.length >= 2 && near(one.path[0], stroke[0], 1.2) && near(one.path.at(-1), stroke.at(-1), 1.2), `the swale is ${one.role} from ${fmt(one.path?.[0])} to ${fmt(one.path?.at(-1))}, drawn from ${fmt(stroke[0])} to ${fmt(stroke.at(-1))}`);
+      await onMap(page, one.id);
+      const mid = new Set([...before, one.id]);
+      const taps = [{ x: c.x - 8, y: c.y + 6 }, { x: c.x, y: c.y + 7 }, { x: c.x + 8, y: c.y + 6 }];
+      for (const p of taps) await tapShape(page, p);
+      await done(page);
+      const [two] = await newItems(ctx, sid, mid, 1, "the tapped swale to be stored on Done");
+      must(two.role === "swale" && two.path?.length === 3 && taps.every((p, i) => near(two.path[i], p, 1)), `the tapped swale goes through ${two.path?.map(fmt).join(" ")}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: a patch of plants of your own shape is of the plant picked beside the map, as many as its ground holds`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "A patch of plants of your own shape");
+      const pick = page.getByLabel("The plant for the patch", { exact: true });
+      await pick.waitFor({ timeout: WAIT });
+      const options = await pick.locator("option").evaluateAll((os) => os.map((o) => ({ v: o.value, t: o.textContent.trim() })));
+      must(options.length > 1, "the patch offers no plants to pick");
+      const fruit = options.find((o) => o.v.startsWith("orchard:")) ?? options[1];
+      await pick.selectOption(fruit.v);
+      const l = await land();
+      const c = await roomFor(page, l, 8);
+      const loop = loopAround(c, 8, 32, 0.04);
+      await dragThrough(page, [...loop, loop[0]]);
+      const [it] = await newItems(ctx, sid, before, 1, `the patch to be stored (the line says "${await said(page)}")`);
+      must(it.outline?.length >= 3 && it.plantId === fruit.v.split(":")[1], `the patch is of ${it.plantId}, ${fruit.t} was picked`);
+      must(it.qty >= 1 && it.qty < (it.area.w * it.area.h) / 0.5, `the patch holds ${it.qty} plants on ${Math.round(ringArea(ringOfItem(it)))} m2`);
+      await shapedOnMap(page, it);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: a shape too small, or one that crosses itself, is refused with a sentence and nothing is stored`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "Water of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 9);
+      const eight = Array.from({ length: 40 }, (_, i) => {
+        const a = (i / 40) * Math.PI * 2;
+        return { x: c.x + 8 * Math.sin(a), y: c.y + 5 * Math.sin(a) * Math.cos(a) };
+      });
+      await dragThrough(page, [...eight, eight[0]]);
+      await until(async () => /crosses itself/.test(await said(page)), WAIT, "the line to say the shape crosses itself").catch(async () => {
+        throw new Error(`a figure of eight was not refused in words: the line says "${await said(page)}"`);
+      });
+      for (const p of [c, { x: c.x + 0.4, y: c.y }, { x: c.x + 0.2, y: c.y + 0.4 }]) await tapShape(page, p);
+      await tapShape(page, c);
+      await until(async () => /too small/.test(await said(page)), WAIT, "the line to say the shape is too small").catch(async () => {
+        throw new Error(`a crumb of a shape was not refused in words: the line says "${await said(page)}"`);
+      });
+      const now = await itemsOf(ctx, sid);
+      must(now.filter((i) => !before.has(i.id)).length === 0, `refused shapes were stored: ${now.filter((i) => !before.has(i.id)).map((i) => i.label).join(", ")}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: Change its shape: a handle dragged moves that point of the stored ring, and only that point`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "An area of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 11);
+      const pts = [{ x: c.x - 10, y: c.y - 4 }, { x: c.x + 8, y: c.y - 7 }, { x: c.x + 10, y: c.y + 6 }, { x: c.x - 7, y: c.y + 8 }];
+      for (const p of pts) await tapShape(page, p);
+      await tapShape(page, pts[0]);
+      const [it] = await newItems(ctx, sid, before, 1, "the area to change to be stored");
+      const ring0 = ringOfItem(it);
+      await done(page);
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      await press(page, page.getByRole("button", { name: `Edit ${it.label}`, exact: true }).first());
+      const change = page.getByRole("button", { name: "Change its shape", exact: true }).first();
+      await change.waitFor({ timeout: WAIT });
+      await press(page, change);
+      const handle = mapSvg(page).locator('[data-wr-shape-point="1"]');
+      await handle.waitFor({ timeout: WAIT });
+      must((await mapSvg(page).locator("[data-wr-shape-point]").count()) === 4, "the shape does not show one handle per point");
+      const from = ring0[1];
+      const to = { x: from.x + 4, y: from.y - 3 };
+      await dragThrough(page, [from, { x: from.x + 1, y: from.y - 0.5 }, { x: from.x + 2.5, y: from.y - 2 }, to]);
+      const moved = await until(async () => {
+        const n = (await itemsOf(ctx, sid)).find((i) => i.id === it.id);
+        return n && !near(ringOfItem(n)[1], from, 0.5) ? n : null;
+      }, WAIT, "the dragged point to be stored");
+      const ring1 = ringOfItem(moved);
+      must(near(ring1[1], to, 1.5), `point 2 is at ${fmt(ring1[1])}, dragged to ${fmt(to)}`);
+      must([0, 2, 3].every((k) => near(ring1[k], ring0[k], 0.1)), `the other points moved: ${ring1.map(fmt).join(" ")}, were ${ring0.map(fmt).join(" ")}`);
+      await done(page);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`shapes ${tag}: Draw it again sends the thing's spot with its new shape, and the new shape stands where it was drawn`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "An area of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 11);
+      const first = [{ x: c.x - 10, y: c.y - 4 }, { x: c.x + 8, y: c.y - 7 }, { x: c.x + 10, y: c.y + 6 }, { x: c.x - 7, y: c.y + 8 }];
+      for (const p of first) await tapShape(page, p);
+      await tapShape(page, first[0]);
+      const [it] = await newItems(ctx, sid, before, 1, "the area to draw again to be stored");
+      await done(page);
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      await press(page, page.getByRole("button", { name: `Edit ${it.label}`, exact: true }).first());
+      await press(page, page.getByRole("button", { name: "Draw it again", exact: true }).first());
+      const again = [{ x: c.x - 6, y: c.y - 6 }, { x: c.x + 6, y: c.y - 6 }, { x: c.x + 7, y: c.y + 5 }, { x: c.x - 6, y: c.y + 6 }];
+      for (const p of again) await tapShape(page, p);
+      // the very request the browser sends: the thing's spot travels with its offsets, so a move made elsewhere cannot shift the shape
+      const sent = page.waitForRequest((r) => r.url().includes("/api/w/do") && /"step":"item.update"/.test(r.postData() ?? "") && /"outline"/.test(r.postData() ?? ""), { timeout: WAIT });
+      await tapShape(page, again[0]);
+      const body = JSON.parse((await sent).postData());
+      must(body.patch?.at && Array.isArray(body.patch?.outline) && body.id === it.id, `Draw it again sent ${JSON.stringify(body).slice(0, 200)}`);
+      const now = await until(async () => {
+        const n = (await itemsOf(ctx, sid)).find((i) => i.id === it.id);
+        return n && near(ringOfItem(n)[0], again[0], 1) ? n : null;
+      }, WAIT, "the shape drawn again to be stored");
+      must(again.every((p, i) => near(ringOfItem(now)[i], p, 1)), `the shape drawn again stands at ${ringOfItem(now).map(fmt).join(" ")}, drawn at ${again.map(fmt).join(" ")}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+}
+
+/**
+ * A shape drawn near a corner, then the land made an oval. Each change of the line lays the living fence along it again
+ * (fitToLine): measured on these designs, 12 to 16 fence rows come back as new rows, some of other plants, and no step
+ * gives a row its old id back. So this runs after every other tools check on the design, one per size, and the callers
+ * use the design for nothing after checkTools. It takes back its own pond and puts the line back, and fails if the line
+ * does not come back.
+ */
+async function cornerToOval({ ctx, page, sid, tag }) {
+  const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
+  const land = async () => (await viewOf(ctx, sid)).plan.land;
+  await check(`shapes ${tag}: a shape drawn near a corner, then the land made an oval, is moved whole inside the new line, and I say so`, page, async () => {
+    const before = await ids();
+    const land0 = await land();
+    try {
+      await fresh(page, sid);
+      // the land as a square first, so a corner is land; then a pond drawn in that corner
+      await openLandPanel(page);
+      await press(page, page.locator('#land-body button[data-shape="square"]'));
+      const anyway = page.getByRole("button", { name: "Change the shape anyway", exact: true });
+      await page.waitForTimeout(300);
+      if (await anyway.count()) await press(page, anyway.first());
+      await until(async () => (await land()).boundary?.length === 4, WAIT, "the square line to be kept");
+      const sq = await land();
+      const r = Math.min(sq.widthM, sq.depthM) * 0.05;
+      const c = { x: sq.widthM * 0.11, y: sq.depthM * 0.11 };
+      await fresh(page, sid);
+      await custom(page, "Water of your own shape");
+      const loop = loopAround(c, r, 30, 0.03);
+      await dragThrough(page, [...loop, loop[0]]);
+      const [pond] = await newItems(ctx, sid, before, 1, `the corner pond to be stored (the line says "${await said(page)}")`);
+      await done(page);
+      // now the oval: the corner is no longer land
+      await openLandPanel(page);
+      await press(page, page.locator('#land-body button[data-shape="oval"]'));
+      await page.waitForTimeout(300);
+      if (await anyway.count()) await press(page, anyway.first());
+      await until(async () => (await land()).boundary?.length > 4, WAIT, "the oval line to be kept");
+      const ov = await land();
+      const after = await until(async () => {
+        const n = (await itemsOf(ctx, sid)).find((i) => i.id === pond.id);
+        return n && ringOfItem(n).every((p) => onLand(ov, p)) ? n : null;
+      }, WAIT, "every point of the pond's ring to be inside the oval");
+      must(JSON.stringify(after.outline) === JSON.stringify(pond.outline) && JSON.stringify(after.area) === JSON.stringify(pond.area), "the pond's shape changed when it was moved inside the line");
+      must(!near(after.at, pond.at, 0.5), `the pond still stands at ${fmt(after.at)}`);
+      await until(async () => new RegExp(`I moved ${pond.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}.* inside the line\\.`).test(await heard(page)), WAIT, "the page to say the pond was moved inside").catch(async () => {
+        throw new Error(`nothing says ${pond.label} was moved inside: "${await heard(page)}"`);
+      });
+    } finally {
+      await putBack(ctx, sid, before);
+      // the land as it was: its own line again (through the API), and said if it is not
+      await apiDo(ctx, sid, { step: "land.set", boundary: land0.boundary ?? null, ...(land0.boundary && land0.boundarySoft ? { boundarySoft: true } : {}) });
+      const land1 = await land();
+      must(JSON.stringify(land1.boundary ?? null) === JSON.stringify(land0.boundary ?? null), "the land's line did not come back as it was after the corner check");
+    }
+  });
+}
+
 /* -------------------------------------------------------------------- run */
 
 /**
@@ -1143,7 +1644,10 @@ export async function checkTools({ ctx, page, sid }, label) {
       const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
       await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+      await shapes({ ctx: p.ctx, page: p.page, sid, tag });
     }
+    // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
+    for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
   } finally {
     ctx.setDefaultTimeout(ACT_MS);
     await other.ctx.close().catch(() => {});

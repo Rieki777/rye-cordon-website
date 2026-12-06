@@ -7,13 +7,15 @@
 
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
+import { ringOf } from "@shared/wedding/outline";
+import { HEALING_SOFT, type HealingWords } from "@shared/wedding/healing";
 import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
 import type { ItemIn, Step } from "@shared/wedding/steps";
 import { who } from "@shared/wedding/terms";
-import { COMPASS, DEFAULT_GARDEN_STYLE, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years } from "@shared/wedding/types";
+import { COMPASS, DEFAULT_GARDEN_STYLE, LAYERS, LIMITS, ROLE_KIND, isLine, layerInfo, type Compass, type Item, type ItemRole, type Land, type LandImage, type Layer, type Plan, type Point, type Seat, type Years, type BuildingLook } from "@shared/wedding/types";
 
 /* ---------------- words ---------------- */
 
@@ -401,7 +403,9 @@ export type Choice =
   | { kind: "plant"; role: ItemRole; plantId: string; remembrance?: boolean }
   | { kind: "custom"; role: ItemRole; custom: { name: string; crownM: number; heightM: number } }
   /** a place on the land; `label` is what to call it on the map, for a home made for one wild neighbor */
-  | { kind: "place"; role: ItemRole; label?: string; /** lane GROVE: the family grove, placed by one tap around the family tree */ grove?: boolean }
+  | { kind: "place"; role: ItemRole; label?: string; /** lane GROVE: the family grove, placed by one tap around the family tree */ grove?: boolean; /** lane 4: a home of this look (Custom features) */ look?: BuildingLook }
+  /** lane 4: a thing drawn by hand in a shape of its own; "patch" is a patch of plants, the plant picked as it is drawn */
+  | { kind: "shape"; role: ShapeRole }
   /** a food forest layer: the plant is named after it is placed */
   /** `plantId`: a plant the "By ruling body" filter offers, placed already named */
   | { kind: "layer"; role: "layer-plant"; layer: Layer; plantId?: string }
@@ -458,6 +462,7 @@ const PLACE_COLOR: Partial<Record<ItemRole, string>> = {
 const LAYER_COLOR: Record<Layer, string> = { 1: "#3F6F3A", 2: "#6E9A4B", 3: "#8DB36B", 4: "#A9C97A", 5: "#B9D28F", 6: "#B98B5E", 7: "#8A6FA8", 8: "#C9B79B", 9: "#6FB1C4" };
 
 export const ROLE_TITLE: Record<string, string> = {
+  custom: "Custom features",
   family: "The family tree, at the heart",
   great: "Great trees, for the great grandchildren",
   fruit: "Fruit",
@@ -493,6 +498,7 @@ export function roleLabel(role: ItemRole, kind?: DesignKind): string {
     habitat: "A home for wild neighbors",
     building: "Building",
     zone: "A named area",
+    healing: "Healing whole",
     creek: "Creek",
     swale: "Swale",
     path: "Path",
@@ -518,7 +524,8 @@ function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEnt
 }
 
 /** The palette for this land: plants by role (best for the climate first), then places, then gifts. */
-export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boolean } = {}): PaletteGroup[] {
+/** `healing`: the healing whole's words for the one reading the palette (the partners' own, from healingPartners.ts) */
+export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boolean; healing?: HealingWords } = {}): PaletteGroup[] {
   const homestead = kind === "land";
   const groups: PaletteGroup[] = [];
   const add = (id: string, entries: PaletteEntry[]) => entries.length && groups.push({ id, title: ROLE_TITLE[id], entries });
@@ -541,6 +548,11 @@ export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boo
   const grove: PaletteEntry[] = opts.hasGrove ? [] : [{ key: "place:grove", name: GROVE.name, color: "#A9C97A", hint: GROVE.paletteHint, choice: { kind: "place", role: "zone", label: GROVE.label, grove: true } }];
   add("shelter", [...shelter.slice(0, 2).map(place), line("path"), ...shelter.slice(2).map(place), ...grove]);
   add("wild", [{ ...place("habitat"), hint: "Say whose home it is: an owl box, a brush pile for hedgehogs." }]);
+  // lane 4: homes of the looks we lean to, and the things drawn by hand in a shape of their own
+  add("custom", [
+    ...CUSTOM_HOMES.map((h): PaletteEntry => ({ key: `home:${h.look}`, name: h.name, color: PLACE_COLOR.house ?? "#A98467", hint: h.hint, choice: { kind: "place", role: "house", look: h.look } })),
+    ...SHAPES.map((sh): PaletteEntry => ({ key: `shape:${sh.role}`, name: sh.name, color: sh.color, hint: sh.role === "healing" && opts.healing ? opts.healing.hint : sh.hint, choice: { kind: "shape", role: sh.role } })),
+  ]);
   // a homestead on its own has no guests to bring gifts
   if (!homestead)
     add(
@@ -552,8 +564,30 @@ export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boo
   return PALETTE_ORDER.flatMap((id) => groups.filter((g) => g.id === id));
 }
 
-/** The order of the palette's groups, for every kind of design. */
-export const PALETTE_ORDER = ["forest", "water", "shelter", "great", "fruit", "fence", "berries", "soil", "wild", "gifts"];
+/** The order of the palette's groups, for every kind of design: the food forest first, then what a person makes their own. */
+export const PALETTE_ORDER = ["forest", "custom", "water", "shelter", "great", "fruit", "fence", "berries", "soil", "wild", "gifts"];
+
+/** The things drawn by hand in a shape of their own. */
+export type ShapeRole = "pond" | "swale" | "healing" | "zone" | "patch";
+
+
+/** The palette's shapes of their own, in order. */
+export const SHAPES: { role: ShapeRole; name: string; hint: string; color: string }[] = [
+  { role: "pond", name: "Water of your own shape", hint: "Draw around it. Its edge grows mossy and reedy, alive.", color: "#7FB6C4" },
+  { role: "swale", name: "A swale of your own shape", hint: "Draw it along the contour, where the ground is level, so it slows the rain and lets it soak in.", color: "#7BAE9A" },
+  // its hint here is the soft one; the partners' palette is given their own words (paletteFor's `healing`)
+  { role: "healing", name: HEALING_SOFT.name, hint: HEALING_SOFT.hint, color: "#5f7f45" },
+  { role: "zone", name: "An area of your own shape", hint: "A clearing, a pasture, a wild corner: draw its edge, then name it.", color: "#A8C18A" },
+  { role: "patch", name: "A patch of plants of your own shape", hint: "Draw the patch, then pick its plant beside the map.", color: "#8DB36B" },
+];
+
+/** The homes we lean to, each placed as a house of that look. */
+export const CUSTOM_HOMES: { look: BuildingLook; name: string; hint: string }[] = [
+  { look: "ceramic-dome", name: "Solarpunk ceramic dome", hint: "A rounded home of fired earth, glazed by the sun." },
+  { look: "earthship", name: "Earthship", hint: "Tucked into a bank of earth, its glass face to the sun." },
+  { look: "cob-round", name: "Cob roundhouse", hint: "Earth and straw shaped by hand, under a living roof." },
+  { look: "bamboo", name: "Bamboo home", hint: "Light and airy, woven from cane that grows back fast." },
+];
 
 /** The one line the garden's palette entry says: it places a mixed polyculture, not beds. */
 export const GARDEN_HINT = "Places a mixed polyculture, a meadow of food. Change how it grows any time.";
@@ -569,6 +603,8 @@ export function choiceName(c: Choice, kind?: DesignKind): string {
   if (c.kind === "plant") return plantById(c.plantId)?.name ?? "plant";
   if (c.kind === "custom") return c.custom.name;
   if (c.kind === "place" && c.label) return c.label;
+  if (c.kind === "place" && c.look) return CUSTOM_HOMES.find((h) => h.look === c.look)?.name ?? roleLabel(c.role, kind);
+  if (c.kind === "shape") return SHAPES.find((s) => s.role === c.role)?.name ?? "a shape of your own";
   return roleLabel(c.role, kind);
 }
 
@@ -598,6 +634,7 @@ const PLACE_AREA: Partial<Record<ItemRole, [number, number]>> = {
   habitat: [2, 2],
   building: [7, 7],
   zone: [24, 18],
+  healing: [4, 3],
 };
 const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   house: { open: false },
@@ -614,6 +651,7 @@ const PLACE_GIFT: Partial<Record<ItemRole, ItemIn["gift"]>> = {
   habitat: { open: false },
   building: { open: false },
   zone: { open: false },
+  healing: { open: false },
 };
 /** "the pond", but never "the a home for wild neighbors": a name that already has its article keeps it. */
 export const withThe = (name: string): string => (/^(a|an|the|another|more|my|our) /i.test(name) ? name : `the ${name}`);
@@ -770,6 +808,16 @@ export function groveChoiceItem(at: Point, plan: Pick<Plan, "items" | "land">): 
   return groveItem(tree?.at && dist(tree.at, at) <= reach ? tree.at : at, room);
 }
 
+/**
+ * A place chosen from the palette, as it stands where it is put: the family grove round the family tree, a home of its
+ * look, a home named for one wild neighbor with its name. The map and the List view both place through this.
+ */
+export function placeChoiceItem(c: Extract<Choice, { kind: "place" }>, at: Point, plan: Pick<Plan, "items" | "land"> & GiftPlan): ItemIn {
+  if (c.grove) return groveChoiceItem(at, plan);
+  const placed = placeItem(c.role, at, plan, c.label);
+  return c.look ? { ...placed, look: c.look } : placed;
+}
+
 /** A gift with no spot on the land. */
 export function giftItem(role: ItemRole): ItemIn {
   const word = roleLabel(role);
@@ -909,6 +957,9 @@ export function copyItem(item: Item, to: Point, land: Pick<Land, "widthM" | "dep
   if (item.variety) out.variety = item.variety;
   if (item.round) out.round = item.round;
   if (item.area) out.area = { ...item.area };
+  // lane 4: a copy keeps the shape drawn by hand (it rides with its spot) and a home keeps its look
+  if (item.outline) out.outline = item.outline.map((q) => ({ ...q }));
+  if (item.look) out.look = item.look;
   if (item.row) {
     const m = movedBy(item, at.x - item.at.x, at.y - item.at.y, land);
     if (m) {
@@ -1150,7 +1201,8 @@ export function outsideCount(plan: Pick<Plan, "items" | "land">, boundary: Point
   let n = 0;
   for (const it of plan.items) {
     if (fence.has(it.id)) continue;
-    const pts = it.path?.length ? it.path : it.at ? [it.at] : [];
+    // lane 4: a shape of its own counts when any point of its ring would be outside
+    const pts = it.path?.length ? it.path : (ringOf(it) ?? (it.at ? [it.at] : []));
     if (pts.some((p) => !onTheLand(frame, p))) n++;
   }
   return n;

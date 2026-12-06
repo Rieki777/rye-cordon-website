@@ -36,6 +36,8 @@ export const TOOL_NAMES: Record<Tool, string> = {
   stamp: "Placing more like this",
   walk: "Walking the land",
   corner: "A corner for a child",
+  shape: "A shape of your own",
+  reshape: "Changing its shape",
 };
 
 export interface ToolPickerProps {

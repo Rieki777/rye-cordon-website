@@ -50,6 +50,7 @@ const FIELDS = [
   "row",
   "area",
   "path",
+  "outline",
   "look",
   "windows",
   "growing",
@@ -70,7 +71,7 @@ const FIELDS = [
 type Field = (typeof FIELDS)[number];
 
 /** The way back for a field that was empty before and has a value now. Fields with no plain empty value are left as they are. */
-const EMPTY: Partial<Record<Field, unknown>> = { mix: [], windows: [], look: DEFAULT_BUILDING_LOOK, variety: "", round: "" };
+const EMPTY: Partial<Record<Field, unknown>> = { mix: [], windows: [], look: DEFAULT_BUILDING_LOOK, variety: "", round: "", outline: null };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

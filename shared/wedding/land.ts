@@ -2010,11 +2010,13 @@ export function fitToLine(before: Land, after: Land, items: Item[], held: (id: s
 }
 
 /** The points of a placed thing that must lie inside the line: its place, its row's end, its path, and the edges of its area. */
-function pointsOf(it: Pick<Item, "at" | "row" | "path" | "area">): Point[] {
+function pointsOf(it: Pick<Item, "at" | "row" | "path" | "area" | "outline">): Point[] {
   const at = it.at as Point;
   const pts = [at];
   if (it.row) pts.push(it.row);
   if (it.path) pts.push(...it.path);
+  // lane 4: a shape of its own must stand inside with every point of its ring; it moves whole, with its `at`
+  if (it.outline && it.outline.length >= 3) return [...pts, ...it.outline.map((q) => ({ x: at.x + q.x, y: at.y + q.y }))];
   if (it.area) pts.push({ x: at.x - it.area.w / 2, y: at.y }, { x: at.x + it.area.w / 2, y: at.y }, { x: at.x, y: at.y - it.area.h / 2 }, { x: at.x, y: at.y + it.area.h / 2 });
   return pts;
 }
@@ -2323,8 +2325,10 @@ export function edgeChange(before: Pick<Plan, "land" | "items">, after: Pick<Pla
     const old = was.get(it.id);
     if (!old || !it.at || ids.has(it.id)) continue;
     if (samePoint(old.at, it.at) && samePoint(old.row, it.row) && JSON.stringify(old.path ?? null) === JSON.stringify(it.path ?? null)) continue;
-    pulled.push(it.label);
-    if (!pointsOf(it).every((p) => insideLoop(p, loop))) outside.push(it.label);
+    // lane 4: a shape a person drew by hand is named first, so a sentence that names only a few never leaves it out
+    const put = it.outline ? "unshift" : "push";
+    pulled[put](it.label);
+    if (!pointsOf(it).every((p) => insideLoop(p, loop))) outside[put](it.label);
   }
   const target = asked ?? before.land.gate;
   const troubled = !!lineOf(after.land) && !!lineTrouble(loop, !!after.land.boundarySoft);

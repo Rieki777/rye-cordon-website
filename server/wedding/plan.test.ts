@@ -107,6 +107,7 @@ import {
 import { SampleProvider, useWedding } from "../../client/src/components/wedding/store";
 import GrowsHere from "../../client/src/components/wedding/plan/GrowsHere";
 import { LandNotes } from "../../client/src/components/wedding/plan/Notes";
+import { HEALING_PARTNERS } from "../../shared/wedding/healingPartners";
 import {
   GROW_ANNUALS,
   YOUNG_LEAD,
@@ -296,11 +297,25 @@ describe("the palette", () => {
     expect(groups.map((g) => g.title)).toContain("Shelter and ways");
   });
 
-  it("comes in one order for a wedding and a land design: the food forest, then water and shelter, then the trees", () => {
+  it("holds Custom features second: four homes of the looks we lean to, and five things drawn in a shape of their own", () => {
+    const g = paletteFor(plan().land, "land").find((x) => x.id === "custom")!;
+    expect(g.title).toBe("Custom features");
+    expect(g.entries.map((e) => e.name)).toEqual(["Solarpunk ceramic dome", "Earthship", "Cob roundhouse", "Bamboo home", "Water of your own shape", "A swale of your own shape", "A healing whole", "An area of your own shape", "A patch of plants of your own shape"]);
+    expect(g.entries.slice(0, 4).map((e) => (e.choice.kind === "place" ? e.choice.look : null))).toEqual(["ceramic-dome", "earthship", "cob-round", "bamboo"]);
+    // the partners' palette is given their words (the design stage and its list pass them); with none it is the soft hint
+    const whole = paletteFor(plan().land, "land", { healing: HEALING_PARTNERS }).find((x) => x.id === "custom")!.entries.find((e) => e.name === "A healing whole")!;
+    expect(whole.hint).toMatch(/microbiology, the life of your soil/);
+    expect(whole.hint).toMatch(/Miyawaki/);
+    const soft = g.entries.find((e) => e.name === "A healing whole")!;
+    expect(soft.hint).toMatch(/Miyawaki/);
+    expect(soft.hint).not.toMatch(/humanure/i);
+  });
+
+  it("comes in one order for a wedding and a land design: the food forest, Custom features, then water and shelter, then the trees", () => {
     const land = plan().land;
     const wedding = paletteFor(land, "wedding").map((g) => g.id);
     const homestead = paletteFor(land, "land").map((g) => g.id);
-    expect(wedding.slice(0, 4)).toEqual(["forest", "water", "shelter", "great"]);
+    expect(wedding.slice(0, 5)).toEqual(["forest", "custom", "water", "shelter", "great"]);
     expect(homestead).toEqual(wedding.filter((id) => id !== "gifts"));
     expect(wedding.at(-1)).toBe("gifts");
   });
@@ -775,6 +790,21 @@ describe("a land design's screens", () => {
     const mound = tx(drawFor(panelFor(docs, "mound1"), docs));
     expect(mound).toContain("The mound");
     expect(mound).not.toMatch(/wedding mound/i);
+  });
+
+  it("R-21: the list says a healing whole is made together on the day, never that it is offered or not", () => {
+    for (const [d, words] of [
+      [demoDocs(), "Made together on the wedding day."],
+      [(() => { const x = landDocs(); x.plan.plantingDay = true; return x; })(), "Made together on the planting day."],
+    ] as const) {
+      d.plan.items.push({ ...d.plan.items[0], id: "heal0001", role: "healing", label: "the healing whole", plantId: undefined, row: undefined, area: { w: 8, h: 6 }, at: { x: 30, y: 30 }, qty: 1, gift: { open: false } } as Item);
+      const t = tx(drawFor(h(ListView, { plan: d.plan, claims: [], selectedId: null, onEdit: () => {} }), d));
+      const at = t.search(/healing whole/i);
+      expect(at, t.slice(0, 300)).toBeGreaterThanOrEqual(0);
+      const line = t.slice(at, t.indexOf(" Edit", at));
+      expect(line).toContain(words);
+      expect(line).not.toMatch(/Not offered|Not open to the circle|Open to/);
+    }
   });
 
   it("lists a land design with no gift group, status or wedding day", () => {
@@ -3131,6 +3161,26 @@ describe("lane 5: an item's design details and its registry", () => {
     return m ? m[0] : null;
   };
   const tabNames = (html: string) => Array.from(html.matchAll(/<button[^>]*role="tab"[^>]*>([^<]*)<\/button>/g)).map((m) => m[1]);
+
+  it("R-21: a healing whole's registry tab offers nothing to bring and says it is made together on the day, in each kind's words", () => {
+    const k = kinds();
+    const said = {
+      wedding: "A healing whole is not something a guest brings. It is made together on the wedding day.",
+      together: "A healing whole is not something a guest brings. It is made together on the planting day.",
+      called: "A healing whole is not something a household brings. It is made together on the planting day.",
+    } as const;
+    for (const name of ["wedding", "together", "called"] as const) {
+      const d = k[name];
+      const heal = { ...anItem(d), id: "heal0001", role: "healing", label: "the healing whole", plantId: undefined, row: undefined, area: { w: 8, h: 6 }, at: { x: 30, y: 30 }, qty: 1, gift: { open: false } } as Item;
+      d.plan.items.push(heal);
+      const reg = panelOf(panelHtml(d, heal), "registry");
+      expect(reg, name).not.toBeNull();
+      const t = text(reg!);
+      expect(t, name).toContain(said[name]);
+      for (const w of [/Guests can bring this/, /Open to the circle/, /Talk with us first/, /Talk it over first/, /Where to find it/, /A line for whoever brings it/, /Who is bringing it/]) expect(t, `${name} ${w}`).not.toMatch(w);
+      if (name === "together") expect(t).not.toMatch(/wedding/i);
+    }
+  });
 
   it("names the registry tab for each kind of design, and leaves it out of an open design with no planting day", () => {
     const k = kinds();

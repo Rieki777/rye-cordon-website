@@ -89,6 +89,8 @@ export function itemFromPublic(p: PublicItem): ItemIn {
     ...(p.row ? { row: p.row } : {}),
     ...(p.area ? { area: { ...p.area } } : {}),
     ...(p.path ? { path: p.path.map((q) => ({ ...q })) } : {}),
+    // lane 4: a shape drawn by hand in the shared design is the same shape in the copy
+    ...(p.outline && p.outline.length >= 3 ? { outline: p.outline.map((q) => ({ ...q })) } : {}),
     ...(p.layer ? { layer: p.layer } : {}),
     ...(p.style ? { style: p.style } : {}),
     ...(p.mix?.length ? { mix: [...p.mix] } : {}),

@@ -47,6 +47,7 @@ export const ROLE_NAME: Record<ItemRole, string> = {
   habitat: "A home for wild neighbors",
   building: "Building",
   zone: "Area",
+  healing: "Healing whole",
   creek: "Creek",
   swale: "Swale",
   path: "Path",

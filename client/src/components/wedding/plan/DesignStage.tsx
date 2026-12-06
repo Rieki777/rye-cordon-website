@@ -34,18 +34,19 @@ import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useStage } from "@/components/wedding/nav";
 import { shouldPin } from "./pin";
-import { Button, Card, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
-import { footOf } from "@/components/wedding/map/model";
+import { Button, Card, Notice, Page, Segmented, Select, Sheet } from "@/components/wedding/kit";
+import { footOf, smoothPath } from "@/components/wedding/map/model";
+import { offsetRing } from "@/components/wedding/map/shapes";
 import { TROUBLE, usePace, useWedding } from "@/components/wedding/store";
 import { REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
-import { areaWords, landArea, onTheLand } from "@shared/wedding/geometry";
+import { areaWords, inPoly, landArea, onTheLand, softPath } from "@shared/wedding/geometry";
 import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
 import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
 import { plantById, plantWord } from "@shared/wedding/plants";
 import type { Step } from "@shared/wedding/steps";
 import type { GaugeGo } from "@shared/wedding/wholeness";
-import { LINE_ROLES, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
+import { LIMITS, LINE_ROLES, ROLE_KIND, isLine, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { COMPASS_WORDS, frostWords } from "@shared/wedding/place";
 import EditorMap, { type Tool } from "./EditorMap";
 import { ScrollFade } from "./Rail";
@@ -59,6 +60,9 @@ import Palette from "./Palette";
 import LandPanel from "./LandPanel";
 import { BoundaryControls, LineControls, ScaleControls, StampControls } from "./LandTools";
 import { AreaGhost, BoundaryEditor, DraftLine, MeasurePins, SuggestionMarks, Welcome } from "./LandOverlays";
+import ShapeDraw from "./ShapeDraw";
+import ShapeHandles from "./ShapeHandles";
+import { RING_WORDS, cleanDrawn, cleanOpen, outlineAllowed, ringArea, ringOf, ringTrouble, toOutline } from "@shared/wedding/outline";
 import SunPanel, { type MapMarks } from "./SunPanel";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
@@ -121,7 +125,9 @@ import {
   rememberLandBefore,
   scaleStep,
   placeItem,
-  groveChoiceItem,
+  namesWords,
+  type ShapeRole,
+  placeChoiceItem,
   placeArea,
   remembranceChoice,
   areaDefault,
@@ -131,6 +137,7 @@ import {
   type Choice,
 } from "./helpers";
 import { oneOf, readRemembered, useEvent, useMedia, useNow, useRemembered, writeRemembered } from "./hooks";
+import { HEALING_PARTNERS } from "@shared/wedding/healingPartners";
 
 /*
  * The panels beside the map are drawn from a deferred copy of the design and
@@ -473,6 +480,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [sunShow, setSunShow] = useState<{ n: number } | null>(null);
   // an area about to be placed: a rounded oval shows where, and a tap elsewhere moves it
   const [areaAt, setAreaAt] = useState<Point | null>(null);
+  // lane 4: a shape of its own being drawn point by point, the thing being drawn again, the patch's plant, the point picked
+  const [shapeTaps, setShapeTaps] = useState<Point[]>([]);
+  const [redrawId, setRedrawId] = useState<string | null>(null);
+  const [patchKey, setPatchKey] = useState("");
+  const [picked, setPicked] = useState<number | null>(null);
   // its size, set while placing it: the usual size until a number is changed, and kept for the next one
   const [areaSize, setAreaSize] = useState<{ w: number; h: number } | null>(null);
   /** show where an area would sit, at the size set so far (or `usual`) */
@@ -491,8 +503,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   // the freshest values, so the map's handlers can stay the same function between renders
   const walk = useWalk(plan.id, plan.land);
-  const live = useRef({ tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide, fresh });
-  live.current = { tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide, fresh };
+  const live = useRef({ tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide, fresh, shapeTaps, redrawId, patchKey });
+  live.current = { tool, choice, plan, rowStart, act, scalePins, draw, stamp, cornerName, walk, wide, fresh, shapeTaps, redrawId, patchKey };
 
   /* ---------- undo: every change to what stands on the land can be taken back once ---------- */
 
@@ -649,6 +661,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   // A starter still laying out, or stopped part way, keeps this page until its last call lands or the person says.
   const began = !useStarterRunHeld(plan.id) && (plan.items.length > 0 || bare || kindOf(plan) === "land");
   const selected = selectedId ? plan.items.find((i) => i.id === selectedId) : undefined;
+  // lane 4: the ring of the selected thing, when it has a shape of its own (for the handles)
+  const selectedRing = useMemo(() => (selected ? ringOf(selected) : null), [selected]);
   const naming_item = naming ? plan.items.find((i) => i.id === naming) : undefined;
   // while the fade slider moves, the map shows it before it is sent
   const shownPlan = useMemo(
@@ -659,7 +673,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const design = kindOf(plan);
   const words = wordsFor(design);
   const hasGrove = plan.items.some((i) => i.role === "zone" && i.grove);
-  const groups = useMemo(() => paletteFor(plan.land, design, { hasGrove }), [plan.land, design, hasGrove]);
+  const groups = useMemo(() => paletteFor(plan.land, design, { hasGrove, healing: HEALING_PARTNERS }), [plan.land, design, hasGrove]);
   // the slow, whole-design work reads a deferred copy: it catches up a moment after the map has already changed
   const slow = useDeferredValue(plan);
   const notes = useMemo<LandNote[]>(
@@ -768,10 +782,27 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     railBody.current?.scrollTo?.({ top: 0 });
   }, [sideTab]);
 
-  // a tool that starts shows its own buttons at the top of the panel, never scrolled out of sight
+  /**
+   * lane 4: on a short phone screen the map scrolls with the page, so a tool chosen in the panel below it would leave the map
+   * above the screen, and the person would have to find it again before the first tap. The app brings the map and the line
+   * under it (with Done) to just below the site's bar instead. Nothing moves when they are already in sight.
+   */
+  const mapToSight = useCallback(() => {
+    const el = stage.current;
+    if (!el || live.current.wide || pinRef.current) return;
+    const bar = window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64;
+    const r = el.getBoundingClientRect();
+    if (r.top >= bar && r.bottom <= window.innerHeight) return;
+    window.scrollBy({ top: r.top - bar - 4, behavior: "auto" });
+  }, []);
+
+  // a tool that starts shows its own buttons at the top of the panel, never scrolled out of sight; on a short screen, where
+  // the map is not pinned, it shows the map and its line instead
   useEffect(() => {
-    if (tool !== "select" && tool !== "place") panelToTop();
-  }, [tool, panelToTop]);
+    if (tool === "select" || tool === "place") return;
+    if (pinRef.current || live.current.wide) panelToTop();
+    else mapToSight();
+  }, [tool, panelToTop, mapToSight]);
 
   /* ---------- selecting: the details come where the person can see them ---------- */
 
@@ -896,7 +927,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         }
         return !!r;
       }
-      const item = c.kind === "place" ? (c.grove ? groveChoiceItem(at, p) : placeItem(c.role, at, p, c.label)) : singleItem(c, at, p);
+      if (c.kind === "shape") return false;
+      // lane 4: a home of a chosen look (Custom features) is a house that looks so from the start
+      const item = c.kind === "place" ? placeChoiceItem(c, at, p) : singleItem(c, at, p);
       const r = await addItem(item);
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {
@@ -931,6 +964,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         return setSelectedId(null);
       }
       if (t === "talk") return setDraft({ at });
+      // lane 4: the drawing layer and the handles take their own taps; a tap that still reaches the land does nothing
+      if (t === "shape" || t === "reshape") return;
       if (t === "scale") {
         if (pins2.length >= 2) return setSaid("Both pins are down. Say how far apart they are, or start over.");
         setScalePins([...pins2, at]);
@@ -1031,7 +1066,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const onMove = useCallback(
     (id: string, to: { at: Point; row?: Point }) => {
       const it = live.current.plan.items.find((i) => i.id === id);
-      return designAct({ step: "item.update", id, patch: { at: to.at, ...(to.row ? { row: to.row } : {}) } }, `Moved ${it?.label ?? "it"}.`);
+      // a shape of its own moved so that part of it is past the line is said, as fitToLine says it when the line moves
+      const past = it?.outline ? reachesPast(it.outline.map((q) => ({ x: to.at.x + q.x, y: to.at.y + q.y }))) : "";
+      return designAct({ step: "item.update", id, patch: { at: to.at, ...(to.row ? { row: to.row } : {}) } }, `Moved ${it?.label ?? "it"}.${past}`);
     },
     [designAct],
   );
@@ -1048,10 +1085,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setAreaAt(null);
     setAreaSize(null);
     setPastLine(null);
+    setShapeTaps([]);
+    setPicked(null);
   };
   const chooseTool = (t: Tool) => {
     const was = tool;
     setTool(t);
+    setRedrawId(null);
     clearDrawing();
     // leaving a walk is said, never silent
     setSaid(was === "walk" && t !== "walk" ? "Walking the land is closed, and I stopped watching where you are. Open it again from the Land tab." : "");
@@ -1070,6 +1110,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   };
   const endTool = () => {
     setTool("select");
+    setRedrawId(null);
     clearDrawing();
     setSaid("");
     setDropAsk(false);
@@ -1079,7 +1120,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setChoice(c);
     clearDrawing();
     let words = "";
-    if (c.kind === "line") setTool("line");
+    setRedrawId(null);
+    if (c.kind === "shape") setTool("shape");
+    else if (c.kind === "line") setTool("line");
     else if (c.kind === "place" && c.role === "zone" && !c.grove) setTool("area");
     else if (tool === "select" || tool === "talk" || tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "corner") setTool("place");
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) {
@@ -1295,9 +1338,146 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       setSaid(`Added ${item.label}. Drag its grip on the map to move all of it.`);
     }
   };
+  /* ---------- lane 4: a shape of its own ---------- */
+
+  /** the plants a patch of its own shape can be of: those of the plant groups of the palette */
+  const patchPlants = useMemo(() => groups.filter((g) => ["great", "fruit", "fence", "berries"].includes(g.id)).flatMap((g) => g.entries).filter((e) => isPlantChoice(e.choice)), [groups]);
+  const patchChoice = () => {
+    const key = live.current.patchKey;
+    const e = patchPlants.find((x) => x.key === key) ?? patchPlants.find((x) => x.choice.kind === "plant" && x.choice.role === "berry") ?? patchPlants[0];
+    return e && isPlantChoice(e.choice) ? e.choice : null;
+  };
+  /** what to draw again for a thing that may have a shape of its own */
+  const shapeRoleOf = (it: Item): ShapeRole => (it.role === "pond" || it.role === "greywater" ? "pond" : it.role === "healing" ? "healing" : ROLE_KIND[it.role] === "plant" ? "patch" : "zone");
+  /** the new thing a drawn ring makes, sized and shaped by it */
+  const shapeItem = (role: ShapeRole, ring: Point[], p: Plan) => {
+    const s = toOutline(ring);
+    if (role === "patch") {
+      const pc = patchChoice();
+      const base = pc ? areaItem(pc, s.at, p, s.area) : null;
+      if (!base) return null;
+      // as many plants as the drawn ground holds, not its box
+      const k = Math.min(1, (ringArea(s) ?? 0) / Math.max(0.01, s.area.w * s.area.h));
+      return { ...base, outline: s.outline, qty: Math.max(1, Math.round(base.qty * k)) };
+    }
+    const placed = placeItem(role === "pond" ? "pond" : role === "healing" ? "healing" : "zone", s.at, p);
+    return { ...placed, at: s.at, area: s.area, outline: s.outline };
+  };
+  /**
+   * What a drawn shape was drawn across: the trees, homes and other things whose spot is inside it. They are kept, and
+   * drawn on top of it (water and ground lie under what stands on them); the line says so, once.
+   */
+  const drawnOver = (ring: Point[], p: Plan, self?: string) => {
+    const over = p.items.filter((i) => i.id !== self && i.at && !isLine(i.role) && i.role !== "zone" && !(i.area && ROLE_KIND[i.role] === "plant") && inPoly(i.at, ring)).map((i) => i.label);
+    if (!over.length) return "";
+    return ` ${cap(namesWords(over))} ${over.length === 1 ? "stands" : "stand"} inside it and ${over.length === 1 ? "is" : "are"} drawn on top. Move ${over.length === 1 ? "it" : "them"} if that is not what you meant.`;
+  };
+  /** " Part of it reaches past your line." when any point of a ring is past the land's own line, else "" */
+  const reachesPast = (ring: Point[]) => (ring.some((q) => pastTheLine(live.current.plan.land, q)) ? " Part of it reaches past your line." : "");
+  /** keep what was drawn (by a stroke, or by taps): a swale as a line, anything else as a shape, or say why not */
+  const keepShape = async (drawnRaw: Point[], stroke: boolean) => {
+    const { choice: c, plan: p, redrawId: again } = live.current;
+    if (!c || c.kind !== "shape") return;
+    // every point the hand drew is kept on the land, as a tap is
+    const raw = drawnRaw.map((q) => clampPoint(q, p.land));
+    if (c.role === "swale") {
+      const pts = cleanOpen(raw, LIMITS.pathPoints);
+      const item = pts.length >= 2 ? lineItem("swale", pts, p) : null;
+      if (!item) return setSaid("That line is too short to be a swale. Draw it longer, along the contour.");
+      return guard(pts, async () => {
+        const r = await addItem(item);
+        if (r) {
+          setShapeTaps([]);
+          setSaid(`Drew ${item.label} along your line. Draw another, or press Done.`);
+        }
+      });
+    }
+    const ring = stroke ? cleanDrawn(raw) : raw;
+    const trouble = ringTrouble(ring);
+    if (trouble) {
+      setShapeTaps([]);
+      return setSaid(RING_WORDS[trouble]);
+    }
+    // drawing a thing again: its new shape replaces the old, where it was drawn
+    const old = again ? p.items.find((i) => i.id === again) : undefined;
+    if (old?.at) {
+      // the new shape goes where it was drawn: its spot and its offsets travel together, whatever the server holds now
+      const s = toOutline(ring);
+      const r = await designAct({ step: "item.update", id: old.id, patch: { at: s.at, outline: s.outline } }, `Drew ${old.label} again.${reachesPast(ring)}`);
+      if (r) {
+        setTool("select");
+        setRedrawId(null);
+        setShapeTaps([]);
+        setSelectedId(old.id);
+      }
+      return;
+    }
+    const item = shapeItem(c.role, ring, p);
+    if (!item) return setSaid("Pick the plant for the patch first, beside the map.");
+    guard(ring, async () => {
+      const r = await addItem(item);
+      if (r) {
+        setShapeTaps([]);
+        setSaid(`Drew ${item.label}. Its edge follows your line.${drawnOver(ring, p)} Draw another, or press Done.`);
+      }
+    });
+  };
+  /** the handles moved a point, added one or took one away: keep the new ring, or say why not */
+  const reshape = async (ring: Point[], words: string) => {
+    const it = selectedId ? live.current.plan.items.find((i) => i.id === selectedId) : undefined;
+    if (!it?.at) return;
+    const kept = ring.map((q) => clampPoint(q, live.current.plan.land));
+    const trouble = ringTrouble(kept);
+    if (trouble) return setSaid(RING_WORDS[trouble]);
+    const s = toOutline(kept);
+    await designAct({ step: "item.update", id: it.id, patch: { at: s.at, outline: s.outline } }, `${words}${reachesPast(kept)}`);
+  };
+  const shapeOps = useRef({ tap: (_p: Point) => {}, drawn: (_r: Point[]) => {}, close: () => {}, reshape: (_r: Point[], _w: string) => {} });
+  shapeOps.current = {
+    tap: (pt: Point) => {
+      const open = live.current.choice?.kind === "shape" && live.current.choice.role === "swale";
+      const next = [...live.current.shapeTaps, clampPoint(pt, live.current.plan.land)].slice(0, open ? LIMITS.pathPoints : LIMITS.outlinePoints);
+      // a tap past the most points is not kept, and the line says so rather than naming the last point again
+      if (next.length === live.current.shapeTaps.length)
+        return setSaid(open ? "That is as many points as one line can have. Press Done." : "That is as many points as one shape can have. Tap the first point to close it.");
+      setShapeTaps(next);
+      setSaid(open ? `Point ${next.length}. Keep tapping, or press Done.` : next.length >= 3 ? `Point ${next.length}. Tap the first point to close the shape, or keep going.` : `Point ${next.length}. Keep tapping round it.`);
+    },
+    drawn: (raw: Point[]) => void keepShape(raw, true),
+    close: () => void keepShape(live.current.shapeTaps, false),
+    reshape: (ring: Point[], words: string) => void reshape(ring, words),
+  };
+  /** "Change its shape" and "Draw it again" from a thing's details: the map comes into view with the tool on */
+  const startReshape = () => {
+    setMode("map");
+    setTool("reshape");
+    clearDrawing();
+    setRedrawId(null);
+    setSaid("");
+    setDetails(false);
+    showMap();
+  };
+  const startRedraw = (it: Item) => {
+    setMode("map");
+    setChoice({ kind: "shape", role: shapeRoleOf(it) });
+    setTool("shape");
+    clearDrawing();
+    setRedrawId(it.id);
+    setSaid(`Draw ${it.label} again: round it with one finger or the mouse, or point after point.`);
+    setDetails(false);
+    showMap();
+  };
+
   /** "Done": a line with enough points is kept, a property line with enough corners is closed, and one too short to keep is asked about, never thrown away silently */
   const doneTool = () => {
     const { tool: t, draw: pts, plan: p } = live.current;
+    // lane 4: points tapped for a shape are kept on Done when there are enough of them
+    if (t === "shape") {
+      const taps = live.current.shapeTaps;
+      const open = live.current.choice?.kind === "shape" && live.current.choice.role === "swale";
+      if (open ? taps.length >= 2 : taps.length >= 3) return void keepShape(taps, false).then(endTool);
+      return endTool();
+    }
     const means = doneMeans(t, pts.length, !!p.land.boundary && !live.current.fresh);
     if (means === "finish") return void finishLine();
     if (means === "close") return void closeBoundary().then(() => setTool("select"));
@@ -1385,6 +1565,24 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const walkOverlay = tool === "walk" ? walk.overlay : null;
   const welcomeItem = welcome ? plan.items.find((i) => i.id === welcome.id) : undefined;
   const welcomeFoot = useMemo(() => (welcomeItem ? footOf(welcomeItem, years, plan.land.widthM, plan.land.depthM) : null), [welcomeItem, years, plan.land.widthM, plan.land.depthM]);
+  /** lane 4: what a thing that may have a shape of its own shows first in its details: what it is, and its shape's buttons */
+  const shapePart = (it: Item) =>
+    outlineAllowed(it) && it.at && !it.grove ? (
+      <div className="mb-2 flex flex-col gap-2" data-shape-part>
+        {it.role === "healing" ? <p className="m-0 text-[15px]">{HEALING_PARTNERS.about}</p> : null}
+        <div className="wr-btnrow">
+          {it.outline ? (
+            <Button variant="outline" onClick={startReshape}>
+              Change its shape
+            </Button>
+          ) : null}
+          <Button variant="outline" onClick={() => startRedraw(it)}>
+            {it.outline ? "Draw it again" : "Draw its shape"}
+          </Button>
+        </div>
+      </div>
+    ) : null;
+
   const overlay = useMemo(() => {
     const toolOverlay =
       tool === "scale" ? (
@@ -1409,6 +1607,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         <DraftLine points={draw} landW={w} smooth />
       ) : tool === "walk" ? (
         walkOverlay
+      ) : tool === "shape" ? (
+        <ShapeDraw
+          landW={plan.land.widthM}
+          landD={plan.land.depthM}
+          taps={shapeTaps}
+          open={choice?.kind === "shape" && choice.role === "swale"}
+          onTap={(pt) => shapeOps.current.tap(pt)}
+          onDrawn={(r) => shapeOps.current.drawn(r)}
+          onClose={() => shapeOps.current.close()}
+          label="Draw here: round the shape with one finger or the mouse, or tap point after point"
+        />
+      ) : tool === "reshape" && selectedRing ? (
+        <ShapeHandles ring={selectedRing} landW={w} picked={picked} onPick={setPicked} onCommit={(r, words) => shapeOps.current.reshape(r, words)} />
       ) : null;
     // the suggestions a Grow card draws (a windbreak, a swale, where scent would carry) step back while the land itself is
     // being worked on: over the property line, the scale pins or a walk they only hide what the hand is reaching for
@@ -1416,7 +1627,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const shownMarks = landWork ? [] : Object.values(marks);
     const usual = tool === "area" && areaAt && choice ? (choice.kind === "place" && choice.role === "zone" ? placeArea("zone", plan.land) : isPlantChoice(choice) ? areaDefault(choice.role, plan.land) : null) : null;
     const ghost = usual ? (areaFits(areaSize, plan.land) ?? usual) : null;
-    const hello = welcome && welcomeFoot ? <Welcome key={welcome.n} at={{ x: welcomeFoot.cx, y: welcomeFoot.cy }} r={Math.max(welcomeFoot.rx, welcomeFoot.ry)} landW={w} /> : null;
+    // a line is greeted along itself and a shape of its own along its curve, a little outside it
+    const helloPath = welcomeItem?.path && welcomeItem.path.length >= 2 ? smoothPath(welcomeItem.path) : welcomeFoot?.ring ? softPath(offsetRing(welcomeFoot.ring, 1.2 * (plan.land.widthM / 100))) : undefined;
+    const hello = welcome && welcomeFoot ? <Welcome key={welcome.n} at={{ x: welcomeFoot.cx, y: welcomeFoot.cy }} r={Math.max(welcomeFoot.rx, welcomeFoot.ry)} landW={w} d={helloPath} /> : null;
     if (!toolOverlay && !shownMarks.length && !(ghost && areaAt) && !hello) return undefined;
     return (
       <>
@@ -1426,7 +1639,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         {hello}
       </>
     );
-  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, areaSize, choice, welcome, welcomeFoot, wide, sideTab, phoneTab, fresh]);
+  }, [tool, scalePins, w, editingLine, plan.land, corner, draw, walkOverlay, marks, areaAt, areaSize, choice, welcome, welcomeFoot, wide, sideTab, phoneTab, fresh, shapeTaps, selectedRing, picked]);
 
   if (!began) {
     return (
@@ -1447,6 +1660,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const hint =
     tool === "line"
       ? "Tap point after point along it. Press Done when it is drawn."
+      : tool === "shape"
+      ? choice?.kind === "shape" && choice.role === "swale"
+        ? "Draw it along the contour with one finger or the mouse. Or tap point after point, then press Done."
+        : "Draw round it with one finger or the mouse, and let go to close it. Or tap point after point, then tap the first point."
+      : tool === "reshape"
+      ? "Drag a point to change the shape. Tap a small round between two points to add one. Press Done when it is right."
       : landTool
       ? ""
       : tool === "child"
@@ -1618,6 +1837,43 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       />,
     );
   if (tool === "stamp" && stamp) toolControls.push(<StampControls key="stamp" label={stamp.label} count={stamped} onDone={endTool} />);
+  // lane 4: the patch's plant, and the buttons for a shape drawn point by point or being changed
+  if (tool === "shape" && choice?.kind === "shape") {
+    if (choice.role === "patch" && !redrawId)
+      toolControls.push(
+        <Select
+          key="patch-plant"
+          label="The plant for the patch"
+          value={patchKey || (patchPlants.find((x) => x.choice.kind === "plant" && x.choice.role === "berry") ?? patchPlants[0])?.key || ""}
+          onChange={(e) => setPatchKey(e.target.value)}
+          options={patchPlants.map((x) => ({ value: x.key, label: x.name }))}
+        />,
+      );
+    if (shapeTaps.length)
+      toolControls.push(
+        <div key="shape-taps" className="wr-btnrow">
+          {choice.role !== "swale" && shapeTaps.length >= 3 ? <Button onClick={() => shapeOps.current.close()}>Close the shape</Button> : null}
+          <Button variant="outline" onClick={() => { setShapeTaps(shapeTaps.slice(0, -1)); setSaid(shapeTaps.length > 1 ? `Took back the last point. ${shapeTaps.length - 1} left.` : "Took back the last point."); }}>
+            Undo the last point
+          </Button>
+        </div>,
+      );
+  }
+  if (tool === "reshape" && selectedRing)
+    toolControls.push(
+      <div key="reshape" className="wr-btnrow">
+        {picked !== null && selectedRing.length > 3 ? (
+          <Button variant="outline" onClick={() => { const at = picked; setPicked(null); shapeOps.current.reshape(selectedRing.filter((_, k) => k !== at), `Took away point ${at + 1}.`); }}>
+            Take away this point
+          </Button>
+        ) : null}
+        {selected ? (
+          <Button variant="outline" onClick={() => startRedraw(selected)}>
+            Draw it again
+          </Button>
+        ) : null}
+      </div>,
+    );
   // the quiet offers for something just placed show with its details when it is the one selected, and here otherwise
   const growsOffer = growsItem && !growsItem.mix?.length ? <GrowsHere key={growsItem.id} item={growsItem} plan={plan} onDone={() => setGrowsHere(null)} /> : null;
   const guildOffer =
@@ -1698,6 +1954,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         onStamp={startStamp}
         onGuild={openGuild}
         onMarks={setMarks}
+        shape={shapePart(selected)}
       />
     ) : null;
 
@@ -1872,6 +2129,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     hidden: hideLayers,
     onToggle: onToggleLayer,
     onShowAll: onShowAllLayers,
+    partner: view.role === "partner",
   };
   const toolPicker = <MemoTools tool={tool} onTool={onTool} planId={plan.id} onList={onList} />;
 
@@ -1911,8 +2169,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               </div>
               <div className="flex min-w-0 flex-col gap-3">
                 <MemoView {...viewProps} look="bar" />
-                {/* what just happened, the tool that is on, Undo and Done: above the map, so it is always in sight */}
-                {statusRow}
+                {/* what just happened, the tool that is on, Undo and Done: above the map, and held under the site's bar when the
+                    page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4) */}
+                <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2" data-design-status>
+                  {statusRow}
+                </div>
                 {map}
                 {toolBox}
               </div>

@@ -63,6 +63,12 @@ export type ItemRole =
   | "building"
   /** a named area: kitchen garden, pasture, wild corner. Uses `area`. */
   | "zone"
+  /**
+   * A healing whole, in Rye's words: native trees planted very close together (the Miyawaki way) around a pit at
+   * the middle that holds the household's own humanure and compost, so its own microbiology is in the soil. Placed
+   * as a shape of its own (`outline`).
+   */
+  | "healing"
   // lines drawn point by point. They use `path`.
   | "creek"
   | "swale"
@@ -97,6 +103,7 @@ export const ROLE_KIND: Record<ItemRole, ItemKind> = {
   habitat: "place",
   building: "place",
   zone: "place",
+  healing: "place",
   creek: "place",
   swale: "place",
   path: "place",
@@ -208,6 +215,13 @@ export interface Item {
   area?: { w: number; h: number };
   /** a line drawn point by point (creek, swale, path). `at` is its first point. */
   path?: Point[];
+  /**
+   * A shape of its own, drawn by hand: a closed ring of points, as offsets in meters from `at` (the last joins the
+   * first). While it is set, `at` is the middle of the ring's bounding box and `area` is that box, so every reader
+   * that knows only `at` and `area` sees the right place and size. Only some things may have one (see
+   * shared/wedding/outline.ts). Absent on everything made before, which draws exactly as it did.
+   */
+  outline?: Point[];
   /** which of the nine food forest layers a "layer-plant" belongs to */
   layer?: Layer;
   /**
@@ -855,6 +869,8 @@ export const LIMITS = {
   landMaxM: 2000,
   boundaryCorners: 80,
   pathPoints: 60,
+  /** the most points a shape of its own keeps */
+  outlinePoints: 64,
   /** a ground picture, after the browser has made it smaller */
   imageBytes: 5_000_000,
   imagePx: 4000,
