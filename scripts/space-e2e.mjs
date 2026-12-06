@@ -1644,7 +1644,7 @@ async function pot() {
     const add = pg.getByLabel("Add a place", { exact: true });
     await add.fill("The south balcony");
     await press(pg, pg.getByRole("button", { name: "Add this place", exact: true }));
-    await pg.getByRole("heading", { name: "When I go back" }).waitFor({ timeout: 8000 });
+    await pg.getByRole("heading", { name: "When you go back" }).waitFor({ timeout: 8000 });
     await press(pg, pg.getByRole("button", { name: "Add a visit", exact: true }));
     await pg.getByLabel("The day", { exact: true }).fill("2026-11-01");
     await pg.getByLabel("What I noticed", { exact: true }).fill("The light came in low and gold.");
@@ -1656,7 +1656,7 @@ async function pot() {
     must(/slept there under the stars/i.test(await visits.innerText()) && /low and gold/.test(await visits.innerText()), "the visit lost its night or its words");
     await press(pg, pg.getByRole("button", { name: "Add the day you knew", exact: true }));
     await pg.getByLabel("The day I knew", { exact: true }).fill("2026-11-08");
-    await press(pg, pg.getByRole("button", { name: "Keep this day", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Save this day", exact: true }));
     await waitText(pg, "The day I knew: ", 6000);
     const place = (await viewOf(ctx, sid)).plan.land.places[0];
     must(place.visits?.length === 1 && place.visits[0].date === "2026-11-01", `the place holds ${JSON.stringify(place.visits)}`);

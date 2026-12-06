@@ -771,7 +771,7 @@ describe("going back to a place", () => {
       "wedding",
     );
     const html = held_(view, "place", h(PlaceStage));
-    expect(html).toContain("When we go back");
+    expect(html).toContain("When you go back");
     expect(html).toContain("March 14, 2026");
     expect(html).toContain("Frost on the grass.");
     expect(html).toContain("The day we both knew");
@@ -793,7 +793,7 @@ describe("going back to a place", () => {
   it("speaks for one person or a household in a land design, with no both and no wedding", () => {
     const view = landWith([addPlace, { step: "place.visit", id: PLACE, date: "2026-03-14" }, { step: "place.update", id: PLACE, knewOn: "2026-03-14" }, { step: "place.choose", id: PLACE }]);
     const html = held_(view, "place", h(PlaceStage));
-    expect(html).toContain("When I go back");
+    expect(html).toContain("When you go back");
     expect(html).toContain("Add a visit");
     expect(html).toContain("The day I knew");
     expect(html).toContain("Walk it before you draw it");

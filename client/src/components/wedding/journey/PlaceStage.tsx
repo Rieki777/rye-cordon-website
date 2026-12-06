@@ -111,7 +111,6 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
   const [night, setNight] = useState(false);
   const [knowing, setKnowing] = useState(false);
   const [knew, setKnew] = useState("");
-  const we = isLand ? "I" : "we";
   const rows = visitsInOrder(place.visits);
 
   const save = async (e: FormEvent) => {
@@ -128,7 +127,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
 
   return (
     <div className="mt-4 border-t border-[var(--wr-line)] pt-4">
-      <h3 className="m-0 text-[1.1rem] font-medium">{isLand ? "When I go back" : "When we go back"}</h3>
+      <h3 className="m-0 text-[1.1rem] font-medium">When you go back</h3>
       {place.knewOn ? (
         <div className="mt-3 rounded-2xl border border-[var(--wr-line-strong)] bg-[var(--wr-card)] px-4 py-3" role="note">
           <p className="wr-hand m-0" style={{ fontSize: "1.5rem" }}>
@@ -201,7 +200,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
         >
           <Field
             label={isLand ? "The day I knew" : "The day we both knew"}
-            hint={isLand ? "The day this place felt like the one." : `The day ${we} both stopped, looked at each other, and knew. Only if there was such a day.`}
+            hint={isLand ? "The day this place felt like the one." : "The day you both stopped, looked at each other, and knew. Only if there was such a day."}
             type="date"
             value={knew}
             onChange={(e) => setKnew(e.target.value)}
@@ -209,7 +208,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
           />
           <ButtonRow className="mt-2">
             <Button type="submit" disabled={!knew}>
-              Keep this day
+              Save this day
             </Button>
             <Button variant="quiet" onClick={() => setKnowing(false)}>
               Not now
