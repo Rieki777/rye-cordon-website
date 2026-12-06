@@ -200,8 +200,6 @@ async function wobbleTap(page, m, px) {
 
 /** The design stage, loaded afresh: no tool on, nothing chosen, nothing selected. */
 
-/** The round each thing with an area surely stands on, in meters: half its shorter side about its spot (see the note check). */
-const feetOf = (items) => Object.fromEntries(items.filter((i) => i.at && i.area && !i.row && !i.path).map((i) => [i.id, { at: i.at, r: Math.min(i.area.w, i.area.h) / 2 }]));
 
 /**
  * Zoom the map in with its own button, as a person closing in on a spot does, until the next step would pass `most` px per
@@ -743,52 +741,40 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       must(near(note.at, a, 1.5) && !note.itemId, `a note about this spot is at ${fmt(note.at)} about ${note.itemId ?? "the land"}, tapped ${fmt(a)}`);
       await until(async () => (await mapSvg(page).locator(".wr-pin-note").count()) === drawn0 + 1, WAIT, "the note's pin to be drawn");
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
-      await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
-      // a large thing in reach on the map, tapped well away from its middle (at least 3 m), where it is still the thing
-      // under the finger: the place a phone moves a tap near a thing to, and the spot a note about "this spot" must keep.
-      // The point is asked of the page, not guessed: under the whole fingertip (the point and 6 px round it) the thing must
-      // be the only one there. Where two things overlap, the app takes the smallest the finger is truly on, which need
-      // not be the one drawn on top; a large thing's tap target is its own shape, so with nothing else under the finger
-      // the app can only mean this thing.
-      const thing = await page.evaluate(({ landW, feet }) => {
-        const svg = document.querySelector('svg[aria-label^="Map of the land"]');
-        const hits = [...svg.querySelectorAll("[data-hit]")].filter((h) => !h.getAttribute("data-hit").startsWith("pin:"));
-        const r = svg.getBoundingClientRect();
-        const perM = r.width / landW;
-        const only = (x, y, h) =>
-          [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6], [4, 4], [-4, -4], [4, -4], [-4, 4]].every(([dx, dy]) => {
-            // nothing over the map there (a sheet, a bar), and the thing alone under it
-            if (!svg.contains(document.elementFromPoint(x + dx, y + dy))) return false;
-            const under = new Set(document.elementsFromPoint(x + dx, y + dy).map((e) => e.closest("[data-hit]")).filter(Boolean));
-            return under.size === 1 && under.has(h);
-          });
-        // and clear by the app's own rule (pickAt): the finger means the smallest thing whose own footprint it is on. A thing
-        // with an area stands on at least the round of half its shorter side about its spot (a box, an oval or a round,
-        // never smaller: footOf), and every tap target holds its thing's footprint; so a point inside that round with no
-        // other target under the finger is on that thing's footprint and on no other thing's: only that thing can be meant
-        const ownFoot = (h, x, y) => {
-          const it = feet[h.getAttribute("data-hit")];
-          if (!it) return false;
-          const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
-          return Math.hypot(m.x - it.at.x, m.y - it.at.y) < it.r * 0.95;
-        };
-        const clear = (x, y, h) => ownFoot(h, x, y);
-        // the whole map, in steps of a fingertip: the first point where one thing alone is under the finger, well away from its middle
-        for (let y = r.top + 12; y < r.bottom - 12; y += 7) {
-          for (let x = r.left + 12; x < r.right - 12; x += 7) {
-            const h = document.elementFromPoint(x, y)?.closest("[data-hit]");
-            if (!h || !svg.contains(h) || h.getAttribute("data-hit").startsWith("pin:")) continue;
-            const b = h.getBoundingClientRect();
-            if (Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2)) < 3 * perM) continue;
-            if (!only(x, y, h) || !clear(x, y, h)) continue;
-            const m = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM().inverse());
-            return { id: h.getAttribute("data-hit"), x: x - r.left, y: y - r.top, at: { x: m.x, y: m.y } };
-          }
-        }
-        return null;
-      }, { landW: v0.plan.land.widthM, feet: feetOf(v0.plan.items) });
-      must(thing, "no thing on the map alone under a fingertip, on its own footprint away from its middle, to tap a note onto");
-      const middle = (await itemsOf(ctx, sid)).find((i) => i.id === thing.id)?.at;
+      // the thing to tap is made, not looked for: on the roomiest spot of the map zoomed in, a named area of its own, large
+      // enough that a finger well away from its middle (at least 3 m) is still on its own footprint, by the app's own rule
+      // (pickAt: the smallest thing whose footprint the finger is on; an area stands on at least the round of half its
+      // shorter side about its spot). Nothing else is near it, so under the finger it can only be this thing.
+      await zoomTo(page);
+      const side = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02);
+      const margin = 1.5;
+      const room = await roomiest(page, v0.plan, { strip: { w: side + 2 * margin, h: side + 2 * margin } });
+      // a layout with no such room cannot hold this case: said and counted, not passed and not failed
+      if (room.r <= 0.3) throw new NoCase(`no square of land ${(side + 2 * margin).toFixed(1)} m across is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
+      const middle = { x: room.x, y: room.y };
+      await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label: "the reading corner", at: middle, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
+      const made = (await itemsOf(ctx, sid)).find((i) => !before.has(i.id) && i.label === "the reading corner");
+      must(made, "the named area was not added");
+      await fresh(page, sid);
+      await moreTool(page, "A note");
+      await mapSvg(page).locator(`[data-hit="${made.id}"]`).waitFor({ timeout: WAIT });
+      await zoomTo(page);
+      const { pxm } = await bringInto(page, middle);
+      await scaleLine(page, pxm);
+      // 40 percent of its side from its middle: at least 3.2 m, and inside the round of its footprint (half its side)
+      const at = { x: middle.x + side * 0.4, y: middle.y };
+      const q = await onScreen(page, at);
+      const thing = await mapSvg(page).evaluate((e, { q, at, id }) => {
+        const r = e.getBoundingClientRect();
+        // under the whole fingertip (the point and 6 px round it): the map, and this thing alone
+        const alone = [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6], [4, 4], [-4, -4], [4, -4], [-4, 4]].every(([dx, dy]) => {
+          if (!e.contains(document.elementFromPoint(q.x + dx, q.y + dy))) return false;
+          const under = new Set(document.elementsFromPoint(q.x + dx, q.y + dy).map((el) => el.closest("[data-hit]")?.getAttribute("data-hit")).filter(Boolean));
+          return under.size === 1 && under.has(id);
+        });
+        return { id, x: q.x - r.left, y: q.y - r.top, at, alone };
+      }, { q, at, id: made.id });
+      must(thing.alone, `the area made for the note, ${made.id}, is not alone under a fingertip ${(side * 0.4).toFixed(1)} m from its middle, at ${fmt(at)} on a map at ${pxm.toFixed(1)} px per meter`);
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
       must((await toolOn(page)).includes("A note"), `after a note the tools show ${await toolOn(page)}`);
       const tapThing = () => (page.__phone ? mapSvg(page).tap({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }) : mapSvg(page).click({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }));
