@@ -23,6 +23,7 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
     group: "Send footage",
     lines: [
       { cmd: "/drop", text: "a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the show; /drop logout-all signs every device out" },
+      { cmd: "video + caption", text: "send a video to the bot with one line about it: it becomes an order with a plan card, like the drop page. Videos in the next minute join it. Quick clips instead keeps the old cards" },
       { cmd: "#du  #civics", text: "put one in a caption or note to pick the show" },
       { cmd: "/guide", text: "the shoot guide: light, phone settings, mic, room tone" },
       { cmd: "/idea <text>", text: "save a standalone idea" },
@@ -33,10 +34,10 @@ export const COMMAND_GROUPS: readonly CommandGroup[] = [
     lines: [
       { cmd: "/map", text: "the Studio Map, with what's waiting on you and what's running right now" },
       { cmd: "/review", text: "a link to the review room. /review 14 opens order 14" },
-      { cmd: "/orders", text: "your last 10 orders, and videos sent straight to the bot. /order 14 shows one" },
+      { cmd: "/orders", text: "your last 10 orders, and quick clips videos. /order 14 shows one" },
       { cmd: "/retry order 14", text: "pick order 14 up where it stopped. /retry piece 14 2 for one piece, /retry 42 for #42" },
-      { cmd: "/rush 42", text: "#42, a video sent straight to the bot: its cards now, not Saturday. /rush alone sends every waiting card" },
-      { cmd: "/kill 42", text: "stop #42, a video sent straight to the bot, and drop it" },
+      { cmd: "/rush 42", text: "#42, a quick clips video (no caption, or Quick clips instead): its cards now, not Saturday. /rush alone sends every waiting card" },
+      { cmd: "/kill 42", text: "stop #42, a quick clips video, and drop it" },
     ],
   },
   {

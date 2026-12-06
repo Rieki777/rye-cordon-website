@@ -23,6 +23,7 @@ import { orderDoneLine } from "../stations/05-review/order-card.ts";
 import { registerEnhanceStep } from "../stations/13-enhance/steps.ts";
 import type { Ctx } from "./context.ts";
 import { healStuckPieces } from "./direct-jobs.ts";
+import { submitBotDrafts } from "../stations/01-capture/bot-order.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
 // M1 1.2: the app's flow gets 1.2's steps once, when the worker loads.
@@ -61,6 +62,8 @@ export const orderAdvanceSpec: JobSpec = {
       .where(or(inArray(orders.status, [...DRIVEN]), and(eq(orders.status, "planning"), eq(orders.planVersion, 0))));
     for (const r of rows) await ensureJob(ctx.deps.db, { kind: "order_advance", subject: r.id, laneId: r.lane });
     await resendMissingCards(ctx);
+    // G6: a video order from the bot goes once its minute is up and its videos are copied from Telegram.
+    await submitBotDrafts(ctx.deps).catch((err) => console.error(`Bot orders weren't sent on: ${errorText(err)}`));
   },
   run: async (ctx, job: Job): Promise<Outcome> => {
     const { db, messenger } = ctx.deps;

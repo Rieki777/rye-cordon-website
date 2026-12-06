@@ -46,7 +46,8 @@ test("#rye routes to Regen Civics, and keeps a series tag in the same caption", 
 
 test("a #rye upload lands in Regen Civics", async () => {
   t = await makeTestApp();
-  await t.app.handle(video({ caption: "a note from me #rye" }));
+  // A voice memo: a captioned video is an order now (G6, acceptance 38).
+  await t.app.handle(video({ mime: "audio/mp4", fileName: "memo.m4a", caption: "a note from me #rye" }));
   expect((await t.db.select().from(uploads)).map((u) => [u.lane, u.series])).toEqual([["regen-civics", null]]);
   expect(t.messenger.texts().map((m) => m.replace(/\([0-9A-Z]{26}\)/, "(id)"))).toEqual(["Got it. #1 (id) for Regen Civics. Transcribing."]);
 });

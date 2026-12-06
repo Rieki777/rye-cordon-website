@@ -13,13 +13,15 @@ import { makeTestApp, type TestApp } from "../helpers/app.ts";
 let t: TestApp;
 afterEach(() => t.cleanup());
 
+// G6 (2026-12-06): a captioned video is an order now (acceptance 38); a captioned voice memo still lands as an upload, so these use one.
+const memo = (over: Parameters<typeof video>[0] = {}) => video({ mime: "audio/mp4", fileName: "memo.m4a", ...over });
 const lanes = async () => (await t.db.select().from(uploads)).map((u) => [u.kind, u.lane, u.series]);
 
 test("each hashtag in a caption picks its lane, and the ack says which", async () => {
   t = await makeTestApp();
   const captions = ["forest walk #seeds", "#ship deck day", "#civics town hall", "just me #rye", "#du the aura tax", "no tag at all"];
   for (const [i, caption] of captions.entries()) {
-    await t.app.handle(video({ caption, messageId: 10 + i, fileId: `file-${i}`, fileUniqueId: `uniq-${i}` }));
+    await t.app.handle(memo({ caption, messageId: 10 + i, fileId: `file-${i}`, fileUniqueId: `uniq-${i}` }));
   }
   expect(await lanes()).toEqual([
     ["media", "regen-civics", null],
@@ -76,7 +78,9 @@ test("a later note with a hashtag moves the upload while no card is out", async 
 test("the lane rides on the brief to the story brain and the review card", async () => {
   t = await makeTestApp();
   t.agent.enqueue(success(modelOutput({ gold: [] })));
-  await t.app.handle(video({ caption: "#ship deck day" }));
+  // A video with no caption, then its line as a note: the clip path (a caption would make it an order).
+  await t.app.handle(video());
+  await t.app.handle(text("#ship deck day", 2));
   await t.app.drain();
   expect(t.agent.requests[0]?.lane).toBe("regen-civics");
   await t.app.handle(command("rush", "1"));
@@ -93,9 +97,9 @@ test("the lane rides on the brief to the story brain and the review card", async
 
 test("when tags pick different lanes, the ack says which won and which was ignored", async () => {
   t = await makeTestApp();
-  await t.app.handle(video({ caption: "#seeds the hedge, not #du" }));
-  await t.app.handle(video({ caption: "#du first, then #civics #rye", fileId: "file-2", fileUniqueId: "uniq-2", messageId: 5 }));
-  await t.app.handle(video({ caption: "link: site.com/#seeds", fileId: "file-3", fileUniqueId: "uniq-3", messageId: 6 }));
+  await t.app.handle(memo({ caption: "#seeds the hedge, not #du" }));
+  await t.app.handle(memo({ caption: "#du first, then #civics #rye", fileId: "file-2", fileUniqueId: "uniq-2", messageId: 5 }));
+  await t.app.handle(memo({ caption: "link: site.com/#seeds", fileId: "file-3", fileUniqueId: "uniq-3", messageId: 6 }));
   expect(await lanes()).toEqual([
     ["media", "regen-civics", null],
     ["media", "divine-union", null],

@@ -6,7 +6,10 @@
 // the sheet item they wait on.
 import { and, eq, notInArray } from "drizzle-orm";
 import { afterEach, expect, test } from "vitest";
-import { edls, jobs, orders, uploads } from "../../shared/db/schema.ts";
+import { edls, jobs, orders, sourceMedia, transcripts, uploads } from "../../shared/db/schema.ts";
+import { enqueue } from "../../shared/jobs.ts";
+import { latestDraft } from "../../shared/orders.ts";
+import { syncKey } from "../../stations/09-normalize/steps.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { modelOutput } from "../helpers/builders.ts";
@@ -117,28 +120,91 @@ test("G5: the planner's direction line reaches the Director, and Check says when
 
 // G6 (sheet): the map says to drop "on the drop page or straight to the bot,
 // with one line about what it's for". A video sent to the bot with that line
-// as its caption goes to the older clip pipeline (app/inbound.ts media ->
+// as its caption went to the older clip pipeline (app/inbound.ts media ->
 // ingest -> story brain -> clip cards): no order, no plan card, no review
-// room, and none of the order world's planner, miner or Director lessons.
-test("a captioned video sent straight to the bot becomes an upload for the story brain, not an order", async () => {
+// room. Fixed 2026-12-06 (Rye's answer 1a): it is an order, with a button to
+// keep the quick clips instead (stations/01-capture/bot-order.ts).
+test("a video with no caption still goes to the story brain, as before", async () => {
   const t = await makeTestApp();
   apps.push(t);
   t.agent.enqueue(success(modelOutput()));
-  await t.app.handle(video({ caption: "#du three shorts on the aura tax, keep the stare" }));
+  await t.app.handle(video());
   await t.app.drain();
   expect(await t.db.select().from(orders)).toEqual([]);
   const [up] = await t.db.select().from(uploads);
-  expect(up).toMatchObject({ origin: "telegram", note: "#du three shorts on the aura tax, keep the stare", orderId: null });
+  expect(up).toMatchObject({ origin: "telegram", note: null, orderId: null });
   expect(t.agent.requests.map((r) => r.purpose)).toEqual(["story_brain"]);
 });
 
-test.fails("G6: a captioned video sent straight to the bot gets an order and a plan card, as a drop does", async () => {
+test("G6: a captioned video sent straight to the bot gets an order and a plan card, as a drop does", async () => {
   const t = await makeTestApp();
   apps.push(t);
-  t.agent.enqueue(success(modelOutput()));
   await t.app.handle(video({ caption: "#du three shorts on the aura tax, keep the stare" }));
   await t.app.drain();
   const made = await t.db.select().from(orders);
   expect(made).toHaveLength(1);
   expect(made[0]?.briefText).toContain("three shorts on the aura tax");
+  // Never the story brain: the order plans it.
+  expect(t.agent.requests.map((r) => r.purpose)).not.toContain("story_brain");
+  const first = t.messenger.sent.find((m) => /^Order \d+: a plan from this video/.test(m.text));
+  expect(first?.text).toBe("Order 1: a plan from this video for Divine Union, with your caption as the brief. More videos in the next minute join it. Plan card soon.");
+  expect(first?.opts.buttons).toEqual([[{ text: "Quick clips instead", data: `bq:${made[0]!.id}` }]]);
+  // A second video in the same minute, no caption: it joins.
+  await t.app.handle(video({ messageId: 2, fileId: "file-2", fileUniqueId: "uniq-2", fileName: "take2.mp4" }));
+  expect(t.messenger.texts().at(-1)).toBe("Video 2 joins order 1.");
+  const [order] = await t.db.select().from(orders);
+  expect(order).toMatchObject({ status: "draft", lane: "divine-union", createdBy: "bot" });
+  t.telegramFiles.files.set("file-2", Buffer.from("fake mp4 bytes 2"));
+  await t.app.drain();
+  expect((await t.db.select().from(orders))[0]?.status).toBe("draft");
+  // Both copied from Telegram. Understood as a drop is (rows only here: normalize needs ffmpeg).
+  const ups = await t.db.select().from(uploads);
+  expect(ups.map((u) => u.orderId)).toEqual([made[0]!.id, made[0]!.id]);
+  for (const [n, u] of ups.entries()) {
+    const tr = timedTranscript(n === 0 ? SPOKEN_A : SPOKEN_B);
+    await t.blobs.put(`transcripts/${u.sourceId}.json`, Buffer.from(JSON.stringify(tr)), "application/json");
+    await t.db.insert(transcripts).values({ sourceId: u.sourceId, r2Key: `transcripts/${u.sourceId}.json`, engine: tr.engine, durationSec: tr.duration_sec, wordCount: 12, speakers: 1 });
+    await t.db.update(uploads).set({ status: "transcribed" }).where(eq(uploads.sourceId, u.sourceId));
+    const now = new Date();
+    await t.blobs.put(`signals/${u.sourceId}/contact.jpg`, Buffer.from([0xff, 0xd8, 0xff, 0xd9]), "image/jpeg");
+    await t.db.insert(sourceMedia).values({ sourceId: u.sourceId, orderId: made[0]!.id, probe: { durationSec: 60 }, camera: "Apple iPhone 16 Pro", audioKey: `audio/${u.sourceId}.flac`, proxyKey: `proxy/${u.sourceId}.mp4`, signalsKey: `signals/${u.sourceId}/signals.json`, voiceTier: "A", normalizedAt: now, analyzedAt: now });
+  }
+  const { id: syncId } = await enqueue(t.db, { kind: "sync", subject: made[0]!.id, idempotencyKey: await syncKey(t.db, made[0]!.id), laneId: "divine-union" });
+  await t.db.update(jobs).set({ status: "done", finishedAt: new Date() }).where(eq(jobs.id, syncId));
+  // The minute is up and both videos are in R2: it goes in, like Send on the drop page.
+  await t.db.update(orders).set({ updatedAt: new Date(Date.now() - 2 * 60_000) });
+  await t.app.drain();
+  const [sent] = await t.db.select().from(orders);
+  expect(sent?.status).not.toBe("draft");
+  expect(t.messenger.texts()).toContain("Order 1: 2 videos, 0.0 GB, brief: '#du three shorts on the aura tax, keep the stare'. Planning now.");
+  // Then it is planned and gets its plan card.
+  t.agent.enqueue(
+    success(routeOut([{ lane: "divine-union", series: null, ask: "three shorts", videos: [1, 2] }])),
+    success({ pieces: [modelPiece({ ...SHORT, intent: "The aura tax" })], shoot_list: [], questions: [], deferred: [] }),
+  );
+  await settle(t, 4);
+  expect((await t.db.select().from(orders)).map((o) => [o.status, o.failedStage, o.lastError])).toEqual([["plan_review", null, null]]);
+  const route = t.agent.requests.find((r) => r.purpose === "order_route")?.prompt ?? "";
+  expect(route).toContain("Typed: #du three shorts on the aura tax, keep the stare");
+  expect(t.messenger.texts().some((x) => /^Order 1 plan: 1 piece, /.test(x))).toBe(true);
+});
+
+test("G6: Quick clips instead drops the order and the videos go to the story brain, as before", async () => {
+  const t = await makeTestApp();
+  apps.push(t);
+  await t.app.handle(video({ caption: "#civics a quick one about the land" }));
+  const [order] = await t.db.select().from(orders);
+  expect(order).toMatchObject({ lane: "regen-civics", status: "draft" });
+  t.agent.enqueue(success(modelOutput()));
+  await t.app.handle(button(`bq:${order!.id}`));
+  expect(t.messenger.answers.at(-1)?.text).toBe("Quick clips");
+  expect(t.messenger.texts().at(-1)).toBe("Order 1 is off. Quick clips instead from #1: the cards come as before.");
+  expect((await t.db.select().from(orders))[0]?.status).toBe("killed");
+  await t.app.drain();
+  const [up] = await t.db.select().from(uploads);
+  expect(up).toMatchObject({ orderId: null, lane: "regen-civics", note: "#civics a quick one about the land" });
+  expect(t.agent.requests.map((r) => r.purpose)).toEqual(["story_brain"]);
+  // The drop page never continues a bot's draft.
+  await t.app.handle(video({ messageId: 3, fileId: "file-1", fileUniqueId: "uniq-3", caption: "#du another one" }));
+  expect(await latestDraft(t.db)).toBeNull();
 });

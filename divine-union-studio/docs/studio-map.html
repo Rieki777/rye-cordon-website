@@ -238,7 +238,7 @@ footer { color: var(--muted); font-size: 0.82rem; }
     <ol class="path">
       <li class="stop you"><div class="rail"><span class="num">1</span><span class="track"></span></div><div class="body">
         <span class="who">You</span><h3>Film and drop</h3>
-        <p>Talk to camera, voice memos, photos. Send them on the drop page (<span class="cmd">/drop</span>) or straight to the bot, with one line about what it's for. <code>#du</code> sends it to Divine Union; no tag means Regen Civics.</p>
+        <p>Talk to camera, voice memos, photos. Send them on the drop page (<span class="cmd">/drop</span>) or straight to the bot with one line about what it's for as the caption. Either way it becomes an order with a plan card. <code>#du</code> sends it to Divine Union; no tag means Regen Civics.</p>
       </div></li>
       <li class="stop"><div class="rail"><span class="num">2</span><span class="track"></span></div><div class="body">
         <span class="who">Studio</span><h3>Read the footage</h3>
@@ -384,6 +384,7 @@ footer { color: var(--muted); font-size: 0.82rem; }
   var COMMANDS = [
     { g: "Send footage", items: [
       ["/drop", "A link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the show; /drop logout-all signs every device out"],
+      ["video + caption", "Send a video to the bot with one line about it: it becomes an order with a plan card, like the drop page. Videos in the next minute join it. Quick clips instead keeps the old cards"],
       ["#du  #civics", "Put one in a caption or note to pick the show"],
       ["/guide", "The shoot guide: light, phone settings, mic, room tone"],
       ["/idea \u003ctext>", "Save a standalone idea"]
@@ -391,10 +392,10 @@ footer { color: var(--muted); font-size: 0.82rem; }
     { g: "Review", items: [
       ["/map", "The Studio Map, with what's waiting on you and what's running right now"],
       ["/review", "A link to the review room. /review 14 opens order 14"],
-      ["/orders", "Your last 10 orders, and videos sent straight to the bot. /order 14 shows one"],
+      ["/orders", "Your last 10 orders, and quick clips videos. /order 14 shows one"],
       ["/retry order 14", "Pick order 14 up where it stopped. /retry piece 14 2 for one piece, /retry 42 for #42"],
-      ["/rush 42", "#42, a video sent straight to the bot: its cards now, not Saturday. /rush alone sends every waiting card"],
-      ["/kill 42", "Stop #42, a video sent straight to the bot, and drop it"]
+      ["/rush 42", "#42, a quick clips video (no caption, or Quick clips instead): its cards now, not Saturday. /rush alone sends every waiting card"],
+      ["/kill 42", "Stop #42, a quick clips video, and drop it"]
     ]},
     { g: "Decide and teach", items: [
       ["/decide", "Open decisions as buttons, 5 at a time. /decisions lists open ones and recent answers"],

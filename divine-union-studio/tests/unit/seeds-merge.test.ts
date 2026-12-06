@@ -48,8 +48,9 @@ test("#seeds and #ship route to Regen Civics, and the ship keeps its series", ()
 
 test("a #seeds or #ship upload lands in Regen Civics", async () => {
   t = await makeTestApp();
-  await t.app.handle(video({ caption: "forest walk #seeds" }));
-  await t.app.handle(video({ caption: "#ship deck day", messageId: 11, fileId: "file-2", fileUniqueId: "uniq-2" }));
+  // Voice memos: a captioned video is an order now (G6, acceptance 38).
+  await t.app.handle(video({ mime: "audio/mp4", fileName: "memo.m4a", caption: "forest walk #seeds" }));
+  await t.app.handle(video({ mime: "audio/mp4", fileName: "memo2.m4a", caption: "#ship deck day", messageId: 11, fileId: "file-2", fileUniqueId: "uniq-2" }));
   expect((await t.db.select().from(uploads)).map((u) => [u.lane, u.series])).toEqual([
     ["regen-civics", null],
     ["regen-civics", "ReGen Ship"],

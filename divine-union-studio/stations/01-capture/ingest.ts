@@ -26,6 +26,8 @@ export type NewUpload = {
   text?: string;
   /** The sender's name when it wasn't Rye. Named in Rye's ack; the sender hears about duplicates, not Rye. */
   from?: string;
+  /** G6: the order a video sent straight to the bot belongs to, and its lane. The order's own message is the ack. */
+  order?: { id: string; lane: LaneTag };
 };
 
 export type IngestResult = { created: boolean; sourceId: string; seq: number };
@@ -62,8 +64,8 @@ function isDuplicateKey(err: unknown): boolean {
 async function alreadyHave(deps: IngestDeps, input: NewUpload): Promise<IngestResult | null> {
   const existing = await findDuplicate(deps.db, input.origin, input.originRef, input.contentHash);
   if (!existing) return null;
-  // Someone else's duplicate is theirs to hear about; the caller replies to them.
-  if (!input.from) await deps.messenger.send(`Already have that: #${existing.seq}.`);
+  // Someone else's duplicate is theirs to hear about; the caller replies to them. An order's caller says it itself.
+  if (!input.from && !input.order) await deps.messenger.send(`Already have that: #${existing.seq}.`);
   return { created: false, sourceId: existing.sourceId, seq: existing.seq };
 }
 
@@ -75,7 +77,7 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
   const tagged = laneFromText(tagText);
   const ignored = ignoredTags(tagText);
   const defaultLane = deps.config?.defaultLane ?? DEFAULT_LANE_ID;
-  const lane = tagged ?? { lane: defaultLane, series: null };
+  const lane = input.order?.lane ?? tagged ?? { lane: defaultLane, series: null };
   // The ack always names the lane, and says when only the default picked it.
   // When tags disagree, it says which one won.
   const named = lane;
@@ -101,6 +103,8 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
       lane: lane.lane,
       series: lane.series,
       status: initialUploadStatus(input.kind),
+      // G6: an order's video never goes to the story brain (shared/queue.ts NOT_FOR_ORDERS).
+      orderId: input.order?.id ?? null,
     });
   } catch (err) {
     // Two copies raced past the check above; the unique indexes caught it.
@@ -111,6 +115,7 @@ export async function ingest(deps: IngestDeps, input: NewUpload): Promise<Ingest
     throw err;
   }
   const { seq } = await getUpload(deps.db, sourceId);
+  if (input.order) return { created: true, sourceId, seq };
   const winner = laneTagsIn(tagText)[0]?.tag;
   const conflict = ignored.length && winner ? ` Two lanes tagged: went with ${winner}, ignored ${andList(ignored)}.` : "";
   const ackMessageId = await deps.messenger.send(ackText(seq, sourceId, input, named, byDefault) + conflict);

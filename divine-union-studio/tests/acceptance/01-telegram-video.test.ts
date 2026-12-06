@@ -6,7 +6,7 @@ import { getJson } from "../../shared/blob.ts";
 import { validateBrief } from "../../shared/contract.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { AURA_TAX, modelOutput } from "../helpers/builders.ts";
-import { video } from "../helpers/events.ts";
+import { text, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 
@@ -20,11 +20,13 @@ test("a Telegram video is acked in under 5 seconds and briefed", async () => {
   t.agent.enqueue(success(modelOutput()));
 
   const started = Date.now();
-  await t.app.handle(video({ caption: "this is the aura tax bit, cut it hard" }));
+  // G6 (2026-12-06): a captioned video is an order now (acceptance 38), so the clip path's line comes as a note.
+  await t.app.handle(video());
   const ack = t.messenger.find(/^Got it\. #1 \(([0-9A-Z]{26})\) for Divine Union \(no lane tag, so the default; tag #civics or #du to choose\)\. Transcribing\.$/);
   expect(ack).toBeDefined();
   expect(Date.now() - started).toBeLessThan(5000);
   const sourceId = /\(([0-9A-Z]{26})\)/.exec(ack?.text ?? "")?.[1] ?? "";
+  await t.app.handle(text("this is the aura tax bit, cut it hard", 2, ack!.id));
 
   await t.app.drain();
 

@@ -202,8 +202,10 @@ and recent answers, and each answer is a `decision` gate decided through
 `decideGate()` (`shared/decision-gate.ts`). Nothing answers itself: no
 default, no timeout. `pnpm decisions` prints the answers for the coordinator.
 
-Orders (M1 1.2, `docs/plans/wp-1.2-orders.md`): an order (the drop page) is
-understood, then planned: the router (`stations/10-plan/route.ts`, lane
+Orders (M1 1.2, `docs/plans/wp-1.2-orders.md`): an order (the drop page, or
+a captioned video sent straight to the bot, G6: `stations/01-capture/bot-order.ts`,
+videos within a minute join it, "Quick clips instead" keeps the old clip
+cards) is understood, then planned: the router (`stations/10-plan/route.ts`, lane
 one-liners only) splits the brief into lane groups, and one planner run per
 lane writes pieces into `order/1` with a brief check and planned AI fills
 (live spine: on-screen talking is always live). With no footage the plan is

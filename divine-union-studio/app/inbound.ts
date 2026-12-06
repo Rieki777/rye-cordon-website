@@ -16,6 +16,7 @@ import {
 } from "../shared/repo.ts";
 import { transitionUpload } from "../shared/status.ts";
 import { ingest, ingestIdea, type NewUpload } from "../stations/01-capture/ingest.ts";
+import { dropFromBot, isQuickClipsButton, onQuickClips } from "../stations/01-capture/bot-order.ts";
 import { isBedCaption } from "../shared/beds.ts";
 import { receiveBed } from "../stations/01-capture/beds.ts";
 import { captureHint, sizeRefusal, type Inbound, type MessageInbound, type Sender } from "../stations/01-capture/telegram.ts";
@@ -221,6 +222,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
         if (res.reply) await messenger.send(res.reply);
         return;
       }
+      // G6, one door: a captioned video (and the videos sent within a minute of it) is an order, as a drop is.
+      if (await dropFromBot(ctx.deps, mediaUpload(i, i.caption), i.caption)) return;
       // QA B4: a voice note (no caption) right after an Edit tap is the Edit's note.
       const waiting = i.mime.startsWith("audio/") && !i.caption ? await orderAwaitingEditNote(ctx.deps.db) : null;
       const res = await ingest(ctx.deps, mediaUpload(i, i.caption));
@@ -232,6 +235,8 @@ export async function handleInbound(ctx: Ctx, i: Inbound): Promise<void> {
     case "command":
       return runCommand(ctx, i);
     case "button":
+      // G6: a bot order's first message, "Quick clips instead".
+      if (isQuickClipsButton(i.data)) return onQuickClips(ctx.deps, i.callbackId, i.data);
       // A trial's compare card (WP 0.8), or a clip's card.
       if (isCompareButton(i.data)) return onCompareButton(ctx, i.callbackId, i.data);
       // The post today list's Mark posted.

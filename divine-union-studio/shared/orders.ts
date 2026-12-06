@@ -129,7 +129,8 @@ export async function sourcesOf(conn: Conn, orderId: string): Promise<string[]> 
 
 /** The newest open draft: what a reopened drop page continues. */
 export async function latestDraft(db: Conn): Promise<Order | null> {
-  const [row] = await db.select().from(orders).where(eq(orders.status, "draft")).orderBy(desc(orders.createdAt), desc(orders.id)).limit(1);
+  // G6: a draft made from videos sent to the bot is the bot's to send, never the page's to continue.
+  const [row] = await db.select().from(orders).where(and(eq(orders.status, "draft"), ne(orders.createdBy, "bot"))).orderBy(desc(orders.createdAt), desc(orders.id)).limit(1);
   return row ?? null;
 }
 
@@ -174,7 +175,7 @@ function parseLane(value: unknown): LaneId {
 export async function createDraft(deps: Pick<OrderDeps, "db" | "now">, input: { lane: LaneId; toggles: OrderToggles; by?: string }): Promise<Order> {
   const lane = parseLane(input.lane);
   const toggles = parseToggles(input.toggles);
-  const [open] = await deps.db.select({ n: count() }).from(orders).where(eq(orders.status, "draft"));
+  const [open] = await deps.db.select({ n: count() }).from(orders).where(and(eq(orders.status, "draft"), ne(orders.createdBy, "bot")));
   if ((open?.n ?? 0) >= MAX_OPEN_DRAFTS) {
     throw new OrderError(409, "too_many_drafts", `${MAX_OPEN_DRAFTS} orders are open already. Send one or start over on one first.`);
   }
