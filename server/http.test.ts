@@ -13,7 +13,7 @@ import {
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
-import { injectMeta, isAppRoute, isNightRoute, metaFor } from "../shared/pageMeta";
+import { atWord, injectMeta, isAppRoute, isNightRoute, longTitle, metaFor } from "../shared/pageMeta";
 import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 
@@ -270,5 +270,30 @@ describe("the voice inbox is private like a private Space of Love page", () => {
     const priv = weddingHead(html);
     expect(priv).not.toContain('rel="canonical"');
     expect(priv).toContain("noindex");
+  });
+});
+
+describe("long titles and descriptions in a link preview", () => {
+  const all = [...blogPosts.map((p) => `/blog/${p.slug}`), ...editions.map((e) => `/book/${e.slug}`)];
+  it("keep every post's and edition's title within 70 characters and its description within 160", () => {
+    for (const p of all) {
+      const m = metaFor(p, lookups);
+      expect(m.title.length, `${p} title: ${m.title}`).toBeLessThanOrEqual(70);
+      expect(m.description.length, `${p} description`).toBeLessThanOrEqual(160);
+    }
+  });
+  it("cut at a word, with an ellipsis, and leave a short one alone", () => {
+    expect(atWord("short", 70)).toBe("short");
+    const cut = atWord("one two three four five six seven eight nine ten", 20);
+    expect(cut.length).toBeLessThanOrEqual(20);
+    expect(cut.endsWith("…")).toBe(true);
+    expect("one two three four five six seven eight nine ten").toContain(cut.slice(0, -1));
+    expect(cut.slice(0, -1).endsWith(" ")).toBe(false);
+    expect(longTitle("Sources")).toBe("Sources | multiplayer.earth");
+  });
+  it("keep a short title with the site's name", () => {
+    const short = blogPosts.find((p) => p.title.length + 20 <= 70);
+    expect(short).toBeTruthy();
+    expect(metaFor(`/blog/${short!.slug}`, lookups).title).toBe(`${short!.title} | multiplayer.earth`);
   });
 });

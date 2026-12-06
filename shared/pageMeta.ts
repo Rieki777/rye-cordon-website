@@ -153,6 +153,25 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   },
 };
 
+const TITLE_SUFFIX = " | multiplayer.earth";
+
+/** Cut a line at a word, with an ellipsis, so a preview never ends mid-word. */
+export function atWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).replace(/[\s,:;.]+$/, "")}…`;
+}
+
+/** A post's or book's tab and card title: with the site's name when all of it fits in 70 characters, else the title alone, cut at a word. */
+export function longTitle(title: string): string {
+  const full = `${title}${TITLE_SUFFIX}`;
+  return full.length <= 70 ? full : atWord(title, 70);
+}
+
+/** A card's description: about a line and a half, which is what a preview shows. */
+export const cardDescription = (text: string) => atWord(text, 160);
+
 export interface MetaLookups {
   blogPost?: (slug: string) => { title: string; excerpt?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
@@ -192,7 +211,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
     return {
       title: `${d?.title ?? "A shared design"} · Space of Love`,
       description: d?.about
-        ? `${d.about.slice(0, 160)} A land design shared in Space of Love on multiplayer.earth.`
+        ? `${atWord(d.about, 150)} A land design shared in Space of Love on multiplayer.earth.`
         : "A land design someone chose to share in Space of Love on multiplayer.earth. Look at the map, the plants and the climate, and start your own from it.",
       canonical,
     };
@@ -203,8 +222,8 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
     const post = lookups.blogPost?.(blog[1]);
     if (post) {
       return {
-        title: `${post.title} | multiplayer.earth`,
-        description: post.excerpt ?? ROUTES["/blog"].description,
+        title: longTitle(post.title),
+        description: cardDescription(post.excerpt ?? ROUTES["/blog"].description),
         canonical,
       };
     }
@@ -216,8 +235,8 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
     const ed = lookups.bookEdition?.(book[1]);
     if (ed) {
       return {
-        title: `${ed.title}${ed.subtitle ? `, ${ed.subtitle.toLowerCase()}` : ""} | multiplayer.earth`,
-        description: ed.description ?? ed.subtitle ?? ROUTES["/book"].description,
+        title: longTitle(`${ed.title}${ed.subtitle ? `, ${ed.subtitle.toLowerCase()}` : ""}`),
+        description: cardDescription(ed.description ?? ed.subtitle ?? ROUTES["/book"].description),
         canonical,
       };
     }
