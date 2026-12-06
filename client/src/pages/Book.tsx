@@ -129,7 +129,7 @@ function DownloadGate() {
       </div>
       {subscribe.isError && (
         <p className="text-red-700 text-sm mt-2 text-center">
-          That did not go through on my side. The whole book is still free to read right here.
+          That did not go through. The whole book is still free to read right here.
         </p>
       )}
     </form>

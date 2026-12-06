@@ -155,9 +155,9 @@ const resources: ResourceGroup[] = [
       },
       {
         title: "ReGen Civics",
-        subtitle: "The civic game board",
+        subtitle: "Civic game board",
         description:
-          "The emerging framework for regenerative civic infrastructure, village economy design, and community-scale governance, played on the civic game board. This is the current focus of my work.",
+          "Where land projects design their village economies and play them for real. Seasons, quests and a shared game board that helps land projects find their people, their money and their governance. This is the current focus of my work.",
         icon: Globe,
         url: "https://regencivics.earth",
         urlLabel: "Visit ReGen Civics",

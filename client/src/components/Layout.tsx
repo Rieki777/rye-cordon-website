@@ -82,7 +82,7 @@ function NewsletterForm() {
       </button>
       {subscribe.isError && (
         <p role="alert" className="w-full text-sm text-cream/80">
-          That did not go through on my side. Try again later, or{" "}
+          That did not go through. Try again later, or{" "}
           <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">write to me</Link>.
         </p>
       )}

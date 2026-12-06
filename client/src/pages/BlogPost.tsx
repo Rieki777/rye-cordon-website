@@ -61,7 +61,7 @@ function BlogSubscribeForm() {
       </button>
       {subscribe.isError && (
         <p role="alert" className="w-full text-sm text-foreground/80 text-center">
-          That did not go through on my side. Try again later, or{" "}
+          That did not go through. Try again later, or{" "}
           <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">write to me</Link>.
         </p>
       )}
