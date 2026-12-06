@@ -293,6 +293,7 @@ export const READING = {
     "day-limit": "That is as many readings as a design can ask for in a day. Try again tomorrow.",
     "total-limit": "This design has asked for all of its readings, kept or not. There are no more to ask for.",
     "site-limit": "Readings are resting for today across the whole site. Try again tomorrow.",
+    "address-limit": "This connection has asked for as many readings as it may today, for any design. Try again tomorrow.",
     "could-not": "I could not write one that kept to my rules, so nothing was kept. You can try again later.",
     unavailable: "The reading could not be written just now, and nothing was kept. Try again in a little while.",
     changed: "Something changed while it was being written, a yes or a birth date, so it was not kept. Ask again when you are ready.",

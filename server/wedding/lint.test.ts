@@ -22,6 +22,7 @@ import { dayWords } from "../../shared/wedding/dayWords";
 import { SETTLE_COPY } from "../../shared/wedding/settlementCopy";
 import { LAND_PRINT } from "../../shared/wedding/wordsCopy";
 import { LAND_COPY, NEW_WAY } from "../../shared/wedding/copy";
+import { READING } from "../../shared/wedding/love/copy";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const DIRS = ["client/src/components/wedding", "client/src/pages/wedding", "shared/wedding", "client/src/styles"];
@@ -317,6 +318,22 @@ describe("every string a person reads in the app", () => {
     const settle = literalStrings("client/src/pages/wedding/Settlement.tsx", "TROUBLE");
     expect(settle.length).toBeGreaterThan(3);
     expect(settle.filter((t) => LAND_WORDS.test(t))).toEqual([]);
+  });
+
+  it("has words for every refusal the reading can send, the per-connection limit among them", () => {
+    // the codes the server's reading route can refuse with, read from its own type
+    const sf = ts.createSourceFile("reading.ts", readFileSync(path.join(ROOT, "server/wedding/reading.ts"), "utf8"), ts.ScriptTarget.Latest, true);
+    const codes: string[] = [];
+    sf.forEachChild((n) => {
+      if (ts.isTypeAliasDeclaration(n) && n.name.text === "ReadingRefusal" && ts.isUnionTypeNode(n.type))
+        for (const t of n.type.types) if (ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal)) codes.push(t.literal.text);
+    });
+    expect(codes.length).toBeGreaterThan(8);
+    // "address-limit" (one connection's day, whatever the design asked) and "offline" (the page's own) have words too
+    const missing = [...codes, "address-limit", "offline"].filter((c) => !READING.refused[c]?.trim());
+    expect(missing).toEqual([]);
+    expect(READING.refused["address-limit"]).toContain("for any design");
+    expect(READING.refused["address-limit"]).toContain("Try again tomorrow");
   });
 
   it("tells a settlement, a land design's own words, its first page and its print nothing of a wedding or a couple", () => {

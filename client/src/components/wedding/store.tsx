@@ -33,6 +33,8 @@ export const TROUBLE: Record<Trouble, string> = {
   closed: "This page has closed. Open your link again to come back in.",
   offline: "That did not reach me. Check your connection and try again in a moment.",
   "slow-down": "That was a lot at once. Give it a minute and try again.",
+  "your-share": "You have added as many of those as one person can here. Thank you for every one.",
+  "day-full": "That is as many photos as can be sent from this connection today. Try again tomorrow.",
 };
 
 export interface WeddingCtx {

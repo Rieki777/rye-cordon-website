@@ -10,10 +10,11 @@
 import type { StepErrorCode } from "@shared/wedding/steps";
 import type { Links, PlanKind, View, Word } from "@shared/wedding/types";
 
-export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down";
+/** `your-share`: a guest or household has added as many of a thing as one person may; `day-full`: one connection has sent as many photos as it may today. */
+export type Trouble = StepErrorCode | "closed" | "offline" | "slow-down" | "your-share" | "day-full";
 
 /** Every refusal the screens have words for (the words are TROUBLE in store.tsx). */
-const KNOWN = new Set<string>(["not-allowed", "not-found", "not-yours", "taken", "full", "has-claims", "bad", "resting", "closed", "offline", "slow-down"]);
+const KNOWN = new Set<string>(["not-allowed", "not-found", "not-yours", "taken", "full", "has-claims", "bad", "resting", "closed", "offline", "slow-down", "your-share", "day-full"]);
 
 export type Reply<T> = { ok: true; data: T; status: number } | { ok: false; error: Trouble; status: number };
 
