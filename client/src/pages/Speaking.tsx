@@ -30,7 +30,7 @@ const VIDEO = { id: "XkWgO7bLJxA", title: "Co-Creating a Global Renaissance - Ry
 /* The talk loads nothing from YouTube until you press play. */
 function VideoFacade() {
   const [playing, setPlaying] = useState(false);
-  // drawn at about 650 wide: the full-size picture when the video has one
+  // drawn at about 650 wide: the 640 px picture when the video has one (the 480 px one would be stretched)
   const [noHd, setNoHd] = useState(false);
   const player = useRef<HTMLIFrameElement>(null);
   // the play button is gone once pressed: keyboard focus moves to the player that replaced it, once
@@ -57,12 +57,12 @@ function VideoFacade() {
       className="group absolute inset-0 w-full h-full bg-[#24261d] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#2f5236]"
     >
       <img
-        src={`https://i.ytimg.com/vi/${VIDEO.id}/${noHd ? "hqdefault" : "maxresdefault"}.jpg`}
+        src={`https://i.ytimg.com/vi/${VIDEO.id}/${noHd ? "hqdefault" : "sddefault"}.jpg`}
         alt=""
         loading="lazy"
         decoding="async"
-        width={noHd ? 480 : 1280}
-        height={noHd ? 360 : 720}
+        width={noHd ? 480 : 640}
+        height={noHd ? 360 : 480}
         onError={() => setNoHd(true)}
         onLoad={(e) => { if (e.currentTarget.naturalWidth <= 120) setNoHd(true); }}
         className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
