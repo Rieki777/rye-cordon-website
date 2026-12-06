@@ -136,7 +136,7 @@ function Station({ id, name, calling, live, onSaved }: { id: string; name: strin
           <p className="mpe-display text-2xl leading-tight m-0">{name}</p>
           <p className="mpe-soft text-sm m-0">{calling}</p>
         </div>
-        <span className="mpe-chip mpe-mono text-[0.75rem]">{live ? `live · ${Math.round(live.seconds)}s` : "no voice yet"}</span>
+        <span className="mpe-chip mpe-mono text-[0.62rem]">{live ? `live · ${Math.round(live.seconds)}s` : "no voice yet"}</span>
       </div>
 
       {live && !take && (
@@ -191,7 +191,7 @@ export default function NarrationStudio() {
   }, []);
   return (
     <section className="mpe-card p-6 mb-10" aria-labelledby="narr-title">
-      <p className="mpe-mono text-[0.75rem] mpe-gold mb-1">Character voices</p>
+      <p className="mpe-mono text-[0.68rem] mpe-gold mb-1">Character voices</p>
       <h2 id="narr-title" className="mpe-display text-3xl mb-1">
         Narrate your characters
       </h2>

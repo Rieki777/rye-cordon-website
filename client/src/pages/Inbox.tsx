@@ -75,7 +75,7 @@ export default function Inbox() {
     <div className="mpe min-h-screen">
       <section className="pt-28 pb-24">
         <div className="fj-page container !max-w-4xl">
-          <p className="mpe-mono text-[0.75rem] mpe-gold mb-4 flex items-center gap-2">
+          <p className="mpe-mono text-[0.7rem] mpe-gold mb-4 flex items-center gap-2">
             <InboxIcon className="w-4 h-4" /> Private
           </p>
           <h1 className="mpe-display text-5xl md:text-6xl mb-4">Voice inbox</h1>
@@ -132,7 +132,7 @@ export default function Inbox() {
                       <header className="flex flex-wrap gap-5 items-center p-6 border-b border-[color:var(--line)]">
                         <img src={ch.image} alt="" className="w-16 h-16 rounded-2xl object-cover" />
                         <div className="flex-1 min-w-0">
-                          <p className="mpe-mono text-[0.75rem]" style={{ color: ch.accent }}>
+                          <p className="mpe-mono text-[0.7rem]" style={{ color: ch.accent }}>
                             {ch.name} · {new Date(m.createdAt).toLocaleString()}
                             {!m.heard && <span className="ml-2" style={{ color: "#44702f" }}>● new</span>}
                           </p>

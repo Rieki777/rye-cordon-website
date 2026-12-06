@@ -25,7 +25,7 @@ export default function ReelStrip() {
         <div className="ex-card !p-5 md:!p-8">
           <div className="flex flex-wrap items-end justify-between gap-4 mb-5">
             <div>
-              <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
+              <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
                 Fresh from the studio
               </p>
               <h2 id="reel-strip-title" className="mpe-display text-4xl md:text-5xl mt-1">

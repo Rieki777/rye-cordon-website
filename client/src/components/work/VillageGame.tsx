@@ -68,7 +68,7 @@ export default function VillageGame() {
 
       <div className="ww-village-head">
         <div>
-          <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: C }}>
+          <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: C }}>
             Character I · a few villages a year
           </p>
           <MeAs name="The Village Game Designer" color={C} id="village-title" />
@@ -113,7 +113,7 @@ export default function VillageGame() {
       {/* the three moons */}
       <section className="ww-moons-wrap" aria-labelledby="moons-title">
         <div className="text-center max-w-2xl mx-auto">
-          <p className="mpe-mono text-[0.75rem] mb-3 ww-moons-eyebrow">The journey · twelve weeks</p>
+          <p className="mpe-mono text-[0.7rem] mb-3 ww-moons-eyebrow">The journey · twelve weeks</p>
           <h3 id="moons-title" className="mpe-display text-4xl sm:text-5xl ww-moons-title">
             Three moons, <span className="mpe-gold-text">one game.</span>
           </h3>
@@ -126,7 +126,7 @@ export default function VillageGame() {
                 <div className="ww-moon-top">
                   <Moon phase={m.phase} size={64} className={i === 2 ? "ww-moon-full" : ""} />
                   <div>
-                    <p className="mpe-mono text-[0.75rem]" style={{ color: "#7a5230" }}>
+                    <p className="mpe-mono text-[0.66rem]" style={{ color: "#7a5230" }}>
                       {m.n} · {m.weeks}
                     </p>
                     <h4 className="mpe-display text-[1.6rem] leading-tight mt-1">{m.title}</h4>
@@ -146,7 +146,7 @@ export default function VillageGame() {
       {/* what you hold */}
       <div className="ww-hold">
         <div>
-          <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: C }}>
+          <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: C }}>
             At the full moon
           </p>
           <h3 className="mpe-display text-3xl sm:text-4xl">Everything you need for your game.</h3>
@@ -161,7 +161,7 @@ export default function VillageGame() {
         </div>
         <div className="ww-hold-side">
           <div className="ww-note">
-            <p className="mpe-mono text-[0.75rem] mb-2" style={{ color: C }}>
+            <p className="mpe-mono text-[0.66rem] mb-2" style={{ color: C }}>
               Made for
             </p>
             <p className="leading-relaxed">
@@ -172,7 +172,7 @@ export default function VillageGame() {
           <a href="https://amora.regencivics.earth/roles" target="_blank" rel="noopener noreferrer" className="ww-proof group">
             <img src="/images/games/amora-onboarding-roles.webp" alt="The Join the founding team page in the Amora Game, showing open and filled roles" loading="lazy" />
             <span>
-              <span className="mpe-mono text-[0.75rem] block mb-1" style={{ color: "#44702f" }}>
+              <span className="mpe-mono text-[0.6rem] block mb-1" style={{ color: "#44702f" }}>
                 See one being played
               </span>
               <span className="mpe-display text-xl block leading-tight">The Amora Game</span>

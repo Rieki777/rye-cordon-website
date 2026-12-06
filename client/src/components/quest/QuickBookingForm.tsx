@@ -73,7 +73,7 @@ export default function QuickBookingForm({
           } as const;
           return (
             <label key={f.id} htmlFor={id} className="block">
-              <span className="mpe-mono text-[0.75rem] mpe-soft">{f.label}</span>
+              <span className="mpe-mono text-[0.7rem] mpe-soft">{f.label}</span>
               {f.hint && (
                 <span id={`${id}-hint`} className="block mpe-faint text-sm mt-0.5">
                   {f.hint}

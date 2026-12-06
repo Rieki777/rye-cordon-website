@@ -4,7 +4,7 @@
  * Objects under multiplayer/ are immutable; cache hard.
  */
 
-import { GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Express, Request, Response } from "express";
 import type { Readable } from "stream";
 
@@ -69,11 +69,7 @@ export function singleRange(header: string | undefined): string | null {
 
 const sniffed = new Map<string, string | null>();
 
-/**
- * A picture's type as its first bytes say it is. Costs one 16-byte read from the bucket the
- * first time a process serves a given picture (the answer, even "not a picture I know", is kept
- * in `sniffed` for the life of the process), and nothing after that.
- */
+/** A picture's type as its first bytes say it is: asked of the bucket once per file, then remembered. */
 async function pictureType(bucket: string, key: string, declared: string): Promise<string> {
   if (!declared.startsWith("image/")) return declared;
   if (!sniffed.has(key)) {
@@ -131,13 +127,7 @@ export function registerStorageRoutes(app: Express) {
         return;
       }
       if (name === "InvalidRange") {
-        // asked for bytes the file does not have: say how long the file is, as a range reply must
-        try {
-          const head = await getClient().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-          if (head.ContentLength !== undefined) res.setHeader("Content-Range", `bytes */${head.ContentLength}`);
-        } catch {
-          /* the length is a courtesy: the 416 stands without it */
-        }
+        // asked for bytes the file does not have
         res.status(416).send("Range not satisfiable");
         return;
       }
