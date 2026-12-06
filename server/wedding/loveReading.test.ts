@@ -17,8 +17,8 @@ import { asksOf, countAsk, keepReading, readingYeses } from "../../shared/weddin
 import type { Docs, Plan, Shared } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { registerWeddingRoutes } from "./index";
-import { createOutbound } from "./outbound";
-import { checkReading, createSiteDay, fakeReading, fakeWriter, writerFromEnv, type ReadingWriter } from "./reading";
+import { createOutbound, HOST_CAPS } from "./outbound";
+import { checkReading, createSiteDay, fakeReading, fakeWriter, READING_LIMITS, writerFromEnv, type ReadingWriter } from "./reading";
 import { memoryStore } from "./store";
 import { ELDER, GUEST, PA, PB, makeCtx, run, seededWedding } from "./testkit";
 
@@ -552,6 +552,42 @@ describe("the reading route, the site's day", () => {
     expect((await ask(one.a, one.sidA)).status).toBe(200);
     const two = await readyCouple(S.base);
     expect((await ask(two.a, two.sidA)).body.refused).toBe("site-limit");
+  });
+});
+
+describe("Fix-S (R-25): twelve a day for the whole site, three a day from one address", () => {
+  it("the site's day is twelve billed requests, kept in the store, and the minute budget agrees", async () => {
+    expect(READING_LIMITS.sitePerDay).toBe(12);
+    expect(HOST_CAPS["api.anthropic.com"].perDay).toBe(12);
+    const store = memoryStore();
+    const day = createSiteDay(store, () => T0);
+    const took = [];
+    for (let i = 0; i < 13; i++) took.push(await day.take());
+    expect(took.filter(Boolean)).toHaveLength(12);
+    expect(took[12]).toBe(false);
+    // a restart does not give the day back
+    expect(await createSiteDay(store, () => T0).take()).toBe(false);
+  });
+
+  const S = server(fakeWriter());
+  it("refuses the fourth reading from one address across designs, says so plainly, and another address still asks", async () => {
+    const here = "10.6.99.1";
+    const one = await readyCouple(S.base);
+    const two = await readyCouple(S.base);
+    const three = await readyCouple(S.base);
+    for (const c of [one, two, three]) c.a.ip = here;
+    expect((await ask(one.a, one.sidA)).status).toBe(200);
+    expect((await ask(one.a, one.sidA)).status).toBe(200);
+    expect((await ask(two.a, two.sidA)).status).toBe(200);
+    const r = await ask(three.a, three.sidA);
+    expect(r).toMatchObject({ status: 429, body: { refused: "day-limit" } });
+    expect(READING.refused["day-limit"]).toBe("That is three readings asked for today. Try again tomorrow.");
+    // the same design from the other partner's own address still may
+    expect((await ask(three.b, three.sidB)).status).toBe(200);
+    // and the next day the address has its three again
+    S.clock = T0 + 24 * 60 * 60 * 1000;
+    expect((await ask(three.a, three.sidA)).status).toBe(200);
+    S.clock = T0;
   });
 });
 

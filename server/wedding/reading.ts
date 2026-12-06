@@ -14,8 +14,9 @@
  * It cannot be run up. Per design, kept with the design so a deploy resets
  * nothing: three readings asked for a day and ten ever, each counted before
  * anything is sent, whether or not it is kept; and one at a time. Across the
- * whole site: sixty billed requests a day, kept in the store, and six a
- * minute (outbound.ts). Every request is counted before it is made, the
+ * whole site: twelve billed requests a day, kept in the store, and six a
+ * minute (outbound.ts). From one address: three readings a day, kept in
+ * memory, so one address cannot take the whole site's day. Every request is counted before it is made, the
  * redraft included; the SDK's own retries are off and no fallback model is
  * asked for, so nothing is billed uncounted. Two minutes per call. Before a reading is kept it is checked against the same
  * rules the charts' tests hold (no health or money words, no hedges, no
@@ -31,6 +32,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { Request, RequestHandler, Response, Router } from "express";
+import { addressOf } from "./limits";
 import { ENV } from "../_core/env";
 import { asksOf, countAsk, keepReading, readingYeses, wordsKey } from "../../shared/wedding/love/story";
 import { messageMark, packGates, readingAsk, readingInput, readingMessage, type ReadingInput, type ReadingMessage } from "../../shared/wedding/love/reading";
@@ -48,8 +50,10 @@ export const READING_LIMITS = {
   perDesignPerDay: 3,
   /** readings asked for, per design, ever: kept or not */
   perDesignEver: 10,
-  /** billed requests to Anthropic across the whole site in a day (UTC), kept in the store; a redraft is one */
-  sitePerDay: 60,
+  /** billed requests to Anthropic across the whole site in a day (UTC), kept in the store; a redraft is one (Rye, 2026-12-05: "Yes, 12 a day") */
+  sitePerDay: 12,
+  /** readings asked for from one address in a day (UTC), whatever the design, kept in memory */
+  perAddressPerDay: 3,
   /** the longest one call may take */
   timeoutMs: 120_000,
   /** room for adaptive thinking and a reading of about a thousand words */
@@ -266,6 +270,16 @@ export function mountReading(d: ReadingDeps) {
   const today = () => new Date(now()).toISOString().slice(0, 10);
   /** one billed request: counted against the site's day (kept) and minute before it is made */
   const takeCall = async () => (await siteDay.take()) && outbound.take(READING_HOST);
+  /** Fix-S (R-25): readings asked for from each address today (UTC); only today's are kept */
+  const byAddress = new Map<string, number>();
+  let addressDay = "";
+  const asksFrom = (ip: string, day: string) => {
+    if (day !== addressDay) {
+      byAddress.clear();
+      addressDay = day;
+    }
+    return byAddress.get(ip) ?? 0;
+  };
 
   router.get(
     "/reading",
@@ -310,11 +324,20 @@ export function mountReading(d: ReadingDeps) {
       if (asks.ever >= READING_LIMITS.perDesignEver) return refuse(res, "total-limit");
       if (asks.today >= READING_LIMITS.perDesignPerDay) return refuse(res, "day-limit");
       if (inFlight.has(wid)) return refuse(res, "busy");
+      // one address has three a day, whatever the design, so it cannot take the whole site's day
+      const ip = addressOf(req);
+      if (asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "day-limit");
+      // counted at once, before anything is awaited, so two asks at the same moment cannot both slip under it
+      byAddress.set(ip, asksFrom(ip, day) + 1);
       inFlight.add(wid);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), READING_LIMITS.timeoutMs);
       try {
-        if (!(await takeCall())) return refuse(res, "site-limit");
+        if (!(await takeCall())) {
+          // nothing was sent, so nothing is spent of this address's day
+          if (addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
+          return refuse(res, "site-limit");
+        }
         // counted in the design before anything is sent, so a draft that is never kept still counts
         const stamp = JSON.stringify([love.birth, love.readingYes]);
         const counted = await repo.mutate(wid, (cur): MutateResult<boolean> => {
