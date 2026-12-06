@@ -20,6 +20,9 @@ const FILTERS: Array<[Filter, string, string]> = [
 ];
 const FILTER_NAME: Record<Filter, string> = { all: "Everything", video: "Videos", writing: "Writings" };
 
+/** the platform's name as its owner writes it ("youtube" is how the feed spells it) */
+const platformName = (p?: string) => (!p || p.toLowerCase() === "youtube" ? "YouTube" : p.charAt(0).toUpperCase() + p.slice(1));
+
 // The feed autoplays once you've engaged with it (any tap, key, wheel or
 // swipe), so someone who only glances at the page never loads a player.
 let engaged = false;
@@ -181,13 +184,12 @@ export default function Reel() {
     slideTo(next, true);
   };
 
-  // arrow keys work as soon as the page opens, unless you're typing somewhere.
-  // Focus lands on the feed once; j and k only count while focus is in the feed.
+  // arrow keys work as soon as the page opens, unless you're typing somewhere (the key
+  // handler is on the window, so it needs no focus). Focus is NOT moved into the feed on
+  // load: that made the first Tab stop the first tile and put the filters and the skip
+  // link after the whole list. j and k count while focus is on the page or in the feed.
   const goRef = useRef(go);
   goRef.current = go;
-  useEffect(() => {
-    feed.current?.focus({ preventScroll: true });
-  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -244,6 +246,19 @@ export default function Reel() {
       <div className="mpe reel-wrap">
         {/* phones hide the side card, so the page keeps its heading here */}
         <h1 className="sr-only reel-h1-phone">Media</h1>
+        {!loading && list.length > 3 && (
+          <a
+            href="#reel-end-card"
+            className="skip-to-content"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById("reel-end-card")?.focus();
+              document.getElementById("reel-end-card")?.scrollIntoView({ block: "center" });
+            }}
+          >
+            Skip the list of pieces
+          </a>
+        )}
         <aside className="reel-side">
           <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
             Fresh from the studio
@@ -289,20 +304,6 @@ export default function Reel() {
           </p>
         )}
 
-        {!loading && list.length > 3 && (
-          <a
-            href="#reel-end-card"
-            className="skip-to-content"
-            onClick={(e) => {
-              e.preventDefault();
-              document.getElementById("reel-end-card")?.focus();
-              document.getElementById("reel-end-card")?.scrollIntoView({ block: "center" });
-            }}
-          >
-            Skip the list of pieces
-          </a>
-        )}
-
         <div ref={feed} className="reel-feed" role="feed" aria-busy={loading} aria-label="Reel. Use the up and down arrow keys to move between pieces." tabIndex={-1}>
           {loading && (
             <div className="reel-slide" aria-hidden="true">
@@ -335,8 +336,8 @@ export default function Reel() {
                   {it.caption && <p className="reel-caption">{it.caption}</p>}
                   <div className="reel-actions">
                     {isVideo(it) ? (
-                      <a href={it.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5 !px-4" aria-label={`Watch on ${it.platform ?? "YouTube"}: ${it.title}, ${when(it.publishedAt)}`}>
-                        Watch on {it.platform ?? "YouTube"}
+                      <a href={it.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold !py-2.5 !px-4" aria-label={`Watch on ${platformName(it.platform)}: ${it.title}, ${when(it.publishedAt)}`}>
+                        Watch on {platformName(it.platform)}
                         <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                       </a>
                     ) : (
