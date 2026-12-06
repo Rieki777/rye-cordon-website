@@ -163,6 +163,27 @@ describe("the plan, the card and the ledger", () => {
     expect(agent.requests.slice(-3).map((r) => r.idempotencyKey)).toEqual(["order_plan:o:v1:route-1", "order_plan:o:v1:order_plan-divine-union-1", "order_plan:o:v1:order_plan-divine-union-2"]);
   });
 
+  // F6 (real order 2, 2026-12-06): the prompt promised word ids the lines never showed, so the model
+  // cited lines (s1:L19-s1:L21) and the contract refused every fill and protected range, twice.
+  const fill = (from: string, to: string) => ({ from, to, kind: "overlay", show: "the receipt", why: "the price lands", sources: ["graphic"], est_usd: 0.1 });
+  test.each([
+    ["line ids", { from: "s1:L1", to: "s1:L1" }, { from: "s1:L2", to: "s1:L2" }],
+    ["word ids", { from: "s1:w2", to: "s1:w6" }, { from: "s1:w8", to: "s1:w12" }],
+  ])("F6: fills and protected ranges that cite %s pass the plan's checks the first time", async (_what, f, p) => {
+    await seedOrder(db, blobs, { status: "understanding" });
+    const piece = modelPiece({ videos: [{ video: 1, hint_lines: ["s1:L1-L2"] }], fills: [fill(f.from, f.to)], protect: [{ ...p, kind: "reaction_hold" }] });
+    agent.enqueue(route([{ lane: "divine-union", series: null, ask: "a short", videos: [1] }]), lanePlan([piece]));
+    const plan = await planOrder(deps(), ORDER_ID);
+    expect(agent.requests.map((r) => r.purpose)).toEqual(["order_route", "order_plan"]);
+    // The lines show the word ranges the prompt promises: "There is a tax on your aura." is words 1 to 7.
+    expect(agent.requests[1]?.prompt).toContain("s1:L1 w1-w7 @1.0 S0: There is a tax on your aura.");
+    expect(agent.requests[1]?.prompt).toContain("s1:L2 w8-w12 @");
+    const [made] = plan!.pieces;
+    const words = (x: { from: string; to: string }) => (x.from.includes(":L") ? { from: x.from === "s1:L1" ? "s1:w1" : "s1:w8", to: x.to === "s1:L1" ? "s1:w7" : "s1:w12" } : x);
+    expect(made?.fills[0]?.anchor).toEqual({ source_id: SOURCE_A, ...words(f) });
+    expect(made?.protect[0]).toEqual({ source_id: SOURCE_A, ...words(p), kind: "reaction_hold" });
+  });
+
   test("an order not waiting to be planned is left alone", async () => {
     await seedOrder(db, blobs, { status: "producing" });
     expect(await planOrder(deps(), ORDER_ID)).toBeNull();

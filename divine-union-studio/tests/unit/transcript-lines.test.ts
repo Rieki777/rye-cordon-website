@@ -82,4 +82,15 @@ test("about a third of the tokens of the word-by-word form, and the skim fits a 
   expect(estimateTokens(skim)).toBeLessThan(estimateTokens(lines));
   // Under budget, the skim is the full lines.
   expect(skimLines(transcriptLines(many, 1), 1e6)).toBe(lines);
+  // F6: the planner's skim keeps each line's word range too.
+  expect(skimLines(transcriptLines(many, 1), 500, { words: true }).split("\n")[1]).toBe("s1:L2 w17-w32 @10.0 S0: We put the solar panels on the stern so the deck stays ...");
+});
+
+test("F6: with words, each line shows its word range, the ids a fill or protected range names", () => {
+  const lines = transcriptLines(T, 2);
+  expect(renderLines(lines, { words: true })).toBe(
+    ["s2:L1 w1-w6 @1.0 S0: So the roof goes on Thursday.", "s2:L2 w7-w7 @3.3 S0: Probably.", "s2:L3 w8-w10 @6.0 S1: Um, which Thursday?"].join("\n"),
+  );
+  // A transcript with no word timings has no range to show.
+  expect(renderLines(transcriptLines({ ...T, utterances: [{ start: 0, end: 2, speaker: 0, text: "Hello there.", words: [] }] }, 1), { words: true })).toBe("s1:L1 @0.0 S0: Hello there.");
 });

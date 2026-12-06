@@ -15,9 +15,10 @@ only plan.
    and changed).
 3. The asks routed to this lane, in Rye's terms, and his whole brief.
 4. The videos for this lane: a summary of each, then its transcript as
-   lines (`s2:L14 @612.4 S1: text [p0.8] more text`: video 2, line 14, at
-   612.4 s, speaker 1, with a 0.8 s pause). Long videos may come skimmed:
-   each line's first words only. A contact sheet of each video may come as
+   lines (`s2:L14 w120-w135 @612.4 S1: text [p0.8] more text`: video 2,
+   line 14, its words 120 to 135, at 612.4 s, speaker 1, with a 0.8 s pause).
+   Long videos may come skimmed: each line's first words only, with its
+   whole word range. A contact sheet of each video may come as
    an image.
 5. The platforms this lane posts to, for each format: their aspect,
    longest length and what they take.
@@ -41,13 +42,14 @@ only plan.
 - Each piece's `fills`: where AI or library material would bring the live
   footage to life. On-screen talking is always live; fills sit over or
   between it. Each fill has its anchor words (`from` and `to`, word ids like
-  `s2:w120`; the lines show each line's first word id), a kind (cutaway,
+  `s2:w120`: the video's `s2:` and a word number from a line's range), a kind (cutaway,
   broll, overlay, transition, illustrated_moment, jumpcut_cover), what it
   shows, why it helps, the sources it would accept in this order (library,
   stock, graphic, still_parallax, ai_image, ai_video; list only the ones that
   would do, cheapest first), and a rough cost. They are planned now and
   made later. Plan few and good ones; none is fine.
-- Each piece's `protect`: the word ranges no fill may cover: punchlines,
+- Each piece's `protect`: the word ranges (`from` and `to` word ids, as
+  for fills) no fill may cover: punchlines,
   a face mid-line, and in Divine Union every reaction hold (the held beat
   after a line). A Divine Union piece with fills always names its reaction holds.
 - `shoot_list` (director mode only, when there are no videos): the live

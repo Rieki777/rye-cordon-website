@@ -254,7 +254,7 @@ export async function mineLane(deps: MineDeps, orderId: string, lane: LaneId, op
     for (const [i, chunk] of chunks.entries()) {
       const out = await paid.run(
         `chunk-${src.n}-${i + 1}`,
-        { ...common, purpose: "mine_chunk", systemPrompt: chunkSystem, prompt: [...sections, "# The mining rubric", rubric.text, `# Video ${src.n}, chunk ${i + 1} of ${chunks.length}`, fence(`video ${src.n}`, chunk.map(renderLine).join("\n"))].join("\n\n"), jsonSchema: plainJsonSchema(ChunkOutput) },
+        { ...common, purpose: "mine_chunk", systemPrompt: chunkSystem, prompt: [...sections, "# The mining rubric", rubric.text, `# Video ${src.n}, chunk ${i + 1} of ${chunks.length}`, fence(`video ${src.n}`, chunk.map((l) => renderLine(l)).join("\n"))].join("\n\n"), jsonSchema: plainJsonSchema(ChunkOutput) },
         CHUNK_CAPS,
       );
       const parsed = ChunkOutput.safeParse(out);
@@ -299,7 +299,7 @@ export async function mineLane(deps: MineDeps, orderId: string, lane: LaneId, op
       "# The pieces to fill",
       selPieces.map((p) => `- ${p.piece_id}: videos ${p.sources.map((id) => order.sources.find((s) => s.source_id === id)?.n).join(", ")}${p.spans ? "; spans videos" : ""}`).join("\n"),
       "# The candidates, best first",
-      fence("candidates", ranked.map((c) => `## ${c.code} video ${c.n}, ${c.premise} (${c.type}), score ${c.total}, ${(c.end - c.start).toFixed(0)} s, fits ${c.fits.join(", ") || "none"}\n${linesOfCandidate(srcOf(c), c).map(renderLine).join("\n")}`).join("\n\n")),
+      fence("candidates", ranked.map((c) => `## ${c.code} video ${c.n}, ${c.premise} (${c.type}), score ${c.total}, ${(c.end - c.start).toFixed(0)} s, fits ${c.fits.join(", ") || "none"}\n${linesOfCandidate(srcOf(c), c).map((l) => renderLine(l)).join("\n")}`).join("\n\n")),
       "# Videos filmed together",
       groups.length ? groups.join("\n") : "(none synced)",
     ].join("\n\n");

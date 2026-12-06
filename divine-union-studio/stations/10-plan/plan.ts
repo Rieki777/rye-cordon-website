@@ -67,6 +67,8 @@ export const PLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.4 } as const;
 export const REPLAN_CAPS = { maxTurns: 4, maxBudgetUsd: 0.3 } as const;
 /** A source over this many tokens of lines goes in skimmed (WP 1.2 decision: a skim, not a summary run). */
 export const SOURCE_TOKEN_BUDGET = 25_000;
+/** F6: the planner's lines show each line's word range, so its fill and protect anchors can name words. */
+const WORDS = { words: true } as const;
 
 export type PlanDeps = { db: Db; blobs: BlobStore; agent: AgentRunner; messenger: Messenger; config: Config };
 
@@ -256,6 +258,28 @@ const sourceOfWord = (order: OrderV1, word: string): string => {
   return order.sources.find((s) => s.n === n)?.source_id ?? `video-${n}`;
 };
 
+/**
+ * F6: the model's anchors as word ids. A fill or protected range that cites
+ * lines (s1:L19 to s1:L21) becomes the first word of its first line to the
+ * last word of its last (s1:w140 to s1:w171), from the lines the planner read.
+ * A word id, or a line that isn't there, is left as it is for the checks to judge.
+ */
+export function anchorWords(model: ModelPlan, order: Pick<OrderV1, "sources">, lines: ReadonlyMap<string, readonly TranscriptLine[]>): ModelPlan {
+  const word = (id: string | null, end: "first" | "last"): string | null => {
+    const m = id ? /^s(\d+):L(\d+)$/.exec(id.trim()) : null;
+    if (!id || !m) return id;
+    const src = order.sources.find((s) => s.n === Number(m[1]));
+    const line = src ? lines.get(src.source_id)?.find((l) => l.k === Number(m[2])) : undefined;
+    return (end === "first" ? line?.firstWord : line?.lastWord) ?? id;
+  };
+  const fill = <F extends { from: string | null; to: string | null }>(f: F): F => ({ ...f, from: word(f.from, "first"), to: word(f.to, "last") });
+  return {
+    ...model,
+    pieces: model.pieces.map((p) => ({ ...p, fills: p.fills.map(fill), protect: p.protect.map((x) => ({ ...x, from: word(x.from, "first")!, to: word(x.to, "last")! })) })),
+    shoot_list: model.shoot_list.map((s) => ({ ...s, fills: s.fills.map(fill) })),
+  };
+}
+
 function toFill(order: OrderV1, f: z.infer<typeof ModelFill>): Fill {
   const anchor = f.from && f.to ? { source_id: sourceOfWord(order, f.from), from: f.from, to: f.to } : null;
   return { anchor, kind: f.kind, show: f.show, why: f.why, sources: f.sources, est_usd: f.est_usd };
@@ -352,7 +376,7 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
   const sources = order.sources.filter((s) => videos.has(s.n));
   const sourceBlocks = sources.flatMap((s) => {
     const ls = lines.get(s.source_id) ?? [];
-    const text = estimateTokens(renderLines(ls)) > SOURCE_TOKEN_BUDGET ? skimLines(ls, SOURCE_TOKEN_BUDGET) : renderLines(ls);
+    const text = estimateTokens(renderLines(ls, WORDS)) > SOURCE_TOKEN_BUDGET ? skimLines(ls, SOURCE_TOKEN_BUDGET, WORDS) : renderLines(ls, WORDS);
     return [fence(`video ${s.n}`, `${sourceSummary(s, ls)}\n${text || "(no speech)"}`)];
   });
   const sections = [
@@ -420,7 +444,9 @@ export async function planLane(
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `${purpose}-${run.lane}-${attempt}`) } : {}),
     });
     if (res.outcome !== "success") throw stopped(new PlanningFailed(`the ${laneOf(run.lane).label} planner stopped: ${describeStop(res)}`), res);
-    const parsed = ModelPlan.safeParse(res.output);
+    const raw = ModelPlan.safeParse(res.output);
+    // F6: anchors that cite lines become word ids before any check.
+    const parsed = raw.success ? { ...raw, data: anchorWords(raw.data, order, lines) } : raw;
     if (parsed.success) {
       errors = run.replan ? keepErrors(parsed.data, run.replan.previous) : [];
       // A dry numbering for the checks; real numbers go only to output that passes.

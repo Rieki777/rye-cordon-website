@@ -88,11 +88,21 @@ export function transcriptLines(t: Transcript, sourceN: number): TranscriptLine[
   return lines;
 }
 
-/** One line as the prompt shows it. */
-export const renderLine = (l: TranscriptLine): string => `${l.id} @${l.start.toFixed(1)} S${l.speaker}: ${l.text}`;
+/**
+ * words: each line also shows its word range, "s2:L14 w120-w135 @612.4 S1: ...",
+ * for a reader that anchors on words (the planner's fills and protected
+ * ranges, F6). The miner cites lines only and reads lines without it.
+ */
+export type RenderOptions = { words?: boolean };
 
-export function renderLines(lines: readonly TranscriptLine[]): string {
-  return lines.map(renderLine).join("\n");
+/** "w120-w135 ": a line's word range as its source's word numbers; "" with no word timings. */
+const wordSpan = (l: TranscriptLine): string => (l.firstWord && l.lastWord ? `${l.firstWord.split(":")[1]}-${l.lastWord.split(":")[1]} ` : "");
+
+/** One line as the prompt shows it. */
+export const renderLine = (l: TranscriptLine, opts: RenderOptions = {}): string => `${l.id} ${opts.words ? wordSpan(l) : ""}@${l.start.toFixed(1)} S${l.speaker}: ${l.text}`;
+
+export function renderLines(lines: readonly TranscriptLine[], opts: RenderOptions = {}): string {
+  return lines.map((l) => renderLine(l, opts)).join("\n");
 }
 
 /** A rough token count (four characters a token), for budgets, not billing. */
@@ -102,18 +112,18 @@ export const estimateTokens = (text: string): number => Math.ceil(text.length / 
 export const SKIM_WORDS = 12;
 
 /**
- * Lines cut to fit a token budget: every id and time stays, and each line
- * keeps its first SKIM_WORDS words (pause markers dropped). What a source over
- * the planner's budget sends instead of a summary run (WP 1.2 decision).
+ * Lines cut to fit a token budget: every id, word range and time stays, and
+ * each line keeps its first SKIM_WORDS words (pause markers dropped). What a
+ * source over the planner's budget sends instead of a summary run (WP 1.2 decision).
  */
-export function skimLines(lines: readonly TranscriptLine[], budgetTokens: number): string {
-  const full = renderLines(lines);
+export function skimLines(lines: readonly TranscriptLine[], budgetTokens: number, opts: RenderOptions = {}): string {
+  const full = renderLines(lines, opts);
   if (estimateTokens(full) <= budgetTokens) return full;
   return lines
     .map((l) => {
       const words = l.text.split(" ").filter((p) => !/^\[p\d/.test(p));
       const cut = words.length > SKIM_WORDS ? `${words.slice(0, SKIM_WORDS).join(" ")} ...` : words.join(" ");
-      return `${l.id} @${l.start.toFixed(1)} S${l.speaker}: ${cut}`;
+      return `${l.id} ${opts.words ? wordSpan(l) : ""}@${l.start.toFixed(1)} S${l.speaker}: ${cut}`;
     })
     .join("\n");
 }
