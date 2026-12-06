@@ -12,6 +12,11 @@ import { getEdition } from "../../client/src/data/books";
 
 const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
 
+/**
+ * The development server. It serves the page for every address and does none of what serveStatic
+ * does for production: no 404 status, no per-page head, and no 301 from a capitalised address to
+ * its lower-case one (caseRedirectTarget). Those are checked against a production build.
+ */
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
     middlewareMode: true,

@@ -86,7 +86,7 @@ describe("copy rules", () => {
  * archive (data/blogPosts.ts), and the titles of videos that are quoted as they
  * were published.
  */
-const NO_BANG_EXEMPT_FILES = new Set(["client/src/data/books.ts", "client/src/data/blogPosts.ts"]);
+const NO_BANG_EXEMPT_FILES = new Set(["client/src/data/books.ts", "client/src/data/blogPosts.ts", "client/src/data/blogIndex.ts"]);
 const QUOTED_TITLES = ["Global Green New Deal!"];
 const isMainSite = (r: string) =>
   (/^client\/src\/(pages|components|data)\//.test(r) || r === "shared/pageMeta.ts") &&
