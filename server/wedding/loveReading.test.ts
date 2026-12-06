@@ -467,7 +467,8 @@ describe("the reading route, with a fake writer", () => {
     for (let i = 0; i < 3; i++) expect((await ask(c.a, c.sidA)).status).toBe(200);
     const r = await ask(c.b, c.sidB);
     expect(r).toMatchObject({ status: 429, body: { refused: "day-limit" } });
-    expect(READING.refused["day-limit"]).toBe("That is three readings asked for today. Try again tomorrow.");
+    expect(READING.dayLimit(3)).toBe("That is 3 readings asked for today. Try again tomorrow.");
+    expect(READING.refused["day-limit"]).toBe("That is as many readings as a design can ask for in a day. Try again tomorrow.");
   });
 
   it("asks for both yeses again when what would be sent changes: a story edited after the yeses", async () => {
@@ -498,7 +499,7 @@ describe("the reading route, with a fake writer", () => {
       const r = await ask(w, sid, charts);
       expect(r).toMatchObject({ status: 409, body: { refused: "phones-differ" } });
     }
-    expect(READING.refused["phones-differ"]).toMatch(/open your own link on the phone that will ask, say yes there, and ask from it/);
+    expect(READING.refused["phones-differ"]).toMatch(/open your own link in the browser that will ask, say yes there, and ask from it/);
     // the way out: Sarah opens her own link on John's phone and says yes there, to the words that phone shows
     await yesOf(c.b, c.sidB, await markOf(c));
     expect((await ask(c.a, c.sidA, CHARTS)).status).toBe(200);
@@ -525,7 +526,8 @@ describe("the reading route, ten ever, kept with the design", () => {
     }
     S.clock = T0 + 9 * 24 * 60 * 60 * 1000;
     expect((await ask(c.a, c.sidA)).body.refused).toBe("total-limit");
-    expect(READING.refused["total-limit"]).toBe("This design has asked for all ten of its readings, kept or not. There are no more to ask for.");
+    expect(READING.totalLimit(10)).toBe("This design has asked for all 10 of its readings, kept or not. There are no more to ask for.");
+    expect(READING.refused["total-limit"]).toBe("This design has asked for all of its readings, kept or not. There are no more to ask for.");
     S.clock = T0;
   });
 });

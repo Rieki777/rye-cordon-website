@@ -70,6 +70,7 @@ const UNWED: [RegExp, string][] = [
   [/\bYour wedding\b/g, "Your Space of Love"],
   [/\byour wedding\b/g, "your Space of Love"],
   [/\bthe whole wedding\b/g, "the whole Space of Love"],
+  [/\bour wedding\b/g, "our Space of Love"],
   [/\bA wedding\b/g, "A Space of Love"],
   [/\btheir own wedding\b/g, "their own Space of Love"],
   [/\bthe wedding\b/g, "the day"],

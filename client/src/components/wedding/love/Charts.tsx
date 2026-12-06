@@ -307,7 +307,7 @@ function BirthForm({ start, onDone, onCancel }: { start: Birth | undefined; onDo
             hint={CHARTS.zoneHint}
             value={zone}
             onChange={(e) => setZone(e.target.value)}
-            options={[{ value: "", label: "Pick one" }, ...zones.map((z) => ({ value: z, label: z.replace(/_/g, " ") }))]}
+            options={[{ value: "", label: "Choose one" }, ...zones.map((z) => ({ value: z, label: z.replace(/_/g, " ") }))]}
           />
           {!townsFailed ? (
             <ButtonRow>

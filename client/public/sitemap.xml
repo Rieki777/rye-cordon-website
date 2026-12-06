@@ -3,77 +3,91 @@
   <!-- Main Pages -->
   <url>
     <loc>https://multiplayer.earth/</loc>
-    <lastmod>2026-11-16</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/games</loc>
-    <lastmod>2026-11-16</lastmod>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/space</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/space/library</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/games/wedding</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
 
   <url>
     <loc>https://multiplayer.earth/journey</loc>
+    <lastmod>2026-11-22</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog</loc>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/book</loc>
+    <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/resources</loc>
+    <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/work-with-me</loc>
+    <lastmod>2026-11-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/contact</loc>
+    <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/reel</loc>
+    <lastmod>2026-12-04</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/speaking</loc>
+    <lastmod>2026-11-26</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <!-- Blog Posts -->
+  <url>
+    <loc>https://multiplayer.earth/speaking/one-sheet</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>yearly</changefreq>
+    <priority>0.5</priority>
+  </url>
   <url>
     <loc>https://multiplayer.earth/blog/governance-without-hierarchy</loc>
     <lastmod>2026-02-20</lastmod>
@@ -88,124 +102,145 @@
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/neighbourgood-blueprint</loc>
+    <lastmod>2017-06-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/greatest-gift</loc>
+    <lastmod>2017-08-20</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/overpopulation-myth</loc>
+    <lastmod>2017-09-10</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/lead-with-heart</loc>
+    <lastmod>2017-11-05</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/food-rediscoveries</loc>
+    <lastmod>2018-01-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/onc-new-coin</loc>
+    <lastmod>2018-03-20</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/bitcoin-revolution</loc>
+    <lastmod>2019-06-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/financing-regenerative-renaissance</loc>
+    <lastmod>2020-01-10</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/pledge-global-regeneration</loc>
+    <lastmod>2020-04-22</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/decentralizing-economies-gratitude</loc>
+    <lastmod>2020-07-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/rainbow-seeds</loc>
+    <lastmod>2020-09-01</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/join-hypha-going-long-on-civilization</loc>
+    <lastmod>2021-03-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/worldview-shifted-chestnut-trees</loc>
+    <lastmod>2023-06-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/biological-capabilities</loc>
+    <lastmod>2024-10-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/crowdpooling-money</loc>
+    <lastmod>2024-10-20</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/capitalism-shelter</loc>
+    <lastmod>2024-11-01</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/parenthood-modern-society</loc>
+    <lastmod>2024-07-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/schmachtenberger-betterment</loc>
+    <lastmod>2024-08-01</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/olympics-cooperation</loc>
+    <lastmod>2024-08-10</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/businesses-myth-individuality</loc>
+    <lastmod>2024-09-15</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/blog/kins-domain-life-trajectory</loc>
+    <lastmod>2024-11-05</lastmod>
     <changefreq>yearly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
     <loc>https://multiplayer.earth/roles</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-11-25</lastmod>
   </url>
   <url>
     <loc>https://multiplayer.earth/book/neighborgood</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-11-22</lastmod>
   </url>
   <url>
     <loc>https://multiplayer.earth/book/neighborgood-illustrated</loc>
-    <lastmod>2026-11-21</lastmod>
+    <lastmod>2026-11-22</lastmod>
   </url>
   <url>
     <loc>https://multiplayer.earth/sources</loc>
-    <lastmod>2026-11-22</lastmod>
+    <lastmod>2026-11-25</lastmod>
   </url>
   <url>
     <loc>https://multiplayer.earth/anastasia</loc>

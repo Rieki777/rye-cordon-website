@@ -235,6 +235,25 @@ export function timeWords(hm: string | undefined): string {
 
 /* ---------------- the couple's side ---------------- */
 
+/** The first words of the work tasks the app itself writes ("dig the pond", "cut the fence trench"), and the plain tasks a person may type. */
+const TASK_VERBS = new Set(["dig", "cut", "build", "plant", "carry", "clear", "mulch", "weed", "water", "lay", "raise", "haul", "mend", "paint", "cook", "spread", "move", "fix"]);
+
+/**
+ * A work item offered as hands. A task the app writes in lower case and that
+ * starts with a plain verb reads as a task: "4 pairs of hands to dig the pond".
+ * Anything else is a name, said as one: "6 pairs of hands for “Our first
+ * shelter and table”", "a pair of hands for “Hands for weeding”". So no
+ * label, the app's or one a person typed, is ever read as a plant ("4 of dig
+ * the pond") or bent into a sentence it was not written for.
+ */
+export function handsFor(label: string, qty: number): string {
+  const t = label.trim().replace(/[.\s]+$/, "");
+  const hands = qty > 1 ? `${qty} pairs of hands` : "a pair of hands";
+  const first = t.split(/\s+/)[0] ?? "";
+  if (TASK_VERBS.has(first) && t.includes(" ")) return `${hands} to ${t}`;
+  return `${hands} for “${t}”`;
+}
+
 type Held = Pick<ClaimView, "id" | "itemId" | "qty" | "pending" | "householdId" | "name" | "who">;
 
 /** "Bringing the pear by the pond and 12 of the hazels", or "Not yet opened", or "Opened". */
@@ -245,6 +264,7 @@ export function householdStatus(h: Household, claims: Held[], items: Item[]): { 
   const describe = (c: Held) => {
     const it = items.find((i) => i.id === c.itemId);
     const label = it?.label ?? "a gift";
+    if (it?.role === "work") return handsFor(label, c.qty);
     return c.qty > 1 ? `${c.qty} of ${label}` : label;
   };
   if (done.length) {

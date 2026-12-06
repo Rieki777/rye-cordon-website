@@ -44,6 +44,8 @@ export interface KeepsakeEntry {
 
 export interface KeepsakeData {
   land: boolean;
+  /** "The wedding day", "The day" for a couple already together, or "The planting day" */
+  dayName: string;
   heading: string;
   when: string;
   place: string;
@@ -132,6 +134,7 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
   const date = longDate(theDay.date);
   return {
     land: w.land,
+    dayName: w.dayName,
     heading: clean(w.heading),
     when: [date, clockTime(theDay.time)].filter(Boolean).join(", "),
     place: clean(theDay.placeName),

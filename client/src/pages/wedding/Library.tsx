@@ -45,7 +45,7 @@ const CLIMATES: { value: Climate; label: string }[] = [
   { value: "mediterranean", label: "Mediterranean" },
   { value: "subtropical", label: "Subtropical" },
   { value: "tropical", label: "Tropical" },
-  { value: "arid", label: "Arid" },
+  { value: "arid", label: "Dry" },
 ];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

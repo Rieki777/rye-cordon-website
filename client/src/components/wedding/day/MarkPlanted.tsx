@@ -13,6 +13,7 @@ import { Button } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { inGroundIds } from "@/components/wedding/ring/helpers";
 import type { Item } from "@shared/wedding/types";
+import { num } from "@/components/wedding/kit/num";
 import { plantingSplit, scrub } from "./logic";
 
 export const MARK = {
@@ -24,8 +25,9 @@ export const MARK = {
   allDone: "Everything from the day is marked as planted.",
   places: "Places to raise or build",
   untick: "Untick what is still waiting",
-  /** the same count, in the same word, as the headline over the living map ("54 plantings wait for the day") */
-  count: (n: number, of: number) => `${n} of ${of} ${of === 1 ? "planting is" : "plantings are"} marked as in the ground.`,
+  /** the same words as the headline over the living map: plantings are what grows, a place is done, never planted */
+  count: (n: number, of: number, placesDone = 0, places = 0) =>
+    `${num(n)} of ${num(of)} ${of === 1 ? "planting is" : "plantings are"} marked as in the ground${places ? `, and ${num(placesDone)} of ${num(places)} ${places === 1 ? "place is" : "places are"} marked as done` : ""}.`,
 } as const;
 
 function Tick({ item, spot, on, inDay, yes }: { item: Item; spot?: number; on: boolean; inDay: boolean; yes: string }) {
@@ -71,7 +73,7 @@ export default function MarkPlanted() {
         {MARK.lead}
       </p>
       <p className="m-0 mt-2 font-medium" role="status">
-        {whole ? MARK.allDone : MARK.count(done + placesDone, plants.length + places.length)}
+        {whole ? MARK.allDone : MARK.count(done, plants.length, placesDone, places.length)}
       </p>
       {!whole ? (
         <div className="wr-btnrow">

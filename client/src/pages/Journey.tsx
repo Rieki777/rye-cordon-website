@@ -37,18 +37,18 @@ const slideInLeft = {
 const BG_IMAGE = "/images/bg/journey.webp";
 
 /* Official org icons */
-const HEART_LOGO = "/storage/multiplayer/legacy/QMRFftMcDTGauKFC.jpg";
-const SEEDS_ICON = "/storage/multiplayer/legacy/pfLHdeoqhwFlZTQS.png";
-const HYPHA_ICON = "/storage/multiplayer/legacy/QaCSHGUgdkQrNwdk.jpg";
+const HEART_LOGO = "/images/legacy/heart-logo-96.webp";
+const SEEDS_ICON = "/images/legacy/seeds-icon-96.webp";
+const HYPHA_ICON = "/images/legacy/hypha-icon-96.webp";
 const REGENCIVICS_ICON = "/images/logo-regencivics.webp";
 
-/* SEEDS concept art */
+/* SEEDS concept art: a small square for the grid, the picture itself for the full-screen view (the two largest are held here at 1280 wide) */
 const SEEDS_ART = [
-  { src: "/storage/multiplayer/legacy/RDkAhLQDZBrUQpuk.jpg", alt: "SEEDS Forest Logo" },
-  { src: "/storage/multiplayer/legacy/VehvzGPGLJKWyUxX.jpg", alt: "SEEDS Village Concept" },
-  { src: "/storage/multiplayer/legacy/LaGaarzvjhAPrdwr.jpg", alt: "SEEDS Landscape Vision" },
-  { src: "/storage/multiplayer/legacy/prwSTqZyuBaIUqyc.jpg", alt: "SEEDS Emerald Baya" },
-  { src: "/storage/multiplayer/legacy/bQqjjojzxCSPyKos.jpg", alt: "SEEDS Bamboo Architecture" },
+  { src: "/storage/multiplayer/legacy/RDkAhLQDZBrUQpuk.jpg", thumb: "/images/legacy/RDkAhLQDZBrUQpuk-480.webp", alt: "SEEDS Forest Logo" },
+  { src: "/storage/multiplayer/legacy/VehvzGPGLJKWyUxX.jpg", thumb: "/images/legacy/VehvzGPGLJKWyUxX-480.webp", alt: "SEEDS Village Concept" },
+  { src: "/storage/multiplayer/legacy/LaGaarzvjhAPrdwr.jpg", thumb: "/images/legacy/LaGaarzvjhAPrdwr-480.webp", alt: "SEEDS Landscape Vision" },
+  { src: "/images/legacy/prwSTqZyuBaIUqyc-1280.webp", thumb: "/images/legacy/prwSTqZyuBaIUqyc-480.webp", alt: "SEEDS Emerald Baya" },
+  { src: "/images/legacy/bQqjjojzxCSPyKos-1280.webp", thumb: "/images/legacy/bQqjjojzxCSPyKos-480.webp", alt: "SEEDS Bamboo Architecture" },
 ];
 
 /* The original deep-dive PDFs were lost with the Manus CDN. Until they're
@@ -348,7 +348,9 @@ export default function Journey() {
                               aria-label={`View ${art.alt} full screen`}
                             >
                               <img
-                                src={art.src}
+                                src={art.thumb}
+                                width={480}
+                                height={480}
                                 alt={art.alt}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                                 loading="lazy"
@@ -408,7 +410,7 @@ export default function Journey() {
               {/* Featured video */}
               <div className="md:col-span-2">
                 <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <YouTubeFacade id={youtubeVideos[0].id} title={youtubeVideos[0].title} />
+                  <YouTubeFacade id={youtubeVideos[0].id} title={youtubeVideos[0].title} hd />
                 </div>
                 <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[0].title}</p>
               </div>
@@ -416,7 +418,7 @@ export default function Journey() {
               {/* Documentary teaser - second prominent video */}
               <div className="md:col-span-2">
                 <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <YouTubeFacade id={youtubeVideos[1].id} title={youtubeVideos[1].title} />
+                  <YouTubeFacade id={youtubeVideos[1].id} title={youtubeVideos[1].title} hd />
                 </div>
                 <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[1].title}</p>
                 <p className="text-center mt-1 text-foreground/65">Documentary teaser from the dStudio DAO</p>

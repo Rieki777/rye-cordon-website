@@ -390,7 +390,7 @@ describe("the copy rules", () => {
   });
 
   it("says plainly that reminding stores nothing on the server and sends nothing", () => {
-    expect(TODAY.remindHint).toMatch(/this device only/);
+    expect(TODAY.remindHint).toMatch(/only in this browser/);
     expect(TODAY.remindHint).toMatch(/Nothing is sent/);
   });
 

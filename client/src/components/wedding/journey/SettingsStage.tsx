@@ -25,7 +25,7 @@ import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { LandLoveStory } from "@/components/wedding/love/LandLoveStory";
 import SettlementCard from "@/components/wedding/settlement/SettlementCard";
 import { linkFor, useWedding } from "@/components/wedding/store";
-import { LAND_COPY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
+import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
 import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
 import { stagesFor } from "@shared/wedding/stages";
 import { crownLine, who, unwed } from "@shared/wedding/terms";
@@ -261,7 +261,7 @@ export default function SettingsStage() {
   const confirmBox = (kind: Kind) =>
     confirming === kind ? (
       <Notice tone="ask" title="Replace this link">
-        <p className="m-0">The old link stops working at once. {kind === "me" ? "You will be moved to the new one, and any other phone of yours will need it." : "Anyone who has it will need the new one."}</p>
+        <p className="m-0">The old link stops working at once. {kind === "me" ? "You will be moved to the new one, and any other phone or computer of yours will need it." : "Anyone who has it will need the new one."}</p>
         <ButtonRow className="mt-2">
           <Button onClick={() => void rotate(kind)}>Replace it</Button>
           <Button variant="quiet" onClick={() => setConfirming(null)}>
@@ -417,7 +417,7 @@ export default function SettingsStage() {
       )}
 
       <Card className="mt-4">
-        <h2 className="m-0 text-[1.3rem] font-medium">My email</h2>
+        <h2 className="m-0 text-[1.3rem] font-medium">Your email</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -427,8 +427,8 @@ export default function SettingsStage() {
           }}
         >
           <Field
-            label="My email for signing back in"
-            hint="So you can get back in from another phone. Only you see it. Leave it empty to remove it."
+            label="Your email for signing back in"
+            hint="So you can get back in from another phone or computer. Only you see it. Leave it empty to remove it."
             type="email"
             autoComplete="email"
             inputMode="email"
@@ -437,7 +437,7 @@ export default function SettingsStage() {
           />
           <ButtonRow className="mt-2">
             <Button type="submit" variant="outline" disabled={email === null}>
-              Save my email
+              Save this email
             </Button>
           </ButtonRow>
         </form>
@@ -450,13 +450,13 @@ export default function SettingsStage() {
           <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
         ) : all ? (
           <>
-            {linkCard("me", isLand ? LAND_COPY.mine : "My private link", isLand ? LAND_COPY.meNote : unwed(plan, "Keep it like a house key. It opens your wedding as you."), all.me)}
+            {linkCard("me", isLand ? LAND_COPY.mine : "Your private link", isLand ? LAND_COPY.meNote : unwed(plan, "Keep it like a house key. It opens your wedding as you."), all.me)}
             {linkCard(
               "invite",
               isLand ? LAND_COPY.inviteTitle : "Invitation for your beloved",
               isLand ? LAND_COPY.inviteNote : "Not used yet. The first person to open it becomes your beloved.",
               all.invite,
-              isLand ? LAND_COPY.inviteShare : "Come and plan our wedding with me.",
+              isLand ? LAND_COPY.inviteShare : plan.couple.together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me.",
             )}
             {linkCard(
               "elder",
@@ -472,7 +472,7 @@ export default function SettingsStage() {
                 checked={hasGuest}
                 onChange={(e) => void act({ step: "guestLink.set", on: e.target.checked })}
               />
-              {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, "Come and choose a tree for our wedding.") : null}
+              {hasGuest ? linkCard("guest", "Open guest link", "Send it to your whole circle.", all.guest, unwed(plan, "Come and choose a tree for our wedding.")) : null}
             </div>
             )}
           </>

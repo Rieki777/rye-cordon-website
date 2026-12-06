@@ -209,15 +209,15 @@ export const STARTERS: Starter[] = [
     name: "A full hectare",
     line: "The books' own layout: a family tree, a living fence, a forest, a pond, bees, a gazebo and a bath house.",
     ...frameOf("hectare", 10000, 150 / 110),
-    size: "About a hectare (2.5 acres), a soft oblong",
+    size: "A hectare (2.47 acres), a soft oblong",
     itemsFor: books,
   },
   {
     id: "bare",
     name: "Bare land",
-    line: "A hectare with nothing on it yet. I will draw it myself.",
+    line: "A hectare with nothing on it yet, for you to draw.",
     ...frameOf("bare", 10000, 150 / 110),
-    size: "About a hectare (2.5 acres), a soft oblong, empty",
+    size: "A hectare (2.47 acres), a soft oblong, empty",
     itemsFor: () => [],
   },
 ];

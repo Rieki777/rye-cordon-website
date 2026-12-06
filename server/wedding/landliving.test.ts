@@ -124,7 +124,7 @@ describe("living on a land design with no planting day", () => {
   it("is called Living on it and counts the design as it is, with nothing in the ground yet", () => {
     const t = text(page());
     expect(t).toContain(LAND_COPY.living.title);
-    expect(t).toMatch(/\d+ plantings in the design\. None is in the ground yet\./);
+    expect(t).toMatch(/\d+ plantings[^.]* in the design\. None is in the ground yet\./);
     expect(t).toContain(LAND_COPY.livingAlone.now);
     expect(t).toContain(LAND_COPY.livingAlone.every);
   });
@@ -150,7 +150,7 @@ describe("living on a land design with no planting day", () => {
       alone(d);
       d.plan.items.find((i) => i.id === "i010")!.growing = "ground";
     });
-    expect(text(html)).toMatch(/\d+ plantings in the design\. 1 is in the ground\./);
+    expect(text(html)).toMatch(/\d+ plantings[^.]* in the design\. 1 planting is in the ground\./);
     expect(text(html)).toContain("in the ground");
   });
 
@@ -159,7 +159,7 @@ describe("living on a land design with no planting day", () => {
   });
 
   it("keeps the planting day wording once one is called", () => {
-    expect(text(page("partner", called))).toMatch(/plantings wait for the planting day/);
+    expect(text(page("partner", called))).toMatch(/plantings[^.]* wait for the planting day/);
   });
 
   it("counts in the ground for a land design from both the day and the mark, and for a wedding from the day only", () => {

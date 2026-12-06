@@ -35,6 +35,20 @@ function useStageTitle() {
   useTitle(`${thing}${part} · ${whose}`);
 }
 
+/**
+ * While a stage's own code is on its way (seconds on a slow phone), a calm
+ * line says so instead of an empty page under the tabs. It carries the
+ * data-opening mark the other waiting screens carry (Shell.tsx, Enter.tsx),
+ * so a check waits it out, and no heading, so it is never taken for the stage.
+ */
+function StageOpening() {
+  return (
+    <div className="min-h-[60vh] pt-6" role="status" data-opening>
+      <p className="wr-hint m-0">Opening this page. One moment.</p>
+    </div>
+  );
+}
+
 export function StageHost() {
   const { stage } = useStage();
   const View = STAGE_VIEW[stage];
@@ -66,7 +80,7 @@ export function StageHost() {
       {/* lane NUDGE: a partner back after a day or more away meets Today above the stage, never in front of it */}
       <TodayReturn />
       <ErrorBoundary resetKey={stage}>
-        <Suspense fallback={<div className="min-h-[60vh]" />}>
+        <Suspense fallback={<StageOpening />}>
           <View />
         </Suspense>
       </ErrorBoundary>

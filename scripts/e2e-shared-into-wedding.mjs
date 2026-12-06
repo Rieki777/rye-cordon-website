@@ -24,8 +24,8 @@ async function sharedLand() {
   const { ctx, page } = await person(DESK, "shared-land");
   await page.goto(`${BASE}/w/new?way=land`);
   await page.getByLabel(/call this land/i).fill("An orchard field");
-  await beginReady(page, /^Begin my design/);
-  await press(page, page.getByRole("button", { name: /^Begin my design/ }));
+  await beginReady(page, /^Begin your design/);
+  await press(page, page.getByRole("button", { name: /^Begin your design/ }));
   await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(page);
   await keepLink(page, 15000);

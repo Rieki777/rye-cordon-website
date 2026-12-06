@@ -148,9 +148,9 @@ export function countSentence(c: { day: number; later: number; fence: number }):
     return c.later > 0 ? `Nothing is set for the morning yet. ${plural(c.later, "plant")} wait for a later season.` : "Nothing is set for the morning yet.";
   }
   let s = `${plural(c.day, "plant")} ${c.day === 1 ? "goes" : "go"} into the ground on the morning`;
-  if (c.fence > 0) s += `, ${c.fence} of them along the fence`;
+  if (c.fence > 0) s += `, ${num(c.fence)} of them along the fence`;
   s += ".";
-  if (c.later > 0) s += ` ${c.later} more ${c.later === 1 ? "waits" : "wait"} for a later season.`;
+  if (c.later > 0) s += ` ${num(c.later)} more ${c.later === 1 ? "waits" : "wait"} for a later season.`;
   return s;
 }
 
@@ -173,6 +173,40 @@ export function groupLater(items: Item[]): Round[] {
     if (ROLE_KIND[it.role] === "plant") g.plants += it.qty;
   }
   return Array.from(groups.values());
+}
+
+/** "3 plantings", "3 plantings and 2 places", "2 places and 1 other thing": a creek or an owl box is a place, never a planting. */
+export function kindsWords(items: Pick<Item, "role">[], plantsAside?: number): string {
+  const plantings = items.filter((i) => ROLE_KIND[i.role] === "plant").length;
+  const places = items.filter((i) => ROLE_KIND[i.role] === "place").length;
+  const others = items.length - plantings - places;
+  const parts: string[] = [];
+  if (plantings) parts.push(plantsAside !== undefined ? `${plural(plantings, "planting")} (${plural(plantsAside, "plant")})` : plural(plantings, "planting"));
+  if (places) parts.push(plural(places, "place"));
+  if (others) parts.push(plural(others, parts.length ? "other thing" : "thing"));
+  if (!parts.length) return plural(0, "planting");
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * What a later round holds, counting only plants as plants: "3 plantings (40
+ * plants)", "1 planting (6 plants) and 5 places".
+ */
+export const roundWords = (g: Round): string => kindsWords(g.items, g.plants);
+
+/**
+ * How much of the day is in the ground, plantings and places told apart:
+ * "3 plantings are in the ground", "3 plantings are in the ground and 1 place
+ * is done", or "" when nothing is yet.
+ */
+export function groundWords(items: Pick<Item, "id" | "role">[], ground: Set<string>): string {
+  const inGround = items.filter((i) => ground.has(i.id));
+  const plantings = inGround.filter((i) => ROLE_KIND[i.role] === "plant").length;
+  const places = inGround.length - plantings;
+  const parts: string[] = [];
+  if (plantings) parts.push(`${plural(plantings, "planting")} ${plantings === 1 ? "is" : "are"} in the ground`);
+  if (places) parts.push(`${plural(places, "place")} ${places === 1 ? "is" : "are"} done`);
+  return parts.join(" and ");
 }
 
 /**

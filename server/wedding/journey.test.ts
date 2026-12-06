@@ -126,7 +126,7 @@ describe("the shell and its fallbacks", () => {
   });
   it("explains how to get back in", () => {
     const html = renderToStaticMarkup(h(Router, { ssrPath: "/w" } as never, h(EnterHelp, { trouble: "closed" })));
-    expect(html).toContain("Send me a sign-in link");
+    expect(html).toContain("Send a sign-in link");
     expect(html).toContain("Go to Space of Love");
   });
 });
@@ -243,9 +243,9 @@ describe("Space of Love, the app's home", () => {
     expect(html).toMatch(/href="\/w\/new\?way=land"/);
     for (const w of SPACE.ways) expect(html).toContain(w.title);
     expect(SPACE.ways.map((w) => w.title)).toEqual([
-      "We are planning our wedding",
-      "We are already together, and ready to marry a land",
-      "I am designing a piece of land",
+      "Planning a wedding",
+      "Already together, and ready to marry a land",
+      "Designing a piece of land",
     ]);
     expect(SPACE.ways[2].text).toContain("One person can begin alone");
   });
@@ -382,7 +382,7 @@ describe("the stages of a land design", () => {
   });
   it("shows settings only what applies: links, email, download, delete", () => {
     const html = held_(landView(), "settings", h(SettingsStage));
-    expect(html).toContain("My email");
+    expect(html).toContain("Your email");
     expect(html).toContain("The links");
     expect(html).toContain("Download everything");
     expect(html).toContain("Delete everything");
@@ -443,9 +443,9 @@ describe("the place stage asks where the land is", () => {
   const html = stage(h(PlaceStage), "place");
   it("offers the three ways in, above the fields, and says only a rounded spot is kept", () => {
     expect(html).toContain("Where is your land?");
-    expect(html).toContain("Use where I am now");
+    expect(html).toContain("Use where you are now");
     expect(html).toContain("Paste a map link or coordinates");
-    expect(html).toContain("I would rather choose by hand");
+    expect(html).toContain("Choose by hand");
     expect(html).toContain("Only a rounded spot, about ten kilometers wide, is kept");
     expect(html.indexOf("Where is your land?")).toBeLessThan(html.indexOf("Which half of the world"));
     expect(html.indexOf("Where is your land?")).toBeLessThan(html.indexOf("We have land"));
@@ -453,7 +453,7 @@ describe("the place stage asks where the land is", () => {
   it("is a named section with its own heading, and the buttons are real buttons", () => {
     expect(html).toMatch(/<section[^>]*aria-labelledby="where-land"/);
     expect(html).toMatch(/<h2[^>]*id="where-land"/);
-    expect(html).toMatch(/<button[^>]*>Use where I am now<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Use where you are now<\/button>/);
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>Paste a map link or coordinates<\/button>/);
   });
   it("explains in the sample that the sample cannot look a place up", () => {
@@ -555,12 +555,12 @@ describe("the facts card", () => {
 
   it("offers one unticked box to read the slope at the exact spot, and says the spot is not kept", () => {
     const box = held_(landView(), "place", h(PlaceStage));
-    expect(box).toContain("Also read how the ground slopes right where I am");
+    expect(box).toContain("Also read how the ground slopes where you are");
     expect(box).toMatch(/<input[^>]*type="checkbox"(?![^>]*checked)[^>]*>/);
     expect(box).toContain("The exact spot is sent once to work that out and is not kept, only the slope is.");
-    expect(box).toContain("Use where I am now");
+    expect(box).toContain("Use where you are now");
     expect(box).toContain("Paste a map link or coordinates");
-    expect(box).toContain("I would rather choose by hand");
+    expect(box).toContain("Choose by hand");
   });
 
   it("shows the sun here: where it rises and sets, and a ten meter tree's shadow", () => {
@@ -771,13 +771,13 @@ describe("going back to a place", () => {
       "wedding",
     );
     const html = held_(view, "place", h(PlaceStage));
-    expect(html).toContain("When we go back");
+    expect(html).toContain("When you go back");
     expect(html).toContain("March 14, 2026");
     expect(html).toContain("Frost on the grass.");
     expect(html).toContain("The day we both knew");
     expect(html).toContain("Change the day");
     expect(html).toContain("Clear the day");
-    expect(html).toContain("We went back");
+    expect(html).toContain("Add a visit");
     expect(html).toMatch(/aria-label="Remove the visit to [^"]+ on March 14, 2026"/);
     expect(html).toContain("What the books say");
     expect(html).toContain("Book 6, The Book of Kin");
@@ -786,15 +786,15 @@ describe("going back to a place", () => {
   it("offers the day of knowing when there is none yet, and no visits list", () => {
     const html = held_(landWith([addPlace], "wedding"), "place", h(PlaceStage));
     expect(html).toContain("No visits kept yet");
-    expect(count(html, /The day we both knew/g)).toBe(1);
+    expect(count(html, /Add the day you both knew/g)).toBe(1);
     expect(html).not.toContain("Clear the day");
   });
 
   it("speaks for one person or a household in a land design, with no both and no wedding", () => {
     const view = landWith([addPlace, { step: "place.visit", id: PLACE, date: "2026-03-14" }, { step: "place.update", id: PLACE, knewOn: "2026-03-14" }, { step: "place.choose", id: PLACE }]);
     const html = held_(view, "place", h(PlaceStage));
-    expect(html).toContain("When I go back");
-    expect(html).toContain("I went back");
+    expect(html).toContain("When you go back");
+    expect(html).toContain("Add a visit");
     expect(html).toContain("The day I knew");
     expect(html).toContain("Walk it before you draw it");
     expect(html).not.toMatch(/\bboth\b/i);
