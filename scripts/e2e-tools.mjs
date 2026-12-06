@@ -794,9 +794,10 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await moreTool(page, "A note");
       const z = await zoomTo(page);
       const spot = await roomiest(page, v0.plan);
-      // each at least 50 px across on the screen, and never smaller than the land draws a place; the room must hold the
-      // quiet corner's side and a meter more (its pointer area and the bare land past it) each way from the spot
-      const side = Math.max(Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02, 50 / z);
+      // each at least 64 px across on the screen (so its 44 px target adds nothing past its edge, and the bare land beside
+      // it stays well inside 24 px of a click in it), and never smaller than the land draws a place; the room must hold
+      // the quiet corner's side and a meter more (its pointer area and the bare land past it) each way from the spot
+      const side = Math.max(Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02, 64 / z);
       must(spot.r >= side + 1, `the roomiest spot is ${spot.r.toFixed(1)} m clear, too little for two named areas of ${side.toFixed(1)} m side by side`);
       const ca = { x: spot.x - side / 2, y: spot.y };
       const cb = { x: spot.x + side / 2, y: spot.y };
@@ -833,10 +834,13 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const Q = await onScreen(page, { x: spot.x + 8 / pxm, y: spot.y });
       const P2 = await onScreen(page, { x: farEdge - 5 / pxm, y: spot.y });
       const Q2 = await onScreen(page, { x: ca.x - side / 2 + 5 / pxm, y: spot.y });
+      const gaps = [];
       for (const [what, a, b] of [["across where they meet", P, Q], ["from bare land into the quiet corner", P2, Q2]]) {
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         must(d >= 6 && d <= 24, `the moved click ${what} is ${d.toFixed(1)} px off its press, not 6 to 24`);
+        gaps.push(`${d.toFixed(1)} px ${what}`);
       }
+      console.log(`      (each click moved ${gaps.join(", ")}; a touch screen moves one at most 14, the map reads the press up to 24)`);
       if (!(await bareAt(page, P2, 3))) {
         const what = await page.evaluate((q) => [-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dy) => [...new Set(document.elementsFromPoint(q.x + dx, q.y + dy).map((el) => el.closest("[data-hit]")?.getAttribute("data-hit")).filter(Boolean))].join("+"))), P2);
         throw new Error(`the land beyond the quiet corner is not bare: under it ${JSON.stringify(what)}; the quiet corner is ${A.id}, its target's far edge at ${farEdge.toFixed(2)} m, the spot ${fmt(spot)} with ${spot.r.toFixed(1)} m clear, ${pxm.toFixed(1)} px per meter`);
@@ -887,7 +891,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     }
   });
 
-  await check(`tools ${tag}: a mouse pressed on a thing, slid more than 24 px and let go on a thing plants a child's tree where it was let go (with a mouse, at zoom 1)`, page, async () => {
+  await check(`tools ${tag}: a mouse pressed on a thing, slid more than 24 px and let go on the same thing plants a child's tree where it was let go (with a mouse, at zoom 1)`, page, async () => {
     if (page.__phone) {
       console.log("      (with a mouse only: on a phone a finger that slides is a pan or nothing, never a click)");
       return;
@@ -917,17 +921,27 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const am = await onLandAt(page, a);
       const bm = await onLandAt(page, b);
       const apart = Math.hypot(am.x - bm.x, am.y - bm.y);
-      // not a pass by chance: the release is on a tap target, and that thing's middle is not where it was let go
-      const atB = await page.evaluate((q) => document.elementsFromPoint(q.x, q.y).map((el) => el.closest("[data-hit]")?.getAttribute("data-hit")).find(Boolean) ?? null, b);
-      must(atB, "the mouse is let go on bare land, not on a thing");
-      const thing = (await itemsOf(ctx, sid)).find((i) => i.id === atB);
-      must(!thing?.at || !near(thing.at, bm, apart / 4), `the thing let go on (${atB}) has its middle where the mouse was let go`);
-      await page.mouse.move(a.x, a.y);
-      await page.mouse.down();
-      await page.mouse.move(b.x, b.y, { steps: 6 });
-      await page.mouse.up();
+      // the press, the release and the click all on the open ground's own tap target, at two points of it 40 px apart: at
+      // zoom 1 other things' 44 px targets may lie over it on the screen, so the events go to its element itself, which is
+      // what a mouse pressed, slid and let go on that one thing sends; both points inside its drawn shape, and its middle
+      // not where it is let go (else a tree at its middle would pass for one at the release)
+      const ok = await mapSvg(page).evaluate((e, { id, a, b }) => {
+        const el = [...e.querySelector(`[data-hit="${id}"]`).children].find((c) => c.getAttribute("pointer-events") === "all");
+        const inFill = (q) => el.isPointInFill(new DOMPoint(q.x, q.y).matrixTransform(el.getScreenCTM().inverse()));
+        return inFill(a) && inFill(b);
+      }, { id: zone.id, a, b });
+      must(ok, "the two points are not both inside the open ground");
+      must(!near(zone.at, bm, apart / 4), "the open ground's middle is where the mouse is let go");
+      await page.evaluate(({ id, a, b }) => {
+        const el = [...document.querySelector(`[data-hit="${id}"]`).children].find((c) => c.getAttribute("pointer-events") === "all");
+        const m = (q, extra = {}) => ({ bubbles: true, cancelable: true, composed: true, clientX: q.x, clientY: q.y, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, ...extra });
+        el.dispatchEvent(new PointerEvent("pointerdown", m(a)));
+        el.dispatchEvent(new PointerEvent("pointermove", m(b)));
+        el.dispatchEvent(new PointerEvent("pointerup", m(b)));
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, clientX: b.x, clientY: b.y, button: 0, detail: 1 }));
+      }, { id: zone.id, a, b });
       const [it] = await newItems(ctx, sid, known, 1, `a child's tree from a mouse slid 40 px (the line says "${await said(page)}")`);
-      must(near(it.at, bm, apart / 4), `pressed at ${fmt(am)}, let go at ${fmt(bm)} on ${atB}: the child's tree stands at ${fmt(it.at)}`);
+      must(near(it.at, bm, apart / 4), `pressed at ${fmt(am)}, let go at ${fmt(bm)} on the open ground: the child's tree stands at ${fmt(it.at)}`);
       await done(page);
     } finally {
       await putBack(ctx, sid, before);
