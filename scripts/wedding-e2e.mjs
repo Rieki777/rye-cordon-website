@@ -42,7 +42,7 @@ import {
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, slideOnMap, frameState, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
-  refuseLiveWrites, detailSheet,
+  refuseLiveWrites, detailSheet, codeSettled,
 } from "./e2e-kit.mjs";
 import { checkTools } from "./e2e-tools.mjs";
 import { boundaryChecks } from "./e2e-boundary.mjs";
@@ -120,6 +120,27 @@ async function sample(opts, label) {
       must(!page.__errors.length, `console errors: ${page.__errors.join(" | ").slice(0, 400)}`);
       if (page.__phone) await noSideways(page);
       await axeScan(page, path, width);
+    });
+  }
+  // the design stage's code holds the partners' own words, so only a partner's page ever fetches it
+  for (const [path, who, ahead] of [
+    ["day?as=household", "household", ["FestivitiesStage", "LivingStage"]],
+    ["elders?as=elder", "elder", []],
+  ]) {
+    await check(`sample ${who}: the page never fetches the design stage's code`, page, async () => {
+      const { page: hh } = await person(opts, `sample-${label}-${who}-code`);
+      await hh.goto(`${BASE}/games/wedding/sample/${path}`);
+      await ready(hh);
+      if (ahead.length) {
+        // a household's day sits between the festivities and the living map: once both are fetched ahead, the fetching ahead is over
+        await codeSettled(hh, ahead);
+      } else {
+        // an elder has one stage and nothing next to fetch: an idle moment asked for after the page's own has passed
+        await hh.evaluate(() => new Promise((r) => (window.requestIdleCallback ?? setTimeout)(() => r())));
+        await codeSettled(hh, ["EldersStage"]);
+      }
+      must(!hh.__code.asked.includes("DesignStage"), `the ${who}'s page fetched the design stage's code (asked: ${[...new Set(hh.__code.asked)].join(", ")})`);
+      await hh.context().close();
     });
   }
   if (page.__phone) {
@@ -298,6 +319,11 @@ async function weddingX() {
     const inv = await text(h1);
     must(!/warm bread|Grandma Marta/.test(inv), "the invitation shows the other household");
     must((await h1.content()).indexOf("warm bread") < 0, "the other praise is somewhere in the page source");
+  });
+  await check("invitations: household one's pages never fetch the design stage's code", h1, async () => {
+    // invitation, then circle, then invitation again: by now the circle and the festivities have been fetched ahead
+    await codeSettled(h1, ["CircleStage", "FestivitiesStage"]);
+    must(!h1.__code.asked.includes("DesignStage"), `household one's page fetched the design stage's code (asked: ${[...new Set(h1.__code.asked)].join(", ")})`);
   });
   await check("invitations: household two sees its own praise and never the other's", h2, async () => {
     await open(h2, links.h2);

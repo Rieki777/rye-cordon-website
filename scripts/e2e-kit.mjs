@@ -361,10 +361,30 @@ export async function person(opts, tag) {
   // a Content-Security-Policy refusal is a real break in the app, even with bypassCSP on the context (which only lets axe run)
   page.__csp = [];
   page.on("console", (m) => { if (/Refused to execute/i.test(m.text())) page.__csp.push(m.text().slice(0, 200)); });
+  // every chunk of the app's code this page asked for, by name (DesignStage for assets/DesignStage-<hash>.js), and those still on the way
+  page.__code = { asked: [], open: new Set() };
+  page.on("request", (r) => {
+    const m = r.url().match(/\/assets\/([A-Za-z]+)-[\w-]+\.js$/);
+    if (!m) return;
+    page.__code.asked.push(m[1]);
+    page.__code.open.add(r);
+  });
+  const codeDone = (r) => page.__code.open.delete(r);
+  page.on("requestfinished", codeDone);
+  page.on("requestfailed", codeDone);
   page.__tag = tag;
   page.__phone = !!opts.isMobile;
   opened.push(ctx);
   return { ctx, page };
+}
+
+/**
+ * Wait until this page has asked for the code of each stage in `names` (the
+ * ones the app fetches ahead once a stage is up) and none of its code is still
+ * on the way, so what it asked for alongside them has been asked for too.
+ */
+export async function codeSettled(page, names, ms = 30000) {
+  await until(() => names.every((n) => page.__code.asked.includes(n)) && page.__code.open.size === 0, ms, `the code of ${names.join(" and ")} (asked so far: ${[...new Set(page.__code.asked)].join(", ")})`);
 }
 
 /** click on a desktop, tap on a phone */

@@ -63,11 +63,12 @@ export function StageHost() {
   useEffect(() => {
     if (!sample && sid) rememberPage(sid, view.role, view.plan.kind === "land");
   }, [sample, sid, view.role, view.plan.kind]);
-  // once this stage is up, fetch the ones most likely to come next, when the phone is idle
+  // once this stage is up, fetch the ones most likely to come next, when the phone is idle; only stages this person
+  // has: the design stage's code holds the partners' own words, so a household, a guest or an elder never fetches it
   useEffect(() => {
     const list = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay).map((s) => s.id);
     const at = list.indexOf(stage);
-    const next = [list[at + 1], list[at - 1], "design" as const].filter((id): id is (typeof list)[number] => !!id && id !== stage);
+    const next = [list[at + 1], list[at - 1], "design" as const].filter((id): id is (typeof list)[number] => !!id && id !== stage && list.includes(id));
     const run = () => next.forEach((id) => preloadStage(id));
     const idle = (window as { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
     const t = idle ? idle(run) : window.setTimeout(run, 400);
