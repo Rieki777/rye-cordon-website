@@ -1,6 +1,6 @@
 /*
  * The food forest: 27 watercolor plants, three for each of the nine layers.
- * Sprites live in one atlas (/images/plants/food-forest-v2.webp, 1024 wide;
+ * Sprites live in one atlas (/images/plants/food-forest-v2.avif, WebP beside it, 1024 wide;
  * food-forest-v2-sm.webp is the same atlas at 5/8 scale for phones).
  * rect = [x, y, w, h] in the full atlas. h = display height in CSS px on a
  * wide screen. ground = how far down the sprite the soil line sits (0..1),
