@@ -991,6 +991,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const offer = docs.circle.offers.find((o) => o.id === step.id);
       if (!offer) throw new StepError("not-found", "offer");
       const item = itemOrThrow(step.itemId);
+      // R-21: an offer placed on a thing becomes a claim on it, and a healing whole is never claimed
+      if (item.role === "healing") throw new StepError("not-allowed", "healing-whole");
       if (offer.placedItemId) throw new StepError("taken", "offer is placed");
       if (claimsFull(docs.circle.claims, true)) throw new StepError("full", "claims");
       if (leftOf(item, docs.circle.claims) < 1) throw new StepError("taken", "qty");

@@ -348,6 +348,9 @@ describe("R-21: a healing whole is never a gift (made together on the day)", () 
     expect(refused(() => run(old, { step: "claim.add", itemId: it.id, qty: 1, name: "Ana" }, GUEST))).toBe(true);
     // a step that leaves an old open one as it was is not refused for it
     expect(run(old, { step: "plan.name", name: "Hill Farm" } as never, PA).docs.plan.items.find((i) => i.id === it.id)!.gift.open).toBe(true);
+    // an offer a guest made cannot be placed on it either: placing an offer makes a claim
+    const offered = run(d1, { step: "offer.add", name: "Ana", text: "I could bring a spade" } as never, GUEST);
+    expect(refused(() => run(offered.docs, { step: "offer.place", id: offered.id, itemId: it.id } as never, PA))).toBe(true);
     const opened = run(d1, { step: "gifts.openFirst" }, PA).docs;
     expect(opened.plan.items.find((i) => i.id === it.id)!.gift.open).toBe(false);
   });
