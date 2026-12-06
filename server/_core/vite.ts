@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { caseRedirectTarget, isRealPage, isWeddingPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
+import { caseRedirectTarget, isPrivatePage, isRealPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -97,7 +97,7 @@ export function serveStatic(app: Express) {
       return;
     }
     const real = isRealPage(pathname, lookups);
-    const wedding = real && isWeddingPage(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
+    const wedding = real && isPrivatePage(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
     if (!real) res.status(404);
     res.set("Cache-Control", "no-cache");
     if (wedding) res.set(WEDDING_PAGE_HEADERS);

@@ -89,6 +89,15 @@ export function weddingHead(html: string): string {
 
 export { isWeddingPage };
 
+/**
+ * A page that is private to one person and is never indexed, cached or shared on: a
+ * private Space of Love page, and Rye's voice inbox (robots.txt keeps crawlers
+ * away from it, but a link to it would still be followed, and it answered with a canonical).
+ */
+export function isPrivatePage(pathname: string): boolean {
+  return isWeddingPage(pathname) || pathname === "/inbox";
+}
+
 /** The apex URL a www host should be sent to, or null when no redirect is needed. */
 export function wwwRedirectTarget(host: string | undefined, originalUrl: string, proto = "https"): string | null {
   if (!host) return null;

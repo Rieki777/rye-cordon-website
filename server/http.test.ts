@@ -9,6 +9,7 @@ import {
   staticCacheControl,
   wwwRedirectTarget,
   caseRedirectTarget,
+  isPrivatePage,
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
@@ -256,5 +257,18 @@ describe("a capital letter in a fixed route", () => {
     expect(to("/Nonsense")).toBeNull();
     expect(to("//evil.example")).toBeNull();
     expect(to("/Inbox/../x")).toBeNull();
+  });
+});
+
+describe("the voice inbox is private like a private Space of Love page", () => {
+  it("is marked private, so it carries noindex and no canonical", () => {
+    expect(isPrivatePage("/inbox")).toBe(true);
+    expect(isPrivatePage("/w/abc")).toBe(true);
+    expect(isPrivatePage("/blog")).toBe(false);
+    const html = injectMeta(readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8"), metaFor("/inbox"));
+    expect(html).toContain('rel="canonical"');
+    const priv = weddingHead(html);
+    expect(priv).not.toContain('rel="canonical"');
+    expect(priv).toContain("noindex");
   });
 });
