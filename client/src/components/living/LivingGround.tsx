@@ -233,7 +233,12 @@ export default function LivingGround({
         atlasReady = true;
         kick();
       };
-      atlas.src = small ? "/images/plants/food-forest-v2-sm.webp" : "/images/plants/food-forest-v2.webp";
+      // AVIF is about 40% smaller than the WebP with the same sprites; a browser that cannot read it gets the WebP
+      const sheet = small ? "/images/plants/food-forest-v2-sm" : "/images/plants/food-forest-v2";
+      atlas.onerror = () => {
+        if (atlas && atlas.src.endsWith(".avif")) atlas.src = `${sheet}.webp`;
+      };
+      atlas.src = `${sheet}.avif`;
     };
     // the village sheet loads when someone builds, or when a saved village comes back
     let villageImg: HTMLImageElement | null = null;
@@ -462,7 +467,7 @@ export default function LivingGround({
       if (skyArmed) return;
       skyArmed = true;
       const img = new Image();
-      img.src = "/images/plants/airships.webp";
+      img.src = "/images/plants/airships.avif"; // the CSS asks for the same file (AVIF where it can be read), so this warms the cache for it
     };
     let launches = 0;
     const launch = (x0: number, y0: number, chosen?: Ship, quiet = false) => {
