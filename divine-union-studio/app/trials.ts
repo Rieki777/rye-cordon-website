@@ -412,7 +412,9 @@ export const trialSpec: JobSpec = {
 const PICK: Record<string, ComparePick> = { a: "a", b: "b", s: "same", n: "neither" };
 const PICKED: Record<ComparePick, string> = { a: "A better", b: "B better", same: "Same", neither: "Neither" };
 
-export const isCompareButton = (data: string): boolean => data.startsWith("c:");
+// Only a compare card's c:<gate>:<a|b|s|n>. A clarifying answer (c:<order>:<q>:<answer>, stations/10-plan/clarify.ts)
+// shares the c: prefix and must fall through to the review station.
+export const isCompareButton = (data: string): boolean => /^c:[0-9A-Za-z]{1,40}:[absn]$/.test(data);
 
 /** A compare card's button, through decideGate. Then one line says which was which, and Rye's reply to it is the note. */
 export async function onCompareButton(ctx: Ctx, callbackId: string, data: string): Promise<void> {
