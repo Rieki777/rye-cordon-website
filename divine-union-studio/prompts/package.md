@@ -14,9 +14,10 @@ write inside the limits the first time.
    everything.
 2. Lessons from Rye's earlier edits to titles and captions in this lane, for
    all platforms and for each one.
-3. The piece: its intent, format, length, what is said in it (the words of
-   the cut, in order), its on-screen text and endings per platform, and its
-   chapters when it has them.
+3. The piece: its intent, format, length, and Rye's brief for the order
+   (what he wants these pieces to do, in his words), what is said in it
+   (the words of the cut, in order), its on-screen text and endings per
+   platform, and its chapters when it has them.
 4. The platforms, each with its limits: title length (or no title), caption
    length and how it is counted, hashtags allowed, whether it takes a first
    comment, and what the platform asks of copy.

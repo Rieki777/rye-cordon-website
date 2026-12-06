@@ -14,6 +14,7 @@ import { getState, setState } from "../../shared/app-state.ts";
 import type { Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { decideGates } from "../../shared/gates.ts";
+import { lessonsUsedBy, lessonsUsedLine, type UsedLesson } from "../../shared/lessons.ts";
 import { MessageGone, type Button, type Messenger } from "../../shared/messenger.ts";
 import { noMaterials, type ReviewSource } from "../../shared/review-source.ts";
 import { contextOf, orderReview, pingOrder, type OrderReview } from "./piece-review.ts";
@@ -44,8 +45,12 @@ export function orderDoneLine(seq: number, why: string, approved: boolean): stri
   return `Order ${seq} is done: ${why}.${approved ? ` Get the files: /review ${seq}, then Package and download.` : ""}`;
 }
 
-/** The card's text and buttons, from the order as it stands. link: the room button's one-time sign-in link (QA M5); the bare room URL without one. */
-export function orderCard(r: OrderReview, publicUrl: string, link?: string): { text: string; buttons: Button[][] } {
+/**
+ * The card's text and buttons, from the order as it stands. link: the room
+ * button's one-time sign-in link (QA M5); the bare room URL without one.
+ * lessons: what the order's runs loaded (G9), named in one line.
+ */
+export function orderCard(r: OrderReview, publicUrl: string, link?: string, lessons: readonly UsedLesson[] = []): { text: string; buttons: Button[][] } {
   const c = r.counts;
   const seq = r.order.seq;
   const decided = [c.approved ? `${c.approved} approved` : null, c.redo ? `${c.redo} in redo` : null, c.killed ? `${c.killed} killed` : null].filter(Boolean);
@@ -65,6 +70,9 @@ export function orderCard(r: OrderReview, publicUrl: string, link?: string): { t
   for (const p of r.pieces) if (p.reopened) text += `\nPiece ${p.piece.n}: ${p.reopened}`;
   // QA B3 (fix-flow): a failed piece, in plain words (stations/10-plan/recovery.ts).
   for (const p of pieceProblems(r.pieces.map((x) => x.piece))) text += `\n${p.text}`;
+  // G9 (Rye's answer 5a): the lessons the miner, the Director and the packager used; none, no line.
+  const used = lessonsUsedLine(lessons);
+  if (used) text += `\n${used}`;
   const row: Button[] = [{ text: "Open review room", data: "", url: link ?? roomUrl(publicUrl, r.order.id) }];
   if (r.batch.count > 0) row.push({ text: `Approve the ${r.batch.count}`, data: `ob:${r.order.id}:${r.batch.count}:${batchTag(r.batch.items.map((i) => i.gateId))}` });
   return { text, buttons: [row] };
@@ -107,14 +115,15 @@ export async function sendOrderCard(deps: CardDeps, orderId: string): Promise<"s
     const r = await orderReview(deps.db, deps.review ?? noMaterials, orderId);
     if (!r) return "no_order";
     if (r.pieces.length === 0) return outcome;
+    const lessons = await lessonsUsedBy(deps.db, orderId);
     // Compared without the link: a card with nothing new is never edited just to mint one.
     const body = (() => {
-      const plain = orderCard(r, publicUrl);
+      const plain = orderCard(r, publicUrl, undefined, lessons);
       return `${plain.text}\n${JSON.stringify(plain.buttons)}`;
     })();
     const had = await saved(deps.db, orderId);
     if (had && had.text === body) return outcome;
-    const card = orderCard(r, publicUrl, await roomLink(deps, orderId));
+    const card = orderCard(r, publicUrl, await roomLink(deps, orderId), lessons);
     if (had) {
       try {
         await deps.messenger.edit(had.messageId, card.text, { buttons: card.buttons });

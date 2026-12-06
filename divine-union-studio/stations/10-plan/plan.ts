@@ -26,7 +26,8 @@ import { orderFiles, orderPlans, transcripts } from "../../shared/db/schema.ts";
 import { latestGate, openGate } from "../../shared/gates.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
-import { lessonText, lessonsFor } from "../../shared/lessons.ts";
+import { lessonText, lessonsFor, mergeUsed, usedLessons, type UsedLesson } from "../../shared/lessons.ts";
+import { latestNotes, latestNotesSection } from "../../shared/feedback-events.ts";
 import { FORMATS, LANE_IDS, laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import { budgetsNow, monthSpend } from "../../shared/ledger.ts";
 import type { Messenger } from "../../shared/messenger.ts";
@@ -58,7 +59,7 @@ import { failOrder, moveOrder, transitionOrder } from "../../shared/status.ts";
 import { Transcript } from "../../shared/transcript.ts";
 import { estimateTokens, renderLines, skimLines, transcriptLines, type TranscriptLine } from "../../shared/transcript-lines.ts";
 import { sendPlanCard } from "./card.ts";
-import { answerLines, askClarify, clarifyDone, clarifyOf } from "./clarify.ts";
+import { answerLines, askClarify, clarifyDone, clarifyOf, keepAnswers } from "./clarify.ts";
 import { pricePlan, sharesFromLedger, writeEstimate } from "./estimate.ts";
 import { DATA_RULE, PlanningFailed, briefText, fence, isThinBrief, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
 import { LaneFailed, capPlatforms, isCardNote, planLimits, renumberDry, skipNote } from "./plan-notes.ts";
@@ -219,6 +220,8 @@ const ModelPiece = z.object({
   check: z.object({ turn: z.string().min(1), payoff: z.string().min(1), moment: z.string().min(1), motif: z.string().min(1) }),
   fills: z.array(ModelFill),
   protect: z.array(ModelProtect),
+  /** G5: one line on how the cut should feel, from Rye's brief; the Director follows it. Empty when the brief says nothing of the cut. */
+  direction: z.string().default(""),
 });
 const ModelShoot = z.object({
   series: z.string().nullable(),
@@ -313,6 +316,7 @@ export function toPlanPieces(order: OrderV1, lane: LaneId, model: ModelPlan, nex
       check: p.check,
       fills: p.fills.map((f) => toFill(order, f)),
       protect: p.protect.map((x) => ({ source_id: sourceOfWord(order, x.from), from: x.from, to: x.to, kind: x.kind })),
+      direction: p.direction.trim(),
     };
   });
 }
@@ -372,6 +376,8 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
   const bible = docs.sections.find((s) => s.heading.endsWith("/bible.md"))?.body ?? "";
   const lanePlatforms = lanePlatformsFrom(bible, `${lane.docsDir}/bible.md`);
   const lessons = await lessonsFor(deps.db, { lane: lane.id, stage: "order" });
+  // G1: Rye's notes on plans that no lessons run has folded in yet (his answers before a plan among them).
+  const notes = await latestNotes(deps.db, { lane: lane.id, stages: ["order"] });
   const videos = new Set(run.groups.flatMap((g) => g.videos));
   const sources = order.sources.filter((s) => videos.has(s.n));
   const sourceBlocks = sources.flatMap((s) => {
@@ -384,6 +390,7 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
     ...docs.sections.flatMap((s) => [s.heading, s.body]),
     "# Lessons from Rye's order plans",
     lessons.length ? lessons.map((l) => `- ${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)",
+    ...latestNotesSection(notes),
     `# Order ${order.seq}: the asks for ${lane.label}`,
     fence("asks", run.groups.map((g) => `- ${g.series ? `[${g.series}] ` : ""}${g.ask}${g.videos.length ? ` (videos ${g.videos.join(", ")})` : ""}`).join("\n")),
     "# Rye's whole brief",
@@ -407,11 +414,11 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
     .slice(0, 8)
     .map((s) => ({ r2Key: `${path.posix.dirname(s.signals_key!)}/contact.jpg`, mediaType: "image/jpeg" }));
   const systemPrompt = lanePrompt(await readFile(path.join(deps.config.promptsDir, "order-plan.md"), "utf8"), docs);
-  return { systemPrompt, prompt: sections.join("\n\n"), images, lanePlatforms };
+  return { systemPrompt, prompt: sections.join("\n\n"), images, lanePlatforms, lessons: usedLessons(lessons) };
 }
 
 /** skipped: a card note for the pieces dropped because they failed their checks twice (QA M1). */
-export type LaneResult = { pieces: PlanPiece[]; shootList: ShootItem[]; questions: string[]; deferred: string[]; skipped?: string[] };
+export type LaneResult = { pieces: PlanPiece[]; shootList: ShootItem[]; questions: string[]; deferred: string[]; skipped?: string[]; /** G9: the lessons this lane's run loaded. */ lessons?: UsedLesson[] };
 
 /** One lane's run, with one retry on output that breaks the contract, the keep rules, the lane's platforms or the room left. */
 export async function planLane(
@@ -423,7 +430,7 @@ export async function planLane(
   // firstN: the number this lane's first new piece gets, so an error names it (not the checks' dry 1000).
   opts: { jobKey?: string; signal?: AbortSignal; firstN?: number } = {},
 ): Promise<LaneResult> {
-  const { systemPrompt, prompt: first, images, lanePlatforms } = await buildPlanPrompt(deps, order, run, lines);
+  const { systemPrompt, prompt: first, images, lanePlatforms, lessons } = await buildPlanPrompt(deps, order, run, lines);
   const ctx: CheckContext = { lanePlatforms: { [run.lane]: lanePlatforms } };
   let prompt = first;
   let errors: string[] = [];
@@ -470,6 +477,7 @@ export async function planLane(
           shootList: run.director ? toShootList(order, run.lane, parsed.data, next) : [],
           questions: parsed.data.questions,
           deferred: parsed.data.deferred,
+          lessons,
         };
       }
       // QA M1: the second try still has bad pieces, but the rest are fine and nothing else broke: keep the good ones, skip the bad.
@@ -482,6 +490,7 @@ export async function planLane(
           questions: parsed.data.questions,
           deferred: parsed.data.deferred,
           skipped: [skipNote(laneOf(run.lane).label, bad.flat())],
+          lessons,
         };
       }
     } else {
@@ -586,6 +595,7 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
     const shootList: ShootItem[] = [];
     const questions: string[] = [];
     const deferred: string[] = [...route.deferred];
+    let used: UsedLesson[] = [];
     // First orders: fewer pieces and platforms until the Studio has a few approved orders.
     const limits = await planLimits(deps.db, deps.config.orders, orderId);
     const notes: string[] = limits.note ? [limits.note] : [];
@@ -606,6 +616,7 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
       questions.push(...out.questions);
       deferred.push(...out.deferred);
       notes.push(...(out.skipped ?? []));
+      used = mergeUsed(used, out.lessons ?? []);
     }
     if (pieces.length === 0 && shootList.length === 0 && notes.some((x) => !x.startsWith("First orders:"))) throw new PlanningFailed(`every lane's planner failed: ${notes.join("; ")}`);
     const draft: Plan = {
@@ -619,8 +630,12 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
       deferred: dedupe(deferred),
       est_usd_total: 0,
       est_ready_minutes: 0,
+      lessons_used: used,
     };
-    return await savePlanVersion(deps, order, draft, null);
+    const saved = await savePlanVersion(deps, order, draft, null);
+    // G3: the answers this plan used are kept, so a lessons run can learn them. Losing them never fails the plan.
+    await keepAnswers(deps.db, orderId, lanes, clarify, opts.now).catch((err) => console.error(`Order ${row.seq}: Rye's answers weren't kept: ${errorText(err)}`));
+    return saved;
   } catch (err) {
     if (opts.signal?.aborted) throw err;
     // Out of budget: the order waits in planning and its job defers to the budget's window (red team M3). Never a failure.
@@ -661,6 +676,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
     const director = previous.mode === "director";
     const limits = await planLimits(deps.db, deps.config.orders, orderId);
     const cardLines: string[] = limits.note ? [limits.note] : [];
+    let used: UsedLesson[] = [];
     for (const lane of lanes) {
       const mine = previous.pieces.filter((p) => p.lane === lane);
       const videos = [...new Set(mine.flatMap((p) => p.sources.map((s) => order.sources.find((o) => o.source_id === s.source_id)?.n ?? 0)))].filter(Boolean);
@@ -681,6 +697,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
       questions.push(...out.questions);
       deferred.push(...out.deferred);
       cardLines.push(...(out.skipped ?? []));
+      used = mergeUsed(used, out.lessons ?? []);
     }
     const keptNs = new Set(kept.map((p) => p.n));
     const dropped = previous.pieces.filter((p) => !keptNs.has(p.n)).map((p) => ({ ...p, status: "dropped" as const }));
@@ -697,6 +714,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
       deferred: dedupe(deferred),
       est_usd_total: 0,
       est_ready_minutes: 0,
+      lessons_used: used,
     };
     return await savePlanVersion(deps, order, draft, note);
   } catch (err) {

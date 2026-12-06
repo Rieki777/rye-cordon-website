@@ -241,6 +241,8 @@ export const ModelEdl = z.object({
   chapters: z.array(Chapter),
   /** The Director's guess that Rye approves the piece as is. */
   approve_odds: z.number().min(0).max(1),
+  /** G5: how the edit follows the piece's direction line from the plan, in one line. Check C28 looks for it. */
+  direction: z.string().optional(),
 });
 export type ModelEdl = z.infer<typeof ModelEdl>;
 
@@ -272,6 +274,8 @@ export const Edl = z.object({
   chapters: z.array(Chapter),
   assets: z.array(Asset),
   approve_odds: z.number().min(0).max(1).nullable(),
+  /** G5: how the edit follows the piece's direction line, in the Director's words. Missing on a fallback and on EDLs from before. */
+  direction: z.string().optional(),
   /** The source ranges the piece wants enhanced windows for (1.3). */
   enhance_asks: z.array(z.object({ src: SourceKey, in: z.number().min(0), out: z.number().min(0) })),
   check: EdlCheck,

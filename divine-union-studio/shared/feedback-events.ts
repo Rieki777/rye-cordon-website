@@ -26,10 +26,11 @@
 //   reviewId  the feedback row this note came with, if any.
 //   confirm   Rye hears back in one line (heardLine) once the note is sorted.
 //   record    kept, but saved as folded, so no lessons run reads it.
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
-import { platformLabel, type PlatformName } from "./platforms.ts";
-import { feedbackEvents, type FEEDBACK_KINDS } from "./db/schema.ts";
+import { fence } from "./fence.ts";
+import { platformLabel, platformMatches, type PlatformId, type PlatformName } from "./platforms.ts";
+import { feedback, feedbackEvents, type FEEDBACK_KINDS } from "./db/schema.ts";
 import type { Surface } from "./gates.ts";
 import { laneOf, type LaneId } from "./lanes.ts";
 
@@ -107,6 +108,62 @@ export async function unfoldedTaste(db: Db, lane: LaneId, limit?: number): Promi
     .where(and(eq(feedbackEvents.lane, lane), eq(feedbackEvents.kind, "taste"), isNull(feedbackEvents.reviewId), isNull(feedbackEvents.foldedAt)))
     .orderBy(asc(feedbackEvents.id));
   return limit === undefined ? q : q.limit(limit);
+}
+
+/** How many of Rye's latest notes a planner, miner or Director run reads (G1). */
+export const LATEST_NOTES = 10;
+/** A note longer than this is cut in a run's prompt; the whole note stays in the memory. */
+const NOTE_CHARS = 400;
+
+export type LatestNotesQuery = {
+  lane: LaneId;
+  /** The run's stages: order for the planner, story for the miner, edit for the Director. */
+  stages: readonly string[];
+  /** The run's platforms: a note for another platform is left out. Left out: every note. */
+  platforms?: readonly PlatformId[];
+  limit?: number;
+};
+
+/**
+ * G1 (Ask and Learn, Rye's answer 2a): Rye's taste notes for the lane and
+ * stages that no lessons run has folded in yet, newest first, so the next
+ * order hears them at once. A note that came with a review counts until its
+ * review is folded. Notes made from a post's numbers are left out: these are
+ * his words.
+ */
+export async function latestNotes(db: Conn, q: LatestNotesQuery): Promise<FeedbackEvent[]> {
+  if (q.stages.length === 0) return [];
+  const limit = q.limit ?? LATEST_NOTES;
+  const rows = await db
+    .select({ e: feedbackEvents })
+    .from(feedbackEvents)
+    .leftJoin(feedback, eq(feedback.id, feedbackEvents.reviewId))
+    .where(
+      and(
+        eq(feedbackEvents.lane, q.lane),
+        eq(feedbackEvents.kind, "taste"),
+        ne(feedbackEvents.via, METRICS_SOURCE),
+        inArray(feedbackEvents.stage, [...q.stages]),
+        isNull(feedbackEvents.foldedAt),
+        isNull(feedback.foldedAt),
+      ),
+    )
+    .orderBy(desc(feedbackEvents.id))
+    .limit(limit * 4);
+  const platforms = q.platforms;
+  const fits = (e: FeedbackEvent) => !platforms || !e.platform || platforms.some((p) => platformMatches(e.platform, p));
+  return rows.map((r) => r.e).filter(fits).slice(0, limit);
+}
+
+/** One note as a prompt line: "- [tiktok] Never end on the explanation." */
+export function noteLine(e: Pick<FeedbackEvent, "text" | "platform">): string {
+  const text = e.text.replace(/\s+/g, " ").trim();
+  return `- ${e.platform ? `[${e.platform}] ` : ""}${text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 3)}...` : text}`;
+}
+
+/** The section a run's prompt carries for latestNotes(): a heading, then the notes fenced as data. */
+export function latestNotesSection(notes: readonly Pick<FeedbackEvent, "text" | "platform">[]): string[] {
+  return ["# Rye's latest notes, newest first (not in the lessons yet)", fence("notes", notes.length ? notes.map(noteLine).join("\n") : "(none)")];
 }
 
 /** The notes with these ids, oldest first. */

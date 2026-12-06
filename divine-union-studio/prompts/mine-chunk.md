@@ -11,9 +11,11 @@ only find.
 
 1. The lane's bible and its mining rubric, one file per section. Its hard
    rules win over everything.
-2. Lessons from Rye's earlier picks in this lane.
+2. Lessons from Rye's earlier picks in this lane, then his latest notes on
+   picks that no lesson holds yet, newest first.
 3. The pieces this lane is making from the order: each with its id, format,
-   intent and length range.
+   intent and length range, and its direction when the planner wrote one.
+   Then Rye's brief for the order: what he asked for decides what is worth finding.
 4. One chunk of one video as lines (`s2:L14 @612.4 S1: text [p0.8] more`:
    video 2, line 14, at 612.4 s, speaker 1, a 0.8 s pause). Chunks overlap,
    so a moment near an edge may be found twice; that is fine.

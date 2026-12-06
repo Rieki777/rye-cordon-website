@@ -14,6 +14,7 @@
 // C24 and C25 (WP 1.8 review): the disclosure line and the end card are never lost.
 // C26 (WP 1.8 review): in Divine Union no anchored beat lands on a punchline or shows over a hold.
 // C27 (red-team H2): in Divine Union what is said, captioned, never names the joke or Rye.
+// C28 (Ask and Learn G5): an edit for a piece with a direction line says how it follows it (a warning).
 // C10 and music beds (upgrades v2 item 6): sound.bed is a bed in the lane's library
 // (ctx.beds); one with no paid-plan licence on record is a bed_licence_unknown warning, never an error.
 import { CEILING_MOTIONS, captionBox, layoutFor, safeZoneFor, type BrandKit, type Box } from "../../shared/brand.ts";
@@ -72,7 +73,16 @@ export type CheckContext = {
   words: WordIndex;
   kit: BrandKit;
   /** The piece as the plan gave it. */
-  piece: { length_sec: { min: number; max: number }; platforms: readonly PlatformId[]; fills: readonly Fill[]; protect: readonly Protect[]; /** The piece's own videos (source ids); left out: not checked. */ sources?: readonly string[] };
+  piece: {
+    length_sec: { min: number; max: number };
+    platforms: readonly PlatformId[];
+    fills: readonly Fill[];
+    protect: readonly Protect[];
+    /** The piece's own videos (source ids); left out: not checked. */
+    sources?: readonly string[];
+    /** G5: the plan's direction line for the piece (C28); empty or left out: none. */
+    direction?: string;
+  };
   /** The piece's moments (C05 holds, C19 punchlines, C22 the spine). Left out: those rules skip. */
   moments?: readonly CheckMoment[];
   /** 1.3's enhanced windows; null until 1.3 makes them. */
@@ -689,6 +699,21 @@ export function keepInherited(check: EdlCheck, before: EdlCheck): EdlCheck {
   return { ...check, ok: errors.length === 0, errors, warnings: [...check.warnings, ...kept.map((e) => `${e} (kept from the edit before)`)] };
 }
 
+// ---- C28 (Ask and Learn G5): the plan's direction reaches the cut -----------------------------
+
+/**
+ * A piece the plan gave a direction ("slow pace, hold the stare after the
+ * price") gets an edit that says how it follows it. A warning, never an
+ * error: a missing line must not swap a good edit for the fallback, and Rye
+ * sees it on the piece.
+ */
+function directionRules(edl: Edl, ctx: CheckContext, o: Out): void {
+  const want = ctx.piece.direction?.trim();
+  if (!want) return;
+  if (edl.made_by === "fallback") o.warnings.push(`C28: the fallback edit doesn't follow the piece's direction "${want}"`);
+  else if (!edl.direction?.trim()) o.warnings.push(`C28: the piece's direction is "${want}"; the edit doesn't say how it follows it`);
+}
+
 export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   const o: Out = { errors: [], warnings: [], flags: [] };
   anchorRules(edl, ctx, o);
@@ -703,6 +728,7 @@ export function checkEdl(edl: Edl, ctx: CheckContext): EdlCheck {
   beatSpineRules(edl, ctx, o);
   versionRules(edl, ctx, o);
   distinctRules(edl, ctx, o);
+  directionRules(edl, ctx, o);
   const dedupe = (xs: string[]) => [...new Set(xs)];
   const errors = dedupe(o.errors);
   return { ok: errors.length === 0, errors, warnings: dedupe(o.warnings), flags: o.flags, rules: CHECK_RULES, checked_at: (ctx.now ?? new Date()).toISOString() };

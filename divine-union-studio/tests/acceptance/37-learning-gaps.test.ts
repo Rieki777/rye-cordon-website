@@ -83,8 +83,10 @@ async function makeOrderB(): Promise<string[]> {
 // G1 (sheet): Rye's notes reach later work only through a lessons run, which
 // waits for 5 reviews and notes or 24 hours (stations/05-review/learn.ts
 // RUN_AFTER_REVIEWS, RUN_AFTER_MS). One order's worth of notes, then the next
-// drop an hour later: the Director never hears them.
-test.fails("G1: a later order's Director hears Rye's last notes before any lessons run", async () => {
+// drop an hour later: the Director never heard them. Fixed 2026-12-06 (Rye's
+// answer 2a): the planner, miner and Director read his latest unfolded notes
+// for their stage (shared/feedback-events.ts latestNotes).
+test("G1: a later order's Director hears Rye's last notes before any lessons run", async () => {
   const { api, pieces } = await roomWith(2);
   const [one, two] = pieces;
   await json(await api(`/api/gates/${one!.gate.id}/decide`, { body: { decision: "approve", version: one!.gate.version, note: "Hold the stare a beat longer after the price." } }));
@@ -114,8 +116,10 @@ test.fails("G2: a bare Approve on a piece is evidence the lessons run can read",
 
 // G3 (sheet): the answers to the clarifying questions shape this order's plan
 // (stations/10-plan/clarify.ts answerLines) but live only in app_state; no
-// feedback row or event keeps them, so the same question comes back next time.
-test.fails("G3: Rye's answer to a clarifying question is kept in the memory", async () => {
+// feedback row or event kept them, so the same question came back next time.
+// Fixed 2026-12-06: the plan keeps each answer as a taste note at stage order
+// (stations/10-plan/clarify.ts keepAnswers).
+test("G3: Rye's answer to a clarifying question is kept in the memory", async () => {
   await seedOrder(t.db, t.blobs, { status: "submitted", briefText: "make something" });
   t.agent.enqueue(success(routeOut([{ lane: "divine-union", series: null, ask: "something", videos: [1, 2] }], [], [{ question: "How long should the shorts be?", options: ["Under 30 s", "About a minute"] }])));
   await settle(1);
@@ -133,7 +137,33 @@ test.fails("G3: Rye's answer to a clarifying question is kept in the memory", as
   expect(t.agent.requests.find((r) => r.purpose === "order_plan")?.prompt).toContain("How long should the shorts be? Under 30 s");
   // The memory should too.
   const kept = await t.db.select().from(feedbackEvents).where(like(feedbackEvents.text, "%How long should the shorts be?%"));
-  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.map((e) => [e.lane, e.kind, e.stage, e.target, e.text])).toEqual([
+    ["divine-union", "taste", "order", `order:${ORDER_ID}`, "Answered before the plan: How long should the shorts be? Under 30 s"],
+  ]);
+});
+
+// G9 (sheet, Rye's answer 5a): the plan card and the order card each say, in
+// one line, which of his lessons the runs behind them loaded. No lessons, no line.
+test("G9: the plan card and the order card name the lessons they used", async () => {
+  await t.db.insert(lessons).values([
+    { text: "Open on the price.", lane: "divine-union", scope: "general", stage: "order", source: "rye", evidence: [] },
+    { text: "Hold the stare a beat after the price.", lane: "divine-union", scope: "edit", stage: "edit", source: "rye", evidence: [] },
+    { text: "End on the receipt, never on the explanation.", lane: "divine-union", scope: "edit", stage: "edit", source: "rye", evidence: [] },
+    { text: "A Regen Civics lesson the Divine Union cards never name.", lane: "regen-civics", scope: "general", stage: "order", source: "rye", evidence: [] },
+  ]);
+  await makeOrderB();
+  const card = t.messenger.sent.find((m) => / plan: /.test(m.text));
+  expect(card?.text).toContain("\nUsing 1 of your lessons: Open on the price.");
+  const orderCard = [...t.messenger.edits.map((e) => e.text), ...t.messenger.texts()].filter((x) => /^Order \d+: /.test(x) && /piece/.test(x)).at(-1);
+  expect(orderCard).toMatch(/\nUsing 2 of your lessons: (Hold the stare a beat after the price; End on the receipt, never on the explanation|End on the receipt, never on the explanation; Hold the stare a beat after the price)\.$/);
+  expect(t.messenger.texts().join("\n")).not.toContain("Regen Civics lesson");
+});
+
+test("G9: with no lessons, no card has the line", async () => {
+  await makeOrderB();
+  const all = [...t.messenger.texts(), ...t.messenger.edits.map((e) => e.text)];
+  expect(all.some((x) => / plan: /.test(x))).toBe(true);
+  expect(all.join("\n")).not.toContain("of your lessons");
 });
 
 // G4 (sheet): the planner's own questions reach the plan card as plain

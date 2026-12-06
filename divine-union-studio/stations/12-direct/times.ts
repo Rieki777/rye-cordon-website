@@ -62,6 +62,7 @@ export function buildEdl(model: ModelEdl, meta: EdlMeta, words: WordIndex, momen
     fills: model.fills,
     chapters: model.chapters,
     approve_odds: meta.made_by === "fallback" ? null : model.approve_odds,
+    ...(model.direction?.trim() ? { direction: model.direction.trim() } : {}),
     enhance_asks: segments.map((s) => ({ src: s.src, in: s.in, out: s.out })),
     check: UNCHECKED,
   };
@@ -87,5 +88,6 @@ export function toModel(edl: Edl): ModelEdl {
     fills: edl.fills,
     chapters: edl.chapters,
     approve_odds: edl.approve_odds ?? 0,
+    ...(edl.direction ? { direction: edl.direction } : {}),
   };
 }

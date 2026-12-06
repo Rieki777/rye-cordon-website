@@ -9,7 +9,9 @@ that does what was asked. Code applies them and checks the result.
 
 ## Inputs
 
-1. The lane's bible and brand kit, and lessons from Rye's earlier edits.
+1. The lane's bible and brand kit, lessons from Rye's earlier edits, his
+   latest notes on edits, his brief for the order, and the piece with its
+   Direction line when it has one. The note below wins over all of them.
 2. The current edit decision list.
 3. The piece's moments as lines with word ids.
 4. Rye's note and each pin: the output time, and the segment, word and beats

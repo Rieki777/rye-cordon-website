@@ -3,11 +3,16 @@
 // once as Telegram buttons, each with "You decide", and a Skip on the last.
 // Optional: the plan waits at most CLARIFY_WAIT_MS, then goes ahead with
 // whatever was answered. The state is one app_state row per order.
+import { and, eq, like } from "drizzle-orm";
 import { getState, setState } from "../../shared/app-state.ts";
 import type { Db } from "../../shared/db/client.ts";
+import { feedbackEvents } from "../../shared/db/schema.ts";
+import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
+import type { LaneId } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
+import type { OrderV1 } from "../../shared/order-contract.ts";
 import { getOrder } from "../../shared/orders.ts";
-import type { ClarifyQuestion } from "./route.ts";
+import { briefText, type ClarifyQuestion } from "./route.ts";
 
 /** How long the plan waits for answers before going ahead. */
 export const CLARIFY_WAIT_MS = 30 * 60_000;
@@ -41,6 +46,43 @@ export function answerLines(s: ClarifyState | null): string[] {
     if (a === null || a === undefined) return [];
     return [`${q.question} ${a === "d" ? "(you decide)" : (q.options[a] ?? "")}`];
   });
+}
+
+/**
+ * G5: Rye's whole brief as the planner read it, with his answers, for the
+ * runs after the plan (the miner, the Director, the packager), fenced by each.
+ */
+export async function orderBrief(db: Db, order: OrderV1): Promise<string> {
+  return briefText(order, answerLines(await clarifyOf(db, order.order_id)));
+}
+
+/** How an answer is kept: the lessons run reads it as Rye's words before a plan. */
+export const ANSWER_PREFIX = "Answered before the plan: ";
+
+/**
+ * G3 (Ask and Learn): each answer a plan used is kept as a taste note at
+ * stage order, about the order, in each lane the plan covers, so a lessons
+ * run can fold the same answer, given order after order, into a lesson. Once
+ * per order: a second call keeps nothing new.
+ */
+export async function keepAnswers(db: Db, orderId: string, lanes: readonly LaneId[], s: ClarifyState | null, now = new Date()): Promise<number> {
+  const lines = answerLines(s);
+  if (lines.length === 0 || lanes.length === 0) return 0;
+  const target = targetRef("order", orderId);
+  const [had] = await db
+    .select({ id: feedbackEvents.id })
+    .from(feedbackEvents)
+    .where(and(eq(feedbackEvents.target, target), eq(feedbackEvents.stage, "order"), like(feedbackEvents.text, `${ANSWER_PREFIX}%`)))
+    .limit(1);
+  if (had) return 0;
+  let kept = 0;
+  for (const lane of new Set(lanes)) {
+    for (const line of lines) {
+      await recordFeedback(db, { lane, kind: "taste", stage: "order", target, text: `${ANSWER_PREFIX}${line}`, summary: "Answer to a question before a plan", via: "telegram" }, now);
+      kept++;
+    }
+  }
+  return kept;
 }
 
 /** Sends the questions, one message each with its options as buttons. Saves the state first, so a tap always finds it. */

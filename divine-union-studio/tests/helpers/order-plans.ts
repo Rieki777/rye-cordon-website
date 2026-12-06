@@ -38,6 +38,7 @@ export function planPiece(n: number, over: Partial<PlanPiece> = {}, orderId = OR
     check: { turn: "the price drops", payoff: "per aura", moment: "the long stare", motif: "the receipt" },
     fills: [],
     protect: [],
+    direction: "",
     ...over,
   };
 }

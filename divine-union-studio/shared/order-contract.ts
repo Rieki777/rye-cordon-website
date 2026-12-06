@@ -140,6 +140,12 @@ export const PlanPiece = z.object({
   fills: z.array(Fill).default([]),
   /** What no fill may cover: punchlines, faces mid-line, Divine Union's reaction holds. */
   protect: z.array(Protect).default([]),
+  /**
+   * G5 (Ask and Learn): the planner's one line on how this piece is cut, from
+   * Rye's brief ("slow pace, hold the stare after the price"). The Director
+   * follows it and says how in its EDL's direction; Check C28 looks. Empty: none.
+   */
+  direction: z.string().default(""),
 });
 export type PlanPiece = z.infer<typeof PlanPiece>;
 
@@ -157,6 +163,8 @@ export const Plan = z.object({
   deferred: z.array(z.string()).default([]),
   est_usd_total: z.number().min(0),
   est_ready_minutes: z.number().int().min(0),
+  /** G9: the lessons the planner runs loaded for this version, named on the plan card. */
+  lessons_used: z.array(z.object({ id: z.number().int(), text: z.string() })).optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 

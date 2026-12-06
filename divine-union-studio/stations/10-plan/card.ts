@@ -11,6 +11,7 @@ import { orderPlans, orders } from "../../shared/db/schema.ts";
 import { askedWhy } from "../../shared/feedback.ts";
 import { decideGate, latestGate, openGate, setGateMessage, type GateRow } from "../../shared/gates.ts";
 import { laneLabel } from "../../shared/lanes.ts";
+import { lessonsUsedLine } from "../../shared/lessons.ts";
 import type { Button, Messenger } from "../../shared/messenger.ts";
 import { setEditPrompt } from "../../shared/order-gate.ts";
 import { pieceCount, type Fill, type OrderV1, type Plan, type PlanPiece, type ShootItem } from "../../shared/order-contract.ts";
@@ -176,6 +177,9 @@ export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Pl
   if (director) body.push("No footage yet: film these live, drop them, and the order goes on from there.");
   const tail: string[] = [];
   tail.push(...cardNotes(plan)); // fix-flow hook: skipped lanes and the first-order limits (plan-notes.ts)
+  // G9 (Rye's answer 5a): the lessons the planner used, in one line; none, no line.
+  const used = lessonsUsedLine(plan.lessons_used ?? []);
+  if (used) tail.push(used);
   for (const q of plan.questions) tail.push(`Question: ${q}`);
   const notYet = notYetLine(plan);
   if (notYet) tail.push(notYet);

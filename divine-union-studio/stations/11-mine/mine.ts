@@ -24,7 +24,9 @@ import { WordIndex } from "../../shared/edl.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { lanePrompt, loadLearningDocs, type LearningDocs } from "../../shared/learning-docs.ts";
-import { lessonText, lessonsFor } from "../../shared/lessons.ts";
+import { lessonText, lessonsFor, recordLessonsUsed, usedLessons } from "../../shared/lessons.ts";
+import { latestNotes, latestNotesSection } from "../../shared/feedback-events.ts";
+import { orderBrief } from "../10-plan/clarify.ts";
 import { laneDir, laneOf, type LaneId } from "../../shared/lanes.ts";
 import type { OrderV1 } from "../../shared/order-contract.ts";
 import { piecesOf, type PieceRow } from "../../shared/pieces.ts";
@@ -75,7 +77,7 @@ export async function readRubric(docsDir: string, lane: LaneId): Promise<Rubric>
 type Source = { n: number; source_id: string; lines: TranscriptLine[]; transcript: Transcript };
 
 /** The specs mining reads from a piece row (the plan piece as approved). */
-export type PieceSpecView = { intent: string; format: string; length_sec: { min: number; max: number }; sources: { source_id: string }[]; platforms: string[] };
+export type PieceSpecView = { intent: string; format: string; length_sec: { min: number; max: number }; sources: { source_id: string }[]; platforms: string[]; /** G5: the planner's line on the cut; missing on pieces planned before it. */ direction?: string };
 export const specView = (row: PieceRow): PieceSpecView => row.spec as unknown as PieceSpecView;
 
 async function loadSources(blobs: BlobStore, order: OrderV1, ids: ReadonlySet<string>): Promise<Source[]> {
@@ -96,13 +98,20 @@ export async function wordsOfOrder(blobs: BlobStore, order: OrderV1, ids?: Reado
 
 const pieceLine = (p: PieceRow): string => {
   const s = specView(p);
-  return `- ${p.id}: ${p.format}, ${s.length_sec.min}-${s.length_sec.max} s. ${s.intent}`;
+  return `- ${p.id}: ${p.format}, ${s.length_sec.min}-${s.length_sec.max} s. ${s.intent}${s.direction ? ` Direction: ${s.direction}` : ""}`;
 };
 
-/** The shared sections of a lane's mining prompts: its bible, its story lessons, the pieces. Nothing from another lane. */
-async function laneContext(deps: MineDeps, lane: LaneId, pieces: readonly PieceRow[]): Promise<{ docs: LearningDocs; sections: string[] }> {
+/**
+ * The shared sections of a lane's mining prompts (the chunk and select runs;
+ * the judge and the stranger stay blind): its bible, its story lessons, Rye's
+ * latest notes on picks (G1), the pieces and Rye's brief (G5). Nothing from another lane.
+ */
+async function laneContext(deps: MineDeps, order: OrderV1, lane: LaneId, pieces: readonly PieceRow[]): Promise<{ docs: LearningDocs; sections: string[] }> {
   const docs = await loadLearningDocs(deps.db, deps.config.docsDir, lane);
   const lessons = await lessonsFor(deps.db, { lane, stage: "story" });
+  const notes = await latestNotes(deps.db, { lane, stages: ["story"] });
+  // G9: the order card names the lessons this run used.
+  await recordLessonsUsed(deps.db, order.order_id, `mine-${lane}`, usedLessons(lessons));
   return {
     docs,
     sections: [
@@ -110,8 +119,11 @@ async function laneContext(deps: MineDeps, lane: LaneId, pieces: readonly PieceR
       ...docs.sections.flatMap((s) => [s.heading, s.body]),
       "# Lessons from Rye's earlier picks",
       lessons.length ? lessons.map((l) => `- ${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)",
+      ...latestNotesSection(notes),
       "# The pieces this lane is making",
-      pieces.map(pieceLine).join("\n"),
+      fence("pieces", pieces.map(pieceLine).join("\n")),
+      "# Rye's brief for the order",
+      fence("brief", await orderBrief(deps.db, order)),
     ],
   };
 }
@@ -241,7 +253,7 @@ export async function mineLane(deps: MineDeps, orderId: string, lane: LaneId, op
   const ids = new Set(pieces.flatMap((p) => specView(p).sources.map((s) => s.source_id)));
   const sources = await loadSources(deps.blobs, order, ids);
   const rubric = await readRubric(deps.config.docsDir, lane);
-  const { docs, sections } = await laneContext(deps, lane, pieces);
+  const { docs, sections } = await laneContext(deps, order, lane, pieces);
   const pieceIds = new Set(pieces.map((p) => p.id));
   const report: MineReport = { order_id: orderId, lane, chunks: [], candidates: [], batches: [], picks: [], stranger: [], warnings: [] };
   const common = { sourceId: orderId, lane, signal: opts.signal } as const;

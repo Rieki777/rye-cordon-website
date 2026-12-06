@@ -6,7 +6,7 @@
 // the sheet item they wait on.
 import { and, eq, notInArray } from "drizzle-orm";
 import { afterEach, expect, test } from "vitest";
-import { jobs, orders, uploads } from "../../shared/db/schema.ts";
+import { edls, jobs, orders, uploads } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { modelOutput } from "../helpers/builders.ts";
@@ -38,7 +38,7 @@ async function settle(t: TestApp, passes = 4): Promise<void> {
 }
 
 /** One order with this brief on the shared footage, planned, approved and made; every Claude run it made. */
-async function orderWith(brief: string) {
+async function orderWith(brief: string, piece: Record<string, unknown> = {}) {
   const t = await makeTestApp();
   apps.push(t);
   await seedOrder(t.db, t.blobs, {
@@ -52,7 +52,7 @@ async function orderWith(brief: string) {
   // The fake's answer is the same for both briefs, so any difference in what a run is told comes from the brief.
   t.agent.enqueue(
     success(routeOut([{ lane: "divine-union", series: null, ask: "shorts", videos: [1, 2] }])),
-    success({ pieces: [modelPiece({ ...SHORT, intent: "The aura tax" })], shoot_list: [], questions: [], deferred: [] }),
+    success({ pieces: [modelPiece({ ...SHORT, intent: "The aura tax", ...piece })], shoot_list: [], questions: [], deferred: [] }),
   );
   await settle(t, 1);
   t.agent.otherwise(studioResponder());
@@ -84,12 +84,35 @@ test("two briefs on the same footage: the router and the planner each hear their
 // lessons; it reads order.brief only to look for music words
 // (stations/12-direct/director.ts:166). "Keep the long stare after the price"
 // or "slow pace" survives only if the planner happened to copy it into the
-// piece. The miner and the packager never see it either.
-test.fails("G5: the Director hears Rye's brief, so 'keep the long stare' reaches the cut", async () => {
+// piece. The miner and the packager never saw it either. Fixed 2026-12-06:
+// the brief, fenced, reaches the miner, the Director and the packager, and
+// the planner's per-piece direction line reaches the Director and Check C28.
+test("G5: the Director hears Rye's brief, so 'keep the long stare' reaches the cut", async () => {
   const { run } = await orderWith(BRIEF_1);
   const direct = run("direct");
   expect(direct.length).toBeGreaterThan(0);
   for (const p of direct) expect(p).toContain("Keep the long stare after the price.");
+  // So do the miner's finding and picking runs and the packager, each fenced as data.
+  // (The stranger test runs as mine_select too, and stays blind: only the select run itself is looked at.)
+  const select = run("mine_select").filter((p) => p.includes("# The pieces to fill"));
+  for (const [purpose, prompts] of [["mine_chunk", run("mine_chunk")], ["mine_select", select], ["package", run("package")]] as const) {
+    expect(prompts.length, purpose).toBeGreaterThan(0);
+    for (const p of prompts) expect(p, purpose).toContain(`<data name="brief">\nTyped: ${BRIEF_1}`);
+  }
+  // The blind judge and the stranger stay blind.
+  for (const p of [...run("mine_judge"), ...run("mine_select").filter((x) => !select.includes(x))]) expect(p).not.toContain(BRIEF_1);
+});
+
+test("G5: the planner's direction line reaches the Director, and Check says when the edit doesn't follow it", async () => {
+  const direction = "Hold the long stare after the price; slow pace.";
+  const { t, run } = await orderWith(BRIEF_1, { direction });
+  const direct = run("direct");
+  expect(direct.length).toBeGreaterThan(0);
+  for (const p of direct) expect(p).toContain(`Direction: ${direction}`);
+  // The fake Director never says how it followed it: C28 warns, and never blocks.
+  const rows = await t.db.select().from(edls);
+  expect(rows.length).toBeGreaterThan(0);
+  for (const r of rows) expect(r.warnings).toContainEqual(expect.stringMatching(/^C28: .*Hold the long stare after the price; slow pace\./));
 });
 
 // G6 (sheet): the map says to drop "on the drop page or straight to the bot,

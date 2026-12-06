@@ -8,7 +8,9 @@ You fill one lane's pieces with moments: {{lane_name}}. Its tone:
 ## Inputs
 
 1. The lane's bible, one file per section.
-2. Lessons from Rye's earlier picks in this lane.
+2. Lessons from Rye's earlier picks in this lane, then his latest notes on
+   picks that no lesson holds yet, newest first; the pieces with their
+   directions; and Rye's brief for the order.
 3. The pieces: id, format, intent, length range, the videos it draws on, and
    whether it should span videos.
 4. The candidates, best first: code, video, lines, premise, type, score,

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import type { Db } from "../../shared/db/client.ts";
 import { lessons } from "../../shared/db/schema.ts";
-import { lessonScore, lessonText, lessonsFor, rankLessons, type Lesson } from "../../shared/lessons.ts";
+import { lessonScore, lessonText, lessonsFor, lessonsUsedBy, lessonsUsedLine, mergeUsed, rankLessons, recordLessonsUsed, type Lesson } from "../../shared/lessons.ts";
 import { createTestDb } from "../helpers/db.ts";
 
 let db: Db;
@@ -117,4 +117,28 @@ test("a lesson for one platform says so", async () => {
   const l = await lesson({ platform: "tiktok", helpful: 4 });
   expect(lessonText(l, "yours")).toBe("[edit, TikTok only] End one beat after the laugh. (4 for, 0 against)");
   expect(lessonText({ ...l, platform: null }, "yours")).toBe("[edit] End one beat after the laugh. (4 for, 0 against)");
+});
+
+// G9 (Ask and Learn, Rye's answer 5a): the one card line naming the lessons a plan or an order used.
+describe("the lessons a run used", () => {
+  const ORDER = "01JORDER00000000000000G9G9";
+  test("the card line: none is no line; two are named; more are counted", () => {
+    expect(lessonsUsedLine([])).toBeNull();
+    expect(lessonsUsedLine([{ id: 1, text: "Open on the price." }])).toBe("Using 1 of your lessons: Open on the price.");
+    expect(lessonsUsedLine([{ id: 1, text: "Open on the price." }, { id: 2, text: "Keep the stare!" }, { id: 3, text: "No music" }])).toBe(
+      "Using 3 of your lessons: Open on the price; Keep the stare, and 1 more.",
+    );
+    expect(lessonsUsedLine([{ id: 4, text: `Hold ${"the long stare ".repeat(8)}` }])).toBe(`Using 1 of your lessons: ${`Hold ${"the long stare ".repeat(8)}`.slice(0, 47)}….`);
+  });
+
+  test("each run's lessons are kept apart and read back together, each once", async () => {
+    await recordLessonsUsed(db, ORDER, "mine-divine-union", [{ id: 1, text: "story one" }]);
+    await recordLessonsUsed(db, ORDER, "direct-p01", [{ id: 2, text: "edit one" }, { id: 1, text: "story one" }]);
+    await recordLessonsUsed(db, ORDER, "direct-p02", [{ id: 3, text: "edit two" }]);
+    // A run again replaces its own row.
+    await recordLessonsUsed(db, ORDER, "direct-p02", [{ id: 2, text: "edit one" }]);
+    await recordLessonsUsed(db, "01JORDER00000000000000OTHR", "direct-p01", [{ id: 9, text: "another order's" }]);
+    expect((await lessonsUsedBy(db, ORDER)).map((l) => l.id).sort()).toEqual([1, 2]);
+    expect(mergeUsed([{ id: 1, text: "a" }], [{ id: 1, text: "b" }, { id: 2, text: "c" }])).toEqual([{ id: 1, text: "a" }, { id: 2, text: "c" }]);
+  });
 });

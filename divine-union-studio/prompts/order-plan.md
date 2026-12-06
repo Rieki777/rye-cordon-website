@@ -12,7 +12,9 @@ only plan.
 1. This lane's bible, one file per section, headed with its path under
    `docs/lanes/`. Its hard rules win over everything.
 2. Lessons from Rye's earlier order plans in this lane (what he kept, cut
-   and changed).
+   and changed), then his latest notes on plans that no lesson holds yet,
+   newest first (his answers to earlier questions among them). Weigh a
+   recent note like a lesson.
 3. The asks routed to this lane, in Rye's terms, and his whole brief.
 4. The videos for this lane: a summary of each, then its transcript as
    lines (`s2:L14 w120-w135 @612.4 S1: text [p0.8] more text`: video 2,
@@ -35,6 +37,10 @@ only plan.
   voiceover and AI shots are not available yet), the hook variants (1 to
   3), an optional posting window, and anything asked for this piece that
   can't be made yet (`deferred`).
+- Each piece's `direction`: one line on how it is cut, from what Rye's
+  brief says of the cut ("slow pace; hold the long stare after the price;
+  end on the receipt line"). The Director follows it word for word, so keep
+  his words. Empty when the brief says nothing of the cut.
 - Each piece's `check`: its turn (where it changes direction), its payoff
   (what the turn pays off), one memorable moment (the line or image people
   will repeat), and a recurring motif (a phrase, object or image that comes

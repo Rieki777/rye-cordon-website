@@ -35,6 +35,7 @@ import { getPiece, type PieceRow } from "../../shared/pieces.ts";
 import { postsSince } from "../../shared/posts.ts";
 import { currentRecipe, type Recipe } from "../../shared/stations.ts";
 import { buildOrderSheet } from "../10-plan/plan.ts";
+import { orderBrief } from "../10-plan/clarify.ts";
 import { wordsOfOrder } from "../11-mine/mine.ts";
 import { captionsFile, captionsFormatsOf } from "./captions-files.ts";
 import { chaptersFor, type PackageChapter } from "./chapters.ts";
@@ -121,8 +122,14 @@ export async function edlOf(db: Db, blobs: BlobStore, pieceId: string, version: 
 }
 
 async function wordsOf(deps: Pick<PackageDeps, "db" | "blobs">, edl: Edl): Promise<WordIndex> {
+  return (await sceneWords(deps, edl)).words;
+}
+
+/** The EDL's words, and Rye's brief for its order (G5: the packager reads it). */
+async function sceneWords(deps: Pick<PackageDeps, "db" | "blobs">, edl: Edl): Promise<{ words: WordIndex; brief: string }> {
   const order = await buildOrderSheet(deps.db, deps.blobs, edl.order_id);
-  return wordsOfOrder(deps.blobs, order, new Set(Object.values(edl.sources).map((s) => s.source_id)));
+  const words = await wordsOfOrder(deps.blobs, order, new Set(Object.values(edl.sources).map((s) => s.source_id)));
+  return { words, brief: await orderBrief(deps.db, order) };
 }
 
 /**
@@ -189,7 +196,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
   if (existing.length) return existing;
   const edl = await edlOf(deps.db, deps.blobs, pieceId, version);
   if (edl.lane !== piece.lane || edl.piece_id !== piece.id) throw new PackageFailed(`EDL v${version} of ${pieceId} is another piece's or lane's`);
-  const words = await wordsOf(deps, edl);
+  const { words, brief } = await sceneWords(deps, edl);
   const settings = await laneSettings(deps.config.docsDir, piece.lane as LaneId);
   if (settings.platforms.length === 0) throw new PackageSettingsMissing(`${settings.lane.docsDir}/bible.md lists no platforms, so ${settings.lane.label} gets no packages`);
   const platforms = packagePlatforms(piece, edl, settings.platforms);
@@ -214,6 +221,7 @@ export async function packagePiece(deps: PackageDeps, pieceId: string, opts: Pac
       words,
       platforms,
       chapters,
+      brief,
     },
     { ...opts, flagTriggers: settings.flagTriggers, allowedLinks: settings.allowedLinks },
   );

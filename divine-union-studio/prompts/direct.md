@@ -25,13 +25,18 @@ boundary.
    everything.
 2. The brand kit: fonts, the beats this lane uses and their templates, the
    motion durations, the tone ceiling, pads, the cut floor, captions.
-3. Lessons from Rye's earlier edits in this lane and on these platforms.
-4. The piece: format, intent, length range, platforms, hook variants, its
-   brief check, its fill intents and protected ranges.
-5. Its moments in outline order, as lines with every word's id
+3. Lessons from Rye's earlier edits in this lane and on these platforms,
+   then his latest notes on edits that no lesson holds yet, newest first.
+   Weigh a recent note like a lesson.
+4. Rye's brief for the whole order, as he wrote it. Where it speaks of the
+   cut (pace, a hold, how to end), this piece follows it.
+5. The piece: format, intent, length range, platforms, hook variants, its
+   brief check, its fill intents and protected ranges, and its `Direction`
+   line when the planner wrote one: how this piece is cut, from the brief.
+6. Its moments in outline order, as lines with every word's id
    (`s2:L14 S1: [w101]So [w102]the [w103]roof ...`), a line of context
    either side, each moment's end hold, and whether a stranger follows it.
-6. The platforms: aspect, limits, and each one's creation rules (hook slot,
+7. The platforms: aspect, limits, and each one's creation rules (hook slot,
    length window, endings, on-screen text).
 
 ## What to return
@@ -52,6 +57,9 @@ boundary.
   same words.
 - `fills`, `chapters` (long-form only), and `approve_odds`: your honest
   guess, 0 to 1, that Rye approves this piece as is.
+- `direction`: when the piece has a Direction line, one line on how this
+  edit follows it ("held 1.2 s on the stare after the price; no music").
+  Leave it out when there is none.
 
 ## Rules
 

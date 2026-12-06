@@ -25,7 +25,9 @@ import { editProfileFor } from "../../shared/edit-profiles.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { errorText } from "../../shared/notify.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
-import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
+import { lessonText, lessonsFor, recordLessonsUsed, usedLessons, type Lesson } from "../../shared/lessons.ts";
+import { latestNotes, latestNotesSection } from "../../shared/feedback-events.ts";
+import { orderBrief } from "../10-plan/clarify.ts";
 import type { LaneId } from "../../shared/lanes.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import type { Fill, OrderV1, Protect } from "../../shared/order-contract.ts";
@@ -66,6 +68,8 @@ export type DirectSpec = {
   fills?: Fill[];
   protect?: Protect[];
   sources: { source_id: string }[];
+  /** G5: the planner's line on how this piece is cut, from Rye's brief. Missing on pieces planned before it. */
+  direction?: string;
 };
 const specOf = (row: PieceRow): DirectSpec => row.spec as unknown as DirectSpec;
 
@@ -118,6 +122,9 @@ export function musicOps(s: Pick<PieceScene, "library" | "music" | "kit">, note:
   if (!bed) return [];
   return [{ op: "set_sound", set: { bed: bedAssetId(bed.id), bed_db: s.kit.sound.bed_db } }];
 }
+
+/** "p02a" from "<orderId>-p02a": a short run name, so the app_state key stays inside its 64 characters. */
+const pieceSuffix = (pieceId: string): string => pieceId.slice(pieceId.lastIndexOf("-") + 1);
 
 const srcKey = (order: OrderV1, sourceId: string): string => `s${order.sources.find((s) => s.source_id === sourceId)?.n ?? 0}`;
 
@@ -175,7 +182,7 @@ export async function sceneOf(deps: DirectDeps, pieceId: string): Promise<PieceS
 const checkContext = (s: PieceScene, now?: Date): CheckContext => ({
   words: s.words,
   kit: s.kit,
-  piece: { length_sec: s.spec.length_sec, platforms: s.spec.platforms, fills: s.spec.fills ?? [], protect: s.spec.protect ?? [], sources: s.spec.sources.map((x) => x.source_id) },
+  piece: { length_sec: s.spec.length_sec, platforms: s.spec.platforms, fills: s.spec.fills ?? [], protect: s.spec.protect ?? [], sources: s.spec.sources.map((x) => x.source_id), direction: s.spec.direction ?? "" },
   moments: s.checkMoments,
   windows: null,
   others: s.others,
@@ -277,6 +284,9 @@ export async function buildDirectPrompt(deps: DirectDeps, s: PieceScene, promptF
   const lane = s.piece.lane as LaneId;
   const docs = await loadLearningDocs(deps.db, deps.config.docsDir, lane);
   const lessons = await editLessons(deps.db, lane, s.spec.platforms);
+  // G1: Rye's notes on edits no lessons run has folded in yet, for this piece's platforms.
+  const notes = await latestNotes(deps.db, { lane, stages: ["edit"], platforms: s.spec.platforms });
+  const direction = s.spec.direction?.trim() ?? "";
   const fills = (s.spec.fills ?? []).map((f, i) => `- intent ${i}: ${f.kind} ${f.anchor ? `over ${f.anchor.from}-${f.anchor.to}` : "(no anchor)"}: ${f.show}. Why: ${f.why}. Sources: ${f.sources.join(", ")}`);
   const protect = (s.spec.protect ?? []).map((p) => `- ${p.kind.replace(/_/g, " ")}: ${p.from}-${p.to}`);
   const sections = [
@@ -288,13 +298,19 @@ export async function buildDirectPrompt(deps: DirectDeps, s: PieceScene, promptF
     templateCatalog(s.kit),
     "# Lessons from Rye's earlier edits",
     lessons.length ? lessons.map((l) => `- ${l.platform ? `[${l.platform}] ` : ""}${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)",
+    ...latestNotesSection(notes),
+    "# Rye's brief for the order",
+    fence("brief", await orderBrief(deps.db, s.order)),
     `# The piece ${s.piece.id}`,
     fence(
       "piece",
       [
         `${s.piece.format}, ${s.spec.length_sec.min}-${s.spec.length_sec.max} s, ${s.spec.hook_variants} hook variants at least. ${s.spec.intent}`,
         s.spec.check ? `Turn: ${s.spec.check.turn}. Payoff: ${s.spec.check.payoff}. Moment: ${s.spec.check.moment}. Motif: ${s.spec.check.motif}.` : "",
-      ].join("\n"),
+        direction ? `Direction: ${direction}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
     ),
     "# Fill intents (the only fills allowed; placeholders in M1)",
     fills.length ? fills.join("\n") : "(none planned)",
@@ -310,7 +326,7 @@ export async function buildDirectPrompt(deps: DirectDeps, s: PieceScene, promptF
     ...(s.library.length ? ["# Music bed", "Code sets sound.bed and sound.bed_db from the lane's bed library and Rye's notes. Leave both as they are."] : []),
   ];
   const systemPrompt = lanePrompt(await readFile(path.join(deps.config.promptsDir, promptFile), "utf8"), docs);
-  return { systemPrompt, prompt: sections.join("\n\n") };
+  return { systemPrompt, prompt: sections.join("\n\n"), lessons: usedLessons(lessons) };
 }
 
 // ---- Saving ------------------------------------------------------------------------------
@@ -387,7 +403,9 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
     await countNewBed(deps.db, saved, before);
     return saved;
   };
-  const { systemPrompt, prompt: first } = await buildDirectPrompt(deps, s);
+  const { systemPrompt, prompt: first, lessons } = await buildDirectPrompt(deps, s);
+  // G9: the order card names the lessons the Director used.
+  await recordLessonsUsed(deps.db, s.piece.orderId, `direct-${pieceSuffix(s.piece.id)}`, lessons);
   let prompt = first;
   let errors: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -478,7 +496,8 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
   const current = await latestEdl(deps.db, deps.blobs, pieceId);
   if (!current) throw new DirectFailed(`piece ${pieceId} has no EDL to revise`);
   const pins = (redo.pins ?? []).map((p) => ({ ...(locate(current, s.words, p.sec) ?? {}), ...p }));
-  const { systemPrompt, prompt: base } = await buildDirectPrompt(deps, s, "direct-revise.md");
+  const { systemPrompt, prompt: base, lessons } = await buildDirectPrompt(deps, s, "direct-revise.md");
+  await recordLessonsUsed(deps.db, s.piece.orderId, `direct-${pieceSuffix(s.piece.id)}`, lessons);
   const first = [
     base,
     `# The current edit (v${current.version})`,

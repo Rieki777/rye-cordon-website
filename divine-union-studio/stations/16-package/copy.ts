@@ -22,7 +22,7 @@ import { timeline } from "../../shared/edl.ts";
 import type { Flag } from "../../shared/flags.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { lanePrompt, loadLearningDocs } from "../../shared/learning-docs.ts";
-import { lessonText, lessonsFor, type Lesson } from "../../shared/lessons.ts";
+import { lessonText, lessonsFor, recordLessonsUsed, usedLessons, type Lesson } from "../../shared/lessons.ts";
 import { laneOf, type LaneId } from "../../shared/lanes.ts";
 import { PLATFORM_IDS, PROFILES, type PlatformId } from "../../shared/platforms.ts";
 import type { PieceRow } from "../../shared/pieces.ts";
@@ -118,12 +118,16 @@ export type CopyScene = {
   words: WordIndex;
   platforms: readonly PlatformId[];
   chapters: Partial<Record<PlatformId, PackageChapter[]>>;
+  /** G5: Rye's whole brief for the order (stations/10-plan/clarify.ts orderBrief). Left out: the prompt says none. */
+  brief?: string;
 };
 
 export async function buildPackagePrompt(deps: CopyDeps, s: CopyScene): Promise<{ systemPrompt: string; prompt: string }> {
   const lane = laneOf(s.piece.lane);
   const docs = await loadLearningDocs(deps.db, deps.config.docsDir, lane.id);
   const lessons = await packageLessons(deps.db, lane.id, s.platforms);
+  // G9: the order card names the lessons the packager used.
+  await recordLessonsUsed(deps.db, s.piece.orderId, `package-${s.piece.id.slice(s.piece.id.lastIndexOf("-") + 1)}`, usedLessons(lessons));
   const versions = s.edl.versions
     .filter((v) => s.platforms.includes(v.platform))
     .map((v) => `- ${v.platform}: on-screen text ${v.onscreen_text ? `"${v.onscreen_text}"` : "none"}; ending ${v.ending.kind}${v.ending.text ? ` "${v.ending.text}"` : ""}`);
@@ -138,6 +142,8 @@ export async function buildPackagePrompt(deps: CopyDeps, s: CopyScene): Promise<
     lessons.length ? lessons.map((l) => `- ${l.platform ? `[${l.platform}] ` : ""}${lessonText(l, "Rye's own words")}`).join("\n") : "(no lessons yet)",
     `# The piece ${s.piece.id}`,
     fence("piece", `${s.piece.format}, about ${Math.round(s.lengthSec)} s${s.piece.series ? `, series ${s.piece.series}` : ""}. ${s.intent}`),
+    "# Rye's brief for the order",
+    fence("brief", s.brief?.trim() || "(none)"),
     "# What is said in it, in order (segments split by /)",
     fence("words", spokenText(s.edl, s.words)),
     "# Each platform's version",

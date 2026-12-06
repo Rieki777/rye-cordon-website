@@ -6,9 +6,9 @@
 // lessonsFor() is the only loader (WP 0.7). Its walls: one lane, the stages
 // asked for, the platform asked for (or every platform), never a retired
 // lesson. A lesson learned in one lane never steers another.
-import { and, asc, desc, eq, inArray, isNull, or, gt } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, or, gt } from "drizzle-orm";
 import type { Conn, Db } from "./db/client.ts";
-import { LESSON_STAGES, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
+import { LESSON_STAGES, appState, lessonOps, lessons, type LESSON_OPS, type LESSON_SCOPES } from "./db/schema.ts";
 import { laneOf, type LaneId } from "./lanes.ts";
 import { platformLabel, platformMatches, platformNames, resolvePlatform, type PlatformName } from "./platforms.ts";
 
@@ -197,4 +197,63 @@ export function lessonText(l: Lesson, mine: string): string {
   const whose = l.source === "rye" ? `${mine}, ` : "";
   const only = l.platform ? `, ${platformLabel(l.platform)} only` : "";
   return `[${l.scope}${only}] ${l.text} (${whose}${l.helpful} for, ${l.harmful} against)`;
+}
+
+// ---- G9: the lessons a run used, named on Rye's cards ---------------------------
+
+/** A lesson as a run loaded it: what the cards name. */
+export type UsedLesson = { id: number; text: string };
+
+export const usedLessons = (rows: readonly Pick<Lesson, "id" | "text">[]): UsedLesson[] => rows.map((l) => ({ id: l.id, text: l.text }));
+
+/** The lessons in both lists, each once, in first-seen order. */
+export function mergeUsed(...lists: readonly (readonly UsedLesson[])[]): UsedLesson[] {
+  const seen = new Map<number, UsedLesson>();
+  for (const list of lists) for (const l of list) if (!seen.has(l.id)) seen.set(l.id, l);
+  return [...seen.values()];
+}
+
+const usedKey = (orderId: string, run: string): string => `lessons_used:${orderId}:${run}`;
+
+/**
+ * Keeps the lessons one of an order's runs loaded (the miner per lane, the
+ * Director and the packager per piece), so the order card can name them.
+ * One row per run: runs at the same time never write the same row.
+ */
+export async function recordLessonsUsed(db: Conn, orderId: string, run: string, used: readonly UsedLesson[]): Promise<void> {
+  const value = JSON.stringify(used);
+  await db.insert(appState).values({ key: usedKey(orderId, run), value }).onDuplicateKeyUpdate({ set: { value } });
+}
+
+/** Every lesson the order's runs loaded, each once. */
+export async function lessonsUsedBy(db: Conn, orderId: string): Promise<UsedLesson[]> {
+  const rows = await db.select().from(appState).where(like(appState.key, `${usedKey(orderId, "")}%`)).orderBy(asc(appState.key));
+  return mergeUsed(
+    ...rows.map((r) => {
+      try {
+        return JSON.parse(r.value) as UsedLesson[];
+      } catch {
+        return [];
+      }
+    }),
+  );
+}
+
+/** A lesson named on a card stays under this many characters. */
+const USED_CHARS = 48;
+/** The card names at most this many; the rest are counted. */
+const USED_SHOWN = 2;
+
+/**
+ * The one card line (G9, Rye's answer 5a): "Using 3 of your lessons: Open on
+ * the price; Keep the stare, and 1 more." Null when no lesson was used.
+ */
+export function lessonsUsedLine(used: readonly UsedLesson[]): string | null {
+  if (used.length === 0) return null;
+  const names = used.slice(0, USED_SHOWN).map((l) => {
+    const t = l.text.replace(/\s+/g, " ").trim().replace(/[.!;:,]+$/, "");
+    return t.length > USED_CHARS ? `${t.slice(0, USED_CHARS - 1)}…` : t;
+  });
+  const more = used.length > USED_SHOWN ? `, and ${used.length - USED_SHOWN} more` : "";
+  return `Using ${used.length} of your lessons: ${names.join("; ")}${more}.`;
 }

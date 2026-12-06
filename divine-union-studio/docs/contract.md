@@ -219,19 +219,25 @@ table (`orders/{orderId}/plans/v{n}.json` from the planner,
   `director` when there is no footage), `shoot_list[]` (director mode only:
   the live talking parts to film with `say`, `angle`, `phone`, `place`,
   `length_sec` and their `fills`), `notes`, `pieces[]`, `questions`,
-  `deferred`, `est_usd_total`, `est_ready_minutes`.
+  `deferred`, `est_usd_total`, `est_ready_minutes`, and `lessons_used`
+  (optional: the id and text of each lesson the planner runs loaded, named
+  in one line on the plan card).
 - Each piece: `piece_id` (`<orderId>-p02`), `n`, `lane`, `series`, `format`,
   `intent`, `count` (rows `p02a`, `p02b`... at G0's Approve), `platforms`
   (profile ids, each taking the format and on the lane's own list),
   `length_sec` (inside the strictest platform), `sources` with `hint_lines`,
   `adds`, `hook_variants`, `post_window`, `est_usd`, `status` (planned or
   dropped), `deferred`, `tier_a_only`, `check` (turn, payoff, one memorable
-  moment, a recurring motif), `fills[]` and `protect[]`.
+  moment, a recurring motif), `fills[]`, `protect[]` and `direction` (one
+  line on how the piece is cut, from Rye's brief; empty when the brief says
+  nothing of the cut; the Director follows it and Check C28 looks).
 - A fill (the Studio plan 2b, live spine, AI fills): `anchor` (a word range
   `s{n}:w{k}` of one source; null only in director mode), `kind` (cutaway,
   broll, overlay, transition, illustrated_moment, jumpcut_cover), `show`,
   `why`, `sources` (in the order library > stock > graphic > still_parallax >
   ai_image > ai_video), `est_usd`. Planned and shown in M1; M2 2.5 makes them.
+  The planner may cite lines (`s1:L19`) for a fill's or protected range's
+  ends; code turns them into the line's first or last word before the checks.
 - Rules: no fill covers a `protect` range (punchline, face mid-line,
   reaction hold); a Divine Union piece with fills names its reaction holds;
   director mode has a shoot list and no planned pieces.
@@ -269,7 +275,11 @@ result, `approve_odds`), and `pieces.edl_version` is the newest.
   their protected holds; a segment's sound (`audio_from`) is its own source
   or a synced angle of it. `fills` are the plan's fill intents placed on
   words; in M1 every fill has `placeholder: true` and the renderer skips it.
-- **Check** (`stations/12-direct/check.ts`, rules C01 to C23, `check@1`)
+- **Direction** (Ask and Learn G5, optional): `direction`, the Director's one
+  line on how the edit follows the plan piece's `direction`. When the piece
+  has one and the edit doesn't say, or the edit is a fallback, Check C28
+  warns (never an error, so a missing line never swaps in the fallback).
+- **Check** (`stations/12-direct/check.ts`, rules C01 to C28, `check@1`)
   writes `check`: errors, warnings and the Divine Union flags. When the
   Director fails Check twice, a fallback EDL (`made_by: fallback`: the
   moments, calm captions, no beats) is saved anyway so the piece shows in
