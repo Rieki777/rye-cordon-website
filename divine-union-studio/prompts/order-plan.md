@@ -65,8 +65,12 @@ only plan.
   talking parts Rye should film, each with what to say, the angle, which
   phone, where, and about how long, plus the fills the Studio will make
   around it (no anchor words: nothing is filmed yet). Then `pieces` is empty.
-- `questions`: anything Rye must answer before this plan is right. Keep it
-  to what really blocks a piece.
+- `questions`: only what you can't settle yourself from the brief, his
+  lessons and notes, and the footage. Most plans ask nothing: make your best
+  call and plan it. At most 3, each one short question with 2 to 4 short
+  choices (`options`) that would each change the plan. They go under the
+  plan card as buttons; a tap replans with his pick. Never write "you
+  decide" or "skip" as a choice: Approve already means that.
 - `deferred`: asks for this lane the Studio can't make yet.
 
 ## Rules

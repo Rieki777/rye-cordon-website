@@ -149,6 +149,15 @@ export const PlanPiece = z.object({
 });
 export type PlanPiece = z.infer<typeof PlanPiece>;
 
+/**
+ * G4 (Ask and Learn, Rye's answer 4c): a question the planner couldn't settle,
+ * with 2 to 4 choices that go under the plan card as buttons; a tap replans
+ * with the pick. Plans saved before G4 hold plain strings: they read as a
+ * question with no choices (Edit answers it, as it did).
+ */
+export const PlanQuestion = z.object({ question: z.string().min(1), options: z.array(z.string().min(1)).max(4) });
+export type PlanQuestion = z.infer<typeof PlanQuestion>;
+
 export const Plan = z.object({
   version: z.number().int().min(1),
   made_by: z.enum(["planner", "rye"]),
@@ -158,7 +167,7 @@ export const Plan = z.object({
   /** Rye's words that shaped this version, newest last. */
   notes: z.array(z.string()),
   pieces: z.array(PlanPiece),
-  questions: z.array(z.string()),
+  questions: z.array(z.preprocess((q) => (typeof q === "string" ? { question: q, options: [] } : q), PlanQuestion)),
   /** Asks M1 can't do yet, said plainly on the card. */
   deferred: z.array(z.string()).default([]),
   est_usd_total: z.number().min(0),

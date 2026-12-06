@@ -4,8 +4,10 @@
 // notes on the order sheet instead; every "Not yet" on one line with when it
 // lands; never "1 pieces".
 import { expect, test } from "vitest";
-import type { Plan } from "../../shared/order-contract.ts";
-import { aboutUsd, clockTime, deferredItem, notYetLine, renderPlanCard, reviewMinutes, summaryLine } from "../../stations/10-plan/card.ts";
+import { Plan } from "../../shared/order-contract.ts";
+import { aboutUsd, clockTime, deferredItem, notYetLine, questionButtons, renderPlanCard, reviewMinutes, summaryLine } from "../../stations/10-plan/card.ts";
+import { ownChoices } from "../../stations/10-plan/clarify.ts";
+import { planQuestions } from "../../stations/10-plan/plan.ts";
 import { ORDER_ID, SOURCE_A, orderSheet, planPiece } from "../helpers/order-plans.ts";
 
 const NOW = new Date("2026-11-19T22:00:00.000Z"); // 2:00 pm in Los Angeles
@@ -75,4 +77,30 @@ test("Not yet says when each lands", () => {
   expect(notYetLine({ deferred: [], pieces: [planPiece(1)] })).toBeNull();
   expect(notYetLine({ deferred: [], pieces: [planPiece(1, { deferred: ["B-roll (M2)"] }), planPiece(3, { deferred: ["B-roll (M2)"] })] })).toBe("Not yet: B-roll (next build). Pieces 1, 3 ship without it.");
   expect(ORDER_ID && SOURCE_A).toBeTruthy();
+});
+
+// G4 (Rye's answer 4c): the planner's questions as buttons under the card.
+test("a question with choices: one line on the card, one button per choice under Approve, Edit and Kill", () => {
+  const q = { question: "Open on the receipt or the stare?", options: ["On the receipt", "On the stare"] };
+  const card = renderPlanCard(orderSheet(), plan({ questions: [q] }), "G1", { now: NOW, timeZone: TZ });
+  expect(card.text).toContain("\nQuestion: Open on the receipt or the stare?");
+  expect(card.buttons.slice(1)).toEqual([[{ text: "On the receipt", data: "q:G1:0:0" }], [{ text: "On the stare", data: "q:G1:0:1" }]]);
+});
+
+test("two questions are numbered, and their buttons say which; an old plan's plain question has no buttons and says Edit", () => {
+  const both = plan({ questions: [{ question: "Long or short?", options: ["Long", "Short"] }, { question: "Which hook?", options: ["The price", "The stare"] }] });
+  const card = renderPlanCard(orderSheet(), both, "G1", { now: NOW, timeZone: TZ });
+  expect(card.text).toContain("\nQuestion 1: Long or short?\nQuestion 2: Which hook?");
+  expect(card.buttons.slice(1).map((r) => r[0]!.text)).toEqual(["1: Long", "1: Short", "2: The price", "2: The stare"]);
+  const old = Plan.parse({ ...plan(), questions: ["Which hook first?"] });
+  const oldCard = renderPlanCard(orderSheet(), old, "G1", { now: NOW, timeZone: TZ });
+  expect(oldCard.text).toContain("\nQuestion: Which hook first? (answer with Edit)");
+  expect(oldCard.buttons).toHaveLength(1);
+});
+
+test("item 2: a choice that means You decide or Skip never gets a button, whatever its case", () => {
+  const q = { question: "Long or short?", options: ["Long", "YOU DECIDE", "skip.", "Your call", "Short"] };
+  expect(questionButtons({ questions: [q] }, "G1").map((r) => r[0]!.text)).toEqual(["Long", "Short"]);
+  expect(planQuestions([q, { question: " Long or short? ", options: ["a", "b"] }])).toEqual([{ question: "Long or short?", options: ["Long", "Short"] }]);
+  expect(ownChoices(["A", "a", "You decide!", "B"])).toEqual(["A", "B"]);
 });

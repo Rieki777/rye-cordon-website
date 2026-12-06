@@ -5,8 +5,10 @@
 // lesson and no kayfabe rule. A kayfabe lane's footage never goes to a
 // sincere lane (mayRoute, checked in code). Capped at 3 turns and $0.15.
 //
-// When Rye's brief is thin, the router may also offer up to 3 multiple-choice
-// questions (workflow scan W2); the planner asks them first, once.
+// When the router can't route at all (no lane fits, or no idea what to make),
+// it may offer up to 3 multiple-choice questions (workflow scan W2), asked
+// once before the plan. Everything else the planner asks on the plan card
+// (G4, Rye's answer 4c), only when it is unsure.
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -33,7 +35,7 @@ export const RouteOutput = z.object({
     }),
   ),
   deferred: z.array(z.string()),
-  /** Multiple-choice questions for a thin brief. Empty when the brief is clear or Rye's answers are in. */
+  /** Multiple-choice questions when the order can't be routed at all. Empty otherwise, or once Rye's answers are in. */
   clarify: z.array(z.object({ question: z.string().min(1), options: z.array(z.string().min(1)).min(2).max(MAX_OPTIONS) })).max(MAX_CLARIFY),
 });
 export type RouteOutput = z.infer<typeof RouteOutput>;
@@ -89,11 +91,6 @@ export function briefText(order: OrderV1, answers: readonly string[] = []): stri
     .join("\n");
 }
 
-/** Below this many words of brief (typed and spoken), the planner may ask first. */
-export const THIN_BRIEF_WORDS = 25;
-export const isThinBrief = (order: OrderV1): boolean =>
-  `${order.brief.text} ${order.brief.transcript}`.split(/\s+/).filter(Boolean).length < THIN_BRIEF_WORDS;
-
 export function buildRoutePrompt(
   order: OrderV1,
   lines: ReadonlyMap<string, readonly TranscriptLine[]>,
@@ -116,7 +113,7 @@ export function buildRoutePrompt(
     laneRegistryLines(),
     "",
     opts.mayClarify
-      ? `## Clarifying\nThe brief is thin. If you can't tell what Rye wants, return up to ${MAX_CLARIFY} multiple-choice questions in clarify (2 to ${MAX_OPTIONS} short options each); Rye also gets a "you decide" option. Still return your best groups.`
+      ? `## Clarifying\nOnly if you can't route this order at all (you can't tell which lane it belongs in, or what Rye wants made), return up to ${MAX_CLARIFY} multiple-choice questions in clarify (2 to ${MAX_OPTIONS} short options each). Rye gets "You decide" and "Skip" buttons anyway, so never write those as options. Anything smaller (lengths, hooks, which moment) is the planner's to ask on the plan card: leave clarify empty. Still return your best groups.`
       : "## Clarifying\nReturn clarify empty.",
   ].join("\n");
 }

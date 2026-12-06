@@ -4,7 +4,7 @@
 // never get there, or get there a day late. Each is written as the behavior
 // Rye's sentence asks for ("it constantly learns from my answers"), marked
 // test.fails with the sheet item it waits on, so it turns red (and should then
-// lose its .fails) the day the fix lands. G1, G2, G3, G7 and G9 are fixed.
+// lose its .fails) the day the fix lands. G1, G2, G3, G4, G7 and G9 are fixed.
 import { and, eq, like, notInArray } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { feedback, feedbackEvents, jobs, lessons } from "../../shared/db/schema.ts";
@@ -186,10 +186,13 @@ test("G9: with no lessons, no card has the line", async () => {
   expect(all.join("\n")).not.toContain("of your lessons");
 }, 120_000);
 
-// G4 (sheet): the planner's own questions reach the plan card as plain
-// "Question: ..." lines (stations/10-plan/card.ts:179) with no choices to tap;
-// Rye can only answer by Edit and typing, which replans the whole order.
-test.fails("G4: a question the planner asks on the plan card comes with choices to tap", async () => {
+// G4 (sheet): the planner's own questions reached the plan card as plain
+// "Question: ..." lines (stations/10-plan/card.ts) with no choices to tap;
+// Rye could only answer by Edit and typing. Fixed 2026-12-06 (Rye's answer
+// 4c): the planner asks only what it can't settle, each question with 2 to 4
+// choices, as buttons under the plan card; a tap replans with the pick, and
+// the pick is kept as a taste note.
+test("G4: a question the planner asks on the plan card comes with choices to tap", async () => {
   await seedOrder(t.db, t.blobs, {
     status: "submitted",
     briefText: "Shorts from the aura tax session, and maybe a long one if there is enough.",
@@ -201,7 +204,8 @@ test.fails("G4: a question the planner asks on the plan card comes with choices 
   const question = "Should the long one open on the receipt or on the stare?";
   t.agent.enqueue(
     success(routeOut([{ lane: "divine-union", series: null, ask: "shorts, maybe a long one", videos: [1, 2] }])),
-    success({ pieces: [modelPiece({ ...SHORT, intent: "The aura tax" })], shoot_list: [], questions: [question], deferred: [] }),
+    // The model also wrote "You decide": Approve already means that, so it gets no button.
+    success({ pieces: [modelPiece({ ...SHORT, intent: "The aura tax" })], shoot_list: [], questions: [{ question, options: ["On the receipt", "On the stare", "You decide"] }], deferred: [] }),
   );
   await settle(1);
   const card = t.messenger.sent.find((m) => m.text.includes(question));
@@ -209,6 +213,22 @@ test.fails("G4: a question the planner asks on the plan card comes with choices 
   const g0 = ["Approve plan", "Edit", "Kill"];
   const choices = (card!.opts.buttons ?? []).flat().filter((b) => !g0.includes(b.text) && !/sheet/i.test(b.text));
   expect(choices.length).toBeGreaterThanOrEqual(2);
+  expect(choices.map((b) => b.text)).toEqual(["On the receipt", "On the stare"]);
+  // A tap replans with the pick.
+  t.agent.enqueue(success({ pieces: [modelPiece({ ...SHORT, keep: 1, intent: "The aura tax" })], shoot_list: [], questions: [], deferred: [] }));
+  await t.app.handle(button(choices[0]!.data));
+  expect(t.messenger.answers.at(-1)?.text).toBe("Got it");
+  expect(t.messenger.texts()).toContain("Replanning order 1 with your pick: On the receipt.");
+  await settle(2);
+  const replan = t.agent.requests.find((r) => r.purpose === "order_replan")?.prompt ?? "";
+  expect(replan).toContain(`Answered on the plan: ${question} On the receipt`);
+  expect((await getOrder(t.db, ORDER_ID))?.planVersion).toBe(2);
+  // And the memory keeps it, as an answer about the order.
+  const kept = await t.db.select().from(feedbackEvents).where(like(feedbackEvents.text, "Answered on the plan:%"));
+  expect(kept.map((e) => [e.lane, e.kind, e.stage, e.target, e.text])).toEqual([["divine-union", "taste", "order", `order:${ORDER_ID}`, `Answered on the plan: ${question} On the receipt`]]);
+  // The new card's old buttons are out of date.
+  await t.app.handle(button(choices[1]!.data));
+  expect(t.messenger.answers.at(-1)?.text).toBe("That card is out of date. Use the newest card for order 1.");
 });
 
 // F1 (sheet, fixed 2026-12-06): a clarifying answer's button data is c:<orderId>:<q>:<option>

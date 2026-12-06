@@ -27,7 +27,7 @@ import {
   type Card,
 } from "./card.ts";
 import { decisionsNudge } from "../../shared/decisions.ts";
-import { onPlanButton } from "../10-plan/card.ts";
+import { isPlanQuestionButton, onPlanButton, onPlanQuestion } from "../10-plan/card.ts";
 import { onOrderBudgetButton } from "../10-plan/budget-card.ts";
 import type { Config } from "../../shared/config.ts";
 import { isClarifyButton, onClarifyButton } from "../10-plan/clarify.ts";
@@ -196,6 +196,10 @@ async function sendApproval(deps: ReviewDeps, seq: number, row: ClipRow): Promis
 export async function onButton(deps: ReviewDeps, callbackId: string, data: string): Promise<void> {
   // M1 1.2: an answer to a clarifying question before an order's plan (W2).
   if (isClarifyButton(data)) return onClarifyButton(deps, callbackId, data);
+  // G4: a choice under the plan card replans with the pick.
+  if (isPlanQuestionButton(data)) {
+    return onPlanQuestion({ db: deps.db, messenger: deps.messenger, loadPlan: (orderId: string, version: number) => loadPlan(deps.db, deps.blobs, orderId, version) }, callbackId, data);
+  }
   const parsed = parseButton(data);
   if (!parsed) {
     await deps.messenger.answerButton(callbackId, "Unknown button");

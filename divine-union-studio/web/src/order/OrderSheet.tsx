@@ -26,7 +26,10 @@ type Piece = {
   fills?: Fill[];
 };
 type Shoot = { n: number; lane: string; series: string | null; intent: string; say: string; angle: string; phone: string; place: string; length_sec: number };
-type Plan = { version: number; mode?: "pieces" | "director"; pieces: Piece[]; shoot_list?: Shoot[]; questions: string[]; deferred?: string[] };
+type Plan = { version: number; mode?: "pieces" | "director"; pieces: Piece[]; shoot_list?: Shoot[]; questions: (string | Question)[]; deferred?: string[] };
+/** G4: a question the planner couldn't settle, with its choices (plain text in plans saved before). */
+type Question = { question: string; options: string[] };
+const asQuestion = (q: string | Question): Question => (typeof q === "string" ? { question: q, options: [] } : q);
 export type SheetView = {
   order: { id: string; seq: number; lane: string; laneLabel: string; status: string };
   plan: Plan | null;
@@ -174,11 +177,14 @@ export function OrderSheet({ seq }: { seq: string }) {
               <section>
                 <h3>Questions</h3>
                 <ul className="os-list">
-                  {plan.questions.map((q) => (
-                    <li key={q}>{q}</li>
+                  {plan.questions.map(asQuestion).map((q) => (
+                    <li key={q.question}>
+                      {q.question}
+                      {q.options.length ? <span className="rr-faint"> Choices: {q.options.join(", ")}.</span> : null}
+                    </li>
                   ))}
                 </ul>
-                <p className="rr-faint">Answer them with Edit.</p>
+                <p className="rr-faint">Tap a choice under the plan card in Telegram, or answer with Edit.</p>
               </section>
             ) : null}
             {director ? (

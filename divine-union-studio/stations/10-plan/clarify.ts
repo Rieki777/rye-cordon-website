@@ -1,5 +1,7 @@
-// Clarifying questions before the plan (workflow scan W2). When Rye's brief
-// is thin, the router may offer up to 3 multiple-choice questions; they go out
+// Clarifying questions before the plan (workflow scan W2). When the router
+// can't route the order at all (no lane, or no idea what to make), it may
+// offer up to 3 multiple-choice questions (G4 retired the "brief under 25
+// words" trigger; the planner asks the rest on the plan card); they go out
 // once as Telegram buttons, each with "You decide", and a Skip on the last.
 // Optional: the plan waits at most CLARIFY_WAIT_MS, then goes ahead with
 // whatever was answered. The state is one app_state row per order.
@@ -85,13 +87,33 @@ export async function keepAnswers(db: Db, orderId: string, lanes: readonly LaneI
   return kept;
 }
 
+/**
+ * Item 2 (live order 2): the model wrote "You decide" as an option and the
+ * buttons added their own, so it showed twice. Choices that mean the same as
+ * a built-in button (You decide, Skip) are dropped wherever question buttons
+ * are built, case and punctuation aside.
+ */
+const BUILT_IN = new Set(["you decide", "your call", "up to you", "you choose", "you pick", "dealer's choice", "no preference", "skip", "skip it", "skip this", "skip this one", "skip, just plan it", "just plan it"]);
+export const isBuiltInChoice = (text: string): boolean => BUILT_IN.has(text.trim().toLowerCase().replace(/[’]/g, "'").replace(/[.!\s]+$/, "").replace(/\s+/g, " "));
+/** The model's own choices: built-in look-alikes and repeats dropped. */
+export function ownChoices(options: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return options.filter((o) => {
+    const k = o.trim().toLowerCase();
+    if (!k || isBuiltInChoice(o) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** Sends the questions, one message each with its options as buttons. Saves the state first, so a tap always finds it. */
 export async function askClarify(db: Db, messenger: Messenger, orderId: string, seq: number, questions: readonly ClarifyQuestion[], now = new Date()): Promise<void> {
   const state: ClarifyState = { askedAt: now.toISOString(), questions: [...questions], answers: questions.map(() => null), skipped: false };
   await setState(db, key(orderId), JSON.stringify(state));
   await messenger.send(`Order ${seq}: ${questions.length === 1 ? "one quick question" : `${questions.length} quick questions`} before I plan. Tap an answer, or skip.`);
   for (const [qi, q] of questions.entries()) {
-    const options = q.options.map((text, oi) => [{ text, data: `c:${orderId}:${qi}:${oi}` }]);
+    // Each option keeps its index in q.options, so a tap reads the answer it showed.
+    const options = q.options.flatMap((text, oi) => (ownChoices([text]).length ? [[{ text, data: `c:${orderId}:${qi}:${oi}` }]] : []));
     const last = qi === questions.length - 1 ? [[{ text: "Skip, just plan it", data: `c:${orderId}:${qi}:s` }]] : [];
     await messenger.send(q.question, { buttons: [...options, [{ text: "You decide", data: `c:${orderId}:${qi}:d` }], ...last] });
   }

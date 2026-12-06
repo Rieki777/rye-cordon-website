@@ -218,7 +218,10 @@ table (`orders/{orderId}/plans/v{n}.json` from the planner,
 - `plan`: `version`, `made_by` (planner or rye), `mode` (`pieces`, or
   `director` when there is no footage), `shoot_list[]` (director mode only:
   the live talking parts to film with `say`, `angle`, `phone`, `place`,
-  `length_sec` and their `fills`), `notes`, `pieces[]`, `questions`,
+  `length_sec` and their `fills`), `notes`, `pieces[]`, `questions` (G4:
+  each `{ question, options }`, 0 to 4 choices that go under the plan card
+  as buttons; a plan saved before G4 holds plain strings, read as a question
+  with no choices),
   `deferred`, `est_usd_total`, `est_ready_minutes`, and `lessons_used`
   (optional: the id and text of each lesson the planner runs loaded, named
   in one line on the plan card).

@@ -52,6 +52,7 @@ import {
   type OrderSource,
   type OrderV1,
   type PlanPiece,
+  type PlanQuestion,
   type ShootItem,
 } from "../../shared/order-contract.ts";
 import { getOrder } from "../../shared/orders.ts";
@@ -60,9 +61,9 @@ import { failOrder, moveOrder, transitionOrder } from "../../shared/status.ts";
 import { Transcript } from "../../shared/transcript.ts";
 import { estimateTokens, renderLines, skimLines, transcriptLines, type TranscriptLine } from "../../shared/transcript-lines.ts";
 import { sendPlanCard } from "./card.ts";
-import { answerLines, askClarify, clarifyDone, clarifyOf, keepAnswers } from "./clarify.ts";
+import { answerLines, askClarify, clarifyDone, clarifyOf, keepAnswers, ownChoices } from "./clarify.ts";
 import { pricePlan, sharesFromLedger, writeEstimate } from "./estimate.ts";
-import { DATA_RULE, PlanningFailed, briefText, fence, isThinBrief, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
+import { DATA_RULE, MAX_CLARIFY, MAX_OPTIONS, PlanningFailed, briefText, fence, routeOrder, routedLanes, sourceSummary, type RouteGroup, type RouteOutput } from "./route.ts";
 import { LaneFailed, capPlatforms, isCardNote, planLimits, renumberDry, shorterNote, skipNote } from "./plan-notes.ts";
 import { LENGTH_SLACK_SEC } from "../12-direct/check.ts";
 
@@ -239,7 +240,8 @@ export const ModelPlan = z.object({
   pieces: z.array(ModelPiece),
   /** Director mode only: the live parts to film. */
   shoot_list: z.array(ModelShoot),
-  questions: z.array(z.string()),
+  /** G4: only what the planner can't settle from the brief, the lessons and the footage, each with 2 to 4 choices. */
+  questions: z.array(z.object({ question: z.string().min(1), options: z.array(z.string().min(1)).min(2).max(MAX_OPTIONS) })).max(MAX_CLARIFY),
   deferred: z.array(z.string()),
 });
 export type ModelPlan = z.infer<typeof ModelPlan>;
@@ -485,7 +487,7 @@ export async function buildPlanPrompt(deps: Pick<PlanDeps, "db" | "config">, ord
 export type LaneResult = {
   pieces: PlanPiece[];
   shootList: ShootItem[];
-  questions: string[];
+  questions: PlanQuestion[];
   deferred: string[];
   skipped?: string[];
   /** F2: card notes for pieces shortened to the speech their videos hold. */
@@ -593,6 +595,23 @@ async function remainingBudgets(deps: PlanDeps): Promise<Partial<Record<LaneId, 
 
 const dedupe = (xs: readonly string[]): string[] => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
 
+/**
+ * G4: the plan's questions, each once, at most MAX_CLARIFY, with only the
+ * model's own choices (a "You decide" or "Skip" it wrote is dropped: Approve
+ * already means that). A question left with no choice is still asked; Edit answers it.
+ */
+export function planQuestions(qs: readonly PlanQuestion[]): PlanQuestion[] {
+  const seen = new Set<string>();
+  const out: PlanQuestion[] = [];
+  for (const q of qs) {
+    const question = q.question.trim();
+    if (!question || seen.has(question.toLowerCase())) continue;
+    seen.add(question.toLowerCase());
+    out.push({ question, options: ownChoices(q.options.map((o) => o.trim())).slice(0, MAX_OPTIONS) });
+  }
+  return out.slice(0, MAX_CLARIFY);
+}
+
 /** Sends the G0 card; a Telegram failure never fails the order (the reconciler resends, app/order-jobs.ts). */
 export async function trySendCard(deps: PlanDeps, order: OrderV1, plan: Plan): Promise<boolean> {
   try {
@@ -661,7 +680,9 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
     const order = await buildOrderSheet(deps.db, deps.blobs, orderId);
     const lines = await linesOf(deps.blobs, order);
     const answers = answerLines(clarify);
-    const mayClarify = !clarify && isThinBrief(order);
+    // G4 (answer 4c): no questions before a plan unless the router can't route at all
+    // (no lane, or no idea what to make); the planner asks what it can't settle on the plan card.
+    const mayClarify = !clarify;
     const route: RouteOutput = await routeOrder({ agent: agentDepsOf(deps), config: deps.config }, order, lines, { ...opts, answers, mayClarify });
     if (mayClarify && route.clarify.length > 0) {
       await askClarify(deps.db, deps.messenger, orderId, row.seq, route.clarify, opts.now);
@@ -672,7 +693,7 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
     const next = () => ++n;
     const pieces: PlanPiece[] = [];
     const shootList: ShootItem[] = [];
-    const questions: string[] = [];
+    const questions: PlanQuestion[] = [];
     const deferred: string[] = [...route.deferred];
     let used: UsedLesson[] = [];
     // First orders: fewer pieces and platforms until the Studio has a few approved orders.
@@ -705,7 +726,7 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
       shoot_list: shootList,
       notes,
       pieces,
-      questions: dedupe(questions),
+      questions: planQuestions(questions),
       deferred: dedupe(deferred),
       est_usd_total: 0,
       est_ready_minutes: 0,
@@ -750,7 +771,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
     const lanes = [...new Set([...previous.pieces.map((p) => p.lane), ...previous.shoot_list.map((s) => s.lane)])];
     const kept: PlanPiece[] = [];
     const shootList: ShootItem[] = [];
-    const questions: string[] = [];
+    const questions: PlanQuestion[] = [];
     const deferred: string[] = [...previous.deferred];
     const director = previous.mode === "director";
     const limits = await planLimits(deps.db, deps.config.orders, orderId);
@@ -789,7 +810,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
       // The last version's card notes were about it; this version's are its own.
       notes: [...previous.notes.filter((x) => !isCardNote(x)), `Rye: ${note}`, ...cardLines],
       pieces,
-      questions: dedupe(questions),
+      questions: planQuestions(questions),
       deferred: dedupe(deferred),
       est_usd_total: 0,
       est_ready_minutes: 0,

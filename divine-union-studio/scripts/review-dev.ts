@@ -176,7 +176,7 @@ const plan = {
     piece(1, { format: "longform", intent: "The whole session", platforms: ["youtube_long"], length_sec: { min: 480, max: 720 }, hook_variants: 1, deferred: ["narration in your voice (M2, voiceover)"] }),
     piece(2, { count: 6, intent: "Aura tax shorts", tier_a_only: true, fills: [{ anchor: null, kind: "cutaway", show: "a receipt printing", why: "the price lands", sources: ["graphic"], est_usd: 0.04 }] }),
   ],
-  questions: ["Should the long one open on the receipt or the stare?"],
+  questions: [{ question: "Should the long one open on the receipt or the stare?", options: ["On the receipt", "On the stare"] }],
   deferred: [],
   est_usd_total: 4.2,
   est_ready_minutes: 40,

@@ -9,7 +9,7 @@ import { KILL_PROMPT } from "../../shared/kill-prompt.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { orderPlans, orders } from "../../shared/db/schema.ts";
 import { askedWhy } from "../../shared/feedback.ts";
-import { decideGate, latestGate, openGate, setGateMessage, type GateRow } from "../../shared/gates.ts";
+import { decideGate, getGate, latestGate, openGate, setGateMessage, type GateRow } from "../../shared/gates.ts";
 import { laneLabel } from "../../shared/lanes.ts";
 import { lessonsUsedLine } from "../../shared/lessons.ts";
 import type { Button, Messenger } from "../../shared/messenger.ts";
@@ -19,6 +19,7 @@ import { getOrder } from "../../shared/orders.ts";
 import type { PlatformId } from "../../shared/platforms.ts";
 import { DEFAULT_ORDER_BUDGET_MARGIN, orderBudgetUsd } from "../../shared/order-budget.ts";
 import { cardNotes } from "./plan-notes.ts";
+import { isBuiltInChoice } from "./clarify.ts";
 
 /** Short platform names for the card. */
 export const PLATFORM_SHORT: Record<PlatformId, string> = {
@@ -180,7 +181,9 @@ export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Pl
   // G9 (Rye's answer 5a): the lessons the planner used, in one line; none, no line.
   const used = lessonsUsedLine(plan.lessons_used ?? []);
   if (used) tail.push(used);
-  for (const q of plan.questions) tail.push(`Question: ${q}`);
+  // G4 (Rye's answer 4c): each question the planner couldn't settle; its choices are buttons below.
+  const asked = plan.questions.length > 1;
+  plan.questions.forEach((q, i) => tail.push(`${asked ? `Question ${i + 1}` : "Question"}: ${q.question}${q.options.length ? "" : " (answer with Edit)"}`));
   const notYet = notYetLine(plan);
   if (notYet) tail.push(notYet);
   // Keep the head and the tail; cut the body to fit, saying how much is on the order sheet.
@@ -199,10 +202,61 @@ export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Pl
         { text: "Edit", data: `g:${gateId}:r` },
         { text: "Kill", data: `g:${gateId}:k` },
       ],
+      ...questionButtons(plan, gateId),
       // QA M6: the whole plan, on the web order sheet (a one-time sign-in link).
       ...(opts.sheetLink ? [[{ text: "Open order sheet", data: "", url: opts.sheetLink }]] : []),
     ],
   };
+}
+
+/** Telegram shows about this much of a button's text. */
+const BUTTON_CHARS = 60;
+
+/**
+ * G4: one row per choice, under the G0 buttons: "On the receipt", or "1: On
+ * the receipt" when the card asks more than one question. The data names the
+ * gate, the question and the choice (q:<gateId>:<q>:<choice>). A choice that
+ * only says "you decide" or "skip" never gets a button: Approve means that.
+ */
+export function questionButtons(plan: Pick<Plan, "questions">, gateId: string): Button[][] {
+  const many = plan.questions.length > 1;
+  return plan.questions.flatMap((q, qi) =>
+    q.options.flatMap((o, oi) => (isBuiltInChoice(o) ? [] : [[{ text: clip(`${many ? `${qi + 1}: ` : ""}${o}`, BUTTON_CHARS), data: `q:${gateId}:${qi}:${oi}` }]])),
+  );
+}
+
+const QUESTION_DATA = /^q:([0-9A-Za-z]{1,40}):(\d):(\d)$/;
+export const isPlanQuestionButton = (data: string): boolean => QUESTION_DATA.test(data);
+
+/** How a pick is kept as the replan's note: the lessons run reads it as Rye's answer. */
+export const PLAN_ANSWER_PREFIX = "Answered on the plan: ";
+
+/**
+ * G4: a tap on a question's choice under the plan card replans with the pick
+ * as the Edit note ("Answered on the plan: Should the long one open on the
+ * receipt or on the stare? On the receipt"), through decideGate, which keeps
+ * the note as a taste note at stage order (G3). An out-of-date card, or a plan
+ * already decided, changes nothing.
+ */
+export async function onPlanQuestion(deps: ButtonDeps, callbackId: string, data: string): Promise<void> {
+  const { db, messenger } = deps;
+  const m = QUESTION_DATA.exec(data);
+  const gate = m ? await getGate(db, m[1]!) : null;
+  if (!m || !gate || gate.kind !== "order_plan") return void (await messenger.answerButton(callbackId, "Unknown button"));
+  const order = await getOrder(db, gate.subjectRef);
+  if (!order) return void (await messenger.answerButton(callbackId, "That order is gone."));
+  const newest = await latestGate(db, order.id);
+  if (newest?.id !== gate.id) return void (await messenger.answerButton(callbackId, `That card is out of date. Use the newest card for order ${order.seq}.`));
+  if (gate.status !== "open" || order.status !== "plan_review") return void (await messenger.answerButton(callbackId, `Order ${order.seq} is ${order.status.replace("_", " ")}; nothing changed.`));
+  const plan = await deps.loadPlan(order.id, order.planVersion);
+  const q = plan.questions[Number(m[2])];
+  const pick = q?.options[Number(m[3])];
+  if (!q || !pick) return void (await messenger.answerButton(callbackId, "Unknown button"));
+  const note = `${PLAN_ANSWER_PREFIX}${q.question} ${pick}`;
+  const res = await decideGate(db, gate.id, "redo", note, RYE, "telegram", gate.version, { plan });
+  if (!res.ok) return void (await messenger.answerButton(callbackId, `Order ${order.seq}'s plan changed; nothing changed.`));
+  await messenger.answerButton(callbackId, "Got it");
+  await messenger.send(`Replanning order ${order.seq} with your pick: ${pick}.`);
 }
 
 /** budgetMargin: ORDER_BUDGET_MARGIN, for the line saying where the order pauses (red team H5). */

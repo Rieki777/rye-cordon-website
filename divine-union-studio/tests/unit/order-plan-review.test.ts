@@ -186,11 +186,12 @@ describe("fills and director mode", () => {
 });
 
 describe("clarifying questions (W2)", () => {
-  test("a thin brief asks up to 3 multiple-choice questions first; the answers go into the plan", async () => {
+  test("an order the router can't route asks up to 3 multiple-choice questions first; the answers go into the plan", async () => {
     const { seq } = await seedOrder(db, blobs, { status: "understanding", briefText: "make something" });
-    agent.enqueue(route([du()], { clarify: [{ question: "How long should it be?", options: ["Under 30 s", "About a minute"] }, { question: "Which platforms?", options: ["Shorts only", "Everywhere"] }] }));
+    // Item 2 (live order 2): the model's own "You decide" and "skip" never make a second button.
+    agent.enqueue(route([du()], { clarify: [{ question: "How long should it be?", options: ["Under 30 s", "you decide", "About a minute"] }, { question: "Which platforms?", options: ["Shorts only", "Everywhere", "Skip."] }] }));
     expect(await planOrder(deps(), ORDER_ID)).toBeNull();
-    expect(agent.requests[0]?.prompt).toContain("The brief is thin.");
+    expect(agent.requests[0]?.prompt).toContain("Only if you can't route this order at all");
     const sent = messenger.sent.slice(-3);
     expect(sent[0]?.text).toBe(`Order ${seq}: 2 quick questions before I plan. Tap an answer, or skip.`);
     expect(sent[1]?.opts.buttons?.flat().map((b) => b.text)).toEqual(["Under 30 s", "About a minute", "You decide"]);
@@ -199,7 +200,7 @@ describe("clarifying questions (W2)", () => {
     expect(await planOrder(deps(), ORDER_ID)).toBeNull();
     expect(agent.requests).toHaveLength(1);
     await onButton({ db, messenger, blobs }, "cb-1", sent[1]!.opts.buttons![0]![0]!.data);
-    await onButton({ db, messenger, blobs }, "cb-2", sent[2]!.opts.buttons![2]![0]!.data);
+    await onButton({ db, messenger, blobs }, "cb-2", sent[2]!.opts.buttons!.find((r) => r[0]!.text === "You decide")![0]!.data);
     expect(messenger.answers.map((a) => a.text)).toEqual(["Got it", "Got it"]);
     expect(messenger.texts().at(-1)).toBe(`Planning order ${seq} now.`);
     agent.enqueue(route([du()]), lanePlan([modelPiece()]));
@@ -210,7 +211,7 @@ describe("clarifying questions (W2)", () => {
     expect(asked).toContain("Return clarify empty.");
   });
 
-  test("Skip plans at once with what is answered; a clear brief never asks", async () => {
+  test("Skip plans at once with what is answered; a router that can route asks nothing, whatever the brief's length", async () => {
     await seedOrder(db, blobs, { status: "understanding", briefText: "shorts" });
     agent.enqueue(route([du()], { clarify: [{ question: "How long?", options: ["Short", "Long"] }] }));
     await planOrder(deps(), ORDER_ID);
@@ -221,10 +222,11 @@ describe("clarifying questions (W2)", () => {
     expect(await planOrder(deps(), ORDER_ID)).not.toBeNull();
 
     for (const t of [orders, orderFiles, uploads, transcripts, orderPlans, gates, appState]) await db.delete(t);
-    await seedOrder(db, blobs, { status: "understanding", briefText: LONG_BRIEF });
-    agent.enqueue(route([du()], { clarify: [{ question: "Ignored?", options: ["a", "b"] }] }), lanePlan([modelPiece()]));
+    // G4 retired the 25-word rule: a one-line brief the router can route goes straight to the planner.
+    await seedOrder(db, blobs, { status: "understanding", briefText: "shorts" });
+    agent.enqueue(route([du()]), lanePlan([modelPiece()]));
     expect(await planOrder(deps(), ORDER_ID)).not.toBeNull();
-    expect(agent.requests.at(-2)?.prompt).toContain("Return clarify empty.");
+    expect(agent.requests.at(-2)?.prompt).toContain("Only if you can't route this order at all");
   });
 });
 

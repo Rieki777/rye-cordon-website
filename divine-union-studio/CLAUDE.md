@@ -207,8 +207,10 @@ understood, then planned: the router (`stations/10-plan/route.ts`, lane
 one-liners only) splits the brief into lane groups, and one planner run per
 lane writes pieces into `order/1` with a brief check and planned AI fills
 (live spine: on-screen talking is always live). With no footage the plan is
-a shoot list (director mode); with a thin brief the planner asks up to three
-multiple-choice questions first. G0 is an `order_plan` gate (Telegram card,
+a shoot list (director mode). The planner asks only what it can't settle, as
+up to three questions with choices under the plan card; a tap replans with
+the pick (G4). Questions before a plan come only when the router can't route
+the order at all. G0 is an `order_plan` gate (Telegram card,
 web sheet; effects in `shared/order-gate.ts`): Approve makes `pieces` rows,
 Edit replans keeping unchanged piece ids, Kill kills. Steps plug into
 `stations/10-plan/flow.ts` with `registerStep`; a step nobody registered
