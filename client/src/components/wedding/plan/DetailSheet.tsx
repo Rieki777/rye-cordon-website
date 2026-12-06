@@ -123,7 +123,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
     // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
     const a0 = anchor.current?.getBoundingClientRect();
-    if (a0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
+    // (never while a map is full screen: the page behind it stays where it was)
+    if (a0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
     read();
     window.addEventListener("scroll", ask, { passive: true });
     window.addEventListener("resize", ask);

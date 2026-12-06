@@ -162,7 +162,7 @@ function EditorMapBase(props: EditorMapProps) {
       className="wr-editor-map outline-none"
     >
       <style>{EDITOR_MAP_CSS}</style>
-      <MapFrame plan={shown} full={full} onFullChange={onFullChange} fullSlot={fullSlot} fullSlotLabel="The design's tools">
+      <MapFrame plan={shown} full={full} onFullChange={onFullChange} fullSlot={fullSlot} fullSlotLabel="The design's tools" fullWhat={fullSlot ? "The design" : undefined}>
         <LandMap
           plan={shown}
           season={season}

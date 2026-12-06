@@ -339,7 +339,7 @@ describe("a smaller frame (lane 4, PR 62 second review)", () => {
     expect(moved.area!.w).toBeLessThanOrEqual(40);
   });
 
-  it("a shape a much smaller frame can no longer hold goes back to an oval, I say so by name, and Undo brings the shape back", async () => {
+  it("a shape a much smaller frame can no longer hold goes back to its plain shape, I say so by name, and Undo brings the shape back", async () => {
     const { docs } = seededWedding();
     // a long thin shape across the land: squeezed into a small frame it leaves no room inside it
     const thin = [{ x: -40, y: -40 }, { x: -39, y: -41 }, { x: 40, y: 39 }, { x: 39, y: 40 }];
@@ -351,7 +351,7 @@ describe("a smaller frame (lane 4, PR 62 second review)", () => {
     expect(after.outline).toBeUndefined();
     expect(after.area!.w).toBeLessThanOrEqual(6);
     const said = edgeWords(open.plan, d2.plan);
-    expect(said).toContain("The land became too small for the shape you drew for the long walk, so I made it an oval again. Undo brings its shape back.");
+    expect(said).toContain("The land became too small for the shape you drew for the long walk, so I drew it in its plain shape again. Undo brings its shape back.");
     expect(said).not.toMatch(/[–—!]|wedding/);
     // the design stage's Undo of a land change: the frame and the shape come back as they were
     let d = d2;
@@ -369,6 +369,21 @@ describe("a smaller frame (lane 4, PR 62 second review)", () => {
     expect(back.outline).toEqual(open.plan.items.find((i) => i.id === it.id)!.outline);
     expect(back.at).toEqual(open.plan.items.find((i) => i.id === it.id)!.at);
   });
+  it("a thing of the same name that only moved is still said, when another of that name lost its shape (review of PR 74)", () => {
+    const { docs } = seededWedding();
+    const thin = [{ x: -40, y: -40 }, { x: -39, y: -41 }, { x: 40, y: 39 }, { x: 39, y: 40 }];
+    const { docs: d1 } = added(docs, shapedPond({ role: "zone", label: "the long walk", at: { x: 50, y: 50 }, area: { w: 81, h: 81 }, outline: thin }));
+    // a plain one of the same name, out where a much smaller frame leaves it: it is only moved in
+    const d2 = run(d1, { step: "item.add", item: itemIn({ role: "zone", label: "the long walk", at: { x: 30, y: 30 }, area: { w: 2, h: 2 }, gift: { open: false } } as never) }, PA, makeCtx(1105)).docs;
+    expect(d2.plan.items.filter((i) => i.label === "the long walk").length).toBe(2);
+    const open = run(d2, { step: "land.set", boundary: null }, PA, makeCtx(1110)).docs;
+    const d3 = run(open, { step: "land.set", widthM: 6, depthM: 6 }, PA, makeCtx(1120)).docs;
+    const said = edgeWords(open.plan, d3.plan);
+    expect(said).toContain("so I drew it in its plain shape again");
+    // the seeded wedding moves four of its own in; the plain long walk makes five (the list is shortened after two names)
+    expect(said).toContain("I moved the pear, the apple and 3 more inside the line.");
+  });
+
 });
 
 describe("R-21: a healing whole is never a gift (made together on the day)", () => {

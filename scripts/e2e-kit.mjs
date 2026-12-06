@@ -789,7 +789,7 @@ export async function fullScreenRoundTrip(page) {
     must(open.locked, `${at}: the page behind can still scroll`);
     must(open.focus === "Close full screen map", `${at}: the focus is on "${open.focus}", not on the Close button`);
     must(/full screen/i.test(open.said), `${at}: a screen reader is told nothing ("${open.said}")`);
-    must(await page.getByRole("region", { name: "Map, full screen" }).count(), `${at}: the full screen map is not a named region`);
+    must(await page.getByRole("region", { name: /, full screen$/ }).count(), `${at}: the full screen map is not a named region`);
     must(await page.getByRole("button", { name: "Close full screen map", exact: true }).isVisible(), `${at}: no visible Close button`);
     // the page behind is out of reach: Tab and Shift+Tab, from wherever focus is, never land on anything of the page under the map
     let inside = 0;

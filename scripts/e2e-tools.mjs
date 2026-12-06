@@ -1687,7 +1687,8 @@ async function tapFull(page, m) {
   const position = { x: Math.round(s.x - s.rx), y: Math.round(s.y - s.ry) };
   if (page.__phone) await svg.tap({ position });
   else await svg.click({ position });
-  await page.waitForTimeout(150);
+  // what the tap changed is drawn before the next step (a wait on the page, not on the clock)
+  await painted(page);
 }
 /** Pick an entry of Custom features in the layer (on a phone: its Plant tab, then the Custom features chip). */
 async function customInFull(page, name) {
@@ -1720,6 +1721,44 @@ const doneCount = (page) =>
 async function spotFull(page, land, n = 1, apart = 10) {
   return bareSpots(page, land, n, { apart, margin: 4 });
 }
+
+/** Two frames painted: whatever the last step changed is drawn now. */
+const painted = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+/** The line's own Undo in the layer (it shows for a while after each step), not More's. */
+const lineUndos = (page) => slot(page).evaluate((s) => [...s.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Undo" && b.offsetParent).length);
+/**
+ * In sight where it is, without scrolling to it: its middle is inside the window and inside the layer's own scrolling box
+ * (when it is in that box), and what is at that middle is the element itself.
+ */
+async function inSightInLayer(loc) {
+  if (!(await loc.count())) return { ok: false, why: "not there at all" };
+  return loc.first().evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const box = el.closest("aside[data-wr-full-slot]")?.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const inWin = r.width > 0 && r.height > 0 && x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight;
+    const inBox = !box || (y >= box.top && y <= box.bottom && x >= box.left && x <= box.right);
+    const hit = inWin ? document.elementFromPoint(x, y) : null;
+    const ok = inWin && inBox && !!hit && (hit === el || el.contains(hit));
+    return { ok, why: `its middle at ${Math.round(x)},${Math.round(y)}; the layer's box ${box ? `${Math.round(box.top)} to ${Math.round(box.bottom)}` : "none"}; at its middle: ${hit ? hit.tagName.toLowerCase() + (hit.textContent ? ` "${hit.textContent.trim().slice(0, 30)}"` : "") : "nothing"}` };
+  });
+}
+/** Pick a fruit tree in the layer and plant it at a bare spot; returns what was stored. */
+async function fruitInFull(page, ctx, sid, before, land) {
+  const s = slot(page);
+  if (page.__phone) {
+    await press(page, s.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+    await press(page, s.getByRole("group", { name: "Kinds of things to place" }).getByRole("button", { name: "Fruit", exact: true }));
+  }
+  await press(page, s.getByRole("group", { name: "Fruit", exact: true }).first().getByRole("button").first());
+  const [a] = await spotFull(page, land);
+  await tapFull(page, a);
+  const [it] = await newItems(ctx, sid, before, 1, "a fruit tree placed in full screen");
+  if (page.__phone) await closeDetails(page).catch(() => {});
+  return it;
+}
+const MORE = "More choices: undo, start over";
 
 async function fullEditor({ ctx, page, sid, tag, wedding }) {
   const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
@@ -1766,7 +1805,8 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       if (page.__phone) await closeDetails(page).catch(() => {});
       await toolInFull(page, "Select a thing");
       await tapFull(page, it.at);
-      const scope = page.__phone ? page.getByRole("region").filter({ has: page.getByRole("button", { name: /^Show (more of the details|the map again)$/ }) }) : s;
+      // beside the map, the Details panel itself: More's menu in the layer names the step too ("Undo: placed ..."), hidden until opened
+      const scope = page.__phone ? page.getByRole("region").filter({ has: page.getByRole("button", { name: /^Show (more of the details|the map again)$/ }) }) : s.getByRole("tabpanel", { name: "Details", exact: true });
       if (!page.__phone) await press(page, s.getByRole("tablist", { name: "Beside the map" }).getByRole("tab", { name: "Details", exact: true }));
       await scope.getByText(it.label, { exact: false }).first().waitFor({ timeout: WAIT });
       if (wedding) {
@@ -1806,6 +1846,8 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       const made = async (what) => {
         const [it] = await newItems(ctx, sid, known, 1, what);
         known = new Set([...known, it.id]);
+        // on a phone the new thing's sheet rises from under the tabs, over the tools: put it away, as a person does
+        if (page.__phone) await closeDetails(page).catch(() => {});
         return it;
       };
       await toolInFull(page, "A row");
@@ -1855,7 +1897,9 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       const y0 = await page.evaluate(() => window.scrollY);
       for (const t of ["A row", "A line", "A note"]) {
         await toolInFull(page, t);
-        await page.waitForTimeout(300);
+        // the tool is on (its Done is in the layer) and drawn, so any move of the page it would make has been made
+        await slot(page).getByRole("button", { name: "Done", exact: true }).waitFor({ timeout: WAIT });
+        await painted(page);
         const y = await page.evaluate(() => window.scrollY);
         must(y === y0, `starting ${t} in full screen moved the page behind it from ${y0} to ${y}`);
         await doneInFull(page);
@@ -1976,6 +2020,195 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       // counted in the page itself: on a phone the tools are in the Plant tab, which may not be the one open
       must((await page.locator('button[aria-label="Select a thing"]').count()) === 1, "after full screen the tools are on the page more or less than once");
       must(await page.locator("#main-content [role=status]").first().evaluate((el) => !el.closest("[inert]")), "after full screen the page is still inert");
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`full ${tag}: once the line's own Undo has gone, More in the layer opens in sight with no tool on, and its Undo takes back the last step`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      const it = await fruitInFull(page, ctx, sid, before, await land());
+      await doneInFull(page);
+      // the line's Undo shows for 10 s after a step; after that More is the only way back in full screen
+      await until(async () => (await lineUndos(page)) === 0, WAIT, "the line's own Undo to go");
+      await s.evaluate((el) => el.scrollTo({ top: 0 }));
+      const more = s.getByRole("button", { name: MORE, exact: true });
+      must((await more.count()) === 1, `More is in the full screen layer ${await more.count()} times`);
+      await press(page, more);
+      const undo = s.getByRole("button", { name: /^Undo: / }).first();
+      await undo.waitFor({ timeout: WAIT });
+      const seen = await inSightInLayer(undo);
+      must(seen.ok, `More's Undo is out of sight in full screen: ${seen.why}`);
+      await press(page, undo);
+      await until(async () => !(await itemsOf(ctx, sid)).some((i) => i.id === it.id), WAIT, "More's Undo in full screen to take the fruit tree away");
+    } finally {
+      await closeFull(page).catch(() => {});
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`full ${tag}: Start this design over, from More in full screen, asks in the layer, and Keep the design keeps every thing`, page, async () => {
+    try {
+      await fresh(page, sid);
+      const n0 = (await itemsOf(ctx, sid)).length;
+      await openFull(page);
+      const s = slot(page);
+      await press(page, s.getByRole("button", { name: MORE, exact: true }));
+      await press(page, s.getByRole("button", { name: "Start this design over", exact: true }));
+      const keep = s.getByRole("button", { name: "Keep the design", exact: true });
+      await keep.waitFor({ timeout: WAIT }).catch(() => {});
+      must((await keep.count()) === 1, "after Start this design over in full screen, no question came in the layer");
+      const seen = await inSightInLayer(keep);
+      must(seen.ok, `the question to start over is out of sight in full screen: ${seen.why}`);
+      must((await page.getByRole("button", { name: "Keep the design", exact: true }).count()) === 1, "the question to start over is on the page more than once");
+      await press(page, keep);
+      await keep.waitFor({ state: "detached", timeout: WAIT });
+      must((await itemsOf(ctx, sid)).length === n0, "Keep the design did not keep every thing");
+      must(await s.isVisible(), "answering the question closed full screen");
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`full ${tag}: with the layer scrolled to its foot, a tool started from it shows the line and Done in sight, with no scrolling back`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      await s.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+      await toolInFull(page, "A line");
+      await painted(page);
+      const d = await inSightInLayer(s.getByRole("button", { name: "Done", exact: true }));
+      must(d.ok, `Done is out of sight in the layer after starting A line: ${d.why}`);
+      const l = await inSightInLayer(s.locator("[role=status]").first());
+      must(l.ok, `the line that says what is happening is out of sight in the layer: ${l.why}`);
+      await doneInFull(page);
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  if (!page.__phone) {
+    await check(`full ${tag}: a thing tapped on the map in full screen brings its details into sight beside the map, wherever the box was scrolled`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        const s = slot(page);
+        const it = await fruitInFull(page, ctx, sid, before, await land());
+        await toolInFull(page, "Select a thing");
+        await s.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+        await tapFull(page, it.at);
+        const panel = s.getByRole("tabpanel", { name: "Details", exact: true });
+        await until(async () => (await panel.isVisible()) && (await panel.innerText()).toLowerCase().includes(it.label.toLowerCase()), WAIT, "the tapped thing's details in the layer");
+        await painted(page);
+        const seen = await inSightInLayer(panel.getByText(it.label, { exact: false }).first());
+        must(seen.ok, `the tapped thing's details are out of sight in the layer: ${seen.why}`);
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+  }
+
+  await check(`full ${tag}: what was open is kept across entering and leaving full screen: ${page.__phone ? "the palette's group and " : ""}a plant of one's own half typed${wedding && !page.__phone ? ", and the item panel's registry tab" : ""}`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      const chip = (scope) => scope.getByRole("group", { name: "Kinds of things to place" }).getByRole("button", { name: "Fruit", exact: true });
+      if (page.__phone) {
+        await press(page, page.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+        await press(page, chip(page));
+      }
+      await press(page, page.getByRole("button", { name: "Your own plant", exact: true }).first());
+      await page.getByLabel("Its name", { exact: true }).first().fill("Moon pear");
+      const kept = async (scope, where) => {
+        if (page.__phone) must((await chip(scope).getAttribute("aria-pressed")) === "true", `${where}: the palette is back on its first group`);
+        const name = scope.getByLabel("Its name", { exact: true });
+        must((await name.count()) === 1 && (await name.inputValue()) === "Moon pear", `${where}: the plant of one's own half typed is gone`);
+      };
+      await openFull(page);
+      const s = slot(page);
+      await kept(s, "in full screen");
+      if (wedding && !page.__phone) {
+        await fruitInFull(page, ctx, sid, before, await land());
+        await toolInFull(page, "Select a thing");
+        const it = (await itemsOf(ctx, sid)).find((i) => !before.has(i.id));
+        await tapFull(page, it.at);
+        const about = s.getByRole("tablist", { name: /^About / });
+        await about.waitFor({ timeout: WAIT });
+        await press(page, about.getByRole("tab", { name: "Wedding registry", exact: true }));
+        await closeFull(page);
+        must((await page.getByRole("tablist", { name: /^About / }).getByRole("tab", { name: "Wedding registry", exact: true }).getAttribute("aria-selected")) === "true", "after full screen the item panel is back on its first tab");
+        await openFull(page);
+        must((await s.getByRole("tablist", { name: /^About / }).getByRole("tab", { name: "Wedding registry", exact: true }).getAttribute("aria-selected")) === "true", "in full screen again the item panel is back on its first tab");
+      }
+      await closeFull(page);
+      await kept(page.locator("#main-content"), "after full screen");
+    } finally {
+      await closeFull(page).catch(() => {});
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`full ${tag}: the browser's Back closes full screen and stays on the design, and closing by its button leaves no extra step in the history`, page, async () => {
+    try {
+      // the page before is another stage: a second visit to the same address takes the place of the first in the history
+      await page.goto(`${BASE}/w/${sid}/place`);
+      await ready(page);
+      await page.evaluate(() => history.replaceState({ ...(history.state ?? {}), wrMark: "before" }, ""));
+      await fresh(page, sid);
+      await page.evaluate(() => {
+        window.__stayed = true;
+      });
+      await openFull(page);
+      await page.goBack({ waitUntil: "commit" }).catch(() => {});
+      await slot(page).waitFor({ state: "detached", timeout: WAIT });
+      const where = await page.evaluate(() => ({ stayed: window.__stayed === true, path: location.pathname }));
+      must(where.stayed && /\/design$/.test(where.path), `Back in full screen left the design: ${JSON.stringify(where)}`);
+      await openFull(page);
+      await closeFull(page);
+      await page.goBack({ waitUntil: "commit" }).catch(() => {});
+      await until(async () => (await page.evaluate(() => history.state?.wrMark ?? null).catch(() => null)) === "before", WAIT, "Back, after full screen was closed by its button, to go to the page before (not to a step full screen left behind)");
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`full ${tag}: the List view link in full screen leaves the map for the List, with focus on List`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      if (page.__phone) await press(page, s.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+      await press(page, s.getByRole("button", { name: "List view", exact: true }));
+      await slot(page).waitFor({ state: "detached", timeout: WAIT });
+      const focused = await page.evaluate(() => ({ text: (document.activeElement?.textContent ?? "").trim().slice(0, 40), pressed: document.activeElement?.getAttribute("aria-pressed") ?? null, tag: document.activeElement?.tagName }));
+      must(focused.text === "List" && focused.pressed === "true", `after the List view link, focus is on ${JSON.stringify(focused)}`);
+      await press(page, page.getByRole("button", { name: "Map", exact: true }));
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`full ${tag}: Escape closes More first, then full screen, and focus goes back to the Full screen map button`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      await press(page, s.getByRole("button", { name: MORE, exact: true }));
+      await s.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ timeout: WAIT });
+      await page.keyboard.press("Escape");
+      await s.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ state: "hidden", timeout: WAIT });
+      must(await s.isVisible(), "the first Escape closed full screen, not More");
+      await page.keyboard.press("Escape");
+      await slot(page).waitFor({ state: "detached", timeout: WAIT });
+      const focused = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+      must(focused === "Full screen map", `after Escape closed full screen, focus is on ${focused}`);
     } finally {
       await closeFull(page).catch(() => {});
     }

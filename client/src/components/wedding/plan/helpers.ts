@@ -1130,10 +1130,19 @@ export function edgeWords(before: Pick<Plan, "items" | "land">, after: Pick<Plan
   // a drawn shape never goes without a word, and Undo of the change brings it back
   const drawn = new Set(before.items.filter((i) => i.outline).map((i) => i.id));
   const lost = after.items.filter((i) => !i.outline && drawn.has(i.id)).map((i) => i.label);
-  const pulled = c.pulled.filter((n) => !c.outside.includes(n) && !lost.includes(n));
+  // the report names what moved, not which one: a thing that lost its shape is said once, under the lost shapes, and
+  // another of the same name that only moved is still said
+  const unsaid = [...lost];
+  const pulled = c.pulled.filter((n) => {
+    if (c.outside.includes(n)) return false;
+    const at = unsaid.indexOf(n);
+    if (at < 0) return true;
+    unsaid.splice(at, 1);
+    return false;
+  });
   if (pulled.length) out.push(`I moved ${namesWords(pulled)} inside the line.`);
   if (c.outside.length) out.push(`${cap(namesWords(c.outside))} ${c.outside.length === 1 ? "is" : "are"} too big to fit inside the line, so ${c.outside.length === 1 ? "it reaches" : "they reach"} past it.`);
-  if (lost.length) out.push(`The land became too small for the shape you drew for ${namesWords(lost)}, so I made ${lost.length === 1 ? "it an oval" : "them ovals"} again. Undo brings ${lost.length === 1 ? "its shape" : "their shapes"} back.`);
+  if (lost.length) out.push(`The land became too small for the shape you drew for ${namesWords(lost)}, so I drew ${lost.length === 1 ? "it in its plain shape" : "them in their plain shapes"} again. Undo brings ${lost.length === 1 ? "its shape" : "their shapes"} back.`);
   return out.join(" ");
 }
 
