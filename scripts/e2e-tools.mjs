@@ -17,7 +17,8 @@
  *   await checkTools({ ctx, page, sid }, "Z wedding");
  */
 
-import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openLandPanel, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
+import { mkdirSync, writeFileSync } from "fs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1439,10 +1440,22 @@ async function shapes({ ctx, page, sid, tag }) {
       await onMap(page, one.id);
       const mid = new Set([...before, one.id]);
       const taps = [{ x: c.x - 8, y: c.y + 6 }, { x: c.x, y: c.y + 7 }, { x: c.x + 8, y: c.y + 6 }];
-      for (const p of taps) await tapShape(page, p);
+      // what the line said after each tap, and the map as it was before Done: kept for a failure (a tap was once lost here
+      // on a phone, in one run of 40 and more), since the check takes its swales away again before its screenshot
+      const heardAfter = [];
+      for (const p of taps) {
+        await tapShape(page, p);
+        heardAfter.push(await said(page));
+      }
+      const beforeDone = await page.screenshot();
       await done(page);
       const [two] = await newItems(ctx, sid, mid, 1, "the tapped swale to be stored on Done");
-      must(two.role === "swale" && two.path?.length === 3 && taps.every((p, i) => near(two.path[i], p, 1)), `the tapped swale goes through ${two.path?.map(fmt).join(" ")}`);
+      if (!(two.role === "swale" && two.path?.length === 3 && taps.every((p, i) => near(two.path[i], p, 1)))) {
+        mkdirSync(SHOTS, { recursive: true });
+        const file = `${SHOTS}swale-taps-${tag.replace(/\W+/g, "-")}-before-done.png`;
+        writeFileSync(file, beforeDone);
+        throw new Error(`the tapped swale goes through ${two.path?.map(fmt).join(" ") ?? "none"}, tapped at ${taps.map(fmt).join(" ")}; the line said after each tap: ${heardAfter.map((h) => `"${h}"`).join(", ")}; the map before Done: ${file}`);
+      }
     } finally {
       await putBack(ctx, sid, before);
     }
