@@ -301,7 +301,7 @@ describe("demoDocs, the land designer's pieces", () => {
       expect(line.row, role).toBeUndefined();
       expect(line.area, role).toBeUndefined();
     }
-    expect(byRole("habitat")[0].label).toBe("an owl box in the old birch");
+    expect(byRole("habitat")[0].label).toBe("An owl box in the old birch");
   });
 
   it("has six layer plants across six layers, each with a warm, specific label and a library plant", () => {
