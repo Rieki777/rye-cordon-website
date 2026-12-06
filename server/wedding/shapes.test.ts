@@ -6,17 +6,20 @@
  * nothing else new.
  */
 
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { publicCopy, planOfPublic } from "../../shared/wedding/commons";
 import { insidePoint, ringArea, ringOf, toOutline } from "../../shared/wedding/outline";
 import { inPoly } from "../../shared/wedding/geometry";
 import { metersWalk, myThings } from "../../shared/wedding/whereGo";
 import { viewFor } from "../../shared/wedding/view";
-import { healingMadeOnTheDay, healingWords } from "../../shared/wedding/healing";
+import { healingMadeOnTheDay } from "../../shared/wedding/healing";
+import { healingWords, HEALING_PARTNERS } from "../../shared/wedding/healingPartners";
 import { plantingSplit } from "../../client/src/components/wedding/day/logic";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import MapKey from "../../client/src/components/wedding/map/MapKey";
+import MapKey, { PartnerHealingKey } from "../../client/src/components/wedding/map/MapKey";
 import { asItemIn, runUndo, sameItems, undoPlanFor } from "../../client/src/components/wedding/plan/undo";
 import { copyItem } from "../../client/src/components/wedding/plan/helpers";
 import { itemFromPublic } from "../../client/src/components/wedding/journey/newBody";
@@ -285,6 +288,21 @@ describe("what others receive (lane 4, PR 62 second review)", () => {
     expect(thing.meters).toBe(metersWalk({ at: inside } as Item, v.plan.land));
     expect(thing.meters).not.toBe(metersWalk({ at: pond.at } as Item, v.plan.land));
   });
+  it("keeps the partners' words in one module that only the partners' design stage imports, so a public page's JavaScript never holds them", () => {
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [join(dir, e.name)] : []));
+    const root = join(__dirname, "..", "..");
+    const all = [...files(join(root, "client", "src")), ...files(join(root, "shared"))];
+    const rel = (f: string) => relative(root, f).split(sep).join("/");
+    // the code, not its comments: a build keeps no comment
+    const uncommented = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/ .*$/gm, "");
+    expect(all.filter((f) => /humanure/i.test(uncommented(f))).map(rel)).toEqual(["shared/wedding/healingPartners.ts"]);
+    expect(all.filter((f) => /healingPartners"/.test(readFileSync(f, "utf8"))).map(rel).sort()).toEqual([
+      "client/src/components/wedding/plan/DesignStage.tsx",
+      "client/src/components/wedding/plan/ListView.tsx",
+      "client/src/components/wedding/plan/ViewControls.tsx",
+    ]);
+  });
+
   it("names humanure only to the partners: no other view, printed key or public copy of a design with a healing whole does", () => {
     const { docs, ids } = seededWedding();
     const d = run(docs, { step: "item.add", item: itemIn({ role: "healing", label: "the healing whole", at: { x: 40, y: 60 }, area: { w: 4, h: 4 }, outline: BEAN, gift: { open: false } } as never) }, PA).docs;
@@ -295,7 +313,10 @@ describe("what others receive (lane 4, PR 62 second review)", () => {
     const plan = d.plan;
     expect(renderToStaticMarkup(h(MapKey, { plan, ink: true }))).not.toMatch(/humanure/i);
     expect(renderToStaticMarkup(h(MapKey, { plan }))).toMatch(/healing whole: native trees planted close around a compost pit/i);
-    expect(renderToStaticMarkup(h(MapKey, { plan, forPartners: true }))).toMatch(/humanure/i);
+    // the key holds none of the partners' words itself: they reach it from the partners' design stage only
+    expect(renderToStaticMarkup(h(MapKey, { plan, forPartners: true }))).not.toMatch(/humanure/i);
+    expect(renderToStaticMarkup(h(PartnerHealingKey.Provider, { value: HEALING_PARTNERS.key }, h(MapKey, { plan, forPartners: true })))).toMatch(/humanure/i);
+    expect(renderToStaticMarkup(h(PartnerHealingKey.Provider, { value: HEALING_PARTNERS.key }, h(MapKey, { plan })))).not.toMatch(/humanure/i);
     expect(healingWords(false).about).not.toMatch(/humanure/i);
     expect(healingWords(true).about).toMatch(/humanure and compost/);
   });

@@ -125,7 +125,6 @@ import {
   rememberLandBefore,
   scaleStep,
   placeItem,
-  HEALING,
   namesWords,
   type ShapeRole,
   groveChoiceItem,
@@ -138,6 +137,7 @@ import {
   type Choice,
 } from "./helpers";
 import { oneOf, readRemembered, useEvent, useMedia, useNow, useRemembered, writeRemembered } from "./hooks";
+import { HEALING_PARTNERS } from "@shared/wedding/healingPartners";
 
 /*
  * The panels beside the map are drawn from a deferred copy of the design and
@@ -673,7 +673,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const design = kindOf(plan);
   const words = wordsFor(design);
   const hasGrove = plan.items.some((i) => i.role === "zone" && i.grove);
-  const groups = useMemo(() => paletteFor(plan.land, design, { hasGrove }), [plan.land, design, hasGrove]);
+  const groups = useMemo(() => paletteFor(plan.land, design, { hasGrove, healing: HEALING_PARTNERS }), [plan.land, design, hasGrove]);
   // the slow, whole-design work reads a deferred copy: it catches up a moment after the map has already changed
   const slow = useDeferredValue(plan);
   const notes = useMemo<LandNote[]>(
@@ -1566,7 +1566,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const shapePart = (it: Item) =>
     outlineAllowed(it) && it.at && !it.grove ? (
       <div className="mb-2 flex flex-col gap-2" data-shape-part>
-        {it.role === "healing" ? <p className="m-0 text-[15px]">{HEALING.about}</p> : null}
+        {it.role === "healing" ? <p className="m-0 text-[15px]">{HEALING_PARTNERS.about}</p> : null}
         <div className="wr-btnrow">
           {it.outline ? (
             <Button variant="outline" onClick={startReshape}>

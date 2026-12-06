@@ -1265,7 +1265,7 @@ async function shapes({ ctx, page, sid, tag }) {
     const names = (await g.getByRole("button").allTextContents()).map((t) => t.trim());
     for (const n of ["Solarpunk ceramic dome", "Earthship", "Cob roundhouse", "Bamboo home", "Water of your own shape", "A swale of your own shape", "A healing whole", "An area of your own shape", "A patch of plants of your own shape"])
       must(names.some((x) => x.startsWith(n)), `Custom features has no "${n}": ${names.join(", ")}`);
-    must((await page.getByRole("button", { name: "By ruling body", exact: true }).count()) === 1, "By ruling body is not in Custom features");
+    must((await g.getByRole("button", { name: "By ruling body", exact: true }).count()) === 1, `By ruling body is not in Custom features: ${names.join(", ")}`);
   });
 
   await check(`shapes ${tag}: an earthship from Custom features is a house that looks like one, where it was put`, page, async () => {

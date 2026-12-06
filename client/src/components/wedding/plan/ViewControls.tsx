@@ -9,7 +9,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, Layers } from "lucide-react";
 import { Button, Check } from "@/components/wedding/kit";
-import { MapKey } from "@/components/wedding/map";
+import { MapKey, PartnerHealingKey } from "@/components/wedding/map";
+import { HEALING_PARTNERS } from "@shared/wedding/healingPartners";
 import type { Layer, Plan, Season, Years } from "@shared/wedding/types";
 import { RULING_TAG } from "@shared/wedding/ruling";
 import LayerToggles, { type LayerToggleInfo } from "./LayerToggles";
@@ -85,7 +86,12 @@ function Row<T extends string | number>({ label, options, value, onChange, unit,
 }
 
 export default function ViewControls(p: ViewControlsProps) {
-  const key = <MapKey plan={p.plan} ground={p.ground} forPartners={!!p.partner} />;
+  // R-18: the partners' own words for the healing whole reach the key from here, never from the key itself
+  const key = (
+    <PartnerHealingKey.Provider value={p.partner ? HEALING_PARTNERS.key : null}>
+      <MapKey plan={p.plan} ground={p.ground} forPartners={!!p.partner} />
+    </PartnerHealingKey.Provider>
+  );
   const rulingCheck = p.onRuling ? <Check label={RULING_TAG.toggle} hint={RULING_TAG.toggleHint} checked={!!p.ruling} onChange={(e) => p.onRuling?.(e.target.checked)} /> : null;
   if (p.look === "panel") {
     return (

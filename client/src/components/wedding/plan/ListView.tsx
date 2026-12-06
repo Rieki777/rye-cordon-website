@@ -36,6 +36,7 @@ import {
   type DesignKind,
 } from "./helpers";
 import { healingMadeOnTheDay } from "@shared/wedding/healing";
+import { HEALING_PARTNERS } from "@shared/wedding/healingPartners";
 import { cornersOf, isCorner, possessive, standingIn } from "./corner";
 import { growingAtHome, growingLabel } from "./growing";
 import { groupByLayer, mixRows, styleOf } from "./garden";
@@ -220,7 +221,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const act = useDesignAct();
   const { land } = plan;
   const design = kindOf(plan);
-  const groups = useMemo(() => paletteFor(land, design), [land, design]);
+  const groups = useMemo(() => paletteFor(land, design, { healing: HEALING_PARTNERS }), [land, design]);
   const entries = useMemo(() => groups.flatMap((g) => g.entries.map((e) => ({ ...e, group: g.id }))), [groups]);
   const [open, setOpen] = useState(false);
   const [what, setWhat] = useState("");

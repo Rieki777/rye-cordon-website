@@ -6,7 +6,7 @@
  * painted by one hand: the same crowns, the same water, the same roofs.
  */
 
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { DEFAULT_BUILDING_LOOK, DEFAULT_GARDEN_STYLE, LAYERS, type BuildingLook, type GardenStyle, type Item, type ItemRole, type Layer, type Plan } from "@shared/wedding/types";
 import { crown } from "./crowns";
 import { layerGlyph } from "./glyphs";
@@ -14,7 +14,7 @@ import { LineMarks } from "./lines";
 import { keyFacts, type Foot } from "./model";
 import { Garden, Gate, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole } from "./shapes";
-import { healingWords } from "@shared/wedding/healing";
+import { HEALING_SOFT } from "@shared/wedding/healing";
 import { GrovePatch, TroddenRound } from "./grove";
 import { GROVE } from "@shared/wedding/copy";
 import { BARK, CREAM, GOLD, GOLD_LIGHT, INK, LAYER_LEAF, RIVER, SEPIA, SUGGEST, rng } from "./palette";
@@ -78,7 +78,14 @@ function sample(role: ItemRole, over: Partial<Item> = {}): Item {
 }
 const foot = (id: string, shape: Foot["shape"], cx: number, cy: number, rx: number, ry: number): Foot => ({ id, shape, cx, cy, rx, ry, angle: 0, first: { x: cx, y: cy }, crown: 0, kind: "place" });
 
+/**
+ * The healing whole's key line in the partners' own words, given by the partners' design stage (R-18). The key holds
+ * none of their words itself, so a public page that draws it never downloads them; with none given it is the soft line.
+ */
+export const PartnerHealingKey = createContext<string | null>(null);
+
 export default function MapKey({ show = {}, ink = false, className, plan, ground, forPartners = false }: MapKeyProps) {
+  const partnerKey = useContext(PartnerHealingKey);
   const facts = plan ? keyFacts(plan, ground) : undefined;
   const layers = show.layers ?? facts?.layers ?? [];
   const lines = show.lines ?? facts?.lines ?? [];
@@ -212,7 +219,7 @@ export default function MapKey({ show = {}, ink = false, className, plan, ground
     const item = sample(role, { at: { x: 12, y: 9 } });
     rows.push({
       key: `place-${role}`,
-      text: role === "healing" ? healingWords(forPartners).key : (PLACE_TEXT[role] ?? role),
+      text: role === "healing" ? (forPartners ? (partnerKey ?? HEALING_SOFT.key) : HEALING_SOFT.key) : (PLACE_TEXT[role] ?? role),
       icon: (
         <Swatch>
           {role === "healing" ? (

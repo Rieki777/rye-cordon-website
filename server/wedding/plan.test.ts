@@ -107,6 +107,7 @@ import {
 import { SampleProvider, useWedding } from "../../client/src/components/wedding/store";
 import GrowsHere from "../../client/src/components/wedding/plan/GrowsHere";
 import { LandNotes } from "../../client/src/components/wedding/plan/Notes";
+import { HEALING_PARTNERS } from "../../shared/wedding/healingPartners";
 import {
   GROW_ANNUALS,
   YOUNG_LEAD,
@@ -301,9 +302,13 @@ describe("the palette", () => {
     expect(g.title).toBe("Custom features");
     expect(g.entries.map((e) => e.name)).toEqual(["Solarpunk ceramic dome", "Earthship", "Cob roundhouse", "Bamboo home", "Water of your own shape", "A swale of your own shape", "A healing whole", "An area of your own shape", "A patch of plants of your own shape"]);
     expect(g.entries.slice(0, 4).map((e) => (e.choice.kind === "place" ? e.choice.look : null))).toEqual(["ceramic-dome", "earthship", "cob-round", "bamboo"]);
-    const whole = g.entries.find((e) => e.name === "A healing whole")!;
+    // the partners' palette is given their words (the design stage and its list pass them); with none it is the soft hint
+    const whole = paletteFor(plan().land, "land", { healing: HEALING_PARTNERS }).find((x) => x.id === "custom")!.entries.find((e) => e.name === "A healing whole")!;
     expect(whole.hint).toMatch(/microbiology, the life of your soil/);
     expect(whole.hint).toMatch(/Miyawaki/);
+    const soft = g.entries.find((e) => e.name === "A healing whole")!;
+    expect(soft.hint).toMatch(/Miyawaki/);
+    expect(soft.hint).not.toMatch(/humanure/i);
   });
 
   it("comes in one order for a wedding and a land design: the food forest, Custom features, then water and shelter, then the trees", () => {

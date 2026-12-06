@@ -8,7 +8,7 @@
 import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type LandShape } from "@shared/wedding/geometry";
 import { GROVE } from "@shared/wedding/copy";
 import { ringOf } from "@shared/wedding/outline";
-import { healingWords } from "@shared/wedding/healing";
+import { HEALING_SOFT, type HealingWords } from "@shared/wedding/healing";
 import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
@@ -524,7 +524,8 @@ function plantEntries(role: ItemRole, land: Land, seen: Set<string>): PaletteEnt
 }
 
 /** The palette for this land: plants by role (best for the climate first), then places, then gifts. */
-export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boolean } = {}): PaletteGroup[] {
+/** `healing`: the healing whole's words for the one reading the palette (the partners' own, from healingPartners.ts) */
+export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boolean; healing?: HealingWords } = {}): PaletteGroup[] {
   const homestead = kind === "land";
   const groups: PaletteGroup[] = [];
   const add = (id: string, entries: PaletteEntry[]) => entries.length && groups.push({ id, title: ROLE_TITLE[id], entries });
@@ -550,7 +551,7 @@ export function paletteFor(land: Land, kind?: DesignKind, opts: { hasGrove?: boo
   // lane 4: homes of the looks we lean to, and the things drawn by hand in a shape of their own
   add("custom", [
     ...CUSTOM_HOMES.map((h): PaletteEntry => ({ key: `home:${h.look}`, name: h.name, color: PLACE_COLOR.house ?? "#A98467", hint: h.hint, choice: { kind: "place", role: "house", look: h.look } })),
-    ...SHAPES.map((sh): PaletteEntry => ({ key: `shape:${sh.role}`, name: sh.name, color: sh.color, hint: sh.hint, choice: { kind: "shape", role: sh.role } })),
+    ...SHAPES.map((sh): PaletteEntry => ({ key: `shape:${sh.role}`, name: sh.name, color: sh.color, hint: sh.role === "healing" && opts.healing ? opts.healing.hint : sh.hint, choice: { kind: "shape", role: sh.role } })),
   ]);
   // a homestead on its own has no guests to bring gifts
   if (!homestead)
@@ -569,14 +570,13 @@ export const PALETTE_ORDER = ["forest", "custom", "water", "shelter", "great", "
 /** The things drawn by hand in a shape of their own. */
 export type ShapeRole = "pond" | "swale" | "healing" | "zone" | "patch";
 
-/** The words a healing whole is known by on the partners' own screens (the palette and its details), in Rye's own terms. */
-export const HEALING = healingWords(true);
 
 /** The palette's shapes of their own, in order. */
 export const SHAPES: { role: ShapeRole; name: string; hint: string; color: string }[] = [
   { role: "pond", name: "Water of your own shape", hint: "Draw around it. Its edge grows mossy and reedy, alive.", color: "#7FB6C4" },
   { role: "swale", name: "A swale of your own shape", hint: "Draw it along the contour, where the ground is level, so it slows the rain and lets it soak in.", color: "#7BAE9A" },
-  { role: "healing", name: HEALING.name, hint: HEALING.hint, color: "#5f7f45" },
+  // its hint here is the soft one; the partners' palette is given their own words (paletteFor's `healing`)
+  { role: "healing", name: HEALING_SOFT.name, hint: HEALING_SOFT.hint, color: "#5f7f45" },
   { role: "zone", name: "An area of your own shape", hint: "A clearing, a pasture, a wild corner: draw its edge, then name it.", color: "#A8C18A" },
   { role: "patch", name: "A patch of plants of your own shape", hint: "Draw the patch, then pick its plant beside the map.", color: "#8DB36B" },
 ];
