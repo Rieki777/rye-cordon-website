@@ -134,13 +134,13 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
           <p className="wr-hand m-0" style={{ fontSize: "1.5rem" }}>
             {isLand ? "The day I knew" : "The day we both knew"}: {dayWords(place.knewOn)}
           </p>
-          <p className="wr-hint mt-1">{isLand ? "This is the place that called to me." : "This is the place that called to us."}</p>
+          <p className="wr-hint mt-1">This is the place that called to you.</p>
         </div>
       ) : null}
       {rows.length === 0 ? (
-        <p className="wr-hint mt-2">{isLand ? "No visits kept yet. Each time I go back I can write the day and what I noticed." : "No visits kept yet. Each time we go back we can write the day and what we noticed."}</p>
+        <p className="wr-hint mt-2">No visits kept yet. Each time you go back, you can write the day and what you noticed.</p>
       ) : (
-        <ol className="m-0 mt-3 list-none space-y-3 p-0" aria-label={isLand ? "My visits, oldest first" : "Our visits, oldest first"}>
+        <ol className="m-0 mt-3 list-none space-y-3 p-0" aria-label="Your visits, oldest first">
           {rows.map((v) => (
             <li key={`${v.index}-${v.date}`} className="flex items-start justify-between gap-3">
               <div>
@@ -166,7 +166,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
             maxLength={LIMITS.note}
             rows={2}
           />
-          <Check label={isLand ? "I slept there under the stars" : "We slept there under the stars"} checked={night} onChange={(e) => setNight(e.target.checked)} />
+          <Check label="Slept there under the stars" checked={night} onChange={(e) => setNight(e.target.checked)} />
           <ButtonRow className="mt-3">
             <Button type="submit">Keep this visit</Button>
             <Button variant="quiet" onClick={() => setOpen(false)}>
@@ -183,7 +183,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
               setOpen(true);
             }}
           >
-            {isLand ? "I went back" : "We went back"}
+            Add a visit
           </Button>
         </ButtonRow>
       )}
@@ -225,7 +225,7 @@ function GoingBack({ place, isLand }: { place: Place; isLand: boolean }) {
               setKnowing(true);
             }}
           >
-            {place.knewOn ? "Change the day" : isLand ? "The day I knew" : "The day we both knew"}
+            {place.knewOn ? "Change the day" : isLand ? "Add the day you knew" : "Add the day you both knew"}
           </Button>
           {place.knewOn ? (
             <Button variant="quiet" onClick={() => void act({ step: "place.update", id: place.id, knewOn: null })}>
@@ -747,7 +747,7 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
 
       <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <Button variant="outline" onClick={here} disabled={wait} aria-describedby="where-privacy">
-          Use where I am now
+          Use where you are now
         </Button>
         <Button variant="outline" onClick={() => setWay(way === "paste" ? "" : "paste")} aria-expanded={way === "paste"} aria-controls="where-paste">
           Paste a map link or coordinates
@@ -761,15 +761,15 @@ function WhereIsYourLand({ isLand }: { isLand: boolean }) {
             setNote("Then the fields below are yours to fill in. You can ask the open data any time.");
           }}
         >
-          I would rather choose by hand
+          Choose by hand
         </Button>
       </div>
       <div className="mt-2">
         <Check
-          label="Also read how the ground slopes right where I am"
+          label="Also read how the ground slopes where you are"
           checked={readSlope}
           onChange={(e) => setReadSlope(e.target.checked)}
-          hint="The exact spot is sent once to work that out and is not kept, only the slope is. It only applies to where I am now and to coordinates or a map link with a spot in it."
+          hint="The exact spot is sent once to work that out and is not kept, only the slope is. It only applies to where you are now and to coordinates or a map link with a spot in it."
         />
       </div>
 
@@ -1090,7 +1090,7 @@ export default function PlaceStage() {
 
       <section aria-labelledby="land-tells-title" className="mt-10">
         <h2 id="land-tells-title" tabIndex={-1} className="m-0 text-[1.4rem] font-medium outline-none">
-          {isLand ? "What the land tells me" : "What the land tells us"}
+          What the land tells you
         </h2>
         <p className="wr-hint mt-1">These facts steer the plant list, the pond and the windbreak. You can change them any time.</p>
 
@@ -1099,7 +1099,7 @@ export default function PlaceStage() {
             label="Size"
             options={[
               ...sizes.map((z) => ({ value: z.value as string, label: z.label, sub: `About ${Math.round(z.w).toLocaleString("en-US")} by ${Math.round(z.d).toLocaleString("en-US")} m${z.ideal ? ". The books' ideal" : ""}` })),
-              { value: "own", label: isLand ? "My own size" : "Our own size", sub: `${Math.round(land.widthM).toLocaleString("en-US")} by ${Math.round(land.depthM).toLocaleString("en-US")} m` },
+              { value: "own", label: "Your own size", sub: `${Math.round(land.widthM).toLocaleString("en-US")} by ${Math.round(land.depthM).toLocaleString("en-US")} m` },
             ]}
             value={own ? "own" : preset}
             onChange={(v) => {

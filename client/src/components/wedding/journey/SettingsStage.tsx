@@ -417,7 +417,7 @@ export default function SettingsStage() {
       )}
 
       <Card className="mt-4">
-        <h2 className="m-0 text-[1.3rem] font-medium">My email</h2>
+        <h2 className="m-0 text-[1.3rem] font-medium">Your email</h2>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -427,7 +427,7 @@ export default function SettingsStage() {
           }}
         >
           <Field
-            label="My email for signing back in"
+            label="Your email for signing back in"
             hint="So you can get back in from another phone. Only you see it. Leave it empty to remove it."
             type="email"
             autoComplete="email"
@@ -437,7 +437,7 @@ export default function SettingsStage() {
           />
           <ButtonRow className="mt-2">
             <Button type="submit" variant="outline" disabled={email === null}>
-              Save my email
+              Save this email
             </Button>
           </ButtonRow>
         </form>
@@ -450,7 +450,7 @@ export default function SettingsStage() {
           <p className="mt-2">{SAMPLE_LINKS_NOTE}</p>
         ) : all ? (
           <>
-            {linkCard("me", isLand ? LAND_COPY.mine : "My private link", isLand ? LAND_COPY.meNote : unwed(plan, "Keep it like a house key. It opens your wedding as you."), all.me)}
+            {linkCard("me", isLand ? LAND_COPY.mine : "Your private link", isLand ? LAND_COPY.meNote : unwed(plan, "Keep it like a house key. It opens your wedding as you."), all.me)}
             {linkCard(
               "invite",
               isLand ? LAND_COPY.inviteTitle : "Invitation for your beloved",

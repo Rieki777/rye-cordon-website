@@ -2,7 +2,7 @@
 /*
  * The seven conditions: a private reflection for each partner. Answers are
  * kept on this phone while typing and only leave it when the partner presses
- * "Share with my beloved". Until both have shared, each sees only their own
+ * "Share with your beloved". Until both have shared, each sees only their own
  * words. Then they read each other side by side, with no score. The deeper
  * teachings appear as invitations: conditions 2 and 6 carry "a thing to
  * consider", and the rest wait under "More from the books". Their words come
@@ -180,7 +180,7 @@ function Conditions({ seat }: { seat: Seat }) {
         </p>
         <ButtonRow>
           <Button size="large" disabled={busy || Object.keys(answers).length === 0} onClick={() => void act({ step: "reflect.share", answers })}>
-            {iShared ? "Share again with my latest words" : "Share with my beloved"}
+            {iShared ? "Share your latest words" : "Share with your beloved"}
           </Button>
           {iShared ? (
             <Button variant="outline" disabled={busy} onClick={() => void act({ step: "reflect.unshare" })}>

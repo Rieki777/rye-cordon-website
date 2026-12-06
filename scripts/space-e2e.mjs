@@ -93,7 +93,7 @@ async function beginLand(page, { name, nameA, starter }) {
   await press(page, page.getByRole("button", { name: /^Begin my design/ }));
   await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(page);
-  // a new design's first screen carries "This is your private link": only "I have kept it" closes it
+  // a new design's first screen carries "This is your private link": only "Done, it is kept" closes it
   must(await keepLink(page, 15000), "the first screen of a new design does not show the private link card");
   return sidOf(page);
 }
@@ -1118,7 +1118,7 @@ async function hectare() {
     await fold.scrollIntoViewIfNeeded();
     if ((await fold.getAttribute("aria-expanded")) !== "true") await press(pg, fold);
     must(/allowed where you live|law/i.test(await mainText(pg)), "no word of what the place allows beside remembrance");
-    const keep = pg.getByRole("checkbox", { name: /^Keep this with (our|my) design$/ });
+    const keep = pg.getByRole("checkbox", { name: /^Keep this with your design$/ });
     await keep.click();
     await until(() => keep.isChecked(), 8000, "the teaching switch to be on");
     await until(async () => (await viewOf(ctx, sid)).couple?.addons?.remembrance === true, 8000, "the teaching to be kept");
@@ -1647,16 +1647,16 @@ async function pot() {
     await add.fill("The south balcony");
     await press(pg, pg.getByRole("button", { name: "Add this place", exact: true }));
     await pg.getByRole("heading", { name: "When I go back" }).waitFor({ timeout: 8000 });
-    await press(pg, pg.getByRole("button", { name: "I went back", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Add a visit", exact: true }));
     await pg.getByLabel("The day", { exact: true }).fill("2026-11-01");
     await pg.getByLabel("What I noticed", { exact: true }).fill("The light came in low and gold.");
-    await pg.getByLabel("I slept there under the stars").check();
+    await pg.getByLabel("Slept there under the stars").check();
     await press(pg, pg.getByRole("button", { name: "Keep this visit", exact: true }));
-    const visits = pg.getByRole("list", { name: "My visits, oldest first" });
+    const visits = pg.getByRole("list", { name: "Your visits, oldest first" });
     await visits.waitFor();
     must(/November 1, 2026|1 November 2026|Sunday, November 1/i.test(await visits.innerText()), `the visit says: ${await visits.innerText()}`);
     must(/slept there under the stars/i.test(await visits.innerText()) && /low and gold/.test(await visits.innerText()), "the visit lost its night or its words");
-    await press(pg, pg.getByRole("button", { name: "The day I knew", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Add the day you knew", exact: true }));
     await pg.getByLabel("The day I knew", { exact: true }).fill("2026-11-08");
     await press(pg, pg.getByRole("button", { name: "Keep this day", exact: true }));
     await waitText(pg, "The day I knew: ", 6000);

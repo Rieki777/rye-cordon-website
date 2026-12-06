@@ -73,7 +73,7 @@ export default function TreePage({ item, nowYear = new Date().getFullYear() }: {
   const now = age !== undefined ? grew.find((g) => g.years === stopFor(age)) : undefined;
   const full = grew.length ? grew[grew.length - 1] : undefined;
 
-  const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? (!partner ? `Brought by ${hostNames(plan)}.` : designingAlone(plan) ? "Brought by me." : "Brought by us.") : !partner ? "This one belongs to the land." : designingAlone(plan) ? "This is mine." : "This is ours.";
+  const who = names.length ? `Brought by ${joinNames(names)}.` : count > 0 ? "A friend is bringing this one." : isPlant ? (!partner ? `Brought by ${hostNames(plan)}.` : designingAlone(plan) ? "Brought by you." : "Brought by the two of you.") : !partner ? "This one belongs to the land." : "This is yours.";
   // a pond or a house is built, not planted: its page says nothing about the ground
   const when = !isPlant
     ? inGround || alone

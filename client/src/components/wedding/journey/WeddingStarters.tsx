@@ -336,9 +336,9 @@ export default function WeddingStarters() {
             {asking.onLand ? asking.says : `${asking.says} It takes the place of the size and the line your land has now. The place you found stays as it is.`}
           </p>
           <div className="wr-btnrow mt-2">
-            <Button onClick={() => run(asking)}>{asking.onLand ? "Lay it out on my land" : "Use its land"}</Button>
+            <Button onClick={() => run(asking)}>{asking.onLand ? "Lay it out on your land" : "Use its land"}</Button>
             <Button variant="quiet" onClick={() => setAsking(null)}>
-              {asking.onLand ? "Not now" : "Keep my land"}
+              {asking.onLand ? "Not now" : "Keep your land as it is"}
             </Button>
           </div>
         </Notice>

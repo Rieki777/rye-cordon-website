@@ -768,7 +768,7 @@ export const LAND_COPY = {
   inviteShare: "Come and design this land with me.",
   elderSettingsNote: "They see the design and can leave thoughts.",
   meNote: "Keep it like a house key. It opens your design as you.",
-  mine: "My private link",
+  mine: "Your private link",
   deleteHint: "This removes the design and every link, for good.",
   deleteWaits: "Because someone has joined you, it waits three days first, so they can save a copy.",
   deleteNow: "No one has joined you, so it happens at once.",

@@ -115,7 +115,7 @@ async function hectare(width) {
     await card.waitFor({ timeout: 15000 });
     await page.waitForTimeout(800);
     await scan(page, at("/design, the first-link card (This is your private link)"));
-    await card.getByRole("button", { name: "I have kept it", exact: true }).click();
+    await card.getByRole("button", { name: "Done, it is kept", exact: true }).click();
     await card.waitFor({ state: "detached", timeout: 5000 });
   });
 

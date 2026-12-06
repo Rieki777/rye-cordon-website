@@ -111,7 +111,7 @@ function LivingMap() {
   const twoNights = partner && !land && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
   const firstNight = partner && !land && view.couple?.addons["first-night"] ? ADDONS["first-night"] : undefined;
   // one person designing alone keeps it with "my" design
-  const keepLabel = land ? (plan.couple.seats.b.joined ? "Keep this with our design" : "Keep this with my design") : "Keep this with our wedding";
+  const keepLabel = land ? "Keep this with your design" : unwed(plan, "Keep this with your wedding");
 
   return (
     <Page wide title={c.title} lead={land && !partner ? LAND_COPY.living.leadCircle : unwed(plan, c.lead)} hand={c.hand}>

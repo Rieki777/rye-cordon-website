@@ -11,7 +11,7 @@
  * editor (Rye's screenshot), one undo, the gate dragged along the line (with
  * a mouse, and with a finger through real touch events), Draw my own tapping
  * fresh corners over a line that is already there, and a shape chosen in
- * "What the land tells us", whose Draw my own opens the design's line tool.
+ * "What the land tells you", whose Draw my own opens the design's line tool.
  *
  * Used by scripts/wedding-e2e.mjs on wedding X (desktop, with a fence row a
  * household has promised) and wedding Z (phone). Set LANE2_SHOTS to a folder to
@@ -365,7 +365,7 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
     await press(page, page.getByRole("button", { name: "Cancel", exact: true }).first());
   });
 
-  await check(`${tag} lane 2: What the land tells us has the shape cards: Oval there follows the same rules, has a way back, and Draw my own opens the line tool`, page, async () => {
+  await check(`${tag} lane 2: What the land tells you has the shape cards: Oval there follows the same rules, has a way back, and Draw my own opens the line tool`, page, async () => {
     await goStage(page, "place");
     const was = await plan();
     const cards = page.getByRole("group", { name: "The shape of your land" });
@@ -378,8 +378,8 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
     await page.waitForTimeout(300);
     await shot(page, "5-place-shapes");
     await until(async () => !edgeProblems(await plan()).length, 8000, "the fence to follow the oval");
-    await says(/Your land is now an oval\. I moved the living fence onto the new line\./, "after Oval in What the land tells us");
-    await edge("after Oval in What the land tells us", { onMap: false });
+    await says(/Your land is now an oval\. I moved the living fence onto the new line\./, "after Oval in What the land tells you");
+    await edge("after Oval in What the land tells you", { onMap: false });
     // the way back, here where there is no undo: the line, the fence, the gate and what moved, as they were
     await press(page, page.getByRole("button", { name: "Put my land back as it was", exact: true }));
     await until(async () => JSON.stringify((await plan()).land.boundary) === JSON.stringify(was.land.boundary), 8000, "the line to come back");

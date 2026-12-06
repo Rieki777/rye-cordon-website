@@ -175,7 +175,7 @@ async function weddingX() {
     await waitText(pb, "You are here as Ben", 8000);
     await waitText(pb, "Ben, you are inside your wedding now.", 4000);
     must(!pb.url().includes("#"), "the partner's address kept the key");
-    // a beloved who joined through the invitation was never shown their own link: the first screen offers it, and only I have kept it closes it
+    // a beloved who joined through the invitation was never shown their own link: the first screen offers it, and only Done, it is kept closes it
     must(await keepLink(pb, 15000), "the invited partner is not shown their private link on the first screen");
     const cookies = await B.ctx.cookies();
     must(cookies.some((c) => c.name === `mpe_w_${sidOf(pb)}`), "no session cookie for this wedding");
@@ -450,13 +450,13 @@ async function weddingX() {
     must(/Book 6 telling/.test(await panel.innerText()), "the shelter telling is not told");
     await press(pa, panel.getByRole("button", { name: "A house and a table", exact: true }));
     must(/Book 8 telling/.test(await panel.innerText()), "the house telling is not told");
-    const keepNight = pa.locator("#more-first-night").getByRole("checkbox", { name: "Keep this with our wedding" });
+    const keepNight = pa.locator("#more-first-night").getByRole("checkbox", { name: "Keep this with your wedding" });
     await keepNight.click();
     await until(() => keepNight.isChecked(), 8000, "the first night to be kept");
     // remembrance, with its line about the law
     await press(pa, pa.getByRole("button", { name: /^Remembering those who have gone/ }));
     must(/allowed where you live|law/i.test(await pa.locator("#more-remembrance").innerText()), "remembrance has no word of what the place allows");
-    const keepRem = pa.locator("#more-remembrance").getByRole("checkbox", { name: "Keep this with our wedding" });
+    const keepRem = pa.locator("#more-remembrance").getByRole("checkbox", { name: "Keep this with your wedding" });
     await keepRem.click();
     await until(() => keepRem.isChecked(), 8000, "remembrance to be kept");
     await until(async () => {
@@ -468,7 +468,7 @@ async function weddingX() {
   await check("the first night, remembrance and a tree for each child now show on the living map, and the child cards come with the tree", pa, async () => {
     await goStage(pa, "conditions");
     await press(pa, pa.getByRole("button", { name: /^A tree for each child/ }));
-    const keepChild = pa.locator("#more-child-tree").getByRole("checkbox", { name: "Keep this with our wedding" });
+    const keepChild = pa.locator("#more-child-tree").getByRole("checkbox", { name: "Keep this with your wedding" });
     await keepChild.click();
     await until(() => keepChild.isChecked(), 8000, "the child tree teaching to be kept");
     await goStage(pa, "living");
@@ -1275,7 +1275,7 @@ async function landDesigner(opts, label) {
   }).then((ok) => ok || me.reject(new Error("the land design was not created")));
   if (!sid) return;
 
-  await check("a new design's first screen carries This is your private link, only I have kept it closes it, and a reload does not bring it back", pg, async () => {
+  await check("a new design's first screen carries This is your private link, only Done, it is kept closes it, and a reload does not bring it back", pg, async () => {
     const card = pg.locator("[data-first-link]");
     await card.waitFor({ timeout: 15000 });
     // the card's title is a named region, not a heading: it stands above the stage's own h1
@@ -1291,7 +1291,7 @@ async function landDesigner(opts, label) {
     await pg.reload();
     await ready(pg);
     await pg.waitForTimeout(1500);
-    must((await card.count()) === 0, "the private link card came back after I have kept it");
+    must((await card.count()) === 0, "the private link card came back after Done, it is kept");
   });
 
   await check("its stages are exactly The land, The design, Other eyes, Print, Living on it and Settings, and the frame never says wedding", pg, async () => {

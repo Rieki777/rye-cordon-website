@@ -4,7 +4,7 @@
  * person who begins on a phone and gives no email still has a way back:
  * "This is your private link. Keep it like a house key", with Copy, the
  * phone's share sheet (to send it to oneself), an optional email right
- * there, and one way to close it: "I have kept it".
+ * there, and one way to close it: "Done, it is kept".
  *
  * It shows to a partner whose design is new (made in the last week) and who
  * has not been shown their link in this browser: a land design opens straight
@@ -38,9 +38,9 @@ export const FIRST_LINK = {
   device: "This browser will also remember it, under Your designs on this device on the Space of Love page, until you forget it there.",
   emailLabel: "Your email, if you like",
   emailHint: "So I can send you a new way in if this link is ever lost. Only you ever see it.",
-  emailSave: "Save my email",
+  emailSave: "Save this email",
   emailSaved: "Saved. If this link is lost, ask for a sign-in link with this email.",
-  kept: "I have kept it",
+  kept: "Done, it is kept",
   shareText: "My private link to my Space of Love design. Keep it safe.",
 } as const;
 

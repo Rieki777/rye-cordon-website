@@ -43,7 +43,7 @@ export function SignInForm() {
       />
       <ButtonRow className="mt-3">
         <Button type="submit" variant="outline" disabled={busy || !email.trim()}>
-          {busy ? "Sending" : "Send me a sign-in link"}
+          {busy ? "Sending" : "Send a sign-in link"}
         </Button>
       </ButtonRow>
       <div role="status" aria-live="polite">

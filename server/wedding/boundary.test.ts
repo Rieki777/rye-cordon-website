@@ -153,7 +153,7 @@ function changes(d: Docs): { name: string; step: Step }[] {
   out.push({ name: "a corner added", step: editedLineStep(land, [...line.slice(0, 5), { x: (line[4].x + line[5].x) / 2 + 6, y: (line[4].y + line[5].y) / 2 + 6 }, ...line.slice(5)]) });
   out.push({ name: "a soft shape again", step: softShapeStep(land, PLAN_ID) });
   out.push({ name: "the line cleared", step: { step: "land.set", boundary: null } });
-  // the size choices in "What the land tells us": a smaller land, its line made again for it
+  // the size choices in "What the land tells you": a smaller land, its line made again for it
   const small = reshape({ widthM: W * 0.6, depthM: D * 0.6, gate: { x: land.gate.x * 0.6, y: land.gate.y * 0.6 } }, outlineSeed(PLAN_ID, 0), "coast");
   out.push({ name: "a smaller size", step: { step: "land.set", widthM: small.widthM, depthM: small.depthM, boundary: small.boundary!, boundarySoft: true, gate: small.gate } });
   out.push({ name: "only the frame made smaller", step: { step: "land.set", widthM: W * 0.7, depthM: D * 0.7 } });
