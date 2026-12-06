@@ -1207,7 +1207,7 @@ a:hover .brand-mark, a:focus-visible .brand-mark { transform: scale(1.07); }
 @keyframes brand-sway { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 .brand-words { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
 .brand-name { font: 600 1.45rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #24261d; white-space: nowrap; }
-.brand-name em { font-style: italic; font-weight: 500; color: #44702f; }
+.brand-name em { font-style: italic; font-weight: 500; color: #3d6429; }
 .brand-tag { margin-top: 4px; font: 500 .75rem/1 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: #7a5230; white-space: nowrap; }
 @media (max-width: 420px) { .brand-name { font-size: 1.2rem; } .brand-tag { display: none; } .brand-mark { width: 38px; height: 38px; } }
 @media (prefers-reduced-motion: reduce) { .brand-sprout { animation: none; } .brand-mark { transition: none; } .brand-mark.is-turning { animation: none; } }
