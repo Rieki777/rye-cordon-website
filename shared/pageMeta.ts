@@ -114,7 +114,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   },
   "/blog": {
     title: "Writings | multiplayer.earth",
-    description: "Field notes from Rye Cordon on village economies, governance that works, regenerative money and health.",
+    description: "Writings from Rye Cordon on village economies, governance that works, regenerative money and health.",
   },
   "/book": {
     title: "The free book | multiplayer.earth",

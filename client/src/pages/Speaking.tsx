@@ -1,5 +1,5 @@
 /*
- * Speaking & Media page. Topics, formats, past appearances, and booking CTA.
+ * Speaking page. Topics, formats, past appearances, and booking CTA.
  * Rye's voice. No em-dashes. Mobile-first.
  */
 
@@ -25,7 +25,7 @@ const fadeUp = {
 
 const BG = "/images/bg/paper-sky.webp";
 
-const VIDEO = { id: "XkWgO7bLJxA", title: "Co-Creating a Global Renaissance - Rye Cordon" };
+const VIDEO = { id: "XkWgO7bLJxA", title: "Rye Cordon: Co-Creating a Global Renaissance" };
 
 /* The talk loads nothing from YouTube until you press play. */
 function VideoFacade() {
@@ -109,7 +109,7 @@ const jsonLd = {
     },
     {
       "@type": "WebPage",
-      name: "Speaking & Media - Rye Cordon",
+      name: "Speaking: Rye Cordon",
       description: "Book Rye (Rieki) Cordon to speak about cryptocurrency, regenerative economics, decentralized governance, village design, and holistic health.",
       url: "https://multiplayer.earth/speaking",
       mainEntity: { "@id": "https://multiplayer.earth/#rye-cordon" },
@@ -163,7 +163,7 @@ export default function Speaking() {
               className="text-3xl md:text-4xl lg:text-5xl text-[#2f5236] mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Speaking & Media
+              Speaking
             </motion.h1>
             <motion.p
               variants={fadeUp}
@@ -183,7 +183,7 @@ export default function Speaking() {
                 className="bg-[#2f5236] hover:bg-[#2f5236]/90 text-[#f8f2e3] font-semibold px-8 h-12 text-base"
               >
                 <Link href="/contact?path=stage">
-                  Book Me to Speak
+                  Book me to speak
                   <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
                 </Link>
               </Button>
@@ -202,7 +202,7 @@ export default function Speaking() {
                 className="text-3xl md:text-4xl text-emerald-deep"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                See Me in Action
+                See me in action
               </h2>
             </GlassCard>
           </div>
@@ -248,7 +248,7 @@ export default function Speaking() {
                 className="text-3xl md:text-4xl text-emerald-deep"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Talk Topics
+                Talk topics
               </h2>
             </GlassCard>
           </div>
@@ -304,7 +304,7 @@ export default function Speaking() {
                 className="text-3xl md:text-4xl text-emerald-deep"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Available Formats
+                Available formats
               </h2>
             </GlassCard>
           </div>
@@ -342,7 +342,7 @@ export default function Speaking() {
               className="text-2xl md:text-3xl text-emerald-deep mb-6 text-center"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              What Organizers Get
+              What organizers get
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {[
@@ -400,7 +400,7 @@ export default function Speaking() {
                   className="bg-[#f8f2e3] hover:bg-[#f8f2e3]/90 text-[#2f5236] font-semibold px-10 h-12 text-base"
                 >
                   <Link href="/contact?path=stage">
-                    Book Me to Speak
+                    Book me to speak
                     <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
                   </Link>
                 </Button>

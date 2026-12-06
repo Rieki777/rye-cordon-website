@@ -62,7 +62,7 @@ const REGEN_CIVICS_URL = "https://regencivics.earth";
 
 const timeline = [
   {
-    period: "2012 to 2014",
+    period: "2014",
     title: "The Awakening",
     icon: Globe,
     logo: null,
@@ -139,7 +139,7 @@ const timeline = [
       "The work combines regenerative economics from SEEDS, decentralized governance from Hypha, community design from the NeighborGood blueprint, and the grounded wisdom of fatherhood. The focus: helping land projects and communities design their village economies and make the shift from extractive to regenerative systems.",
     ],
     link: { label: "Visit ReGen Civics", url: REGEN_CIVICS_URL },
-    website: "https://regencivics.earth",
+    website: null,
     conceptArt: null,
   },
 ];
@@ -462,13 +462,13 @@ export default function Journey() {
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button asChild size="lg" className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-8 h-12 text-base w-full sm:w-auto">
                 <Link href="/contact">
-                  Start Your Quest
+                  Start your quest
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream px-8 h-12 text-base w-full sm:w-auto">
                 <Link href="/work-with-me">
-                  See the Offerings
+                  See the offerings
                 </Link>
               </Button>
             </div>

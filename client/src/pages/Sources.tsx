@@ -27,7 +27,7 @@ export default function Sources() {
               The numbers, <span className="mpe-gold-text">and where they live.</span>
             </h1>
             <p className="mpe-soft text-lg leading-relaxed mt-5 max-w-2xl">
-              Every number on this site, with where it comes from. If you need more detail for a grant, an article or a
+              The numbers this site leans on, with where each comes from. If you need more detail for a grant, an article or a
               stage introduction, write to me and I'll send what I have.
             </p>
             <ul className="sources-list mt-8">

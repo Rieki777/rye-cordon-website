@@ -130,7 +130,7 @@ export default function SpeakerKit() {
               </p>
             </div>
             <Link href={BOOKING_PATH} className="sk-btn sk-btn-solid">
-              Book Me to Speak <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              Book me to speak <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
         </div>

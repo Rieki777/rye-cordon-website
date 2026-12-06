@@ -154,7 +154,7 @@ export default function Blog() {
               transition={{ delay: 0.2 }}
               className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
             >
-              Writings
+              From Rye Cordon
             </motion.p>
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
@@ -163,7 +163,7 @@ export default function Blog() {
               className="text-3xl md:text-5xl text-emerald-deep mb-4"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
-              Field Notes
+              Writings
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}

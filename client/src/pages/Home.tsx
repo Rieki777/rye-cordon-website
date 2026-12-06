@@ -816,7 +816,7 @@ function Reading() {
           <Reveal>
             <div className="flex items-end justify-between gap-4 mb-5">
               <div>
-                <Eyebrow>Field notes</Eyebrow>
+                <Eyebrow>Most watched</Eyebrow>
                 <h2 className="mpe-display text-4xl md:text-5xl">Highlights</h2>
                 <p className="mpe-soft text-[0.95rem] mt-1">The pieces people have watched the most.</p>
               </div>
