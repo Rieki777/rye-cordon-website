@@ -148,8 +148,6 @@ export default function ScrollPainting({
             media="(max-width: 767px)"
             srcSet={`/images/paintings/${painting}-mobile.webp?v=${PAINT_V}`}
           />
-          {/* wider screens: about 40% fewer bytes as AVIF, the same picture to the eye */}
-          <source type="image/avif" srcSet={`/images/paintings/${painting}-full.avif?v=${PAINT_V}`} />
           <img
             ref={imgRef}
             src={`/images/paintings/${painting}-full.webp?v=${PAINT_V}`}

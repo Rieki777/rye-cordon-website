@@ -49,16 +49,16 @@ function DownloadGate() {
         </div>
         <div className="space-y-4">
           <a href={BOOK_CHILDRENS} target="_blank" rel="noopener noreferrer" className="block group">
-            <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-ink/5 transition-all">
+            <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-warm/5 transition-all">
               <div className="flex items-start gap-4">
                 <div className="w-12 h-12 rounded-full bg-gold-warm/15 flex items-center justify-center shrink-0">
                   <Sparkles className="w-6 h-6 text-gold-warm" />
                 </div>
                 <div>
-                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
+                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
                     Illustrated edition
                   </h4>
-                  <p className="text-gold-ink text-xs font-medium mt-2 flex items-center gap-1">
+                  <p className="text-gold-warm text-xs font-medium mt-2 flex items-center gap-1">
                     <Download className="w-3.5 h-3.5" /> 44 pages, illustrated PDF
                   </p>
                 </div>
@@ -72,7 +72,7 @@ function DownloadGate() {
                   <BookMarked className="w-6 h-6 text-emerald-deep" />
                 </div>
                 <div>
-                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
+                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
                     Complete edition
                   </h4>
                   <p className="text-emerald-deep text-xs font-medium mt-2 flex items-center gap-1">
@@ -147,7 +147,7 @@ export default function Book() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
+              className="text-gold-warm text-sm uppercase tracking-[0.25em] mb-3"
             >
               The Books
             </motion.p>
@@ -238,7 +238,7 @@ export default function Book() {
                         <span className="text-foreground/75 text-sm">
                           {edition.spreads.length} chapters · {readingMinutes(edition)} min
                         </span>
-                        <span className="inline-flex items-center gap-1.5 text-emerald-deep font-semibold group-hover:text-gold-ink">
+                        <span className="inline-flex items-center gap-1.5 text-emerald-deep font-semibold group-hover:text-gold-warm">
                           Read it
                           <ArrowRight className="w-4 h-4" />
                         </span>

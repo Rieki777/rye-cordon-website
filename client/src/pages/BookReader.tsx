@@ -52,7 +52,7 @@ function BookText({ text }: { text: string }) {
         while ((m = re.exec(line))) {
           parts.push(line.slice(last, m.index));
           parts.push(
-            <a key={m.index} href={m[2]} target="_blank" rel="noopener noreferrer" className="underline text-emerald-deep hover:text-gold-ink">
+            <a key={m.index} href={m[2]} target="_blank" rel="noopener noreferrer" className="underline text-emerald-deep hover:text-gold-warm">
               {m[1]}
             </a>,
           );
@@ -166,7 +166,7 @@ export default function BookReader() {
         <div className="flex items-center justify-between gap-4 mb-6 md:mb-8 -mx-2">
           <Link
             href="/book"
-            className="inline-flex items-center gap-1.5 px-2 py-3 min-h-[44px] rounded-lg text-emerald-deep hover:text-gold-ink hover:bg-emerald-deep/5 transition-colors text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-2 py-3 min-h-[44px] rounded-lg text-emerald-deep hover:text-gold-warm hover:bg-emerald-deep/5 transition-colors text-sm font-medium"
           >
             <ArrowLeft className="w-4 h-4" />
             All books
@@ -175,7 +175,7 @@ export default function BookReader() {
             type="button"
             onClick={() => setShowContents((s) => !s)}
             aria-expanded={showContents}
-            className="inline-flex items-center gap-1.5 px-2 py-3 min-h-[44px] rounded-lg text-emerald-deep hover:text-gold-ink hover:bg-emerald-deep/5 transition-colors text-sm font-medium"
+            className="inline-flex items-center gap-1.5 px-2 py-3 min-h-[44px] rounded-lg text-emerald-deep hover:text-gold-warm hover:bg-emerald-deep/5 transition-colors text-sm font-medium"
           >
             <List className="w-4 h-4" />
             Contents
@@ -194,7 +194,7 @@ export default function BookReader() {
             >
               <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 md:p-5 shadow-lg">
                 <div className="flex items-center justify-between mb-3">
-                  <p className="text-gold-ink text-xs uppercase tracking-[0.18em] font-semibold">
+                  <p className="text-gold-warm text-xs uppercase tracking-[0.18em] font-semibold">
                     Contents
                   </p>
                   <button
@@ -218,7 +218,7 @@ export default function BookReader() {
                             : "text-foreground/75 hover:bg-sage-light/50"
                         }`}
                       >
-                        <span className="text-gold-ink mr-2">{i + 1}</span>
+                        <span className="text-gold-warm mr-2">{i + 1}</span>
                         {s.title}
                       </button>
                     </li>
@@ -249,7 +249,7 @@ export default function BookReader() {
               />
             )}
 
-            <p className="text-gold-ink text-xs uppercase tracking-[0.2em] font-semibold mb-2">
+            <p className="text-[#8a5a1c] text-xs uppercase tracking-[0.2em] font-semibold mb-2">
               {edition.volume} · {page + 1} of {total}
             </p>
             <h1
@@ -289,7 +289,7 @@ export default function BookReader() {
 
           {page === total - 1 ? (
             <Link href="/book">
-              <Button className="bg-gold-ink hover:bg-gold-ink/90 text-cream font-semibold h-12 px-5">
+              <Button className="bg-gold-warm hover:bg-gold-warm/90 text-cream font-semibold h-12 px-5">
                 Back to the books
               </Button>
             </Link>

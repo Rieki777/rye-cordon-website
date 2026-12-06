@@ -60,8 +60,7 @@ import DayArc from "./components/DayArc";
 function Router() {
   return (
     <Layout>
-      {/* The footer sits right under whatever is here. A one-screen wait put it inside the first screen, and it dropped out of sight when the page arrived (a 0.10 layout shift on every page), so the wait is followed by a spacer that keeps the footer below the fold. */}
-      <Suspense fallback={<><div className="page-wait min-h-screen" aria-hidden="true" /><div className="h-[200vh]" aria-hidden="true" /></>}>
+      <Suspense fallback={<div className="page-wait min-h-screen" aria-hidden="true" />}>
       <Switch>
         <Route path="/" component={Home} />
         <Route path="/games" component={Games} />

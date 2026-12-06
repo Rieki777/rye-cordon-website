@@ -1,5 +1,3 @@
-import { bookSrcSet } from "@/lib/bookImage";
-
 /* Writing covers that have small, resized copies in /images/covers.
    Any cover not listed here still loads its original. */
 export const HAS_COVER = new Set<string>([
@@ -26,6 +24,8 @@ export const HAS_COVER = new Set<string>([
   "umIbylPmPoShBQOU",
   "vrGAIidDzIkJxQyR",
 ]);
+
+import { bookSrcSet } from "@/lib/bookImage";
 
 export function coverSrcSet(image?: string) {
   // a post that wears one of the book's paintings (2816 wide) gets that painting's smaller copies

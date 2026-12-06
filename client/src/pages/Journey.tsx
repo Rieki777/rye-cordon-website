@@ -40,7 +40,7 @@ const BG_IMAGE = "/images/bg/journey.webp";
 const HEART_LOGO = "/images/legacy/heart-logo-96.webp";
 const SEEDS_ICON = "/images/legacy/seeds-icon-96.webp";
 const HYPHA_ICON = "/images/legacy/hypha-icon-96.webp";
-const REGENCIVICS_ICON = "/images/legacy/regencivics-logo-96.webp";
+const REGENCIVICS_ICON = "/images/logo-regencivics.webp";
 
 /* SEEDS concept art: a small square for the grid, the picture itself for the full-screen view (the two largest are held here at 1280 wide) */
 const SEEDS_ART = [
@@ -225,12 +225,12 @@ export default function Journey() {
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container">
-          <GlassCard variant="medium" className="p-8 md:p-12 text-center max-w-3xl mx-auto">
+          <GlassCard variant="light" className="p-8 md:p-12 text-center max-w-3xl mx-auto">
             <motion.p
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-gold-ink text-sm uppercase tracking-[0.2em] mb-3"
+              className="text-[#8a5a1c] text-sm uppercase tracking-[0.2em] mb-3"
             >
               The Full Story
             </motion.p>
@@ -304,7 +304,7 @@ export default function Journey() {
                         </div>
                       )}
                       <div>
-                        <p className="text-gold-ink text-sm font-semibold">{item.period}</p>
+                        <p className="text-[#8a5a1c] text-sm font-semibold">{item.period}</p>
                         <h2
                           className="text-xl md:text-2xl text-emerald-deep"
                           style={{ fontFamily: "'DM Serif Display', serif" }}
@@ -313,7 +313,7 @@ export default function Journey() {
                         </h2>
                         <p
                           className="text-xs uppercase tracking-[0.18em] mt-1 font-semibold"
-                          style={{ color: `color-mix(in srgb, rgb(${eras[idx].tint}) 50%, #24261d)` }}
+                          style={{ color: `rgb(${eras[idx].tint})` }}
                         >
                           Level {idx + 1} · {eras[idx].name}
                         </p>
@@ -329,7 +329,7 @@ export default function Journey() {
                     {/* SEEDS Concept Art Gallery */}
                     {item.conceptArt && (
                       <div className="mt-6">
-                        <p className="text-gold-ink text-sm uppercase tracking-wider font-semibold mb-3">
+                        <p className="text-[#8a5a1c] text-sm uppercase tracking-wider font-semibold mb-3">
                           SEEDS Concept Art & Community Visuals
                         </p>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -373,7 +373,7 @@ export default function Journey() {
                         </Button>
                       )}
                       {item.website && (
-                        <a href={item.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-ink transition-colors text-sm font-medium">
+                        <a href={item.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-warm transition-colors text-sm font-medium">
                           Visit Website <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
@@ -391,7 +391,7 @@ export default function Journey() {
         <div className="container">
           <GlassCard variant="heavy" className="p-6 md:p-10">
             <div className="text-center mb-10">
-              <p className="text-gold-ink text-sm uppercase tracking-[0.2em] mb-3">
+              <p className="text-[#8a5a1c] text-sm uppercase tracking-[0.2em] mb-3">
                 Video Stories
               </p>
               <h2

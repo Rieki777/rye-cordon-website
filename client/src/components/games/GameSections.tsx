@@ -30,7 +30,7 @@ export function Reveal({ children, delay = 0, className = "" }: { children: Reac
 
 export function Eyebrow({ children, color, center }: { children: ReactNode; color?: string; center?: boolean }) {
   return (
-    <p className={`mpe-mono text-[0.75rem] mb-5 flex items-center gap-3 ${center ? "justify-center" : ""}`} style={{ color: color ?? "var(--gold)" }}>
+    <p className={`mpe-mono text-[0.7rem] mb-5 flex items-center gap-3 ${center ? "justify-center" : ""}`} style={{ color: color ?? "var(--gold)" }}>
       <span className="h-px w-8" style={{ background: "currentColor", opacity: 0.6 }} />
       {children}
       {center && <span className="h-px w-8" style={{ background: "currentColor", opacity: 0.6 }} />}
@@ -249,7 +249,7 @@ export function LiveSeasonLine() {
   const { data } = trpc.game.liveStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: false });
   if (!data?.season && !data?.projectCount) return null;
   return (
-    <p className="mpe-mono text-[0.75rem] mt-3" style={{ color: "var(--teal)" }}>
+    <p className="mpe-mono text-[0.7rem] mt-3" style={{ color: "var(--teal)" }}>
       Now: {data.season?.name}
       {data.projectCount ? ` · ${data.projectCount} land project${data.projectCount === 1 ? "" : "s"}` : ""}
     </p>
@@ -274,7 +274,7 @@ export function GameCard({ game, i }: { game: Game; i: number }) {
           </span>
         </div>
         <div className="p-6 md:p-7 flex flex-col flex-1">
-          <p className="mpe-mono text-[0.75rem] mpe-faint mb-2">{game.kind}</p>
+          <p className="mpe-mono text-[0.7rem] mpe-faint mb-2">{game.kind}</p>
           <h3 className="mpe-display text-3xl mb-2">{game.name}</h3>
           <p className="mpe-serif-italic text-xl leading-snug mb-4" style={{ color: game.accent }}>
             {game.tagline}
@@ -486,7 +486,7 @@ export function AmoraFeature() {
           <div className="space-y-6">
             <Reveal delay={0.05}>
               <div className="mpe-card p-7 md:p-8">
-                <p className="mpe-mono text-[0.75rem] mpe-faint mb-5">Roles I hold (filled)</p>
+                <p className="mpe-mono text-[0.65rem] mpe-faint mb-5">Roles I hold (filled)</p>
                 <ul className="space-y-5">
                   {ROLES.map(({ Icon, title, body }) => (
                     <li key={title} className="flex gap-4">
@@ -518,7 +518,7 @@ export function AmoraFeature() {
                   />
                 </div>
                 <div className="p-6 md:p-7">
-                  <p className="mpe-mono text-[0.75rem] mb-2" style={{ color: "var(--coral)" }}>An example of my work</p>
+                  <p className="mpe-mono text-[0.7rem] mb-2" style={{ color: "var(--coral)" }}>An example of my work</p>
                   <h3 className="mpe-display text-2xl md:text-3xl mb-2">Amora's onboarding journey</h3>
                   <p className="mpe-soft leading-relaxed">
                     I designed and built how people find their place at Amora: every role written down with its purpose
@@ -617,7 +617,7 @@ export function ShipFeature() {
         <Reveal>
           <figure className="relative rounded-lg overflow-hidden border-[1.5px] border-[color:var(--ink)]">
             <img src="/images/games/ship-panorama.webp" alt="Panorama of the ReGen Ship on the road around Crater Lake under a blue sky" loading="lazy" width={1280} height={366} className="w-full h-auto" />
-            <figcaption className="absolute bottom-2 left-3 mpe-mono text-[0.75rem] bg-[color:var(--paper)] px-2 py-1 rounded">Crater Lake, Oregon · July 2026</figcaption>
+            <figcaption className="absolute bottom-2 left-3 mpe-mono text-[0.7rem] bg-[color:var(--paper)] px-2 py-1 rounded">Crater Lake, Oregon · July 2026</figcaption>
           </figure>
         </Reveal>
       </div>
@@ -661,7 +661,7 @@ export function QuestLog() {
                   style={{ borderColor: "var(--gold)", background: q.now ? "var(--gold)" : "var(--night)" }}
                   aria-hidden="true"
                 />
-                <p className="mpe-mono text-[0.75rem] mpe-gold mb-2">{q.year}</p>
+                <p className="mpe-mono text-[0.68rem] mpe-gold mb-2">{q.year}</p>
                 <h3 className="mpe-display text-xl mb-2 leading-tight">{q.title}</h3>
                 <p className="mpe-soft text-[0.93rem] leading-relaxed">{q.body}</p>
               </motion.li>
