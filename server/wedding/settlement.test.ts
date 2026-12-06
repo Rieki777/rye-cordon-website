@@ -520,6 +520,9 @@ describe("a settlement in the shared library", () => {
     const on = await keeper.raw("POST", `/api/w/settle/${id}/do`, { ssid: kss, json: { step: "listed.set", on: true } });
     const pid = on.body.view.listed.pid as string;
     expect(pid).toMatch(/^[A-Za-z0-9_-]{12}$/);
+    // the page's head asks the store: a listed settlement is there, and an id nobody listed is not
+    expect(await ctx.handle.shared.settlement(pid)).toBe(true);
+    expect(await ctx.handle.shared.settlement("NobodyListed1".slice(0, 12))).toBe(false);
     const list = await pub.raw("GET", "/api/space/settlements");
     expect(list.headers.getSetCookie()).toEqual([]);
     expect(list.body.settlements.map((s: any) => s.name)).toEqual(["Rowan Rise"]);
@@ -535,6 +538,7 @@ describe("a settlement in the shared library", () => {
     expect(off.body.view.listed).toBeNull();
     expect((await pub.raw("GET", "/api/space/settlements")).body.settlements).toEqual([]);
     expect((await pub.raw("GET", `/api/space/settlements/${pid}`)).status).toBe(404);
+    expect(await ctx.handle.shared.settlement(pid)).toBe(false);
   });
 
   it("a domain chooses whether its land is drawn on the public map", async () => {

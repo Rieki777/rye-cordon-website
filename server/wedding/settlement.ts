@@ -211,6 +211,8 @@ export interface SettleHandle {
    * copy, its picture and the gatherings that were its own.
    */
   forgetDesign(wid: string): Promise<void>;
+  /** is a settlement listed in the library under this public id? (the page's head asks it; reads the store directly) */
+  listed(pid: string): Promise<boolean>;
 }
 
 export function mountSettlements(d: SettleDeps): SettleHandle {
@@ -919,5 +921,5 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
   pub.use((_err: unknown, _req: Request, res: Response, _next: NextFunction) => send(res, 400, "bad"));
   d.app.use("/api/space/settlements", pub);
 
-  return { load, forgetDesign };
+  return { load, forgetDesign, listed: async (pid: string) => (await listedByPid(pid)) !== null };
 }

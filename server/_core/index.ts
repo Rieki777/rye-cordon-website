@@ -88,7 +88,7 @@ async function startServer() {
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
   } else {
-    serveStatic(app);
+    serveStatic(app, { known: wedding?.shared });
   }
 
   const preferredPort = parseInt(process.env.PORT || "3000");

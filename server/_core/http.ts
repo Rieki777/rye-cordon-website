@@ -5,7 +5,7 @@
  */
 
 import type { NextFunction, Request, Response } from "express";
-import { KNOWN_ROUTES, isWeddingPage, type MetaLookups } from "../../shared/pageMeta";
+import { KNOWN_ROUTES, LISTED_SETTLEMENT, SHARED_DESIGN, isWeddingPage, type MetaLookups } from "../../shared/pageMeta";
 import { createHash } from "crypto";
 
 /** Headers every response carries. */
@@ -204,3 +204,29 @@ export function caseRedirectTarget(pathname: string, lookups: MetaLookups): stri
   return rebuilt;
 }
 
+
+/** What the store knows about the shared pages, asked straight (never over HTTP): is this design, this listed settlement, really there? */
+export interface SharedLookups {
+  design(id: string): Promise<boolean>;
+  settlement(pid: string): Promise<boolean>;
+}
+
+/**
+ * A made-up /space/d/<id> or /space/s/<id> has the shape of a page, so it was answered 200 with
+ * an indexable card for a design that is not there (the page itself then says "not here"). False
+ * only when the address is one of those two shapes and the store says nothing is there. If the
+ * store cannot be asked, the answer is true: a real design must never lose its card to a hiccup.
+ */
+export async function isKnownSharedPage(pathname: string, known: SharedLookups | undefined): Promise<boolean> {
+  if (!known) return true;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  try {
+    const d = path.match(SHARED_DESIGN);
+    if (d) return await known.design(d[1]);
+    const s = path.match(LISTED_SETTLEMENT);
+    if (s) return await known.settlement(s[1]);
+  } catch {
+    /* fail open */
+  }
+  return true;
+}

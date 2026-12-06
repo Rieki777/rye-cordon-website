@@ -137,6 +137,8 @@ export interface Commons {
   index(): Promise<IndexEntry[]>;
   /** Rye switched a design off (true) or back on (false): its public copy stops being served, or is listed again */
   rest(wid: string, resting: boolean): Promise<void>;
+  /** is there a public copy of this design that is being served (not taken down, not switched off)? Reads the store directly; the page's head asks it. */
+  has(id: string): Promise<boolean>;
 }
 
 export function mountCommons(d: CommonsDeps): Commons {
@@ -542,5 +544,6 @@ export function mountCommons(d: CommonsDeps): Commons {
   pub.use((_err: unknown, _req: Request, res: Response, _next: express.NextFunction) => send(res, 400, "bad"));
   d.app.use("/api/space", pub);
 
-  return { unshare, index: readIndex, rest };
+  const has = async (id: string) => COMMONS_ID.test(id) && (await store.get(designKey(id))) !== null && !(await isResting(id));
+  return { unshare, index: readIndex, rest, has };
 }
