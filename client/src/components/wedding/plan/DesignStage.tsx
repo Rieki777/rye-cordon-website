@@ -1437,6 +1437,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     tap: (pt: Point) => {
       const open = live.current.choice?.kind === "shape" && live.current.choice.role === "swale";
       const next = [...live.current.shapeTaps, clampPoint(pt, live.current.plan.land)].slice(0, open ? LIMITS.pathPoints : LIMITS.outlinePoints);
+      // a tap past the most points is not kept, and the line says so rather than naming the last point again
+      if (next.length === live.current.shapeTaps.length)
+        return setSaid(open ? "That is as many points as one line can have. Press Done." : "That is as many points as one shape can have. Tap the first point to close it.");
       setShapeTaps(next);
       setSaid(open ? `Point ${next.length}. Keep tapping, or press Done.` : next.length >= 3 ? `Point ${next.length}. Tap the first point to close the shape, or keep going.` : `Point ${next.length}. Keep tapping round it.`);
     },
