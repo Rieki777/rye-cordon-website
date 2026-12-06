@@ -83,10 +83,10 @@ Seam: Fix-S and PR 62 both change `shared/wedding/apply.ts` (Fix-S: the counts i
 | QA3-07 | LOW | "Skip the map" is 88 by 22 px | HOLD for lane 4 (`map/overlays.tsx`) |
 | QA3-08 | LOW | the sky ship's tag still moves under reduced motion | NOT: kept on purpose in `index.css`, finite and small |
 | QA3-S1 | MED | about 500 KB of Google Fonts, 8 families, on every page behind a blocking stylesheet | FIX, Fix-W2 PR 65 (to verify it covers all 8 families, not 2) |
-| QA3-S2 | MED | phone-class CPU: the home page blocks taps for about 4 times as long as on desktop | OPEN after PR 70 (profiled, no change made); was: FIX, Fix-W2 third PR, measure first (`Home.tsx`, `ScrollPainting.tsx`, `DayArc.tsx`; `LiveGameStrip.tsx` is imported nowhere) |
+| QA3-S2 | MED | phone-class CPU: the home page blocks taps for about 4 times as long as on desktop | OPEN after PR 70: profiled, 944 ms blocking on main and 965 on the branch, the cost is the first render of about 1,200 elements (not animations, not the shader); the fix is mounting the lower sections later, which touches the trail's pin measuring: a lane of its own, for the closing list; was: FIX, Fix-W2 third PR, measure first (`Home.tsx`, `ScrollPainting.tsx`, `DayArc.tsx`; `LiveGameStrip.tsx` is imported nowhere) |
 | QA3-S3 | LOW | layout shift of 0.10 on every text page: the footer shows during the loading fallback and drops away | FIX, Fix-W2 third PR (`client/src/App.tsx` joins its zone) |
 | QA3-S4 to S6 | LOW | home and Media load every blog post's text; Media pulls 1.1 MB of paintings; Story loads avatars at full size | FIX, Fix-W2 third PR |
-| QA3-S7 | LOW | designer first load 2 MB, five palette pictures of 118 to 144 KB | FIX, Fix-W2 third PR (the picture files only, no code in `plan/**`) |
+| QA3-S7 | LOW | designer first load 2 MB, five palette pictures of 118 to 144 KB | HOLD for lane 4 after PR C: re-encoding the atlases visibly degrades the sprites (Fix-W2, PR 70); the fix is loading each atlas when its tab opens, in `plan/**` |
 
 ## Not yet in
 
