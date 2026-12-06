@@ -231,13 +231,90 @@ export async function isKnownSharedPage(pathname: string, known: SharedLookups |
   return true;
 }
 
+export interface SharedGateOptions {
+  /** how long the page waits for the store before keeping the page (default 1500 ms) */
+  timeoutMs?: number;
+  /** how long a "yes, it is there" is remembered (default 60 s) and a "no" (default 15 s) */
+  yesTtlMs?: number;
+  noTtlMs?: number;
+  /** most answers remembered (default 500; the oldest go first) */
+  maxEntries?: number;
+  /** at most this many store lookups per window, for every address together (default 120 per 60 s); over it, the page is kept */
+  budget?: number;
+  windowMs?: number;
+  now?: () => number;
+}
+
+/**
+ * isKnownSharedPage with a limit on what it can cost the store. Answers are remembered per id; two
+ * requests for the same id at once share one lookup; the lookups of every address together are held
+ * to a budget (a bot cannot drive unbounded store reads: over the budget the page is simply kept, so
+ * a real page is never refused); and the store is given a short time to answer, after which the page
+ * is kept too (the R2 client has no request timeout of its own). A kept page is a 200 with its card,
+ * as before this check existed, and is not remembered.
+ */
+export function sharedGate(known: SharedLookups, o: SharedGateOptions = {}): (pathname: string) => Promise<boolean> {
+  const timeoutMs = o.timeoutMs ?? 1500;
+  const yesTtl = o.yesTtlMs ?? 60_000;
+  const noTtl = o.noTtlMs ?? 15_000;
+  const maxEntries = o.maxEntries ?? 500;
+  const budget = o.budget ?? 120;
+  const windowMs = o.windowMs ?? 60_000;
+  const now = o.now ?? Date.now;
+  const seen = new Map<string, { ok: boolean; until: number }>();
+  const flying = new Map<string, Promise<boolean>>();
+  let windowStart = 0;
+  let spent = 0;
+
+  const ask = (key: string, pathname: string): Promise<boolean> => {
+    const t = now();
+    if (t - windowStart >= windowMs) {
+      windowStart = t;
+      spent = 0;
+    }
+    if (spent >= budget) return Promise.resolve(true);
+    spent++;
+    const lookup = isKnownSharedPage(pathname, known);
+    const timer = new Promise<"late">((resolve) => {
+      const id = setTimeout(() => resolve("late"), timeoutMs);
+      void lookup.finally(() => clearTimeout(id));
+    });
+    return Promise.race([lookup, timer]).then((r) => {
+      if (r === "late") return true;
+      seen.delete(key);
+      seen.set(key, { ok: r, until: now() + (r ? yesTtl : noTtl) });
+      while (seen.size > maxEntries) seen.delete(seen.keys().next().value as string);
+      return r;
+    });
+  };
+
+  return async (pathname) => {
+    const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+    const d = path.match(SHARED_DESIGN);
+    const s = d ? null : path.match(LISTED_SETTLEMENT);
+    if (!d && !s) return true;
+    const key = d ? `d:${d[1]}` : `s:${s![1]}`;
+    const hit = seen.get(key);
+    if (hit && hit.until > now()) return hit.ok;
+    let p = flying.get(key);
+    if (!p) {
+      p = ask(key, path).finally(() => flying.delete(key));
+      flying.set(key, p);
+    }
+    return p;
+  };
+}
+
 /**
  * An address under /api that no handler claimed. The page fallback used to answer these with the
  * site's 13 KB HTML page and a 404, so a caller's res.json() failed on "<". The routers already
  * answer {"error":"not-found"} with no-store (/api/w/nope, /api/space/nope); this makes every
  * unclaimed /api address, whatever the method, answer the same.
  */
-export const isApiPath = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
+export const isApiPath = (pathname: string) => {
+  const p = pathname.toLowerCase(); // Express ignores case: /API/reel reaches the real endpoint, so /API/nope is an API address too
+  return p === "/api" || p.startsWith("/api/");
+};
 
 export function apiNotFound(res: Response) {
   res.status(404).set("Cache-Control", "no-store").json({ error: "not-found" });

@@ -10,7 +10,7 @@ import os from "os";
 import path from "path";
 import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isApiPath, isKnownSharedPage, type SharedLookups } from "./_core/http";
+import { isApiPath, isKnownSharedPage, sharedGate, type SharedLookups } from "./_core/http";
 import { serveStatic } from "./_core/vite";
 import { registerWeddingRoutes, type WeddingHandle } from "./wedding/index";
 import { designKey, restingKey } from "./wedding/commons";
@@ -158,6 +158,109 @@ describe("the page head for a shared design and a listed settlement, over HTTP",
 describe("isApiPath", () => {
   it("is /api and what is under it, and nothing else", () => {
     for (const p of ["/api", "/api/", "/api/reel", "/api/w/x/y"]) expect(isApiPath(p), p).toBe(true);
-    for (const p of ["/", "/apiary", "/api-docs", "/blog/api", "/space/api", "/API/x"]) expect(isApiPath(p), p).toBe(false);
+    for (const p of ["/API/nope", "/Api/x", "/API"]) expect(isApiPath(p), p).toBe(true); // Express ignores case, so /API/reel reaches the real endpoint
+    for (const p of ["/", "/apiary", "/api-docs", "/blog/api", "/space/api"]) expect(isApiPath(p), p).toBe(false);
+  });
+});
+
+describe("sharedGate: what the page's head may cost the store", () => {
+  const ID = (n: number) => String(n).padStart(12, "0");
+  const counting = (answer: (id: string) => boolean | Promise<boolean> = () => false) => {
+    const calls: string[] = [];
+    const known: SharedLookups = {
+      design: async (id) => (calls.push("d:" + id), answer(id)),
+      settlement: async (pid) => (calls.push("s:" + pid), answer(pid)),
+    };
+    return { known, calls };
+  };
+
+  it("keeps the page when the store does not answer in time, and does not remember that", async () => {
+    const calls: string[] = [];
+    const never: SharedLookups = { design: () => (calls.push("d"), new Promise<boolean>(() => {})), settlement: () => (calls.push("s"), new Promise<boolean>(() => {})) };
+    const gate = sharedGate(never, { timeoutMs: 40 });
+    const t = Date.now();
+    expect(await gate(`/space/d/${ID(1)}`)).toBe(true);
+    expect(await gate(`/space/s/${ID(2)}`)).toBe(true);
+    expect(Date.now() - t).toBeLessThan(1000);
+    expect(await gate(`/space/d/${ID(1)}`)).toBe(true); // asked again: a slow answer was not kept
+    expect(calls).toEqual(["d", "s", "d"]);
+  });
+
+  it("remembers an answer per id (a yes for a minute, a no for less), and shares one lookup between simultaneous requests", async () => {
+    let clock = 0;
+    const { known, calls } = counting((id) => id === ID(1));
+    const gate = sharedGate(known, { now: () => clock, yesTtlMs: 60_000, noTtlMs: 15_000 });
+    await Promise.all([1, 2, 3, 4, 5].map(() => gate(`/space/d/${ID(1)}`)));
+    expect(calls).toEqual(["d:" + ID(1)]);
+    expect(await gate(`/space/d/${ID(1)}/`)).toBe(true); // the trailing slash is the same address
+    expect(await gate(`/space/d/${ID(2)}`)).toBe(false);
+    expect(await gate(`/space/d/${ID(2)}`)).toBe(false);
+    expect(calls.length).toBe(2);
+    clock = 16_000; // the no has lapsed, the yes has not
+    expect(await gate(`/space/d/${ID(2)}`)).toBe(false);
+    expect(await gate(`/space/d/${ID(1)}`)).toBe(true);
+    expect(calls.length).toBe(3);
+    clock = 61_000;
+    await gate(`/space/d/${ID(1)}`);
+    expect(calls.length).toBe(4);
+  });
+
+  it("holds the store to a budget: a flood of made-up ids reads it a bounded number of times, and every page past the budget is kept", async () => {
+    let clock = 0;
+    const { known, calls } = counting(() => false);
+    const gate = sharedGate(known, { now: () => clock, budget: 5, windowMs: 10_000 });
+    const answers: boolean[] = [];
+    for (let i = 0; i < 300; i++) answers.push(await gate(`/space/s/${ID(i)}`));
+    expect(calls.length).toBe(5);
+    expect(answers.slice(0, 5).every((a) => a === false)).toBe(true);
+    expect(answers.slice(5).every((a) => a === true)).toBe(true); // over budget: the page is kept, never refused
+    clock = 10_001; // a new window
+    await gate(`/space/s/${ID(1000)}`);
+    expect(calls.length).toBe(6);
+  });
+
+  it("remembers only so many answers", async () => {
+    const { known, calls } = counting(() => true);
+    const gate = sharedGate(known, { maxEntries: 3, budget: 1000 });
+    for (let i = 0; i < 10; i++) await gate(`/space/d/${ID(i)}`);
+    await gate(`/space/d/${ID(0)}`); // long gone from the memory: asked again
+    expect(calls.filter((c) => c === "d:" + ID(0)).length).toBe(2);
+    await gate(`/space/d/${ID(9)}`); // the newest is still there
+    expect(calls.filter((c) => c === "d:" + ID(9)).length).toBe(1);
+  });
+
+  it("asks about nothing else", async () => {
+    const { known, calls } = counting();
+    const gate = sharedGate(known);
+    for (const p of ["/", "/space", "/space/s", "/space/library", "/blog/x", `/space/d/short`]) expect(await gate(p), p).toBe(true);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("a store that never answers, over HTTP", () => {
+  it("the shared pages still come back (200, with their card) after the wait, and the rest of the site is not held up", async () => {
+    const dist = fs.mkdtempSync(path.join(os.tmpdir(), "spaceids-slow-"));
+    fs.writeFileSync(path.join(dist, "index.html"), fs.readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf-8"));
+    const app = express();
+    const never: SharedLookups = { design: () => new Promise<boolean>(() => {}), settlement: () => new Promise<boolean>(() => {}) };
+    serveStatic(app, { known: never, distDir: dist, gate: { timeoutMs: 150 } });
+    const server = app.listen(0);
+    await new Promise((r) => server.once("listening", r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const t = Date.now();
+      const d = await fetch(`${base}/space/d/AbCdEfGhIjKl`);
+      const s = await fetch(`${base}/space/s/AbCdEfGhIjKl`);
+      expect(d.status).toBe(200);
+      expect(await d.text()).toContain('rel="canonical"');
+      expect(s.status).toBe(200);
+      expect(Date.now() - t).toBeLessThan(2000);
+      const t2 = Date.now();
+      expect((await fetch(`${base}/space`)).status).toBe(200);
+      expect(Date.now() - t2).toBeLessThan(500);
+    } finally {
+      server.close();
+      fs.rmSync(dist, { recursive: true, force: true });
+    }
   });
 });

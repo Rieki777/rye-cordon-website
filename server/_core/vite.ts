@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { apiNotFound, caseRedirectTarget, isApiPath, isKnownSharedPage, isPrivatePage, isRealPage, type SharedLookups, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
+import { apiNotFound, caseRedirectTarget, isApiPath, isPrivatePage, isRealPage, sharedGate, type SharedGateOptions, type SharedLookups, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -59,7 +59,8 @@ export async function setupVite(app: Express, server: Server) {
   });
 }
 
-export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir?: string } = {}) {
+export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir?: string; gate?: SharedGateOptions } = {}) {
+  const knownPage = opts.known ? sharedGate(opts.known, opts.gate) : undefined;
   const distPath =
     opts.distDir ? opts.distDir
     : process.env.NODE_ENV === "development"
@@ -106,7 +107,7 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
       return;
     }
     // a made-up shared design or settlement id is not a page: ask the store, and answer 404 with no canonical
-    const real = isRealPage(pathname, lookups) && (await isKnownSharedPage(pathname, opts.known));
+    const real = isRealPage(pathname, lookups) && (knownPage ? await knownPage(pathname) : true);
     const wedding = real && isPrivatePage(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
     if (!real) res.status(404);
     res.set("Cache-Control", "no-cache");
