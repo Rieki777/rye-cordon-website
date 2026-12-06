@@ -527,7 +527,7 @@ export function mountCommons(d: CommonsDeps): Commons {
           if (cur.plan.shared?.id !== id) return { docs: cur, touched: [], result: null };
           const ctx = d.ctx();
           const next = withShared(cur, null, ctx);
-          if (cur.after.journal.length >= LIMITS.journal || cur.after.journal.some(isTakenNote)) return { docs: next, touched: ["plan"], result: null };
+          if (cur.after.journal.filter((j) => j.by !== "guest").length >= LIMITS.journal || cur.after.journal.some(isTakenNote)) return { docs: next, touched: ["plan"], result: null };
           const note: Journal = { id: ctx.id(), name: "Rye", by: "partner", text: TAKEN_DOWN, createdAt: ctx.now, private: true };
           const after: After = { ...cur.after, journal: [...cur.after.journal, note], v: cur.after.v + 1 };
           return { docs: { ...next, after }, touched: ["plan", "after"], result: null };

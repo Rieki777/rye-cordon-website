@@ -78,6 +78,11 @@ export function stripUrls(text: string): string {
 }
 
 const isLive = (c: Claim) => !c.releasedAt;
+/** Fix-S (QA2-01): only live claims fill the registry; the partners keep room of their own past the circle's share */
+const claimsFull = (claims: Claim[], partner: boolean) =>
+  claims.filter(isLive).length >= LIMITS.claims + (partner ? LIMITS.claimsCouple : 0);
+/** Fix-S (QA2-02, 03): one guest id's share of a list */
+const mine = (list: { guestId?: string }[], guestId: string | undefined) => list.filter((x) => !!guestId && x.guestId === guestId).length;
 
 /** A gift as it is stored: a date sent as null, and any text left empty, are simply absent. */
 function cleanGift(g: Omit<ItemIn["gift"], "date"> & { date?: string | null }): Item["gift"] {
@@ -312,6 +317,12 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     const circle = mut("circle");
     const c = circle.claims.find((x) => x.id === id)!;
     c.releasedAt = ctx.now;
+    // Fix-S (QA2-01): released claims are history only; keep the newest so the list stays bounded
+    const gone = circle.claims.filter((x) => x.releasedAt);
+    if (gone.length > LIMITS.releasedKept) {
+      const old = new Set(gone.sort((x, y) => (x.releasedAt! < y.releasedAt! ? -1 : x.releasedAt! > y.releasedAt! ? 1 : 0)).slice(0, gone.length - LIMITS.releasedKept).map((x) => x.id));
+      circle.claims = circle.claims.filter((x) => !old.has(x.id));
+    }
     if (docs.day.arrived.includes(id)) mut("day").arrived = docs.day.arrived.filter((x) => x !== id);
     if (owns(docs.priv.guestEmails, id)) delete mut("priv").guestEmails[id];
   }
@@ -718,6 +729,8 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "note.reply": {
       if (!docs.plan.notes.some((n) => n.id === step.id)) throw new StepError("not-found", "note");
+      // Fix-S (QA2-04): a note's replies have a ceiling
+      if (docs.plan.notes.find((n) => n.id === step.id)!.replies.length >= LIMITS.replies) throw new StepError("full", "replies");
       mut("plan").notes.find((n) => n.id === step.id)!.replies.push({ by: seat(), text: step.text, at: ctx.now });
       break;
     }
@@ -822,7 +835,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     case "claim.add": {
       const item = itemOrThrow(step.itemId);
       if (!item.gift.open) throw new StepError("not-allowed", "gift is not open");
-      if (docs.circle.claims.length >= LIMITS.claims) throw new StepError("full", "claims");
+      if (claimsFull(docs.circle.claims, isPartner)) throw new StepError("full", "claims");
       if (step.qty > leftOf(item, docs.circle.claims)) throw new StepError("taken", "qty");
       const name = needText(step.name);
       const note = step.note ? clean(step.note) : "";
@@ -897,7 +910,9 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
 
     /* ---- offers ---- */
     case "offer.add": {
-      if (docs.circle.offers.length >= LIMITS.offers) throw new StepError("full", "offers");
+      // Fix-S (QA2-03): a declined offer leaves room, and one guest id has a share of its own
+      const open = docs.circle.offers.filter((o) => !o.declinedAt);
+      if (open.length >= LIMITS.offers || mine(docs.circle.offers, actor.guestId) >= LIMITS.offersPerGuest) throw new StepError("full", "offers");
       const name = needText(step.name);
       const text = needText(step.text);
       id = ctx.id();
@@ -916,7 +931,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (!offer) throw new StepError("not-found", "offer");
       const item = itemOrThrow(step.itemId);
       if (offer.placedItemId) throw new StepError("taken", "offer is placed");
-      if (docs.circle.claims.length >= LIMITS.claims) throw new StepError("full", "claims");
+      if (claimsFull(docs.circle.claims, true)) throw new StepError("full", "claims");
       if (leftOf(item, docs.circle.claims) < 1) throw new StepError("taken", "qty");
       const circle = mut("circle");
       circle.offers.find((o) => o.id === step.id)!.placedItemId = item.id;
@@ -940,7 +955,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
 
     /* ---- festivities ---- */
     case "rhyme.add": {
-      if (docs.circle.rhymes.length >= LIMITS.rhymes) throw new StepError("full", "rhymes");
+      // Fix-S (QA2-03): a hidden rhyme leaves room; a partner is never refused for the circle's, only past a bound on what is kept
+      const shown = docs.circle.rhymes.filter((r) => !r.hidden).length;
+      if (isPartner ? docs.circle.rhymes.length >= 2 * LIMITS.rhymes : shown >= LIMITS.rhymes || docs.circle.rhymes.length >= 2 * LIMITS.rhymes || mine(docs.circle.rhymes, actor.guestId) >= LIMITS.rhymesPerGuest) {
+        throw new StepError("full", "rhymes");
+      }
       const name = needText(step.name);
       const text = needText(step.text);
       id = ctx.id();
@@ -1089,8 +1108,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "journal.add": {
       const after = docs.after;
-      if (after.journal.length >= LIMITS.journal) throw new StepError("full", "journal");
-      if (step.photo && after.journal.filter((j) => j.photo).length >= LIMITS.photos) throw new StepError("full", "photos");
+      // Fix-S (QA2-02, 03): the circle's notes and photos have a share of their own, so a partner is never refused because of them
+      const side = after.journal.filter((j) => (j.by === "guest") === !isPartner);
+      if (isPartner ? side.length >= LIMITS.journal : side.length >= LIMITS.circleJournal || mine(side, actor.guestId) >= LIMITS.journalPerGuest) throw new StepError("full", "journal");
+      const pics = side.filter((j) => j.photo);
+      if (step.photo && (isPartner ? pics.length >= LIMITS.photos : pics.length >= LIMITS.circlePhotos || mine(pics, actor.guestId) >= LIMITS.photosPerGuest)) throw new StepError("full", "photos");
       // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
       if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);

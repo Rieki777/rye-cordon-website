@@ -393,7 +393,10 @@ describe("households and claims", () => {
     expect(code(() => run(docs, { step: "claim.add", itemId: ids.apple, qty: 1, name: "https://only.example" }, GUEST))).toBe("bad");
     const full = run(docs, { step: "claim.add", itemId: ids.apple, qty: 2, name: "x" }, GUEST).docs;
     expect(code(() => run(full, { step: "claim.add", itemId: ids.apple, qty: 1, name: "late" }, GUEST2))).toBe("taken");
+    // Fix-S (QA2-01): only live claims fill the registry; a claim let go of leaves room
     docs.circle.claims = Array.from({ length: LIMITS.claims }, (_, i) => ({ id: `c${i}`, itemId: "x", guestId: "g", name: "n", qty: 1, createdAt: "t", releasedAt: "t" }));
+    expect(code(() => run(docs, { step: "claim.add", itemId: ids.apple, qty: 1, name: "x" }, GUEST))).toBe("no error");
+    docs.circle.claims = Array.from({ length: LIMITS.claims }, (_, i) => ({ id: `c${i}`, itemId: "x", guestId: "g", name: "n", qty: 1, createdAt: "t" }));
     expect(code(() => run(docs, { step: "claim.add", itemId: ids.apple, qty: 1, name: "x" }, GUEST))).toBe("full");
   });
 

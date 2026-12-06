@@ -858,6 +858,24 @@ export const LIMITS = {
   /** a ground picture, after the browser has made it smaller */
   imageBytes: 5_000_000,
   imagePx: 4000,
+  /* Fix-S (QA2-01 to 04): the circle has its own share of each list, and one guest id a smaller one. A partner is
+     never refused because of what the circle wrote; the partners' own room is the number above. */
+  /** live claims the partners may still make (theirs, or an offer placed) once the circle holds `claims` */
+  claimsCouple: 1000,
+  /** released claims kept for history; the oldest released go past this */
+  releasedKept: 1000,
+  /** offers not declined, from the whole circle; and from one guest id */
+  offersPerGuest: 5,
+  /** rhymes not hidden, from everyone; a partner may write up to twice `rhymes` stored; one guest id, hidden or not */
+  rhymesPerGuest: 5,
+  /** journal notes by the circle, in all and from one guest id */
+  circleJournal: 1500,
+  journalPerGuest: 20,
+  /** photos on the circle's notes, in all and from one guest id */
+  circlePhotos: 150,
+  photosPerGuest: 5,
+  /** replies on one map note */
+  replies: 100,
 } as const;
 
 /* ---------------- lane TRUST: so nobody is lost or surprised ---------------- */
