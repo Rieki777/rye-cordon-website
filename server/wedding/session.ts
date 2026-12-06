@@ -10,7 +10,7 @@ import { jwtVerify, SignJWT } from "jose";
 import { ENV } from "../_core/env";
 import type { Role, Seat } from "../../shared/wedding/types";
 import { isSid } from "./keys";
-import { ryeSecretBytes, secretBytes } from "./secret";
+import { ryeSecretBytes, secretBytes, verifyRyeToken } from "./secret";
 
 export const COOKIE_DAYS = 180;
 export const MAGIC_MINUTES = 30;
@@ -139,7 +139,7 @@ export async function signSwitch(wid: string): Promise<string> {
 export async function readSwitch(token: string): Promise<{ wid: string } | null> {
   try {
     // Fix-S (QA2-08): Rye's own secret when it is set, JWT_SECRET until then
-    const { payload } = await jwtVerify(token, ryeSecretBytes(), { algorithms: ["HS256"] });
+    const payload = await verifyRyeToken(token);
     if (payload.purpose !== "switch" || typeof payload.wid !== "string") return null;
     return { wid: payload.wid };
   } catch {

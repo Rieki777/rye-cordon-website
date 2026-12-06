@@ -67,16 +67,17 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   image: 20,
   library: 120,
   /**
-   * Fix-S (QA2-06): outside lookups from one address in a day, whatever the number of designs, so fresh designs
-   * cannot add up to the whole site's day at a host (Permapeople 5000, Open-Meteo 2000 for ten years of weather,
-   * GBIF 10000: outbound.ts). Each is a fifth of its host's day or less, and well over a day of real designing.
+   * Fix-S (QA2-06, S6): outside lookups from one address in a day, whatever the number of designs, so fresh designs
+   * cannot add up to the whole site's day at a host (outbound.ts). Each is a twentieth of its host's day or less, so
+   * it takes twenty addresses to spend one, and each is still more than a day of real designing (a search is also
+   * cached for a day): Permapeople 5000 a day, so 250 searches.
    */
-  libraryAddr: 1000,
+  libraryAddr: 250,
   mail: 5,
   /** sign-in mails to one email address, whatever the number of designs it holds */
   mailTo: 1,
   neighbors: 30,
-  /** Fix-S (QA2-06): see libraryAddr */
+  /** Fix-S (QA2-06, S6): see libraryAddr; GBIF 10000 a day */
   neighborsAddr: 300,
   /** links opened again by a browser that already holds that link (one guest id) */
   open: 60,
@@ -86,8 +87,8 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   openMiss: 240,
   photo: 30,
   place: 20,
-  /** Fix-S (QA2-06): see libraryAddr; one place lookup asks Open-Meteo twice */
-  placeAddr: 100,
+  /** Fix-S (QA2-06, S6): see libraryAddr; one place lookup asks Open-Meteo's ten years of weather (2000 a day) once */
+  placeAddr: 50,
   report: 5,
   share: 10,
   /** shares from one address in a day */

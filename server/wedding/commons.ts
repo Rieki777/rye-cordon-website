@@ -31,7 +31,7 @@
  */
 
 import express, { type Express, type Request, type Response, type Router } from "express";
-import { jwtVerify, SignJWT } from "jose";
+import { SignJWT } from "jose";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { withShared, type ApplyCtx } from "../../shared/wedding/apply";
@@ -58,7 +58,7 @@ import { addressOf, type Limiter } from "./limits";
 import { originOf, quoted, type Mail, type Mailer } from "./mail";
 import type { MutateResult, WeddingRepo } from "./repo";
 import type { Session } from "./session";
-import { ryeSecretBytes } from "./secret";
+import { ryeSecretBytes, verifyRyeToken } from "./secret";
 import type { WeddingStore } from "./store";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
@@ -85,7 +85,7 @@ export async function signTakedown(id: string, expires: string | number = `${TAK
 /** The public id in a good, unexpired link, or null. */
 export async function readTakedown(token: string): Promise<{ id: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    const payload = await verifyRyeToken(token);
     if (payload.purpose !== "takedown" || typeof payload.id !== "string" || !COMMONS_ID.test(payload.id)) return null;
     return { id: payload.id };
   } catch {

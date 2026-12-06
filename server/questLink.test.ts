@@ -1,6 +1,7 @@
 /*
- * Fix-S (QA2-09): the voice quest's "link" becomes an href in Rye's email and
- * inbox, so only an http or https address is kept.
+ * Fix-S (QA2-09, S4): the voice quest's "link" becomes an href in Rye's email
+ * and inbox, so only an http or https address is kept. Anything else is left
+ * out, and the message (with its recording) always goes.
  */
 
 import { describe, expect, it } from "vitest";
@@ -19,18 +20,13 @@ describe("the quest's link", () => {
     expect(questLink("  www.ana.example  ")).toBe("https://www.ana.example/");
   });
 
-  it("refuses any other scheme, whatever its case or spacing", () => {
-    for (const bad of ["javascript:alert(1)", "JavaScript:alert(1)", " data:text/html,hi", "file:///etc/passwd", "vbscript:x"]) {
-      expect(questLink(bad)).toBeNull();
-      expect(questSchema.safeParse(form(bad)).success).toBe(false);
+  it("leaves out any other scheme and any text that is no address, and the message still goes", () => {
+    for (const other of ["javascript:alert(1)", "JavaScript:alert(1)", " data:text/html,hi", "file:///etc/passwd", "IG: @rye.cordon", "Website: rye.org", "Instagram: ryecordon", "my instagram"]) {
+      expect(questLink(other)).toBeUndefined();
+      const p = questSchema.safeParse(form(other));
+      expect(p.success, other).toBe(true);
+      expect(p.success && p.data.link).toBeUndefined();
     }
-  });
-
-  it("leaves out text that is no address, and keeps the message", () => {
-    expect(questLink("my instagram")).toBeUndefined();
-    const p = questSchema.safeParse(form("my instagram"));
-    expect(p.success).toBe(true);
-    expect(p.success && p.data.link).toBeUndefined();
     expect(questSchema.safeParse(form()).success).toBe(true);
   });
 

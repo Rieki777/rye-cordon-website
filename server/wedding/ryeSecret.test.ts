@@ -14,9 +14,12 @@ import { readSettleTakedown, signSettleTakedown } from "./settlement";
 import { ryeSecret, signingSecret } from "./secret";
 
 const was = process.env.RYE_LINKS_SECRET;
+const wasOld = process.env.RYE_LINKS_OLD;
 afterEach(() => {
   if (was === undefined) delete process.env.RYE_LINKS_SECRET;
   else process.env.RYE_LINKS_SECRET = was;
+  if (wasOld === undefined) delete process.env.RYE_LINKS_OLD;
+  else process.env.RYE_LINKS_OLD = wasOld;
 });
 const fresh = () => randomBytes(32).toString("base64url");
 
@@ -36,7 +39,34 @@ describe("Rye's own links' secret", () => {
     expect(await readTakedown(await signTakedown("abcdefghijkl"))).toEqual({ id: "abcdefghijkl" });
   });
 
-  it("set: Rye's old links stop, new ones open, and every couple's session still opens", async () => {
+  it("S8, set: links sent before keep opening until they run out, new ones are signed with Rye's own, and a link signed with another secret never opens", async () => {
+    delete process.env.RYE_LINKS_SECRET;
+    const oldSwitch = await signSwitch("wid-test-0001");
+    const oldInbox = await makeInboxToken();
+    const oldTake = await signTakedown("abcdefghijkl");
+    const oldSettle = await signSettleTakedown("abcdefghijkl");
+    process.env.RYE_LINKS_SECRET = fresh();
+    expect(await readSwitch(oldSwitch)).toEqual({ wid: "wid-test-0001" });
+    expect(await inboxOpens(oldInbox)).toBe(true);
+    expect(await readTakedown(oldTake)).toEqual({ id: "abcdefghijkl" });
+    expect(await readSettleTakedown(oldSettle)).toEqual({ pid: "abcdefghijkl" });
+    // a new link is Rye's own: it does not open once his secret changes again
+    const mine = await signSwitch("wid-test-0001");
+    expect(await readSwitch(mine)).toEqual({ wid: "wid-test-0001" });
+    process.env.RYE_LINKS_SECRET = fresh();
+    expect(await readSwitch(mine)).toBeNull();
+    // and a link sent before still runs out on its own day
+    const shortOld = await (async () => {
+      const own = process.env.RYE_LINKS_SECRET;
+      delete process.env.RYE_LINKS_SECRET;
+      const t = await signTakedown("abcdefghijkl", Math.floor(Date.now() / 1000) - 10);
+      process.env.RYE_LINKS_SECRET = own;
+      return t;
+    })();
+    expect(await readTakedown(shortOld)).toBeNull();
+  });
+
+  it("set with RYE_LINKS_OLD=off: Rye's old links stop, new ones open, and every couple's session still opens", async () => {
     delete process.env.RYE_LINKS_SECRET;
     const oldSwitch = await signSwitch("wid-test-0001");
     const oldInbox = await makeInboxToken();
@@ -45,6 +75,7 @@ describe("Rye's own links' secret", () => {
     expect(await inboxOpens(oldInbox)).toBe(true);
 
     process.env.RYE_LINKS_SECRET = fresh();
+    process.env.RYE_LINKS_OLD = "off";
     expect(await readSwitch(oldSwitch)).toBeNull();
     expect(await inboxOpens(oldInbox)).toBe(false);
     expect(await readSwitch(await signSwitch("wid-test-0001"))).toEqual({ wid: "wid-test-0001" });
@@ -58,6 +89,7 @@ describe("Rye's own links' secret", () => {
     delete process.env.RYE_LINKS_SECRET;
     const old = await signSettleTakedown("abcdefghijkl");
     process.env.RYE_LINKS_SECRET = fresh();
+    process.env.RYE_LINKS_OLD = "off";
     expect(await readSettleTakedown(old)).toBeNull();
     const now = await signSettleTakedown("abcdefghijkl");
     expect(await readSettleTakedown(now)).toEqual({ pid: "abcdefghijkl" });

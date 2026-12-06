@@ -14,6 +14,7 @@
  */
 
 import { randomBytes } from "crypto";
+import { jwtVerify, type JWTPayload } from "jose";
 
 export const SECRET_MIN = 32;
 
@@ -47,6 +48,11 @@ export const secretBytes = (): Uint8Array => new TextEncoder().encode(signingSec
  * forwarded inbox link can be stopped without voiding every couple's links.
  * While it is unset they use JWT_SECRET, as before, so no live link breaks.
  * Set but shorter than SECRET_MIN, the server refuses to start.
+ *
+ * New links are signed with it at once. Links signed before (with JWT_SECRET)
+ * keep opening until they run out (the inbox 60 days, the switch and the
+ * take-downs 30), so setting it breaks nothing already sent. To stop those
+ * old links at once too, also set RYE_LINKS_OLD=off.
  */
 export function ryeSecret(env: Env = process.env): string {
   const s = env.RYE_LINKS_SECRET ?? "";
@@ -57,3 +63,24 @@ export function ryeSecret(env: Env = process.env): string {
 
 /** Rye's links' secret as bytes, for jose. */
 export const ryeSecretBytes = (): Uint8Array => new TextEncoder().encode(ryeSecret());
+
+/** Fix-S (S8): the secrets Rye's links are read with: his own, then JWT_SECRET for links sent before it was set */
+export function ryeSecretsToRead(env: Env = process.env): Uint8Array[] {
+  const own = ryeSecret(env);
+  const old = signingSecret(env);
+  const enc = (x: string) => new TextEncoder().encode(x);
+  return own === old || env.RYE_LINKS_OLD === "off" ? [enc(own)] : [enc(own), enc(old)];
+}
+
+/** Fix-S (S8): a token of Rye's links, read with his secret or (for links sent before it was set) JWT_SECRET; throws when neither opens it */
+export async function verifyRyeToken(token: string): Promise<JWTPayload> {
+  let last: unknown;
+  for (const key of ryeSecretsToRead()) {
+    try {
+      return (await jwtVerify(token, key, { algorithms: ["HS256"] })).payload;
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
