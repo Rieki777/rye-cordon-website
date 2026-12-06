@@ -420,14 +420,14 @@ async function walkReading() {
     await until(async () => /You have said yes/.test(await panel.innerText()), 8000, "Asha's new yes");
   });
 
-  await check("the refusals are plain sentences: three readings a day", pb, async () => {
+  await check("the refusals are plain sentences: 3 readings a day", pb, async () => {
     const ben = await readingTab(pb);
     await press(pb, ben.getByRole("button", { name: "Yes, I agree to send this" }));
     await press(pb, ben.getByRole("button", { name: "Write our reading" }));
     await ben.locator("[data-reading-text]").waitFor({ timeout: 30000 });
     // the fourth of the day
     await press(pb, ben.getByRole("button", { name: "Write it again" }));
-    await until(async () => /That is three readings asked for today\. Try again tomorrow\./.test(await ben.locator("[data-reading-said]").innerText()), 15000, "the day's limit, said plainly");
+    await until(async () => /That is 3 readings asked for today\. Try again tomorrow\./.test(await ben.locator("[data-reading-said]").innerText()), 15000, "the day's limit, said plainly");
     must((await ben.locator("[data-reading-text]").count()) === 1, "the kept reading went when a fourth was refused");
   });
 

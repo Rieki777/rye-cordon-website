@@ -290,8 +290,8 @@ export const READING = {
     "needs-yes-again": "What would be sent has changed since a yes was given, so the words below need a new yes before anything is sent.",
     "phones-differ": "Your two browsers work the charts out a little differently, so the words each of you said yes to are not quite the same, and nothing was sent. To ask, both of you say yes in the same browser: open your own link in the browser that will ask, say yes there, and ask from it.",
     busy: "Your reading is already being written. It takes about a minute.",
-    "day-limit": "That is three readings asked for today. Try again tomorrow.",
-    "total-limit": "This design has asked for all ten of its readings, kept or not. There are no more to ask for.",
+    "day-limit": "That is as many readings as a design can ask for in a day. Try again tomorrow.",
+    "total-limit": "This design has asked for all of its readings, kept or not. There are no more to ask for.",
     "site-limit": "Readings are resting for today across the whole site. Try again tomorrow.",
     "could-not": "I could not write one that kept to my rules, so nothing was kept. You can try again later.",
     unavailable: "The reading could not be written just now, and nothing was kept. Try again in a little while.",
@@ -299,6 +299,10 @@ export const READING = {
     offline: "That did not reach me, so nothing was sent. Try again once your connection is back.",
   } as Record<string, string>,
   needsYesSolo: "Say yes first.",
+  needsBirthsSolo: "Add your birth date first, and then a reading can be written.",
+  /** the two limits with the site's own numbers, as the status the page already holds gives them */
+  dayLimit: (perDay: number) => `That is ${perDay} ${perDay === 1 ? "reading" : "readings"} asked for today. Try again tomorrow.`,
+  totalLimit: (ever: number) => `This design has asked for all ${ever} of its readings, kept or not. There are no more to ask for.`,
 };
 
 /** How a person designing alone is spoken to in "Who I hope to meet". */
