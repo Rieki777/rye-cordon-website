@@ -264,7 +264,7 @@ export function demoDocs(): Docs {
   const gh = garden.area?.h ?? 12;
   const compostAt = nearSpot({ x: gx.x + gw / 2 + 4, y: gx.y + gh / 2 + 2 }, 2);
   q("compost", "the compost bays at the garden's edge", compostAt, "First spring", "2026-11-21", { area: { w: 2, h: 2 } });
-  q("habitat", "An owl box in the old birch", { x: r1(across(midY)[0] + 4), y: r1(midY) }, "First spring", "2026-11-21", {});
+  q("habitat", "an owl box in the old birch", { x: r1(across(midY)[0] + 4), y: r1(midY) }, "First spring", "2026-11-21", {});
   const layerPlant = (layer: Layer, plantId: string, label: string, pref: Point, size: number, qty: number, round: string, day: string, area?: { w: number; h: number }, ok?: (p: Point) => boolean) => {
     const p = plantById(plantId);
     const at = nearSpot(pref, size, 6, ok);
