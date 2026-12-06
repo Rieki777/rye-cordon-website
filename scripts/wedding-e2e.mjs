@@ -751,11 +751,10 @@ async function weddingX() {
     if ((await list.first().getAttribute("open")) === null) await press(pa, list.first().locator("summary"));
     const ticks = list.first().locator("ul").first().locator("[data-mark]");
     const total = await ticks.count();
-    const every = await list.first().locator("[data-mark]").count(); // the count line also counts the places to raise or build
     must(total > 3, `the list to untick holds only ${total} plants`);
     must((await ticks.evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "true").length)) === total, "not every plant shows as planted after marking all");
     await press(pa, ticks.nth(1));
-    await until(async () => new RegExp(`^${every - 1} of ${every} plantings are marked as in the ground\\.`, "m").test(await mark.innerText()), 8000, `${every - 1} of ${every} plantings marked`);
+    await until(async () => new RegExp(`^${total - 1} of ${total} plantings are marked as in the ground[.,]`, "m").test(await mark.innerText()), 8000, `${total - 1} of ${total} plantings marked`);
     const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
     must(states.filter((s) => s === "false").length === 1 && states[1] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
     await axeScan(pa, "X /living (what went in the ground)", 1280);

@@ -904,11 +904,9 @@ async function hectare() {
     if ((await list.getAttribute("open")) === null) await press(pg, list.locator("summary"));
     const ticks = list.locator("ul").first().locator("[data-mark]");
     const total = await ticks.count();
-    // the count line counts the places to raise or build (a second list) with the plants
-    const every = await list.locator("[data-mark]").count();
     must(total >= 2, `the list to untick holds ${total} plants`);
     await press(pg, ticks.first());
-    await until(async () => new RegExp(`^${every - 1} of ${every} plantings are marked as in the ground\\.`, "m").test(await mark.innerText()), 8000, `${every - 1} of ${every} plantings marked`);
+    await until(async () => new RegExp(`^${total - 1} of ${total} plantings are marked as in the ground[.,]`, "m").test(await mark.innerText()), 8000, `${total - 1} of ${total} plantings marked`);
     const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
     must(states.filter((s) => s === "false").length === 1 && states[0] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
     await scan(pg, "hectare what went in the ground");

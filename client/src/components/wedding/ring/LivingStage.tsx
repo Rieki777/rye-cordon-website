@@ -36,7 +36,7 @@ import { NoteForm, NoteList } from "./Notes";
 import TreePage from "./TreePage";
 import { GroveLink, GrovePage } from "./Grove";
 import { YearSection } from "./YearSection";
-import { dayPlantings, groupLater, inGroundIds, monthDay, roundWords } from "./helpers";
+import { cap, dayPlantings, groundWords, groupLater, inGroundIds, kindsWords, monthDay, roundWords } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
 import MarkPlanted from "../day/MarkPlanted";
 import { TodayCard } from "@/components/wedding/today/TodayCard";
@@ -56,7 +56,6 @@ const YEAR_OPTIONS: { value: string; label: string }[] = [
   { value: "150", label: "150 years" },
 ];
 
-const plantings = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "planting" : "plantings"}`;
 const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
 /** The living map, or, at <base>/living/<itemId>, the page of that one tree or place. */
@@ -101,11 +100,14 @@ function LivingMap() {
   const generalNotes = landNotes(view.after.journal);
 
   const before = view.day.phase === "before";
+  // plantings count only what grows; a pond, a house or an owl box is a place, and is done rather than planted
+  const all = kindsWords(total);
+  const groundNow = groundWords(total, groundSet);
   const headline = alone
-    ? `${plantings(total.length)} in the design. ${inGround === 0 ? "None is in the ground yet." : `${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`}`
+    ? `${all} in the design. ${groundNow ? `${cap(groundNow)}.` : "None is in the ground yet."}`
     : before && inGround === 0
-      ? `${plantings(total.length)} wait for the ${dayWord}.`
-      : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
+      ? `${all} ${total.length === 1 ? "waits" : "wait"} for the ${dayWord}.`
+      : `${all} on the ${dayWord}. ${groundNow ? `${cap(groundNow)}.` : "None is in the ground yet."}`;
 
   // the first night and the two nights apart are the books' wedding rite, so a land design never shows them
   const twoNights = partner && !land && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
@@ -146,7 +148,7 @@ function LivingMap() {
                 years={years}
                 planted={planted}
                 calloutAction={(id) => ({ label: "Open its page", run: () => go("living", id) })}
-                label={`The land from above. ${inGround} of ${plantings(total.length)} are in the ground. Tap a tree to open its page.`}
+                label={`The land from above, ${all} on it. ${groundNow ? `${cap(groundNow)}.` : "None is in the ground yet."} Tap a tree to open its page.`}
               />
             </MapFrame>
           </div>
