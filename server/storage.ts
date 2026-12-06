@@ -40,6 +40,50 @@ export function storageKey(raw: string): string | null {
   return key.startsWith("multiplayer/") && !key.includes("..") ? key : null;
 }
 
+/** For tests: stand in for the bucket's client. */
+export function setStorageClientForTests(client: Pick<S3Client, "send"> | null) {
+  _client = client as S3Client | null;
+  sniffed.clear();
+}
+
+/**
+ * The true type of a picture, from its first bytes, or null when they are not a
+ * picture this site holds. Four legacy files are WebP under .jpg and .png names
+ * and were stored with the type of their name; a program that trusts the type
+ * (a download, some mail clients) could not open them.
+ */
+export function sniffImageType(b: Uint8Array): string | null {
+  const is = (at: number, s: string) => s.split("").every((c, i) => b[at + i] === c.charCodeAt(0));
+  if (b.length >= 12 && is(0, "RIFF") && is(8, "WEBP")) return "image/webp";
+  if (b.length >= 8 && b[0] === 0x89 && is(1, "PNG")) return "image/png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 6 && (is(0, "GIF87a") || is(0, "GIF89a"))) return "image/gif";
+  return null;
+}
+
+/** One range, "bytes=a-b", "bytes=a-" or "bytes=-n": the only kind a PDF viewer or a media element asks for. Anything else is ignored (the whole file answers). */
+export function singleRange(header: string | undefined): string | null {
+  const m = header?.match(/^bytes=(\d*)-(\d*)$/);
+  return m && (m[1] || m[2]) ? header! : null;
+}
+
+const sniffed = new Map<string, string | null>();
+
+/** A picture's type as its first bytes say it is: asked of the bucket once per file, then remembered. */
+async function pictureType(bucket: string, key: string, declared: string): Promise<string> {
+  if (!declared.startsWith("image/")) return declared;
+  if (!sniffed.has(key)) {
+    try {
+      const head = await getClient().send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: "bytes=0-15" }));
+      const bytes = await (head.Body as { transformToByteArray(): Promise<Uint8Array> }).transformToByteArray();
+      sniffed.set(key, sniffImageType(bytes));
+    } catch {
+      return declared; // not remembered: try again next time
+    }
+  }
+  return sniffed.get(key) ?? declared;
+}
+
 export function registerStorageRoutes(app: Express) {
   app.get(/^\/storage\/(.+)$/, async (req: Request, res: Response) => {
     const key = storageKey(req.params[0] ?? "");
@@ -57,13 +101,20 @@ export function registerStorageRoutes(app: Express) {
     }
 
     try {
+      const range = singleRange(req.headers.range);
       const object = await getClient().send(
-        new GetObjectCommand({ Bucket: bucket, Key: key })
+        new GetObjectCommand({ Bucket: bucket, Key: key, ...(range ? { Range: range } : {}) })
       );
       res.setHeader(
         "Content-Type",
-        object.ContentType ?? "application/octet-stream"
+        await pictureType(bucket, key, object.ContentType ?? "application/octet-stream")
       );
+      // files are stored whole and never change: say they can be fetched in parts
+      res.setHeader("Accept-Ranges", "bytes");
+      if (range && object.ContentRange) {
+        res.status(206);
+        res.setHeader("Content-Range", object.ContentRange);
+      }
       if (object.ContentLength !== undefined) {
         res.setHeader("Content-Length", String(object.ContentLength));
       }
@@ -73,6 +124,11 @@ export function registerStorageRoutes(app: Express) {
       const name = (error as { name?: string })?.name;
       if (name === "NoSuchKey") {
         res.status(404).send("Not found");
+        return;
+      }
+      if (name === "InvalidRange") {
+        // asked for bytes the file does not have
+        res.status(416).send("Range not satisfiable");
         return;
       }
       console.error("[Storage] Failed to stream object:", key, error);

@@ -118,10 +118,12 @@ export default function BookReader() {
             className="text-2xl text-emerald-deep mb-3"
             style={{ fontFamily: "'DM Serif Display', serif" }}
           >
-            Not on the shelf yet
+            {edition ? "Not on the shelf yet" : "That is not a book here"}
           </h1>
           <p className="text-foreground/70 mb-6">
-            This edition is not available to read here right now.
+            {edition
+              ? "This edition is not available to read here right now."
+              : "There is no book at this address. The shelf has the ones you can read."}
           </p>
           <Link href="/book">
             <Button className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream">

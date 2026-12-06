@@ -30,6 +30,8 @@ const VIDEO = { id: "XkWgO7bLJxA", title: "Co-Creating a Global Renaissance - Ry
 /* The talk loads nothing from YouTube until you press play. */
 function VideoFacade() {
   const [playing, setPlaying] = useState(false);
+  // drawn at about 650 wide: the 640 px picture when the video has one (the 480 px one would be stretched)
+  const [noHd, setNoHd] = useState(false);
   const player = useRef<HTMLIFrameElement>(null);
   // the play button is gone once pressed: keyboard focus moves to the player that replaced it, once
   useEffect(() => {
@@ -55,12 +57,14 @@ function VideoFacade() {
       className="group absolute inset-0 w-full h-full bg-[#24261d] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#2f5236]"
     >
       <img
-        src={`https://i.ytimg.com/vi/${VIDEO.id}/hqdefault.jpg`}
+        src={`https://i.ytimg.com/vi/${VIDEO.id}/${noHd ? "hqdefault" : "sddefault"}.jpg`}
         alt=""
         loading="lazy"
         decoding="async"
-        width="480"
-        height="360"
+        width={noHd ? 480 : 640}
+        height={noHd ? 360 : 480}
+        onError={() => setNoHd(true)}
+        onLoad={(e) => { if (e.currentTarget.naturalWidth <= 120) setNoHd(true); }}
         className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
       />
       <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-16 h-16 md:w-20 md:h-20 rounded-full bg-[#2f5236] text-[#f8f2e3] border-[1.5px] border-[#f8f2e3] shadow-lg group-hover:scale-105 transition-transform">

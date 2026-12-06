@@ -8,10 +8,12 @@ import {
   SECURITY_HEADERS,
   staticCacheControl,
   wwwRedirectTarget,
+  caseRedirectTarget,
+  isPrivatePage,
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
-import { injectMeta, isAppRoute, isNightRoute, metaFor } from "../shared/pageMeta";
+import { atWord, injectMeta, isAppRoute, isNightRoute, longTitle, metaFor } from "../shared/pageMeta";
 import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 
@@ -211,5 +213,114 @@ describe("the script policy and line endings", () => {
     const h = (s: string) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
     expect(p).toContain(h("\n  a()\n"));
     expect(p).not.toContain(h(""));
+  });
+});
+
+describe("a capital letter in a fixed route", () => {
+  const slug = blogPosts[0].slug;
+  const to = (p: string) => caseRedirectTarget(p, lookups);
+  it("is sent to the lower-case address, so the head says what the page is", () => {
+    expect(to("/Games")).toBe("/games");
+    expect(to("/GAMES")).toBe("/games");
+    expect(to("/Journey")).toBe("/journey");
+    expect(to("/SPACE")).toBe("/space");
+    expect(to("/Space/Library")).toBe("/space/library");
+    expect(to("/BLOG")).toBe("/blog");
+    expect(to(`/Blog/${slug}`)).toBe(`/blog/${slug}`);
+    expect(to("/Speaking/One-Sheet")).toBe("/speaking/one-sheet");
+    expect(to("/Games/Wedding/Sample/Design")).toBe("/games/wedding/sample/design");
+    expect(to("/Games/")).toBe("/games/");
+  });
+  it("leaves a slug exactly as written: a wrong-case slug is still not a page", () => {
+    expect(to(`/blog/${slug.toUpperCase()}`)).toBeNull();
+    expect(to(`/Blog/${slug.toUpperCase()}`)).toBeNull();
+    expect(to("/book/Neighborgood")).toBeNull();
+  });
+  it("never rewrites a wedding id or a design or settlement id with capitals in it", () => {
+    // these are case-sensitive keys: a lower-cased one would be a different, unknown design
+    expect(to("/w/AbCdEfGh1234")).toBeNull();
+    expect(to("/w/AbCdEfGh1234/day")).toBeNull();
+    expect(to("/space/d/AbCdEfGhIjKl")).toBeNull();
+    expect(to("/space/s/AbCdEfGhIjKl")).toBeNull();
+    // only the fixed words around an id are lowered; the id itself is untouched
+    expect(to("/W/AbCdEfGh1234")).toBe("/w/AbCdEfGh1234");
+    expect(to("/Space/D/AbCdEfGhIjKl")).toBe("/space/d/AbCdEfGhIjKl");
+    expect(to("/SPACE/S/AbCdEfGhIjKl")).toBe("/space/s/AbCdEfGhIjKl");
+    // a private page's stage typed with a capital is left as it is (it was never a page, and stays one that is not)
+    expect(to("/W/AbCdEfGh1234/Day")).toBeNull();
+    // a wrong-length id is not a design at all, and no case change makes it one
+    expect(to("/Space/D/AbC")).toBeNull();
+  });
+  it("leaves unknown paths, real paths and strange ones alone", () => {
+    expect(to("/games")).toBeNull();
+    expect(to("/")).toBeNull();
+    expect(to("/Nonsense")).toBeNull();
+    expect(to("//evil.example")).toBeNull();
+    expect(to("/Inbox/../x")).toBeNull();
+  });
+});
+
+describe("the voice inbox is private like a private Space of Love page", () => {
+  it("is marked private, so it carries noindex and no canonical", () => {
+    expect(isPrivatePage("/inbox")).toBe(true);
+    expect(isPrivatePage("/w/abc")).toBe(true);
+    expect(isPrivatePage("/blog")).toBe(false);
+    const html = injectMeta(readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8"), metaFor("/inbox"));
+    expect(html).toContain('rel="canonical"');
+    const priv = weddingHead(html);
+    expect(priv).not.toContain('rel="canonical"');
+    expect(priv).toContain("noindex");
+  });
+});
+
+describe("long titles and descriptions in a link preview", () => {
+  const all = [...blogPosts.map((p) => `/blog/${p.slug}`), ...editions.map((e) => `/book/${e.slug}`)];
+  it("keep every post's and edition's title within 70 characters and its description within 160", () => {
+    for (const p of all) {
+      const m = metaFor(p, lookups);
+      expect(m.title.length, `${p} title: ${m.title}`).toBeLessThanOrEqual(70);
+      expect(m.description.length, `${p} description`).toBeLessThanOrEqual(160);
+    }
+  });
+  it("cut at a word, with an ellipsis, and leave a short one alone", () => {
+    expect(atWord("short", 70)).toBe("short");
+    const cut = atWord("one two three four five six seven eight nine ten", 20);
+    expect(cut.length).toBeLessThanOrEqual(20);
+    expect(cut.endsWith("…")).toBe(true);
+    expect("one two three four five six seven eight nine ten").toContain(cut.slice(0, -1));
+    expect(cut.slice(0, -1).endsWith(" ")).toBe(false);
+    expect(longTitle("Sources")).toBe("Sources | multiplayer.earth");
+  });
+  it("keep a short title with the site's name", () => {
+    const short = blogPosts.find((p) => p.title.length + 20 <= 70);
+    expect(short).toBeTruthy();
+    expect(metaFor(`/blog/${short!.slug}`, lookups).title).toBe(`${short!.title} | multiplayer.earth`);
+  });
+});
+
+describe("each post and each book edition has its own link-preview picture", () => {
+  const root = path.resolve(import.meta.dirname, "../client/public");
+  it("names a real 1200x630 file for every post and every edition", () => {
+    for (const p of blogPosts) {
+      const m = metaFor(`/blog/${p.slug}`, lookups);
+      expect(m.image, p.slug).toBe(`https://multiplayer.earth/images/og/blog-${p.slug}.jpg`);
+      expect(() => readFileSync(path.join(root, new URL(m.image!).pathname)), p.slug).not.toThrow();
+    }
+    for (const e of editions) {
+      const m = metaFor(`/book/${e.slug}`, lookups);
+      expect(m.image, e.slug).toBe(`https://multiplayer.earth/images/og/book-${e.slug}.jpg`);
+      const jpg = readFileSync(path.join(root, new URL(m.image!).pathname));
+      expect(jpg[0]).toBe(0xff);
+      expect(jpg.length).toBeLessThan(300_000); // chat apps skip a preview picture much larger than this
+    }
+  });
+  it("reaches the head: og:image and twitter:image carry it", () => {
+    const html = injectMeta(readFileSync(path.join(root, "../index.html"), "utf8"), metaFor(`/blog/${blogPosts[0].slug}`, lookups));
+    expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
+    expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
+  });
+  it("leaves a mistyped address on the site's picture", () => {
+    expect(metaFor("/blog/nope", lookups).image).toBeUndefined();
+    expect(metaFor("/book/nope", lookups).image).toBeUndefined();
   });
 });
