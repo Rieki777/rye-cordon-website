@@ -21,6 +21,7 @@ import { demoDocs } from "../../shared/wedding/demo";
 import { dayWords } from "../../shared/wedding/dayWords";
 import { SETTLE_COPY } from "../../shared/wedding/settlementCopy";
 import { LAND_PRINT } from "../../shared/wedding/wordsCopy";
+import { LAND_COPY, NEW_WAY } from "../../shared/wedding/copy";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const DIRS = ["client/src/components/wedding", "client/src/pages/wedding", "shared/wedding", "client/src/styles"];
@@ -111,13 +112,14 @@ interface Said {
   text: string;
 }
 
-/** Calls whose string arguments are never read by a person: class names and the console. */
+/** Calls whose string arguments are never read by a person: class names and the console (and RegExp, below). */
 const NOT_SAID = /^(cn|clsx|console\.\w+)$/;
 
 /**
  * Every string a person can read in one source file: string literals, the
  * text parts of template literals and JSX text. Imports, exports, class name
- * attributes and console messages are left out, since nobody reads them.
+ * attributes, console messages and the sources of regular expressions are
+ * left out, since nobody reads them.
  */
 function saidIn(file: string, src = readFileSync(file, "utf8")): Said[] {
   const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
@@ -127,6 +129,8 @@ function saidIn(file: string, src = readFileSync(file, "utf8")): Said[] {
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
     if (ts.isJsxAttribute(n) && /^(className|class)$/.test(n.name.getText(sf))) return;
     if (ts.isCallExpression(n) && NOT_SAID.test(n.expression.getText(sf))) return;
+    // the source of a regular expression is a pattern, not words
+    if ((ts.isNewExpression(n) || ts.isCallExpression(n)) && n.expression.getText(sf) === "RegExp") return;
     let text: string | null = null;
     if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) text = n.text;
     else if (ts.isJsxText(n)) text = n.text.replace(/\s+/g, " ").trim();
@@ -137,8 +141,15 @@ function saidIn(file: string, src = readFileSync(file, "utf8")): Said[] {
   return out;
 }
 
-/** An exclamation mark in prose: after a letter or a closing quote. Tailwind's "!m-0" and "min-h-11!" are not prose. */
-const BANG = /\p{L}["'’”)]?!/u;
+/**
+ * Whether a string carries an exclamation mark a person would read. Every
+ * "!" counts (after a letter, a digit, a quote, or alone, as in the tail of
+ * `Welcome, ${name}!`), except the two marks Tailwind uses inside a class
+ * name: "!m-0" (a word that starts with "!" and a small letter) and
+ * "min-h-11!" (a hyphenated class word that ends in "!").
+ */
+const TAILWIND_BANG = [/^!+[a-z[]/, /^[a-z][a-z0-9:[\]./%&_]*-[a-z0-9[\]./%]+!$/];
+const bang = (text: string) => text.split(/\s+/).some((w) => w.includes("!") && !TAILWIND_BANG.some((re) => re.test(w)));
 /** Words a land design or a settlement must never be told. */
 const LAND_WORDS = /\bwedding\b|\bthe couple\b|\bbeloved\b|\bGoddess\b|\bGod\b|\bbride\b|\bmarry\b/i;
 /** Prose has a space in it; a lone token ("wedding", "our-wedding", a route) is a value or a key. */
@@ -159,7 +170,21 @@ function stringsOf(value: unknown, at: string, out: { at: string; text: string }
   return out;
 }
 
-/** The strings of one object literal assigned to a name in a file, such as `TROUBLE` in store.tsx. */
+/** The keys of one object literal assigned to a name in a file, such as the refusal codes `TROUBLE` has words for. */
+function literalKeys(file: string, name: string): string[] {
+  const sf = ts.createSourceFile(file, readFileSync(path.join(ROOT, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isVariableDeclaration(n) && n.name.getText(sf) === name && n.initializer && ts.isObjectLiteralExpression(n.initializer)) {
+      for (const p of n.initializer.properties) if (ts.isPropertyAssignment(p)) found.push(p.name.getText(sf).replace(/^["']|["']$/g, ""));
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+/** The strings of one object literal (or array) assigned to a name in a file, such as `TROUBLE` in store.tsx. */
 function literalStrings(file: string, name: string): string[] {
   const sf = ts.createSourceFile(file, readFileSync(path.join(ROOT, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const found: string[] = [];
@@ -251,13 +276,18 @@ describe("every string a person reads in the app", () => {
   it("finds the strings, and finds a planted exclamation mark and a planted wedding", () => {
     expect(SAID.length).toBeGreaterThan(5000);
     // the reader is proved on planted lines before any zero is trusted
-    const planted = saidIn("planted.tsx", `const a = <p className="!m-0 min-h-11!">Welcome home!</p>; const b = cn("!px-2"); const c = { "not-allowed": "That one is for the couple to do." };`);
-    expect(planted.filter((s) => BANG.test(s.text)).map((s) => s.text)).toEqual(["Welcome home!"]);
+    const planted = saidIn(
+      "planted.tsx",
+      "const a = <p className=\"!m-0 min-h-11!\">Welcome home!</p>; const b = cn(\"!px-2\"); const k = \"wr-eyebrow !m-0\"; " +
+        "const t = `Welcome, ${name}!`; const n = \"Plant 3!\"; const c = { \"not-allowed\": \"That one is for the couple to do.\" };",
+    );
+    // a "!" after a letter, alone in a template's tail, and after a digit are all found; Tailwind's marks are not
+    expect(planted.filter((s) => bang(s.text)).map((s) => s.text)).toEqual(["Welcome home!", "!", "Plant 3!"]);
     expect(planted.filter((s) => prose(s) && LAND_WORDS.test(s.text)).map((s) => s.text)).toEqual(["That one is for the couple to do."]);
   });
 
   it("has no exclamation marks anywhere in the app's words", () => {
-    expect(SAID.filter((s) => BANG.test(s.text)).map((s) => `${s.file}:${s.line}: ${s.text}`)).toEqual([]);
+    expect(SAID.filter((s) => bang(s.text)).map((s) => `${s.file}:${s.line}: ${s.text}`)).toEqual([]);
   });
 
   it("tells a land design, one person or two, nothing of a wedding, a couple or a beloved in the day's words", () => {
@@ -276,7 +306,11 @@ describe("every string a person reads in the app", () => {
 
   it("tells every kind of design the same true refusals, with no couple in them", () => {
     const trouble = literalStrings("client/src/components/wedding/store.tsx", "TROUBLE");
-    expect(trouble.length).toBe(11);
+    // one sentence for every refusal the screens know (api.ts), however many there come to be
+    const known = literalStrings("client/src/components/wedding/api.ts", "KNOWN");
+    expect(known.length).toBeGreaterThan(5);
+    expect(literalKeys("client/src/components/wedding/store.tsx", "TROUBLE").sort()).toEqual([...known].sort());
+    expect(trouble.length).toBe(known.length);
     expect(trouble.filter((t) => LAND_WORDS.test(t))).toEqual([]);
     // no promise of printed pages a land design never made
     expect(trouble.filter((t) => /printed/i.test(t))).toEqual([]);
@@ -285,10 +319,14 @@ describe("every string a person reads in the app", () => {
     expect(settle.filter((t) => LAND_WORDS.test(t))).toEqual([]);
   });
 
-  it("tells a settlement and a land design's print nothing of a wedding or a couple", () => {
-    const said = [...stringsOf(SETTLE_COPY, "SETTLE_COPY"), ...stringsOf(LAND_PRINT, "LAND_PRINT")];
-    expect(said.length).toBeGreaterThan(80);
+  it("tells a settlement, a land design's own words, its first page and its print nothing of a wedding or a couple", () => {
+    const said = [...stringsOf(SETTLE_COPY, "SETTLE_COPY"), ...stringsOf(LAND_PRINT, "LAND_PRINT"), ...stringsOf(LAND_COPY, "LAND_COPY"), ...stringsOf(NEW_WAY.land, "NEW_WAY.land")];
+    expect(said.length).toBeGreaterThan(130);
     expect(said.filter((s) => LAND_WORDS.test(s.text)).map((s) => `${s.at}: ${s.text}`)).toEqual([]);
+    // a couple already together marries a land: their first page never says wedding
+    const together = stringsOf(NEW_WAY.together, "NEW_WAY.together");
+    expect(together.length).toBeGreaterThan(5);
+    expect(together.filter((s) => /wedding/i.test(s.text)).map((s) => `${s.at}: ${s.text}`)).toEqual([]);
   });
 
   it("says wedding or the couple on a screen only where it has been read to reach only a wedding", () => {
