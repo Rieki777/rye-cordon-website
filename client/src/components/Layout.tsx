@@ -375,7 +375,7 @@ export default function Layout({ children }: LayoutProps) {
                 className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-4"
                 style={{ fontFamily: "'DM Sans', sans-serif" }}
               >
-                Field Notes
+                Field notes
               </h2>
               <p className="text-cream/70 text-sm leading-relaxed mb-3">
                 Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
@@ -429,15 +429,15 @@ export default function Layout({ children }: LayoutProps) {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
               <Link href="/contact" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Get in Touch
+                Get in touch
               </Link>
               <span className="text-cream/30">|</span>
               <Link href="/work-with-me" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Work With Me
+                Work with me
               </Link>
               <span className="text-cream/30">|</span>
               <Link href="/speaking" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Book a Talk
+                Book a talk
               </Link>
             </div>
           </div>

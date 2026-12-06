@@ -267,8 +267,8 @@ function Guide() {
             Refund guarantee
           </p>
           <p className="leading-relaxed mt-3">
-            Not satisfied after the first 3-months? I refund 75%, no questions asked. After that, you can stop at any 3
-            month mark with a prorated refund.
+            Not satisfied after the first 3 months? I refund 75%, no questions asked. After that, you can stop at any 3-month
+            mark with a prorated refund.
           </p>
         </div>
       </div>
@@ -447,7 +447,7 @@ const FAQ = [
   },
   {
     q: "How does the coaching refund guarantee work?",
-    a: "If you're not satisfied after the first 3-months, I refund 75%, no questions asked. After that, you can stop at any 3-month mark with a prorated refund. I stand behind this work because I've seen what it does.",
+    a: "If you're not satisfied after the first 3 months, I refund 75%, no questions asked. After that, you can stop at any 3-month mark with a prorated refund. I stand behind this work because I've seen what it does.",
   },
   {
     q: "Can I start with something smaller?",
@@ -488,7 +488,7 @@ function Questions() {
 }
 
 const CHOOSE = [
-  { id: "village", name: "The Village Game Designer", tag: "US$21,000+ · 3-months", img: "/images/quest/village.webp", c: "#2f5236" },
+  { id: "village", name: "The Village Game Designer", tag: "US$21,000+ · 3 months", img: "/images/quest/village.webp", c: "#2f5236" },
   { id: "stage", name: "The Storyteller", tag: "Most common", img: "/images/quest/stage.webp", c: "#7a5230" },
   { id: "seeker", name: "The Guide", tag: "US$15,000+ · 1 year", img: "/images/quest/seeker.webp", c: "#44702f" },
   { id: "crew", name: "The Crewmate", tag: "We're hiring", img: "/images/quest/crew.webp", c: "#2c6464" },
