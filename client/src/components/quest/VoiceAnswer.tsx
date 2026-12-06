@@ -214,7 +214,7 @@ export default function VoiceAnswer({
 
   return (
     <div className="mpe-card p-6 md:p-8">
-      <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: accent }}>
+      <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: accent }}>
         Quest {index + 1}
       </p>
       <h3 className="mpe-display text-2xl md:text-3xl leading-snug mb-6">{prompt}</h3>
@@ -276,7 +276,7 @@ export default function VoiceAnswer({
             </button>
           </div>
           <label className="block">
-            <span className="mpe-mono text-[0.7rem] mpe-soft">
+            <span className="mpe-mono text-[0.75rem] mpe-soft">
               {value.transcript ? "Transcript (fix anything I misheard)" : "Transcript (optional, add a few words if you like)"}
             </span>
             <textarea
@@ -302,7 +302,7 @@ export default function VoiceAnswer({
           </button>
         ) : (
           <label className="block">
-            <span className="mpe-mono text-[0.7rem] mpe-soft">Written answer</span>
+            <span className="mpe-mono text-[0.75rem] mpe-soft">Written answer</span>
             <textarea
               autoFocus={!value.text}
               value={value.text ?? ""}

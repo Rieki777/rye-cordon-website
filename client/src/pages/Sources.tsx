@@ -20,7 +20,7 @@ export default function Sources() {
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <section className="ex-card fj-ruled md:max-w-[860px] !pt-9" aria-labelledby="sources-title">
-            <p className="mpe-mono text-[0.72rem] mb-4" style={{ color: "var(--teal)" }}>
+            <p className="mpe-mono text-[0.75rem] mb-4" style={{ color: "var(--teal)" }}>
               Sources · where the numbers come from
             </p>
             <h1 id="sources-title" className="mpe-display text-[2.6rem] leading-[0.98] sm:text-6xl">

@@ -48,7 +48,7 @@ function Hero() {
       <motion.div {...rise(0.05)} className="ex-card fj-ruled ww-hero">
         <div className="ww-hero-grid">
           <div className="ww-hero-text">
-            <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "#4b6b3a" }}>
+            <p className="mpe-mono text-[0.75rem] mb-5" style={{ color: "#4b6b3a" }}>
               Play with me · five versions of me
             </p>
             <h1 id="ww-title" className="mpe-display ww-h1">
@@ -146,7 +146,7 @@ function Storyteller() {
         to get humans to do together. People leave with a new way of seeing their own village, team or movement as a game
         they can redesign, and a few moves they can make on Monday.
       </p>
-      <p className="mpe-mono text-[0.68rem] mt-6 mb-3" style={{ color: C }}>
+      <p className="mpe-mono text-[0.75rem] mt-6 mb-3" style={{ color: C }}>
         Watch me teach · my intro course on DAO design and tokenomics
       </p>
       <FeaturedCourse compact />
@@ -192,7 +192,7 @@ function Guide() {
       </Plate>
       <div className="ww-guide-head mt-6">
         <div>
-          <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: C }}>
+          <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: C }}>
             Character III · a few people at a time
           </p>
           <MeAs name="The Guide" color={C} id="seeker-title" />
@@ -228,7 +228,7 @@ function Guide() {
               <span className="ww-season-n" aria-hidden="true">
                 {i + 1}
               </span>
-              <p className="mpe-mono text-[0.66rem]" style={{ color: C }}>
+              <p className="mpe-mono text-[0.75rem]" style={{ color: C }}>
                 {s.n}
               </p>
               <h4 className="mpe-display text-xl leading-tight mt-1">{s.t}</h4>
@@ -243,7 +243,7 @@ function Guide() {
 
       <div className="grid md:grid-cols-[1.2fr_1fr] gap-4 mt-7">
         <div className="ww-note">
-          <p className="mpe-mono text-[0.66rem] mb-2" style={{ color: C }}>
+          <p className="mpe-mono text-[0.75rem] mb-2" style={{ color: C }}>
             Every week you get
           </p>
           <ul className="ww-ticks ww-ticks-tight">
@@ -322,7 +322,7 @@ function Crewmate() {
       </p>
       <div className="grid sm:grid-cols-2 gap-4 mt-6">
         <div className="ww-crew">
-          <p className="mpe-mono text-[0.62rem]" style={{ color: "#44702f" }}>
+          <p className="mpe-mono text-[0.75rem]" style={{ color: "#44702f" }}>
             Dominicalito, Costa Rica
           </p>
           <h3 className="mpe-display text-2xl mt-1">Amora</h3>
@@ -334,7 +334,7 @@ function Crewmate() {
           </Ext>
         </div>
         <div className="ww-crew">
-          <p className="mpe-mono text-[0.62rem]" style={{ color: C }}>
+          <p className="mpe-mono text-[0.75rem]" style={{ color: C }}>
             Cascadia, from Ashland, Oregon
           </p>
           <h3 className="mpe-display text-2xl mt-1">The ReGen Ship</h3>
@@ -466,7 +466,7 @@ const FAQ = [
 function Questions() {
   return (
     <section className="ex-card ex-stop ex-center ex-off" style={{ ["--ex-w" as string]: "860px" }} aria-labelledby="faq-title">
-      <p className="mpe-mono text-[0.7rem] mb-3" style={{ color: "#4b6b3a" }}>
+      <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: "#4b6b3a" }}>
         Field questions
       </p>
       <h2 id="faq-title" className="mpe-display text-4xl sm:text-5xl mb-6">
@@ -499,7 +499,7 @@ function Choose() {
   return (
     <section className="ex-card ex-stop ex-center text-center ww-choose" style={{ ["--ex-w" as string]: "1080px" }} aria-labelledby="choose-title">
       <span className="ww-end-pin" data-pin="center" aria-hidden="true" />
-      <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "#7a5230" }}>
+      <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: "#7a5230" }}>
         The end of the trail is yours
       </p>
       <h2 id="choose-title" className="mpe-display text-5xl md:text-6xl">
@@ -517,7 +517,7 @@ function Choose() {
                 <img src={c.img} alt="" loading="lazy" />
               </span>
               <span className="block p-3 text-left">
-                <span className="mpe-mono text-[0.58rem] block mb-1" style={{ color: c.c }}>
+                <span className="mpe-mono text-[0.75rem] block mb-1" style={{ color: c.c }}>
                   {c.tag}
                 </span>
                 <span className="mpe-hand text-lg leading-none block" style={{ color: c.c }}>

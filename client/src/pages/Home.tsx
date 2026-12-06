@@ -86,7 +86,7 @@ function Trailhead() {
             <span className="ex-me-role">Game designer for real life</span>
           </figcaption>
         </figure>
-        <p className="mpe-mono text-[0.72rem] mb-5" style={{ color: "var(--teal)" }}>
+        <p className="mpe-mono text-[0.75rem] mb-5" style={{ color: "var(--teal)" }}>
           Trailhead · the whole game starts here
         </p>
         <h1 id="trailhead-title" className="mpe-display [overflow-wrap:anywhere] text-[3rem] leading-[0.95] sm:text-7xl md:text-[5.4rem]">
@@ -111,7 +111,7 @@ function Trailhead() {
         </div>
         {/* new here: who I am, what I do, how to reach me, in plain words */}
         <div className="ex-new-box mt-7">
-          <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#2c6464" }}>New here?</p>
+          <p className="mpe-mono text-[0.75rem] m-0" style={{ color: "#2c6464" }}>New here?</p>
           <ul className="m-0 mt-1.5 p-0 list-none space-y-1 leading-snug">
             <li>I'm Rye. I help people design villages, and the games those villages use to share their money, decisions and work.</li>
             <li>Right now I'm building Amora in Costa Rica, the ReGen Ship in Cascadia and ReGen Civics online.</li>
@@ -126,7 +126,7 @@ function Trailhead() {
         </div>
         {/* for villages: the price, the time and how to start, on the first screen */}
         <div className="ex-village-box mt-7">
-          <p className="mpe-mono text-[0.66rem] m-0" style={{ color: "#4b6b3a" }}>For land projects and village founders</p>
+          <p className="mpe-mono text-[0.75rem] m-0" style={{ color: "#4b6b3a" }}>For land projects and village founders</p>
           <p className="m-0 mt-1 leading-snug">
             I design your village's whole game with you in 3 months, from <b>US$21,000</b>. Remote, worldwide.
           </p>
@@ -199,7 +199,7 @@ function AmoraStop() {
         </div>
         <div className="space-y-5">
           <div className="mpe-card p-5">
-            <p className="mpe-mono text-[0.65rem] mpe-faint mb-3">Roles I hold (filled)</p>
+            <p className="mpe-mono text-[0.75rem] mpe-faint mb-3">Roles I hold (filled)</p>
             <ul className="space-y-3">
               {ROLES.map(({ Icon, title, body }) => (
                 <li key={title} className="flex gap-3">
@@ -217,11 +217,11 @@ function AmoraStop() {
 
       {/* what I bring to a team: the door before I got involved, and after */}
       <div className="mt-9">
-        <p className="mpe-mono text-[0.68rem] mb-1" style={{ color: "var(--teal)" }}>What I bring to a team</p>
+        <p className="mpe-mono text-[0.75rem] mb-1" style={{ color: "var(--teal)" }}>What I bring to a team</p>
         <h3 className="mpe-display text-3xl md:text-4xl mb-5">How Amora's founding team forms, before me and with me.</h3>
         <div className="amora-ba">
           <div className="amora-ba-before">
-            <p className="mpe-mono text-[0.64rem] mb-2" style={{ color: "#5b5a48" }}>Before I got involved</p>
+            <p className="mpe-mono text-[0.75rem] mb-2" style={{ color: "#5b5a48" }}>Before I got involved</p>
             <p className="mpe-display text-2xl leading-tight">A contact form.</p>
             <p className="mpe-soft text-[0.95rem] leading-relaxed mt-2 mb-4">
               You proposed a venture on amora.cr and waited to hear back. What the village needed, and where you'd fit, lived
@@ -233,7 +233,7 @@ function AmoraStop() {
             <ArrowRight className="w-6 h-6" />
           </span>
           <div className="amora-ba-after">
-            <p className="mpe-mono text-[0.64rem] mb-2" style={{ color: "#2f5236" }}>With me</p>
+            <p className="mpe-mono text-[0.75rem] mb-2" style={{ color: "#2f5236" }}>With me</p>
             <p className="mpe-display text-2xl leading-tight">A living roles board, inside the Amora Game.</p>
             <img
               src="/images/games/amora-onboarding-roles.webp"
@@ -313,7 +313,7 @@ function ShipStop() {
       </div>
       <figure className="relative mt-7">
         <img src="/images/games/ship-panorama.webp" alt="Panorama of the ReGen Ship on the road around Crater Lake under a blue sky" loading="lazy" width={1280} height={366} className="ex-shot block h-auto" />
-        <figcaption className="absolute bottom-2 left-3 mpe-mono text-[0.65rem] bg-[color:var(--paper)] px-2 py-1 rounded">Crater Lake, Oregon · July 2026</figcaption>
+        <figcaption className="absolute bottom-2 left-3 mpe-mono text-[0.75rem] bg-[color:var(--paper)] px-2 py-1 rounded">Crater Lake, Oregon · July 2026</figcaption>
       </figure>
     </Waypoint>
   );
@@ -323,7 +323,7 @@ function RestStop() {
   return (
     <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop, before and after">
       <div className="text-center max-w-3xl mx-auto mb-8 pt-2">
-        <p className="mpe-mono text-[0.72rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · before and after</p>
+        <p className="mpe-mono text-[0.75rem] mb-3" style={{ color: "var(--teal)" }}>Rest stop · before and after</p>
         <h2 className="mpe-display text-4xl sm:text-5xl md:text-6xl mb-4">
           Before, the founder wrote documents. Now you get to <span className="mpe-gold-text">play again.</span>
         </h2>
@@ -530,7 +530,7 @@ function YourPath() {
   const voices = useVoices();
   return (
     <Waypoint id="your-path" n="VI" color="#24261d" side="center" width={980} label="Waypoint six: your path" className="text-center !mb-16">
-      <p className="mpe-mono text-[0.72rem] mt-3 mb-3" style={{ color: "var(--gold)" }}>The last waypoint is yours</p>
+      <p className="mpe-mono text-[0.75rem] mt-3 mb-3" style={{ color: "var(--gold)" }}>The last waypoint is yours</p>
       <h2 className="mpe-display text-5xl md:text-6xl">
         Choose the character you want <span className="mpe-gold-text">me to be.</span>
       </h2>
@@ -550,12 +550,12 @@ function YourPath() {
                 <img src={c.image.replace(/\.webp$/, "-sm.webp")} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" />
               </span>
               <span className="block p-3">
-                <span className="mpe-mono text-[0.58rem] block mb-1" style={{ color: c.accent }}>{c.tags[0]}</span>
+                <span className="mpe-mono text-[0.75rem] block mb-1" style={{ color: c.accent }}>{c.tags[0]}</span>
                 <span className="mpe-hand text-lg leading-none block" style={{ color: c.accent }}>me as</span>
                 <span className="mpe-display text-lg leading-tight block">{c.name}</span>
                 <span className="mpe-soft text-xs block mt-0.5">{c.calling}</span>
                 {c.tags[1] && /\$/.test(c.tags[1]) && (
-                  <span className="mpe-mono text-[0.6rem] block mt-1.5" style={{ color: c.accent }}>{c.tags[1]}</span>
+                  <span className="mpe-mono text-[0.75rem] block mt-1.5" style={{ color: c.accent }}>{c.tags[1]}</span>
                 )}
               </span>
             </Link>
@@ -658,7 +658,7 @@ function TrailScore() {
             {tiles.map((t) => (
               <li key={t.v}>
                 <span className="mpe-display text-3xl md:text-4xl">{t.k}</span>
-                <span className="mpe-mono text-[0.66rem] uppercase">{t.v}</span>
+                <span className="mpe-mono text-[0.75rem] uppercase">{t.v}</span>
                 <span className="mpe-soft text-sm">{t.sub}</span>
               </li>
             ))}
@@ -750,7 +750,7 @@ function CourseStop() {
     <section className="mpe-section" aria-labelledby="course-title">
       <div className="container">
         <div className="ex-card !p-5 md:!p-8">
-          <p className="mpe-mono text-[0.68rem]" style={{ color: "var(--teal)" }}>
+          <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
             Watch me teach · a short course
           </p>
           <h2 id="course-title" className="mpe-display text-4xl md:text-5xl mt-1">
@@ -802,7 +802,7 @@ function Reading() {
               className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1.2s] group-hover:scale-105"
             />
             <div className="absolute inset-x-3 bottom-3 p-6 md:p-7 bg-[color:var(--paper)] border-[1.5px] border-[color:var(--ink)] rounded-md">
-              <p className="mpe-mono text-[0.65rem] mpe-gold mb-3">The free book</p>
+              <p className="mpe-mono text-[0.75rem] mpe-gold mb-3">The free book</p>
               <h3 className="mpe-display text-3xl md:text-4xl mb-3">A Day in the Life of a ReGen NeighborGood</h3>
               <p className="mpe-soft mb-4 max-w-md">One day inside a neighborhood designed for life. The clearest picture I can paint of the world these games build.</p>
               <span className="mpe-btn mpe-btn-gold">
@@ -834,7 +834,7 @@ function Reading() {
                     <span className="fn-top-rank">{i + 1}</span>
                   </span>
                   <span className="fn-top-body">
-                    <span className="mpe-mono text-[0.62rem] mpe-gold">
+                    <span className="mpe-mono text-[0.75rem] mpe-gold">
                       {h.platform} · {compact(h.views)} views
                     </span>
                     <span className="mpe-display text-lg leading-snug block mt-1 group-hover:text-[color:var(--gold)] transition-colors">{h.title}</span>
@@ -854,7 +854,7 @@ function Reading() {
                   {p.thumbnail ? <img src={smallThumb(p.thumbnail)} alt="" loading="lazy" decoding="async" /> : <span>📜</span>}
                 </span>
                 <span className="flex-1 min-w-0">
-                  <span className="mpe-mono text-[0.62rem] mpe-gold block">
+                  <span className="mpe-mono text-[0.75rem] mpe-gold block">
                     <span aria-hidden="true">{isVideo(p) ? "📽️" : "📜"}</span>
                     <span className="sr-only">{isVideo(p) ? "Video," : "Writing,"}</span> {p.lane ?? ""} · {when(p.publishedAt)}
                   </span>

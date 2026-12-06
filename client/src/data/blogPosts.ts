@@ -18,7 +18,7 @@ export function getReadingTime(content: string): number {
 
 export const categories = {
   "regenerative-economics": { label: "Regenerative Economics", color: "bg-emerald-deep text-cream" },
-  "philosophy": { label: "Philosophy & Spirituality", color: "bg-gold-warm text-cream" },
+  "philosophy": { label: "Philosophy & Spirituality", color: "bg-gold-ink text-cream" },
   "health": { label: "Health & Wellness", color: "bg-sage text-emerald-deep" },
   "village-design": { label: "Village Design", color: "bg-earth text-cream" },
   "linkedin": { label: "Reflections", color: "bg-primary text-primary-foreground" },
