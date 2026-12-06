@@ -40,7 +40,7 @@ const BG_IMAGE = "/images/bg/journey.webp";
 const HEART_LOGO = "/images/legacy/heart-logo-96.webp";
 const SEEDS_ICON = "/images/legacy/seeds-icon-96.webp";
 const HYPHA_ICON = "/images/legacy/hypha-icon-96.webp";
-const REGENCIVICS_ICON = "/images/logo-regencivics.webp";
+const REGENCIVICS_ICON = "/images/legacy/regencivics-logo-96.webp";
 
 /* SEEDS concept art: a small square for the grid, the picture itself for the full-screen view (the two largest are held here at 1280 wide) */
 const SEEDS_ART = [
