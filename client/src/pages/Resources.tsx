@@ -214,12 +214,12 @@ export default function Resources() {
       {/* Hero */}
       <section className="pt-28 pb-16 md:pt-36 md:pb-20">
         <div className="container text-center">
-          <GlassCard variant="light" className="p-8 md:p-12 max-w-3xl mx-auto">
+          <GlassCard variant="medium" className="p-8 md:p-12 max-w-3xl mx-auto">
             <motion.p
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.2 }}
-              className="text-[#8a5a1c] text-sm uppercase tracking-[0.25em] mb-3"
+              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
             >
               The Toolkit
             </motion.p>
@@ -307,7 +307,7 @@ export default function Resources() {
                             {item.title}
                           </h3>
                           <p
-                            className="text-[#8a5a1c] text-sm mb-3"
+                            className="text-gold-ink text-sm mb-3"
                             style={{
                               fontFamily: "'Cormorant Garamond', serif",
                               fontStyle: "italic",
@@ -366,7 +366,7 @@ export default function Resources() {
                               {item.title}
                             </h3>
                             <p
-                              className="text-[#8a5a1c] text-sm mb-2"
+                              className="text-gold-ink text-sm mb-2"
                               style={{
                                 fontFamily: "'Cormorant Garamond', serif",
                                 fontStyle: "italic",
@@ -374,7 +374,7 @@ export default function Resources() {
                             >
                               {item.subtitle}
                             </p>
-                            <p className="text-foreground/60 text-sm leading-relaxed mb-4">
+                            <p className="text-foreground/70 text-sm leading-relaxed mb-4">
                               {item.description}
                             </p>
                             <div className="flex flex-wrap gap-3">
@@ -400,7 +400,7 @@ export default function Resources() {
                                 <Button asChild
                                     size="sm"
                                     variant="outline"
-                                    className="border-gold-warm/60 text-[#8a5a1c] hover:bg-gold-warm hover:text-cream text-xs"
+                                    className="border-gold-warm/60 text-gold-ink hover:bg-gold-ink hover:text-cream text-xs"
                                   >
                                   <a
                                   href={item.websiteUrl}
@@ -455,7 +455,7 @@ export default function Resources() {
               type="button"
               aria-label="Close"
               onClick={() => setShowBookModal(false)}
-              className="absolute top-3 right-3 p-2 rounded-full text-foreground/60 hover:text-foreground/80 transition-colors"
+              className="absolute top-3 right-3 p-2 rounded-full text-foreground/70 hover:text-foreground/80 transition-colors"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -469,7 +469,7 @@ export default function Resources() {
               >
                 Choose Your Edition
               </h3>
-              <p className="text-foreground/60 text-sm">
+              <p className="text-foreground/70 text-sm">
                 A Day in the Life of a ReGen NeighborGood
               </p>
             </div>
@@ -481,19 +481,19 @@ export default function Resources() {
                 rel="noopener noreferrer"
                 className="block group"
               >
-                <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-warm/5 transition-all">
+                <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-ink/5 transition-all">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 rounded-full bg-gold-warm/15 flex items-center justify-center shrink-0">
                       <Sparkles className="w-6 h-6 text-gold-warm" />
                     </div>
                     <div className="flex-1">
-                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
+                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
                         Illustrated Children's Edition
                       </h4>
-                      <p className="text-foreground/60 text-sm mt-1">
+                      <p className="text-foreground/70 text-sm mt-1">
                         A playful, image-rich version with watercolor illustrations on every page. Great for sharing the vision with all ages.
                       </p>
-                      <p className="text-[#8a5a1c] text-xs font-medium mt-2 flex items-center gap-1">
+                      <p className="text-gold-ink text-xs font-medium mt-2 flex items-center gap-1">
                         <Download className="w-3.5 h-3.5" />
                         44 pages, illustrated PDF
                       </p>
@@ -514,10 +514,10 @@ export default function Resources() {
                       <BookMarked className="w-6 h-6 text-emerald-deep" />
                     </div>
                     <div className="flex-1">
-                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-warm transition-colors">
+                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
                         Complete Edition
                       </h4>
-                      <p className="text-foreground/60 text-sm mt-1">
+                      <p className="text-foreground/70 text-sm mt-1">
                         The full manuscript with all the detail, philosophy, and world-building. Alternating illustrated and text pages for an immersive read.
                       </p>
                       <p className="text-emerald-deep text-xs font-medium mt-2 flex items-center gap-1">
