@@ -342,7 +342,7 @@ function NewInner() {
     return (
       <div className="pt-16 md:pt-24">
       <Page
-        eyebrow={together ? NEW_WAY.together.eyebrow : "Our wedding"}
+        eyebrow={together ? NEW_WAY.together.eyebrow : "Your wedding"}
         title={together ? NEW_WAY.together.madeTitle : "You have begun."}
         lead={together ? NEW_WAY.together.madeLead : "Your wedding now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved."}
       >

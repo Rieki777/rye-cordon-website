@@ -4,11 +4,23 @@
  * older banned words everywhere. This adds the rest of the brief's list, and
  * the feature's own promises: no gendered words for the partners, no money,
  * and no raw HTML from anything a person typed.
+ *
+ * The last block reads every string a person can read in the app's files
+ * (string literals, template text and JSX text, found by TypeScript's own
+ * parser, never by a pattern over code) and holds them all to two rules the
+ * copy test used to check only in copy.ts and canon.ts: no exclamation marks,
+ * and no wedding, couple, beloved, God or Goddess said to a land design or a
+ * settlement.
  */
 
 import { readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { demoDocs } from "../../shared/wedding/demo";
+import { dayWords } from "../../shared/wedding/dayWords";
+import { SETTLE_COPY } from "../../shared/wedding/settlementCopy";
+import { LAND_PRINT } from "../../shared/wedding/wordsCopy";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const DIRS = ["client/src/components/wedding", "client/src/pages/wedding", "shared/wedding", "client/src/styles"];
@@ -88,5 +100,203 @@ describe("the wedding rite's writing rules", () => {
       .map(rel)
       .filter((f) => !/store\.tsx$|journey\/SettingsStage\.tsx$/.test(f));
     expect(hits).toEqual([]);
+  });
+});
+
+/* ---------------- every string a person reads ---------------- */
+
+interface Said {
+  file: string;
+  line: number;
+  text: string;
+}
+
+/** Calls whose string arguments are never read by a person: class names and the console. */
+const NOT_SAID = /^(cn|clsx|console\.\w+)$/;
+
+/**
+ * Every string a person can read in one source file: string literals, the
+ * text parts of template literals and JSX text. Imports, exports, class name
+ * attributes and console messages are left out, since nobody reads them.
+ */
+function saidIn(file: string, src = readFileSync(file, "utf8")): Said[] {
+  const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, kind);
+  const out: Said[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
+    if (ts.isJsxAttribute(n) && /^(className|class)$/.test(n.name.getText(sf))) return;
+    if (ts.isCallExpression(n) && NOT_SAID.test(n.expression.getText(sf))) return;
+    let text: string | null = null;
+    if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) text = n.text;
+    else if (ts.isJsxText(n)) text = n.text.replace(/\s+/g, " ").trim();
+    if (text) out.push({ file: rel(file), line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, text });
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+/** An exclamation mark in prose: after a letter or a closing quote. Tailwind's "!m-0" and "min-h-11!" are not prose. */
+const BANG = /\p{L}["'’”)]?!/u;
+/** Words a land design or a settlement must never be told. */
+const LAND_WORDS = /\bwedding\b|\bthe couple\b|\bbeloved\b|\bGoddess\b|\bGod\b|\bbride\b|\bmarry\b/i;
+/** Prose has a space in it; a lone token ("wedding", "our-wedding", a route) is a value or a key. */
+const prose = (s: Said) => /\p{L}\s+\p{L}/u.test(s.text);
+
+/** Every string value in an object, and in what its functions return when given two names. */
+function stringsOf(value: unknown, at: string, out: { at: string; text: string }[] = [], depth = 0): { at: string; text: string }[] {
+  if (depth > 6) return out;
+  if (typeof value === "string") out.push({ at, text: value });
+  else if (typeof value === "function") {
+    try {
+      stringsOf((value as (a: string, b: string) => unknown)("Sam", "Alex"), `${at}()`, out, depth + 1);
+    } catch {
+      /* a function that needs other arguments says nothing here */
+    }
+  } else if (Array.isArray(value)) value.forEach((v, i) => stringsOf(v, `${at}[${i}]`, out, depth + 1));
+  else if (value && typeof value === "object") for (const [k, v] of Object.entries(value)) stringsOf(v, `${at}.${k}`, out, depth + 1);
+  return out;
+}
+
+/** The strings of one object literal assigned to a name in a file, such as `TROUBLE` in store.tsx. */
+function literalStrings(file: string, name: string): string[] {
+  const sf = ts.createSourceFile(file, readFileSync(path.join(ROOT, file), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const found: string[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isVariableDeclaration(n) && n.name.getText(sf) === name && n.initializer) {
+      const grab = (m: ts.Node) => {
+        if (ts.isStringLiteral(m) || ts.isNoSubstitutionTemplateLiteral(m)) {
+          // keys are property names, not words a person reads
+          if (!(ts.isPropertyAssignment(m.parent) && m.parent.name === m)) found.push(m.text);
+        }
+        ts.forEachChild(m, grab);
+      };
+      grab(n.initializer);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+/**
+ * Screen strings, outside the words files, that say "wedding" or "the
+ * couple", each read and found to reach only a wedding (or a couple already
+ * together through unwed()): the sample, which is a wedding; pages land
+ * designs never have (conditions, eve, our words); a branch taken only when
+ * the design is not a land design; and the books' own chapter titles. Matched
+ * by their first sixty letters. A new one fails here until someone has read
+ * where it shows and added it with the same care.
+ */
+const WEDDING_ONLY: [string, string][] = [
+  // the sample is a wedding
+  ["circle/VisitingStage.tsx", "This is the sample wedding, so this link goes nowhere."],
+  ["circle/VisitingStage.tsx", "This is the sample wedding, so this link goes nowhere. In a "],
+  ["journey/Shell.tsx", "A sample wedding"],
+  ["journey/Shell.tsx", "A sample wedding. Nothing here is saved."],
+  ["journey/Shell.tsx", "The sample wedding cannot be reported. In a real wedding, th"],
+  ["journey/parts.tsx", "This is the sample, so it has no real links. In your own wed"],
+  ["ring/ConditionsStage.tsx", "The sample wedding has no answers of its own. Write whatever"],
+  ["words/WordsStage.tsx", "The sample wedding keeps nothing of its own. Whatever you wr"],
+  ["pages/Sample.tsx", "See the sample wedding as"],
+  ["pages/Sample.tsx", "The couple"],
+  ["pages/Wedding.tsx", "The sample wedding, Space of Love"],
+  // pages a land design never has (shared/wedding/stages.ts)
+  ["ring/ConditionsStage.tsx", "This page is for the couple"],
+  ["ring/EveStage.tsx", "This page is for the couple"],
+  ["words/WordsStage.tsx", "This page is for the couple"],
+  // the land design's branch says its own words; a couple already together hears these through unwed()
+  ["journey/SettingsStage.tsx", "Come and choose a tree for our wedding."],
+  ["journey/SettingsStage.tsx", "Everything stays private until you choose. A wedding shares "],
+  ["journey/SettingsStage.tsx", "Keep it like a house key. It opens your wedding as you."],
+  ["journey/SettingsStage.tsx", "One zip file with the whole wedding in it: the design, the c"],
+  ["journey/SettingsStage.tsx", "The wedding day"],
+  ["journey/Shell.tsx", "This wedding is private. What you see here was meant for you"],
+  ["ring/AddonBlock.tsx", "Keep this with your wedding"],
+  ["ring/ConditionsStage.tsx", "Keep this with your wedding"],
+  ["ring/EveStage.tsx", "Once the wedding has a date, this page can say how the seaso"],
+  ["ring/LivingStage.tsx", "Keep this with your wedding"],
+  // a wedding that is not a couple already together (the together branch has its own words)
+  ["journey/SettingsStage.tsx", "Come and plan our wedding with me."],
+  ["journey/StoryStage.tsx", "Come and plan our wedding with me."],
+  ["journey/StoryStage.tsx", "It works once. The first person to open it becomes your belo"],
+  ["pages/New.tsx", "Begin a wedding · Space of Love"],
+  ["pages/New.tsx", "Come and plan our wedding with me."],
+  ["pages/New.tsx", "It works once. The first person to open it becomes your belo"],
+  ["pages/New.tsx", "Your wedding"],
+  ["pages/New.tsx", "Your wedding now exists, and it is private. Two links belong"],
+  ["ring/LivingStage.tsx", "wedding day"],
+  ["ring/TreePage.tsx", "wedding day"],
+  ["day/PrintPack.tsx", "The wedding day map"],
+  // naming the kind of a design, beside "A land design" and "A Space of Love"
+  ["GamesCard.tsx", "Design the land you will love for life, and marry it. Plan a"],
+  ["journey/OnThisDevice.tsx", "A wedding"],
+  ["journey/TakeIntoWedding.tsx", "I do not see a wedding of yours in this browser. If you have"],
+  ["journey/TakeIntoWedding.tsx", "In a wedding of yours"],
+  ["journey/TakeIntoWedding.tsx", "a wedding"],
+  ["pages/Library.tsx", ", from a wedding's land"],
+  ["pages/Library.tsx", "From a wedding"],
+  ["pages/SharedDesign.tsx", "A design from a wedding, shared"],
+  ["pages/SharedDesign.tsx", "Only the land is shared. Nothing of the wedding or its peopl"],
+  // the books' own chapter titles
+  ["journey/PlaceStage.tsx", "Book 6, The Book of Kin: A union of two, a wedding"],
+  ["journey/PlaceStage.tsx", "Book 8 part 2, Rites of Love: Wedding rites, the deep teachi"],
+];
+
+const short = (p: string) => p.replace(/^client\/src\/components\/wedding\//, "").replace(/^client\/src\/pages\/wedding\//, "pages/");
+const SAID = ALL.filter((f) => /\.tsx?$/.test(f)).flatMap((f) => saidIn(f));
+
+describe("every string a person reads in the app", () => {
+  it("finds the strings, and finds a planted exclamation mark and a planted wedding", () => {
+    expect(SAID.length).toBeGreaterThan(5000);
+    // the reader is proved on planted lines before any zero is trusted
+    const planted = saidIn("planted.tsx", `const a = <p className="!m-0 min-h-11!">Welcome home!</p>; const b = cn("!px-2"); const c = { "not-allowed": "That one is for the couple to do." };`);
+    expect(planted.filter((s) => BANG.test(s.text)).map((s) => s.text)).toEqual(["Welcome home!"]);
+    expect(planted.filter((s) => prose(s) && LAND_WORDS.test(s.text)).map((s) => s.text)).toEqual(["That one is for the couple to do."]);
+  });
+
+  it("has no exclamation marks anywhere in the app's words", () => {
+    expect(SAID.filter((s) => BANG.test(s.text)).map((s) => `${s.file}:${s.line}: ${s.text}`)).toEqual([]);
+  });
+
+  it("tells a land design, one person or two, nothing of a wedding, a couple or a beloved in the day's words", () => {
+    const plan = demoDocs().plan;
+    const two = { ...plan, kind: "land" as const, name: "The hill" };
+    const alone = { ...two, couple: { ...plan.couple, seats: { ...plan.couple.seats, b: { ...plan.couple.seats.b, joined: false } } } };
+    for (const p of [two, alone]) {
+      const said = stringsOf(dayWords(p), "dayWords");
+      expect(said.length).toBeGreaterThan(60);
+      expect(said.filter((s) => LAND_WORDS.test(s.text)).map((s) => `${s.at}: ${s.text}`)).toEqual([]);
+    }
+    // a couple already together marries a land: their day's words never say wedding
+    const together = stringsOf(dayWords({ ...plan, couple: { ...plan.couple, together: true } }), "dayWords");
+    expect(together.filter((s) => /\bwedding\b/i.test(s.text)).map((s) => `${s.at}: ${s.text}`)).toEqual([]);
+  });
+
+  it("tells every kind of design the same true refusals, with no couple in them", () => {
+    const trouble = literalStrings("client/src/components/wedding/store.tsx", "TROUBLE");
+    expect(trouble.length).toBe(11);
+    expect(trouble.filter((t) => LAND_WORDS.test(t))).toEqual([]);
+    // no promise of printed pages a land design never made
+    expect(trouble.filter((t) => /printed/i.test(t))).toEqual([]);
+    const settle = literalStrings("client/src/pages/wedding/Settlement.tsx", "TROUBLE");
+    expect(settle.length).toBeGreaterThan(3);
+    expect(settle.filter((t) => LAND_WORDS.test(t))).toEqual([]);
+  });
+
+  it("tells a settlement and a land design's print nothing of a wedding or a couple", () => {
+    const said = [...stringsOf(SETTLE_COPY, "SETTLE_COPY"), ...stringsOf(LAND_PRINT, "LAND_PRINT")];
+    expect(said.length).toBeGreaterThan(80);
+    expect(said.filter((s) => LAND_WORDS.test(s.text)).map((s) => `${s.at}: ${s.text}`)).toEqual([]);
+  });
+
+  it("says wedding or the couple on a screen only where it has been read to reach only a wedding", () => {
+    const screens = SAID.filter((s) => s.file.endsWith(".tsx") && !/\/wedding\/(plan|map)\//.test(s.file) && prose(s) && /\bwedding\b|\bthe couple\b/i.test(s.text));
+    const known = (s: Said) => WEDDING_ONLY.some(([f, t]) => short(s.file) === f && s.text.startsWith(t));
+    expect(screens.filter((s) => !known(s)).map((s) => `${s.file}:${s.line}: ${s.text.slice(0, 80)}`)).toEqual([]);
+    // and the list holds nothing that is no longer on any screen
+    const stale = WEDDING_ONLY.filter(([f, t]) => !screens.some((s) => short(s.file) === f && s.text.startsWith(t)));
+    expect(stale).toEqual([]);
   });
 });
