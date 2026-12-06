@@ -14,8 +14,9 @@
  * It cannot be run up. Per design, kept with the design so a deploy resets
  * nothing: three readings asked for a day and ten ever, each counted before
  * anything is sent, whether or not it is kept; and one at a time. Across the
- * whole site: sixty billed requests a day, kept in the store, and six a
- * minute (outbound.ts). Every request is counted before it is made, the
+ * whole site: twelve billed requests a day, kept in the store, and six a
+ * minute (outbound.ts). From one address: three readings a day, kept in
+ * memory, so one address cannot take the whole site's day. Every request is counted before it is made, the
  * redraft included; the SDK's own retries are off and no fallback model is
  * asked for, so nothing is billed uncounted. Two minutes per call. Before a reading is kept it is checked against the same
  * rules the charts' tests hold (no health or money words, no hedges, no
@@ -31,6 +32,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { Request, RequestHandler, Response, Router } from "express";
+import { addressOf } from "./limits";
 import { ENV } from "../_core/env";
 import { asksOf, countAsk, keepReading, readingYeses, wordsKey } from "../../shared/wedding/love/story";
 import { messageMark, packGates, readingAsk, readingInput, readingMessage, type ReadingInput, type ReadingMessage } from "../../shared/wedding/love/reading";
@@ -48,8 +50,10 @@ export const READING_LIMITS = {
   perDesignPerDay: 3,
   /** readings asked for, per design, ever: kept or not */
   perDesignEver: 10,
-  /** billed requests to Anthropic across the whole site in a day (UTC), kept in the store; a redraft is one */
-  sitePerDay: 60,
+  /** billed requests to Anthropic across the whole site in a day (UTC), kept in the store; a redraft is one (Rye, 2026-12-05: "Yes, 12 a day") */
+  sitePerDay: 12,
+  /** readings asked for from one address in a day (UTC), whatever the design, kept in memory */
+  perAddressPerDay: 3,
   /** the longest one call may take */
   timeoutMs: 120_000,
   /** room for adaptive thinking and a reading of about a thousand words */
@@ -61,7 +65,7 @@ export const READING_LIMITS = {
 export const READING_HOST = "api.anthropic.com";
 export const DEFAULT_READING_MODEL = "claude-opus-5-5";
 
-export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "phones-differ" | "busy" | "day-limit" | "total-limit" | "site-limit" | "could-not" | "unavailable" | "changed";
+export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "phones-differ" | "busy" | "day-limit" | "total-limit" | "site-limit" | "address-limit" | "could-not" | "unavailable" | "changed";
 
 const STATUS: Record<ReadingRefusal, number> = {
   "bad-ask": 400,
@@ -74,6 +78,8 @@ const STATUS: Record<ReadingRefusal, number> = {
   "day-limit": 429,
   "total-limit": 429,
   "site-limit": 429,
+  /** Fix-S (S3): one address has asked for its three readings today, whatever the design */
+  "address-limit": 429,
   "could-not": 422,
   unavailable: 503,
   changed: 409,
@@ -120,6 +126,8 @@ export function checkReading(text: string, input: ReadingInput): string[] {
 export interface ReadingWriter {
   /** the model asked for */
   model: string;
+  /** Fix-S: true for a writer that bills nothing (the canned one): an address's three a day count only billed readings */
+  free?: boolean;
   /** the reading's text and the model the answer names, or null when none came back (declined, cut short) */
   write(msg: ReadingMessage, input: ReadingInput, note?: string, signal?: AbortSignal): Promise<{ text: string; model: string } | null>;
 }
@@ -194,7 +202,7 @@ export function fakeReading(input: ReadingInput): string {
 }
 
 export function fakeWriter(): ReadingWriter {
-  return { model: "sample (no model)", write: async (_msg, input) => ({ text: fakeReading(input), model: "sample (no model)" }) };
+  return { model: "sample (no model)", free: true, write: async (_msg, input) => ({ text: fakeReading(input), model: "sample (no model)" }) };
 }
 
 /**
@@ -266,6 +274,16 @@ export function mountReading(d: ReadingDeps) {
   const today = () => new Date(now()).toISOString().slice(0, 10);
   /** one billed request: counted against the site's day (kept) and minute before it is made */
   const takeCall = async () => (await siteDay.take()) && outbound.take(READING_HOST);
+  /** Fix-S (R-25): readings asked for from each address today (UTC); only today's are kept */
+  const byAddress = new Map<string, number>();
+  let addressDay = "";
+  const asksFrom = (ip: string, day: string) => {
+    if (day !== addressDay) {
+      byAddress.clear();
+      addressDay = day;
+    }
+    return byAddress.get(ip) ?? 0;
+  };
 
   router.get(
     "/reading",
@@ -310,11 +328,25 @@ export function mountReading(d: ReadingDeps) {
       if (asks.ever >= READING_LIMITS.perDesignEver) return refuse(res, "total-limit");
       if (asks.today >= READING_LIMITS.perDesignPerDay) return refuse(res, "day-limit");
       if (inFlight.has(wid)) return refuse(res, "busy");
+      // one address has three a day, whatever the design, so it cannot take the whole site's day
+      const ip = addressOf(req);
+      const billed = !writer.free;
+      if (billed && asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "address-limit");
+      // counted at once, before anything is awaited, so two asks at the same moment cannot both slip under it
+      if (billed) byAddress.set(ip, asksFrom(ip, day) + 1);
+      /** the address's slot back, when the ask came to nothing the address can be blamed for */
+      const giveBack = () => {
+        if (billed && addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
+      };
       inFlight.add(wid);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), READING_LIMITS.timeoutMs);
       try {
-        if (!(await takeCall())) return refuse(res, "site-limit");
+        if (!(await takeCall())) {
+          // nothing was sent, so nothing is spent of this address's day
+          giveBack();
+          return refuse(res, "site-limit");
+        }
         // counted in the design before anything is sent, so a draft that is never kept still counts
         const stamp = JSON.stringify([love.birth, love.readingYes]);
         const counted = await repo.mutate(wid, (cur): MutateResult<boolean> => {
@@ -328,7 +360,10 @@ export function mountReading(d: ReadingDeps) {
           next.v += 1;
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
         });
-        if (!counted?.result) return refuse(res, "changed");
+        if (!counted?.result) {
+          giveBack();
+          return refuse(res, "changed");
+        }
         let got = await writer.write(msg, input, undefined, stop.signal);
         let problems = got === null ? ["no reading came back"] : checkReading(got.text, input);
         if (problems.length) {
@@ -352,11 +387,15 @@ export function mountReading(d: ReadingDeps) {
           next.updatedAt = at;
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
         });
-        if (!out?.result) return refuse(res, "changed");
+        if (!out?.result) {
+          giveBack();
+          return refuse(res, "changed");
+        }
         res.json({ view: viewFor(out.docs, actor) });
       } catch (e) {
         // never the message: it is the SDK's, and says nothing we need
         console.error("[Reading] no reading:", e instanceof Anthropic.APIError ? `status ${e.status}` : stop.signal.aborted ? "timed out" : "no answer");
+        giveBack();
         if (!res.headersSent) refuse(res, "unavailable");
       } finally {
         clearTimeout(timer);

@@ -330,8 +330,8 @@ export interface PlaceRouteDeps {
   }>;
   route: (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: () => void) => void;
   fail: (res: Response, code: "bad" | "slow-down") => void;
-  /** count one hit for this design; true when over the limit */
-  over: (designId: string) => boolean;
+  /** count one hit for this design and the caller's address (Fix-S, QA2-06); true when over a limit */
+  over: (designId: string, req: Request) => boolean;
 }
 
 /**
@@ -359,7 +359,7 @@ export function addPlaceRoutes(router: Router, d: PlaceRouteDeps): void {
         exact = { lat: e.lat as number, lon: e.lon as number };
         if (!nearPin({ lat, lon }, exact)) return d.fail(res, "bad");
       }
-      if (d.over(wid)) return d.fail(res, "slow-down");
+      if (d.over(wid, req)) return d.fail(res, "slow-down");
       const facts = await d.place.lookup(lat, lon, exact);
       if (!facts) {
         res.status(503).json({ error: "offline" });

@@ -35,14 +35,17 @@ export type Bucket =
   | "giveAddr"
   | "image"
   | "library"
+  | "libraryAddr"
   | "mail"
   | "mailTo"
   | "neighbors"
+  | "neighborsAddr"
   | "open"
   | "openAddr"
   | "openMiss"
   | "photo"
   | "place"
+  | "placeAddr"
   | "report"
   | "share"
   | "shareAddr"
@@ -63,10 +66,19 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   giveAddr: 1500,
   image: 20,
   library: 120,
+  /**
+   * Fix-S (QA2-06, S6): outside lookups from one address in a day, whatever the number of designs, so fresh designs
+   * cannot add up to the whole site's day at a host (outbound.ts). Each is a twentieth of its host's day or less, so
+   * it takes twenty addresses to spend one, and each is still more than a day of real designing (a search is also
+   * cached for a day): Permapeople 5000 a day, so 250 searches.
+   */
+  libraryAddr: 250,
   mail: 5,
   /** sign-in mails to one email address, whatever the number of designs it holds */
   mailTo: 1,
   neighbors: 30,
+  /** Fix-S (QA2-06, S6): see libraryAddr; GBIF 10000 a day */
+  neighborsAddr: 300,
   /** links opened again by a browser that already holds that link (one guest id) */
   open: 60,
   /** links opened from one address, whoever opens them: a backstop, high enough for a gathering on one Wi-Fi */
@@ -75,6 +87,8 @@ export const DEFAULT_LIMITS: Record<Bucket, number> = {
   openMiss: 240,
   photo: 30,
   place: 20,
+  /** Fix-S (QA2-06, S6): see libraryAddr; one place lookup asks Open-Meteo's ten years of weather (2000 a day) once */
+  placeAddr: 50,
   report: 5,
   share: 10,
   /** shares from one address in a day */
@@ -99,6 +113,9 @@ const DAY = 24 * HOUR;
 export const WINDOWS: Partial<Record<Bucket, number>> = {
   mailTo: 15 * MINUTE,
   shareAddr: DAY,
+  libraryAddr: DAY,
+  neighborsAddr: DAY,
+  placeAddr: DAY,
 };
 
 export interface Limiter {
@@ -149,4 +166,52 @@ export function createLimiter(max: Partial<Record<Bucket, number>> = {}, now: ()
 /** The address of the caller: req.ip, as `trust proxy` allows Express to read it. Never a header of its own. */
 export function addressOf(req: Request): string {
   return req.ip || req.socket?.remoteAddress || "?";
+}
+
+/* ---------------- Fix-S (QA2-07): bytes, not hits ---------------- */
+
+export interface ByteBudget {
+  /** spend `bytes` for `who`; false (and nothing spent) when that would pass the budget for the window */
+  take(who: string, bytes: number): boolean;
+  /** give back bytes taken for something that was not kept after all */
+  give(who: string, bytes: number): void;
+}
+
+/**
+ * So many bytes per caller in a window, kept in memory. The photos on notes
+ * and the ground pictures share one per address and day, so one address
+ * cannot keep filling the store with fresh designs.
+ */
+export function createByteBudget(cap: number, windowMs: number, now: () => number = Date.now): ByteBudget {
+  const spent = new Map<string, { t: number; n: number }[]>();
+  let lastClean = now();
+  return {
+    take(who, bytes) {
+      const t = now();
+      if (t - lastClean > HOUR) {
+        for (const [k, v] of Array.from(spent)) if (!v.length || t - v[v.length - 1].t >= windowMs) spent.delete(k);
+        lastClean = t;
+      }
+      const list = (spent.get(who) ?? []).filter((x) => t - x.t < windowMs);
+      const sum = list.reduce((a, x) => a + x.n, 0);
+      if (sum + bytes > cap) {
+        spent.set(who, list);
+        return false;
+      }
+      list.push({ t, n: bytes });
+      spent.set(who, list);
+      return true;
+    },
+    give(who, bytes) {
+      const list = spent.get(who);
+      if (!list) return;
+      // the newest spend of that size goes, as if it was never made
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].n === bytes) {
+          list.splice(i, 1);
+          return;
+        }
+      }
+    },
+  };
 }

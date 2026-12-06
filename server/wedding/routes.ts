@@ -10,7 +10,7 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { applyStep, joinSeatB, newDocs, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
+import { applyStep, joinSeatB, newDocs, ShareRefusal, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
 import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -18,7 +18,7 @@ import { circleOpen } from "../../shared/wedding/stages";
 import { stripHidden } from "../../shared/wedding/text";
 import { isTooFast } from "../questReply";
 import { deriveKey, isKeyShape, isSid, liveKeys, sha256hex, sidOf, type KeyKind } from "./keys";
-import { addressOf, createLimiter, type Bucket } from "./limits";
+import { addressOf, createByteBudget, createLimiter, type Bucket } from "./limits";
 import { addLibraryRoutes, createLibrary, type LibraryClient } from "./library";
 import { addNeighborRoutes, createNeighbors, type NeighborsClient } from "./neighbors";
 import { addPlaceRoutes, createPlace, type PlaceClient } from "./place";
@@ -29,7 +29,7 @@ import { mountReading, writerFromEnv, type ReadingWriter } from "./reading";
 import type { Outbound } from "./outbound";
 import { mountSettlements, type SettleHandle, type SettleOptions } from "./settlement";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
-import { WeddingRepo, type MutateResult } from "./repo";
+import { CIRCLE_MAX_BYTES, DESIGN_MAX_BYTES, WeddingRepo, type MutateResult } from "./repo";
 import {
   clearSessionCookie,
   cookieName,
@@ -48,7 +48,7 @@ import {
   type SessionKind,
 } from "./session";
 import { acceptImage } from "./imagefile";
-import { signingSecret } from "./secret";
+import { ryeSecret, signingSecret } from "./secret";
 import { storeFromEnv, storeLine, watchStore, type StoreHealth, type WeddingStore } from "./store";
 import { designTitle } from "../../shared/wedding/terms";
 
@@ -69,7 +69,16 @@ export interface WeddingOptions {
   /** lane 6b: who writes readings (tests give a fake; null means not set up), and the site's budget for it (tests) */
   reading?: ReadingWriter | null;
   readingOutbound?: Outbound;
+  /** Fix-S (QA2-07): bytes of photos and ground pictures one address may send in a day (tests) */
+  photoBytesPerDay?: number;
 }
+
+/**
+ * Fix-S (QA2-07): photos on notes and ground pictures, per address and day. A planting day on one Wi-Fi (the
+ * circle's 80 MB of photos, the partners' photos of the day, a ground picture or two) fits, and so does a couple
+ * bringing a whole album in on their first day; one address can no longer fill the store with fresh designs.
+ */
+export const PHOTO_BYTES_PER_DAY = 250_000_000;
 
 export interface WeddingHandle {
   repo: WeddingRepo;
@@ -83,7 +92,8 @@ export interface WeddingHandle {
   settlements: SettleHandle;
 }
 
-type ErrCode = StepError["code"] | "closed" | "slow-down";
+/** Fix-S (S3): "your-share", a guest at their own share of a list; "day-full", an address's photo bytes for the day spent */
+type ErrCode = StepError["code"] | "closed" | "slow-down" | "your-share" | "day-full";
 
 const STATUS: Record<ErrCode, number> = {
   bad: 400,
@@ -96,6 +106,8 @@ const STATUS: Record<ErrCode, number> = {
   "has-claims": 409,
   resting: 423,
   "slow-down": 429,
+  "your-share": 409,
+  "day-full": 429,
 };
 
 class HttpError extends Error {
@@ -105,6 +117,17 @@ class HttpError extends Error {
 }
 
 const GIVING = new Set(["claim.add", "offer.add", "rhyme.add"]);
+
+/**
+ * Fix-S (QA2-04, S7): the byte ceiling a step meets. A partner's steps meet the design's; the circle's steps that add
+ * an entry meet the circle's lower one, so the partners keep room above it; the circle's other steps (letting go of a
+ * gift, arriving, planting) add nothing to speak of and are never refused for size.
+ */
+const CIRCLE_ADDS = new Set(["claim.add", "offer.add", "rhyme.add", "journal.add"]);
+function ceilingFor(partner: boolean, step: string): { maxBytes?: number } {
+  if (partner) return { maxBytes: DESIGN_MAX_BYTES };
+  return CIRCLE_ADDS.has(step) ? { maxBytes: CIRCLE_MAX_BYTES } : {};
+}
 
 const nameField = z.string().overwrite(stripHidden).trim().max(LIMITS.name).optional();
 const createSchema = z.object({
@@ -189,6 +212,7 @@ function genFor(docs: Docs, kind: SessionKind, hid?: string): number {
 export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHandle {
   // no secret, no server: throws here, at startup, with a plain message (secret.ts)
   signingSecret();
+  ryeSecret();
   const now = opts.now ?? Date.now;
   const chosen = opts.store ? null : storeFromEnv();
   const store: WeddingStore = opts.store ?? chosen!;
@@ -196,6 +220,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   const mailer = opts.mailer ?? resendMailer;
   const repo = new WeddingRepo(store, now);
   const limiter = createLimiter(opts.limits, now);
+  const photoBytes = createByteBudget(opts.photoBytesPerDay ?? PHOTO_BYTES_PER_DAY, 24 * 60 * 60 * 1000, now);
   const pending = new Set<Promise<unknown>>();
 
   /* ---- is the store really usable? A broken bucket must never look healthy. ---- */
@@ -266,7 +291,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, _next: NextFunction) => {
       fn(req, res).catch((e: unknown) => {
         if (e instanceof HttpError || e instanceof StepError) {
-          if (!res.headersSent) fail(res, e.code as ErrCode);
+          if (!res.headersSent) fail(res, e instanceof ShareRefusal ? e.key : (e.code as ErrCode));
           return;
         }
         console.error("[Wedding] request failed:", e instanceof Error ? e.message : "unknown");
@@ -533,7 +558,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         photosBefore = photoIds(d);
         const a = applyStep(d, step, actor, ctx);
         return { docs: a.docs, touched: a.touched, result: a };
-      });
+      }, ceilingFor(partner, step.step));
       if (!out) throw new HttpError("closed");
       if (!partner) limiter.count("steps", circleBudget);
       const applied = out.result;
@@ -565,7 +590,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   mountDownload({ router, store, limiter, now, route, fail, auth });
 
   /* ---- photos kept with journal notes ---- */
-  const photos = mountPhotos({ router, store, now, limiter, route, fail, auth });
+  const photos = mountPhotos({ router, store, now, limiter, bytes: photoBytes, route, fail, auth });
 
   /* ---- the ground picture ---- */
   const picture = express.raw({ type: IMAGE_TYPES, limit: LIMITS.imageBytes });
@@ -592,9 +617,16 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       // and its true size must be the one declared: the picture can become public when the design is shared
       const clean = acceptImage(body, { w, h }, LIMITS.imagePx);
       if (!clean) return fail(res, "bad");
+      if (!photoBytes.take(addressOf(req), clean.body.length)) return fail(res, "day-full");
 
       const id = nanoid(16);
-      await repo.putGround(sess.wid, id, clean.body, clean.type);
+      const giveBack = () => photoBytes.give(addressOf(req), clean.body.length);
+      try {
+        await repo.putGround(sess.wid, id, clean.body, clean.type);
+      } catch (e) {
+        giveBack();
+        throw e;
+      }
       const ctx = ctxNow();
       let old: string | undefined;
       let out;
@@ -606,10 +638,12 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         });
       } catch (e) {
         await repo.delGround(sess.wid, id);
+        giveBack();
         throw e;
       }
       if (!out) {
         await repo.delGround(sess.wid, id);
+        giveBack();
         throw new HttpError("closed");
       }
       if (old) await repo.delGround(sess.wid, old);
@@ -734,7 +768,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     designOf: async (req) => (await auth(req)).sess.wid,
     route,
     fail,
-    over: (wid) => limiter.over("library", wid),
+    over: (wid, req) => limiter.over("libraryAddr", addressOf(req)) || limiter.over("library", wid),
   });
 
   /* ---- what the open data says about a place (Open-Meteo, RESOLVE), partners only ---- */
@@ -758,7 +792,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     },
     route,
     fail,
-    over: (wid) => limiter.over("place", wid),
+    over: (wid, req) => limiter.over("placeAddr", addressOf(req)) || limiter.over("place", wid),
   });
 
   /* ---- which wild neighbors GBIF has recorded near the design's pin, open to any role of a design ---- */
@@ -771,7 +805,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     },
     route,
     fail,
-    over: (wid) => limiter.over("neighbors", wid),
+    over: (wid, req) => limiter.over("neighborsAddr", addressOf(req)) || limiter.over("neighbors", wid),
   });
 
   /* ---- settlements of many domains (lane SETTLE): their own routes, /api/w/settle and /api/space/settlements, mounted before the commons' catch-all ---- */

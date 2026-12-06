@@ -25,8 +25,8 @@ export const HOST_CAPS: Record<string, HostCaps> = {
   "api.open-meteo.com": { perMinute: 60, perDay: 5000 },
   "permapeople.org": { perMinute: 60, perDay: 5000 },
   "api.gbif.org": { perMinute: 120, perDay: 10000 },
-  // lane 6b: the written reading (Anthropic's Claude). Each call costs money, so the whole site gets sixty a day
-  "api.anthropic.com": { perMinute: 6, perDay: 60 },
+  // lane 6b: the written reading (Anthropic's Claude). Each call costs money, so the whole site gets twelve a day (Rye, 2026-12-05)
+  "api.anthropic.com": { perMinute: 6, perDay: 12 },
 };
 const OTHER: HostCaps = { perMinute: 30, perDay: 2000 };
 
