@@ -17,7 +17,7 @@
  *   await checkTools({ ctx, page, sid }, "Z wedding");
  */
 
-import { BASE, DESK, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -41,7 +41,7 @@ const itemsOf = async (ctx, sid) => (await viewOf(ctx, sid)).plan.items;
 
 /** Through the API, to put the design back as it was: one step as the partner. */
 async function apiDo(ctx, sid, step) {
-  const r = await ctx.request.post(`${BASE}/api/w/do`, { data: step, headers: { "X-Wedding": sid } });
+  const r = await ctx.request.post(`${BASE}/api/w/do`, { data: step, headers: { "X-Wedding": sid, ...FRESH } });
   must(r.ok(), `${step.step} answered ${r.status()}`);
   return r.json().catch(() => ({}));
 }
@@ -226,6 +226,7 @@ const scaleLine = async (page, pxm) => {
  * finger can touch anything near it. The moved-click checks make their case there instead of hunting for one.
  */
 async function roomiest(page, plan, { anyRoom = false, strip = null } = {}) {
+  const t0 = Date.now();
   const best = await mapSvg(page).evaluate((e, { poly, w, d, strip }) => {
     const toUser = e.getScreenCTM().inverse();
     const shapes = [];
@@ -313,7 +314,8 @@ async function roomiest(page, plan, { anyRoom = false, strip = null } = {}) {
         if (!out || r > out.r) out = { x, y, r };
       }
     return out;
-  }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM, strip });
+  }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM, strip }, { timeout: WAIT });
+  console.log(`      (the roomiest ${strip ? "strip" : "spot"} took ${Date.now() - t0} ms to find)`);
   if (!best || (!anyRoom && best.r <= 0)) throw new NoCase(`no ${strip ? `strip of land ${strip.w.toFixed(1)} by ${strip.h.toFixed(1)} m` : "spot"} inside the line is clear of every tap target at ${(await mapSvg(page).evaluate((e) => Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b))).toFixed(1)} px per meter`);
   return best;
 }
@@ -1133,12 +1135,19 @@ export async function checkTools({ ctx, page, sid }, label) {
   const view = await viewOf(ctx, sid);
   const wedding = view.plan.kind !== "land" && !view.plan.couple?.together;
   const other = await person({ ...(page.__phone ? DESK : PHONE), storageState: await ctx.storageState() }, `${label}-other`);
-  for (const p of [{ ctx, page }, other]) {
-    const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
-    await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
-    await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+  // these checks read the map in the page many times (its scale, every tap target); a busy machine has taken longer than
+  // a click's 10 s over one such read, so here every step gets the screen change's budget, and the caller's is given back
+  for (const c of [ctx, other.ctx]) c.setDefaultTimeout(WAIT);
+  try {
+    for (const p of [{ ctx, page }, other]) {
+      const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
+      await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+      await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+    }
+  } finally {
+    ctx.setDefaultTimeout(ACT_MS);
+    await other.ctx.close().catch(() => {});
   }
-  await other.ctx.close().catch(() => {});
   // with no filter asking for fewer, a run of the tools checks that ran none of them fails loud
   must(ran > ran0 || ONLY, `the tools checks for ${label} ran none`);
 }

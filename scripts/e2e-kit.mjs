@@ -247,10 +247,13 @@ export const browser = await chromium.launch();
 export const DESK = { bypassCSP: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" };
 export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: "reduce" };
 
+/** How long one click, fill or read on a page may take before it fails, unless a check gives it more. */
+export const ACT_MS = 10000;
+
 export const opened = [];
 export async function person(opts, tag) {
   const ctx = await browser.newContext({ ...opts, bypassCSP: true });
-  ctx.setDefaultTimeout(10000);
+  ctx.setDefaultTimeout(ACT_MS);
   // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
@@ -367,7 +370,7 @@ export async function addHousehold(page, name, praise, first) {
   await page.getByLabel(/^What (we|I) admire in what you grow, make or tend$/).fill(praise);
   await press(page, page.getByRole("button", { name: "Save this household" }));
   await until(async () => LINK_RE.test(await mainText(page)), 8000, `the private link of ${name}`).catch(async (e) => {
-    const v = await (await page.context().request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(page) } })).json().catch(() => null);
+    const v = await (await page.context().request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(page), ...FRESH } })).json().catch(() => null);
     throw new Error(`${e.message}. The server holds ${v?.circle?.households?.length ?? "?"} households. The page says: ${(await mainText(page)).replace(/\s+/g, " ").slice(0, 700)}\nCalls: ${page.__net.join(" ; ")}`);
   });
   return (await mainText(page)).match(LINK_RE)[0];
@@ -512,9 +515,16 @@ export async function tapMap(page, fx, fy) {
   await page.waitForTimeout(120);
 }
 
+/**
+ * A new connection for each call the scripts make to the API themselves. Node closes a connection left idle 5 s, and a call
+ * sent on it just then is reset (ECONNRESET): after a check spends longer than that on the page, its next call could meet
+ * one. Nothing the app does goes through these calls.
+ */
+export const FRESH = { Connection: "close" };
+
 /** What the server holds for the person on this page (the API, to know the truth under the screen). */
 export async function viewOf(ctx, sid) {
-  const r = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } });
+  const r = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid, ...FRESH } });
   must(r.ok(), `/api/w/me answered ${r.status()}`);
   return r.json();
 }
