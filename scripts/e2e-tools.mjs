@@ -1265,7 +1265,14 @@ async function shapes({ ctx, page, sid, tag }) {
     const names = (await g.getByRole("button").allTextContents()).map((t) => t.trim());
     for (const n of ["Solarpunk ceramic dome", "Earthship", "Cob roundhouse", "Bamboo home", "Water of your own shape", "A swale of your own shape", "A healing whole", "An area of your own shape", "A patch of plants of your own shape"])
       must(names.some((x) => x.startsWith(n)), `Custom features has no "${n}": ${names.join(", ")}`);
-    must((await g.getByRole("button", { name: "By ruling body", exact: true }).count()) === 1, `By ruling body is not in Custom features: ${names.join(", ")}`);
+    // By ruling body belongs to Custom features: in its group on a wide screen; on a phone, under its row of tiles while its
+    // tab is the one chosen, and gone with another tab
+    const ruling = () => page.locator("section[aria-labelledby=pal-head]").getByRole("button", { name: "By ruling body", exact: true });
+    if (page.__phone) {
+      must((await ruling().count()) === 1, "By ruling body is not shown with the Custom features tab");
+      await press(page, page.getByRole("group", { name: "Kinds of things to place" }).getByRole("button", { name: GROUP.forest.chip, exact: true }));
+      await until(async () => (await ruling().count()) === 0, WAIT, "By ruling body to go with the Food forest tab chosen");
+    } else must((await g.getByRole("button", { name: "By ruling body", exact: true }).count()) === 1, `By ruling body is not in Custom features: ${names.join(", ")}`);
   });
 
   await check(`shapes ${tag}: an earthship from Custom features is a house that looks like one, where it was put`, page, async () => {
