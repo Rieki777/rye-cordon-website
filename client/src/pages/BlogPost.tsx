@@ -233,8 +233,8 @@ function renderContent(content: string) {
               '<strong class="text-emerald-deep/90">$1</strong>'
             )
             .replace(/\*(.+?)\*/g, "<em>$1</em>")
-            .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-emerald-deep underline hover:text-gold-warm transition-colors">$1</a>')
-            .replace(/(?<!href=")(https?:\/\/[^\s<"]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-emerald-deep underline hover:text-gold-warm transition-colors">$1</a>')
+            .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-emerald-deep underline hover:text-gold-ink transition-colors">$1</a>')
+            .replace(/(?<!href=")(https?:\/\/[^\s<"]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-emerald-deep underline hover:text-gold-ink transition-colors">$1</a>')
             .replace(/\n/g, "<br />"),
         }}
       />
@@ -338,7 +338,7 @@ export default function BlogPost() {
               </Link>
 
               <div className="flex items-center gap-3 mb-4">
-                <span className="flex items-center gap-1.5 text-[#8a5a1c] text-sm font-semibold uppercase tracking-wider">
+                <span className="flex items-center gap-1.5 text-gold-ink text-sm font-semibold uppercase tracking-wider">
                   <Tag className="w-3.5 h-3.5" />
                   {post.category.replace(/-/g, " ")}
                 </span>
@@ -416,7 +416,7 @@ export default function BlogPost() {
                 href={post.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-sm text-emerald-deep hover:text-gold-warm transition-colors"
+                className="inline-flex items-center gap-2 text-sm text-emerald-deep hover:text-gold-ink transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 Read original on{" "}
@@ -488,11 +488,11 @@ export default function BlogPost() {
                 {related.map((r) => (
                   <Link key={r.slug} href={`/blog/${r.slug}`}>
                     <div className="group p-4 rounded-lg bg-white/50 hover:bg-white/80 border border-white/40 transition-colors cursor-pointer">
-                      <p className="text-[#8a5a1c] text-sm font-semibold uppercase tracking-wider mb-1">
+                      <p className="text-gold-ink text-sm font-semibold uppercase tracking-wider mb-1">
                         {r.category.replace(/-/g, " ")}
                       </p>
                       <h4
-                        className="text-emerald-deep group-hover:text-gold-warm transition-colors line-clamp-2"
+                        className="text-emerald-deep group-hover:text-gold-ink transition-colors line-clamp-2"
                         style={{ fontFamily: "'DM Serif Display', serif" }}
                       >
                         {r.title}

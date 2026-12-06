@@ -431,11 +431,11 @@ export default function Layout({ children }: LayoutProps) {
               <Link href="/contact" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Get in touch
               </Link>
-              <span className="text-cream/30">|</span>
+              <span className="text-cream/30" aria-hidden="true">|</span>
               <Link href="/work-with-me" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Work with me
               </Link>
-              <span className="text-cream/30">|</span>
+              <span className="text-cream/30" aria-hidden="true">|</span>
               <Link href="/speaking" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Book a talk
               </Link>
