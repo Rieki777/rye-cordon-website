@@ -6,7 +6,7 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { isRealPage, isWeddingPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
+import { caseRedirectTarget, isRealPage, isWeddingPage, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 
@@ -89,6 +89,13 @@ export function serveStatic(app: Express) {
   let policy: string | null = null;
   app.use("*", (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
+    // "/Games" and "/Blog/greatest-gift": the same page, so send the visit to its lower-case address
+    const lowered = caseRedirectTarget(pathname, lookups);
+    if (lowered) {
+      const query = req.originalUrl.slice(pathname.length);
+      res.redirect(301, lowered + query);
+      return;
+    }
     const real = isRealPage(pathname, lookups);
     const wedding = real && isWeddingPage(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
     if (!real) res.status(404);

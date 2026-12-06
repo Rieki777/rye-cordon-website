@@ -152,3 +152,46 @@ export function notFoundHead(html: string): string {
     .replace(/\s*<link rel="canonical"[^>]*>/g, "")
     .replace(/<\/title>/, `</title>\n    <meta name="robots" content="noindex" />`);
 }
+
+/**
+ * A route typed or autocapitalised with a capital ("/Games", "/Blog/greatest-gift")
+ * is the same page to the app (wouter ignores case), but the server only knows the
+ * lower-case address, so it wrote a "Page not found" head over a page that draws.
+ * This is the lower-case address to send such a visit to (a 301), or null.
+ * Only the fixed segments are lowered. A slug (a blog post, a book), a design,
+ * settlement or wedding id, and everything after a wedding's id stay exactly as
+ * written: those are case-sensitive keys, and a redirect must never touch them.
+ */
+const FIXED_FIRST = new Set(["space", "games", "journey", "blog", "book", "resources", "work-with-me", "contact", "speaking", "inbox", "reel", "roles", "sources", "anastasia", "w"]);
+
+export function caseRedirectTarget(pathname: string, lookups: MetaLookups): string | null {
+  const parts = pathname.split("/");
+  // parts[0] is "" (the path starts with a slash); the rest are segments, the last possibly "" (a trailing slash)
+  const seg = parts.slice(1);
+  if (!seg.length || !FIXED_FIRST.has(seg[0].toLowerCase())) return null;
+  const out = [...seg];
+  out[0] = seg[0].toLowerCase();
+  const lower = (i: number, allowed: string[]) => {
+    if (i < out.length && allowed.includes(out[i].toLowerCase())) out[i] = out[i].toLowerCase();
+  };
+  switch (out[0]) {
+    case "space":
+      lower(1, ["library", "d", "settlement", "s"]);
+      if (out[1] === "settlement") lower(2, ["new"]);
+      break;
+    case "games":
+      lower(1, ["wedding"]);
+      if (out[1] === "wedding") lower(2, ["sample"]);
+      if (out[2] === "sample" && /^[A-Za-z]+$/.test(out[3] ?? "")) out[3] = out[3].toLowerCase(); // a stage name, not a key
+      break;
+    case "speaking":
+      lower(1, ["one-sheet"]);
+      break;
+  }
+  const rebuilt = `/${out.join("/")}`;
+  if (rebuilt === pathname) return null;
+  // only when the lower-case address is a real page and the typed one is not
+  if (isRealPage(pathname, lookups) || !isRealPage(rebuilt, lookups)) return null;
+  return rebuilt;
+}
+

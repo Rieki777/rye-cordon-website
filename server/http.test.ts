@@ -8,6 +8,7 @@ import {
   SECURITY_HEADERS,
   staticCacheControl,
   wwwRedirectTarget,
+  caseRedirectTarget,
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
@@ -211,5 +212,49 @@ describe("the script policy and line endings", () => {
     const h = (s: string) => `'sha256-${createHash("sha256").update(s).digest("base64")}'`;
     expect(p).toContain(h("\n  a()\n"));
     expect(p).not.toContain(h(""));
+  });
+});
+
+describe("a capital letter in a fixed route", () => {
+  const slug = blogPosts[0].slug;
+  const to = (p: string) => caseRedirectTarget(p, lookups);
+  it("is sent to the lower-case address, so the head says what the page is", () => {
+    expect(to("/Games")).toBe("/games");
+    expect(to("/GAMES")).toBe("/games");
+    expect(to("/Journey")).toBe("/journey");
+    expect(to("/SPACE")).toBe("/space");
+    expect(to("/Space/Library")).toBe("/space/library");
+    expect(to("/BLOG")).toBe("/blog");
+    expect(to(`/Blog/${slug}`)).toBe(`/blog/${slug}`);
+    expect(to("/Speaking/One-Sheet")).toBe("/speaking/one-sheet");
+    expect(to("/Games/Wedding/Sample/Design")).toBe("/games/wedding/sample/design");
+    expect(to("/Games/")).toBe("/games/");
+  });
+  it("leaves a slug exactly as written: a wrong-case slug is still not a page", () => {
+    expect(to(`/blog/${slug.toUpperCase()}`)).toBeNull();
+    expect(to(`/Blog/${slug.toUpperCase()}`)).toBeNull();
+    expect(to("/book/Neighborgood")).toBeNull();
+  });
+  it("never rewrites a wedding id or a design or settlement id with capitals in it", () => {
+    // these are case-sensitive keys: a lower-cased one would be a different, unknown design
+    expect(to("/w/AbCdEfGh1234")).toBeNull();
+    expect(to("/w/AbCdEfGh1234/day")).toBeNull();
+    expect(to("/space/d/AbCdEfGhIjKl")).toBeNull();
+    expect(to("/space/s/AbCdEfGhIjKl")).toBeNull();
+    // only the fixed words around an id are lowered; the id itself is untouched
+    expect(to("/W/AbCdEfGh1234")).toBe("/w/AbCdEfGh1234");
+    expect(to("/Space/D/AbCdEfGhIjKl")).toBe("/space/d/AbCdEfGhIjKl");
+    expect(to("/SPACE/S/AbCdEfGhIjKl")).toBe("/space/s/AbCdEfGhIjKl");
+    // a private page's stage typed with a capital is left as it is (it was never a page, and stays one that is not)
+    expect(to("/W/AbCdEfGh1234/Day")).toBeNull();
+    // a wrong-length id is not a design at all, and no case change makes it one
+    expect(to("/Space/D/AbC")).toBeNull();
+  });
+  it("leaves unknown paths, real paths and strange ones alone", () => {
+    expect(to("/games")).toBeNull();
+    expect(to("/")).toBeNull();
+    expect(to("/Nonsense")).toBeNull();
+    expect(to("//evil.example")).toBeNull();
+    expect(to("/Inbox/../x")).toBeNull();
   });
 });
