@@ -15,7 +15,7 @@ import { Button, ButtonRow, Card, Chip, Hand, Page, TextArea } from "@/component
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { ADDONS, CONDITIONS, KIN_WORDS, PRIVACY_NOTE, REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
-import { other, who } from "@shared/wedding/terms";
+import { other, unwed, who } from "@shared/wedding/terms";
 import { LIMITS, type AddonId, type Seat } from "@shared/wedding/types";
 import { AddonBlock } from "./AddonBlock";
 import { Tellings } from "./FirstNight";
@@ -34,6 +34,8 @@ export default function ConditionsStage() {
 
 function Conditions({ seat }: { seat: Seat }) {
   const { view, act, busy, error, sample } = useWedding();
+  // a couple already together marries a land, so what they keep is kept with their Space of Love
+  const keepLabel = unwed(view.plan, "Keep this with your wedding");
   const { href } = useStage();
   const c = STAGE_COPY.conditions;
   const plan = view.plan;
@@ -160,7 +162,7 @@ function Conditions({ seat }: { seat: Seat }) {
                     ) : null}
                     {addon && cond.consider ? (
                       <Card tone="river" as="section" aria-label={addon.title}>
-                        <AddonBlock addon={addon} checked={!!addons[cond.consider]} onToggle={keep(cond.consider)} disabled={busy} />
+                        <AddonBlock addon={addon} checked={!!addons[cond.consider]} onToggle={keep(cond.consider)} disabled={busy} keepLabel={keepLabel} />
                       </Card>
                     ) : null}
                   </div>
@@ -234,6 +236,7 @@ function Conditions({ seat }: { seat: Seat }) {
                         checked={!!addons[id]}
                         onToggle={keep(id)}
                         disabled={busy}
+                        keepLabel={keepLabel}
                         extra={
                           id === "kin" ? (
                             <div>
