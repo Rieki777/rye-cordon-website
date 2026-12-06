@@ -238,7 +238,7 @@ function HouseholdEditor({
         />
         <TextArea
           label={`What ${w.voice.we} admire in what you grow, make or tend`}
-          hint={`This opens their invitation, in your words. Name a real thing: a tree, a loaf, a way they greet people. ${praise.length} of ${LIMITS.praise}.`}
+          hint={`This opens their invitation, in your words, so write it to them. Name a real thing: a tree, a loaf, the way you are greeted. ${praise.length} of ${LIMITS.praise}.`}
           value={praise}
           rows={5}
           maxLength={LIMITS.praise}

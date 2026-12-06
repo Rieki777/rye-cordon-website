@@ -395,7 +395,7 @@ describe("what each role sees", () => {
     expect(sample("partner", "circle", `${root}/circle`)).toContain("Waiting for our answer");
     const inv = sample("household", "invitation", `${root}/invitation`);
     expect(inv).toContain("For The Lindqvist family");
-    expect(inv).not.toContain("They keep bees");
+    expect(inv).not.toContain("You keep bees");
     expect(sample("household", "circle", `${root}/circle`)).toContain("Your gifts");
   });
 });

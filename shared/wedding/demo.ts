@@ -164,20 +164,20 @@ export function demoDocs(): Docs {
 
   /* ---- the circle ---- */
   const households: Household[] = [
-    { id: "h001", name: "The Lindqvist family", praise: "Their old apple tree by the gate was the first welcome we ever had here. Every fall they leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
-    { id: "h002", name: "The Okafor family", praise: "They keep bees, and they taught us to stand still among them. Their honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47") },
-    { id: "h003", name: "Grandma Rosa", praise: "She planted the first orchard in this valley with her own hands, and she still knows every tree by name.", openedAt: T("2026-11-14", "08:15") },
-    { id: "h004", name: "The Hollis family", praise: "They gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30") },
-    { id: "h005", name: "Mateo and Ines Duarte", praise: "They carried us through a hard winter with soup and plain good company.", openedAt: T("2026-11-16", "12:10") },
-    { id: "h006", name: "The Nakamura family", praise: "Their garden feeds half the street, and they never take the credit for it.", wishItemId: items.find((i) => i.role === "orchard" && i.label.includes("plum"))?.id },
-    { id: "h007", name: "Uncle Tomas", praise: "He built our first bench from a fallen oak, and he never asked for thanks.", wishItemId: byRole("gazebo")[0]?.id, openedAt: T("2026-11-16", "17:25") },
-    { id: "h008", name: "The Bergstrom sisters", praise: "Their laughter over the fence made the first winter shorter. We learned half our songs from them." },
-    { id: "h009", name: "The Adeyemi family", praise: "Their children taught our dog to swim, and their father showed us how to dig straight when the ground is wet.", openedAt: T("2026-11-17", "07:50") },
-    { id: "h010", name: "Ivo and Nina Petrov", praise: "Ivo reads a field better than any map. Nina has never let a visitor leave hungry.", openedAt: T("2026-11-14", "20:00") },
-    { id: "h011", name: "The Castellanos family", praise: "They come to every work day with a cart, a cousin and a joke.", openedAt: T("2026-11-17", "10:12") },
-    { id: "h012", name: "The Fraser family", praise: "Their goats got into our garden twice, and we have never laughed so hard." },
-    { id: "h013", name: "The Haugen family", praise: "They sing at every gathering, in tune or not, and the whole table joins in.", openedAt: T("2026-11-18", "21:05") },
-    { id: "h014", name: "Aunt Priya", praise: "Her embroidery hangs in half the homes we love.", wishItemId: byLabel("embroidered")?.id },
+    { id: "h001", name: "The Lindqvist family", praise: "Your old apple tree by the gate was the first welcome we ever had here. Every fall you leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
+    { id: "h002", name: "The Okafor family", praise: "You keep bees, and you taught us to stand still among them. Your honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47") },
+    { id: "h003", name: "Grandma Rosa", praise: "You planted the first orchard in this valley with your own hands, and you still know every tree by name.", openedAt: T("2026-11-14", "08:15") },
+    { id: "h004", name: "The Hollis family", praise: "You gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30") },
+    { id: "h005", name: "Mateo and Ines Duarte", praise: "You carried us through a hard winter with soup and plain good company.", openedAt: T("2026-11-16", "12:10") },
+    { id: "h006", name: "The Nakamura family", praise: "Your garden feeds half the street, and you never take the credit for it.", wishItemId: items.find((i) => i.role === "orchard" && i.label.includes("plum"))?.id },
+    { id: "h007", name: "Uncle Tomas", praise: "You built our first bench from a fallen oak, and you never asked for thanks.", wishItemId: byRole("gazebo")[0]?.id, openedAt: T("2026-11-16", "17:25") },
+    { id: "h008", name: "The Bergstrom sisters", praise: "Your laughter over the fence made the first winter shorter. We learned half our songs from you." },
+    { id: "h009", name: "The Adeyemi family", praise: "Your children taught our dog to swim, and you showed us how to dig straight when the ground is wet.", openedAt: T("2026-11-17", "07:50") },
+    { id: "h010", name: "Ivo and Nina Petrov", praise: "Ivo, you read a field better than any map. Nina, you have never let a visitor leave hungry.", openedAt: T("2026-11-14", "20:00") },
+    { id: "h011", name: "The Castellanos family", praise: "You come to every work day with a cart, a cousin and a joke.", openedAt: T("2026-11-17", "10:12") },
+    { id: "h012", name: "The Fraser family", praise: "Your goats got into our garden twice, and we have never laughed so hard." },
+    { id: "h013", name: "The Haugen family", praise: "You sing at every gathering, in tune or not, and the whole table joins in.", openedAt: T("2026-11-18", "21:05") },
+    { id: "h014", name: "Aunt Priya", praise: "Your embroidery hangs in half the homes we love.", wishItemId: byLabel("embroidered")?.id },
   ];
 
   const rowA = items.filter((i) => i.role === "fence-tree" && i.label.includes("north fence"))[0] ?? items.find((i) => i.role === "fence-tree");
