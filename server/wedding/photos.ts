@@ -139,6 +139,8 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
    */
   async function sweepAndCount(wid: string, docs: Docs): Promise<Record<keyof typeof SIDES, { photos: number; unattached: number; bytes: number }>> {
     const kept = new Set(photoIds(docs));
+    // Fix-S (S2): a photo kept before the server noted who sent it is the circle's when a guest's note carries it
+    const guests = new Set(docs.after.journal.filter((j) => j.by === "guest" && j.photo).map((j) => j.photo!.id));
     const metaPrefix = `weddings/${wid}/photometa-`;
     const photoPrefix = `weddings/${wid}/photo-`;
     const keys = await store.list(`weddings/${wid}/photo`);
@@ -162,7 +164,7 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
         await drop(wid, id);
         continue;
       }
-      const side = out[m?.circle ? "circle" : "partner"];
+      const side = out[m?.circle || guests.has(id) ? "circle" : "partner"];
       side.photos += 1;
       if (!attached) side.unattached += 1;
       side.bytes += typeof m?.bytes === "number" && m.bytes > 0 ? m.bytes : LIMITS.photoBytes;
@@ -195,9 +197,16 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
         if (n.unattached >= MAX_UNATTACHED || n.photos >= cap.photos || n.bytes + clean.body.length > cap.bytes) return "full";
         if (!bytes.take(addressOf(req), clean.body.length)) return "day-full";
         const id = nanoid(16);
-        await store.putBytes(photoKey(sess.wid, id), clean.body, clean.type);
         const meta: Meta = { gid: sess.gid, at: now(), w, h, bytes: clean.body.length, ...(circle ? { circle: true as const } : {}) };
-        await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
+        try {
+          await store.putBytes(photoKey(sess.wid, id), clean.body, clean.type);
+          await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
+        } catch (e) {
+          // nothing was kept, so nothing is spent of the address's day
+          bytes.give(addressOf(req), clean.body.length);
+          await drop(sess.wid, id);
+          throw e;
+        }
         return id;
       });
       if (answer === "full" || answer === "day-full") return fail(res, answer);

@@ -172,6 +172,8 @@ export function addressOf(req: Request): string {
 export interface ByteBudget {
   /** spend `bytes` for `who`; false (and nothing spent) when that would pass the budget for the window */
   take(who: string, bytes: number): boolean;
+  /** give back bytes taken for something that was not kept after all */
+  give(who: string, bytes: number): void;
 }
 
 /**
@@ -198,6 +200,17 @@ export function createByteBudget(cap: number, windowMs: number, now: () => numbe
       list.push({ t, n: bytes });
       spent.set(who, list);
       return true;
+    },
+    give(who, bytes) {
+      const list = spent.get(who);
+      if (!list) return;
+      // the newest spend of that size goes, as if it was never made
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].n === bytes) {
+          list.splice(i, 1);
+          return;
+        }
+      }
     },
   };
 }

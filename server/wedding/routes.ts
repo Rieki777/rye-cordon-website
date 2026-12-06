@@ -620,7 +620,13 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       if (!photoBytes.take(addressOf(req), clean.body.length)) return fail(res, "day-full");
 
       const id = nanoid(16);
-      await repo.putGround(sess.wid, id, clean.body, clean.type);
+      const giveBack = () => photoBytes.give(addressOf(req), clean.body.length);
+      try {
+        await repo.putGround(sess.wid, id, clean.body, clean.type);
+      } catch (e) {
+        giveBack();
+        throw e;
+      }
       const ctx = ctxNow();
       let old: string | undefined;
       let out;
@@ -632,10 +638,12 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         });
       } catch (e) {
         await repo.delGround(sess.wid, id);
+        giveBack();
         throw e;
       }
       if (!out) {
         await repo.delGround(sess.wid, id);
+        giveBack();
         throw new HttpError("closed");
       }
       if (old) await repo.delGround(sess.wid, old);

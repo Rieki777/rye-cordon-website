@@ -15,6 +15,7 @@ import type { Docs, Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { jpegOf } from "./imagefixtures";
 import type { LibraryClient } from "./library";
+import { createByteBudget } from "./limits";
 import { MAX_UNATTACHED, SIDES } from "./photos";
 import { CIRCLE_MAX_BYTES, DESIGN_MAX_BYTES, WeddingRepo } from "./repo";
 import { memoryStore, type WeddingStore } from "./store";
@@ -124,6 +125,23 @@ describe("QA2-03: the circle's photos never use the partners' room in the store"
     expect((await W.a.upload(W.sid)).status).toBe(200);
   });
 
+  it("S2: a photo kept before this change, on a guest's note, counts as the circle's, never the partners'", async () => {
+    S.clock = T0;
+    const W = await design(S.base);
+    // as live holds it today: a meta with no side noted, its photo on a guest's note
+    await S.store.putBytes(`weddings/${W.wid}/photo-oldguestpic01`, JPG, "image/jpeg");
+    await S.store.put(`weddings/${W.wid}/photometa-oldguestpic01`, JSON.stringify({ gid: "someone", at: S.clock, w: 800, h: 600, bytes: SIDES.partner.bytes }));
+    await S.handle.repo.mutate(W.wid, (cur) => ({
+      docs: { ...cur, after: { ...cur.after, journal: [{ id: "jold1", itemId: "x", name: "Pia", by: "guest" as const, guestId: "someone", text: "our tree", createdAt: "t", photo: { id: "oldguestpic01", w: 800, h: 600 } }] } },
+      touched: ["after"],
+      result: null,
+    }));
+    const g = new Browser(S.base);
+    const sidG = (await g.open(W.links.guest!)).body.sid as string;
+    expect(await g.upload(sidG)).toEqual({ status: 409, body: { error: "full" } });
+    expect((await W.a.upload(W.sid)).status).toBe(200);
+  });
+
   it("with the circle's photos not yet on a note all taken, the partners still send theirs", async () => {
     S.clock = T0;
     const W = await design(S.base);
@@ -154,6 +172,17 @@ describe("QA2-07: one address has a daily budget of photo and picture bytes", ()
     expect((await there.a.upload(there.sid)).status).toBe(200);
     S.clock = T0 + DAY + 1;
     expect((await one.a.upload(one.sid)).status).toBe(200);
+  });
+});
+
+describe("the byte budget gives back what was not kept", () => {
+  it("a spend given back is as if never made", () => {
+    const b = createByteBudget(10, DAY, () => T0);
+    expect(b.take("a", 6)).toBe(true);
+    expect(b.take("a", 6)).toBe(false);
+    b.give("a", 6);
+    expect(b.take("a", 6)).toBe(true);
+    expect(b.take("a", 6)).toBe(false);
   });
 });
 

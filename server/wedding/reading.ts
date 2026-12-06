@@ -334,13 +334,17 @@ export function mountReading(d: ReadingDeps) {
       if (billed && asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "address-limit");
       // counted at once, before anything is awaited, so two asks at the same moment cannot both slip under it
       if (billed) byAddress.set(ip, asksFrom(ip, day) + 1);
+      /** the address's slot back, when the ask came to nothing the address can be blamed for */
+      const giveBack = () => {
+        if (billed && addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
+      };
       inFlight.add(wid);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), READING_LIMITS.timeoutMs);
       try {
         if (!(await takeCall())) {
           // nothing was sent, so nothing is spent of this address's day
-          if (billed && addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
+          giveBack();
           return refuse(res, "site-limit");
         }
         // counted in the design before anything is sent, so a draft that is never kept still counts
@@ -356,7 +360,10 @@ export function mountReading(d: ReadingDeps) {
           next.v += 1;
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
         });
-        if (!counted?.result) return refuse(res, "changed");
+        if (!counted?.result) {
+          giveBack();
+          return refuse(res, "changed");
+        }
         let got = await writer.write(msg, input, undefined, stop.signal);
         let problems = got === null ? ["no reading came back"] : checkReading(got.text, input);
         if (problems.length) {
@@ -380,11 +387,15 @@ export function mountReading(d: ReadingDeps) {
           next.updatedAt = at;
           return { docs: { ...cur, plan: next }, touched: ["plan"], result: true };
         });
-        if (!out?.result) return refuse(res, "changed");
+        if (!out?.result) {
+          giveBack();
+          return refuse(res, "changed");
+        }
         res.json({ view: viewFor(out.docs, actor) });
       } catch (e) {
         // never the message: it is the SDK's, and says nothing we need
         console.error("[Reading] no reading:", e instanceof Anthropic.APIError ? `status ${e.status}` : stop.signal.aborted ? "timed out" : "no answer");
+        giveBack();
         if (!res.headersSent) refuse(res, "unavailable");
       } finally {
         clearTimeout(timer);
