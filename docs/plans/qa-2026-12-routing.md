@@ -8,9 +8,9 @@ Verdicts: **FIX** (a fix lane does it), **ASK** (Rye's call; the default in brac
 
 | Lane | Zone | Holds |
 |---|---|---|
-| Fix-S | `shared/wedding/apply.ts` (the circle's limits only), `shared/wedding/types.ts` (`LIMITS` only), `server/**` (not `server/copy.test.ts`), `package.json` and `pnpm-lock.yaml` | the server's limits, the reading's cap, unused doors, dependency bumps |
+| Fix-S | `shared/wedding/apply.ts` (the circle's limits only), `shared/wedding/types.ts` (`LIMITS` only), `server/**` (not `server/copy.test.ts`, `server/_core/vite.ts`, `server/_core/http.ts`, `server/storage.ts`), `package.json` and `pnpm-lock.yaml` | the server's limits, the reading's cap, unused doors, dependency bumps |
 | Fix-W1 | the app's words: `client/src/components/wedding/**` except `plan/**` and `map/**`, `client/src/pages/wedding/**`, `shared/wedding/**` copy and demo files (not `apply.ts`, `types.ts`, `steps.ts`, `view.ts`, `outline.ts`, `healing.ts`, `land.ts`), `server/wedding/copy.test.ts`, `server/wedding/lint.test.ts` | every QA-4 finding inside the app |
-| Fix-W2 | the main site: `client/src/pages/*.tsx` (not `pages/wedding`), `client/src/components/**` outside `wedding/`, `client/src/data/**`, `client/index.html`, `client/public/**`, `shared/pageMeta.ts`, `server/copy.test.ts` | QA-4 findings on the site's own pages, the Google Fonts dependency, and QA-1 and QA-3 findings on these files as they arrive |
+| Fix-W2 | the main site: `client/src/pages/*.tsx` (not `pages/wedding`), `client/src/components/**` outside `wedding/`, `client/src/data/**`, `client/index.html`, `client/public/**`, `shared/pageMeta.ts`, `server/copy.test.ts`, and from 2026-12-06 01:35 UTC `server/_core/vite.ts`, `server/_core/http.ts`, `server/storage.ts` | QA-4 findings on the site's own pages, the Google Fonts dependency, and QA-1 and QA-3 findings on these files as they arrive |
 | Lane 4 (not a QA lane) | `client/src/components/wedding/plan/**`, `client/src/components/wedding/map/**`, the shape and outline files, `scripts/e2e-tools.mjs`, `scripts/e2e-kit.mjs` | PR 64, PR 62, PR C. Words found in its files wait for it to land |
 
 Seam: Fix-S and PR 62 both change `shared/wedding/apply.ts` (Fix-S: the counts in `claim.add`, `journal.add`, `note.reply`, offers and rhymes; PR 62: R-21's refusal of a healing whole as a gift, in the same claim and offer steps). Fix-S lands first, with its hunks as small as it can make them; lane 4 rebases PR 62 onto it.
@@ -37,7 +37,7 @@ Seam: Fix-S and PR 62 both change `shared/wedding/apply.ts` (Fix-S: the counts i
 | Id | Sev | Finding | Verdict |
 |---|---|---|---|
 | QA4-01 | HIGH | /book says "Sent. Check your inbox" and nothing is sent | FIX, Fix-W2 (the words: the PDFs are right there; an honest failure). ASK whether he uses the newsletter list at all [default: keep the sign-up, true words] |
-| QA4-02 | HIGH | /journey dates the travel 2012 to 2014 "after serving", against his bio's 2014 homecoming | ASK [default: the card says 2014, matching the bio, and the Heart Collaborative card follows] → Fix-W2 |
+| QA4-02 | HIGH | /journey dates the travel 2012 to 2014 "after serving", against his bio's 2014 homecoming | R-26, the default: the card says 2014 and the Heart Collaborative card follows → Fix-W2 |
 | QA4-03 | MED | "Bringing 4 of dig the pond" | FIX, Fix-W1 |
 | QA4-04 | MED | footer Join and blog Subscribe fail silently | FIX, Fix-W2 |
 | QA4-05 | MED | "No signal just now. Your printed pages have everything you need." on every failure | FIX, Fix-W1 |
@@ -53,9 +53,25 @@ Seam: Fix-S and PR 62 both change `shared/wedding/apply.ts` (Fix-S: the counts i
 | QA4-18 | LOW | emoji left on the Media page's filters | ASK [default: they follow R-2 and go] → Fix-W2 |
 | Rye's choice | - | Hypha "proved"; founder wording; /anastasia's "not X but Y"; NeighbourGood spelling; the blog's food claim; health lines on his coaching pages; a price label in his own mail | ASK, listed for him; default: leave as they are |
 
+## QA-1, routes, links, pictures, share cards (0 high, 2 med, 9 low, 11 not measured)
+
+| Id | Sev | Finding | Verdict |
+|---|---|---|---|
+| QA1-01 | MED | `/Games` and any route typed with a capital: the server says 404 "Page not found" (tab title, chat preview, search) while the app draws the page | FIX, Fix-W2 (a 301 to the lower-case path for fixed segments, slugs left exact) |
+| QA1-02 | MED | pictures many times their box: a 754 KB icon at 40 px, 1 MB cards and backgrounds, 1 to 1.5 MB book spreads, a `-sm` version existing and unused | FIX, Fix-W2 |
+| QA1-03 | LOW | every blog post and both books share with the same village picture | FIX, Fix-W2 |
+| QA1-04 | LOW | sitemap misses `/speaking/one-sheet`; dates stale | FIX, Fix-W2 |
+| QA1-05 | LOW | an unknown shared design or settlement answers 200 with an indexable card | FIX, Fix-W2 (404 or at least noindex when the lookup finds nothing) |
+| QA1-06 | LOW | the sample wedding's stage is blank for 8 to 15 s with nothing saying so | FIX, Fix-W1 (`pages/wedding`), a marked waiting state that the e2e `ready()` already understands |
+| QA1-07 | LOW | four legacy pictures are WebP served as JPEG or PNG | FIX, Fix-W2 (`server/storage.ts` sends the true type) |
+| QA1-08 to 10 | LOW | long card titles; a mistyped book address reads as "not on the shelf yet"; two theme colours | FIX, Fix-W2 (the theme colour of `index.html` wins) |
+| QA1-11 | LOW | stored files ignore Range requests (the 3.2 MB PDF) | FIX, Fix-W2 |
+| passed on | - | `/inbox` has a canonical and no `noindex` | FIX, Fix-W2 |
+| passed on | - | `/health` names the store; `/api/reel` lists views and likes | NOT: nothing private (the counts are shown on the Media page) |
+| passed on | - | a blog card title "ONC: A New Coin for a New Society: A Solution for UBI…" against his no-UBI-claim rule | ASK [default: leave his archive as it is] |
+
 ## Not yet in
 
-- QA-1 (routes, links, assets, share cards): running. Unit 1 found every address with a head of its own and the same share picture on all but /speaking; no finding ranked yet.
 - QA-3 (accessibility and speed): running. Found so far: `scripts/a11y.mjs` checks WCAG 2.1 only, drops moderate and minor, and covers no keyboard, no target size, no zoom, no print view.
 - Wave B (QA-5 to 7): waits for PR 64, PR 62 and PR C.
 
