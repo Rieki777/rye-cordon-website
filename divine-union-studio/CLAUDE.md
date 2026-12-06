@@ -13,8 +13,9 @@ import anything from outside it.
 
 ## Read first
 
-- `docs/HANDOFF.md`: where the build stands and what to do next. It is
-  dated; check `git log` for anything newer.
+- The Studio Map and `git log`: where the build stands and what waits on
+  Rye (see Human handoff below; `docs/HANDOFF.md` says how to start and
+  end a session).
 - `PLAN.md`: the spec. Stations, contract, build order, acceptance tests.
 - `docs/contract.md`: the `brief.json` schema every station obeys, and
   (M1) the `order/1` contract (`orders/{orderId}/order.json`, zod in
@@ -96,7 +97,7 @@ app/             wiring: inbound routing, commands, worker loops, main.ts
 scripts/         brief-validate, brain-dry, canon-merge, smoke
 drizzle/         generated migrations (pnpm db:generate)
 prompts/         story-brain.md, lessons.md, community.md, shoot-sheet.md, analytics.md
-docs/            contract.md, BUILD.md, HANDOFF.md
+docs/            contract.md, BUILD.md, HANDOFF.md (how to start and end a session), studio-map.html
 docs/lanes/      one folder per lane: its bible (Divine Union: canon, voice,
                  what-works, kayfabe, real-offers, story-brain)
 docs/plans/      decisions and implementation plans (writing-plans output)
@@ -147,6 +148,11 @@ pnpm look:swap <C|D|E> [--dry-run]  put Rye's chosen Divine Union look into
                       docs/lanes/divine-union/launch/look-swap.md)
 pnpm otio:validate <folder|file.otio>  read an unzipped Resolve bundle's .otio
                       files with the real opentimelineio (needs uvx; dev only)
+pnpm drop:file <link> <du|civics> "<brief>" <file...> [--dry-run]  a drop from
+                      the laptop through the drop page's own API (big files,
+                      test runs). The link is a one-time /drop link
+pnpm map:commands [--check]  write shared/command-list.ts into the Studio
+                      Map's page (then republish the map)
 pnpm blender:schema   write modal/blender_kit/scene.schema.json from the Blender
                       station's zod spec (after any change to stations/19-blender/spec.ts)
 pnpm modal:deploy:blender  deploy the Blender station's Modal app (modal CLI with
@@ -347,8 +353,10 @@ wait/test/building/next/live/later, `area`, `title`, `detail`, `commit`,
 `updated`). At session start, read `waiting` for Rye's ticks. When work
 lands or something new waits on Rye, update the rows with the ArtifactData
 tool (pin each write with `if_version`) in the same session. Names of keys
-only, never values. If a command changes, update `COMMANDS` in the page and
-republish.
+only, never values. If a command changes, edit `shared/command-list.ts`
+(the one list behind the bot's `/help all` and the map's Commands section),
+run `pnpm map:commands`, and republish the map; a unit test fails while
+they differ. `/map` in Telegram gives the link and live counts.
 
 ## Writing style for anything Rye sees
 

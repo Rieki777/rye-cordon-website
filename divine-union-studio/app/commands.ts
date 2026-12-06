@@ -1,19 +1,15 @@
-import { and, count, eq, gt } from "drizzle-orm";
-import { spentTodayUsd } from "../shared/ledger.ts";
-import { outboxWaiting } from "../shared/outbox.ts";
-import { versionOf } from "../shared/version.ts";
-import { DEFAULT_DRAIN_SECONDS } from "./lifecycle.ts";
+import { eq } from "drizzle-orm";
 import type { Config } from "../shared/config.ts";
 import { canonWithStatus, decideCanon, addCanonItems, type CanonType } from "../shared/canon.ts";
 import { runChecks } from "../shared/checks.ts";
-import { CANON_TYPES, jobs, orders, uploads } from "../shared/db/schema.ts";
+import { CANON_TYPES, orders, uploads } from "../shared/db/schema.ts";
 import { reviewStats } from "../shared/feedback.ts";
 import { clipCode, parseCode } from "../shared/ids.ts";
 import { prioritize } from "../shared/jobs.ts";
-import { LANES, laneFromText, laneLabel, laneOf, mergedNote, parseLaneArg, seriesTags, type LaneId } from "../shared/lanes.ts";
+import { LANES, laneFromText, laneOf, mergedNote, parseLaneArg, seriesTags, type LaneId } from "../shared/lanes.ts";
 import { ACTIVE_LESSONS, ALL_STAGES, dropLesson, lessonText, lessonsFor, waitingLessons } from "../shared/lessons.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
-import { clipsOf, findUploadByAck, findUploadBySeq, recentUploads, type UploadRow } from "../shared/repo.ts";
+import { findUploadByAck, findUploadBySeq, type UploadRow } from "../shared/repo.ts";
 import { killUpload, retryUpload, type Stage } from "../shared/status.ts";
 import { captureHint, type Inbound } from "../stations/01-capture/telegram.ts";
 import { ingestIdea } from "../stations/01-capture/ingest.ts";
@@ -35,6 +31,8 @@ import { bedCommand, bedsCommand } from "./bed-commands.ts";
 import { resolve } from "./resolve-jobs.ts";
 import { blender } from "./blender-jobs.ts";
 import { bibleFileName, laneBible } from "../shared/lane-bible.ts";
+import { TELEGRAM_GROUPS } from "../shared/command-list.ts";
+import { mapCommand } from "./map-command.ts";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -86,49 +84,17 @@ export const GUIDE_TEXT = [
   "Then /drop.",
 ].join("\n");
 
-/** /help all: every command. */
+/**
+ * /help all: every command, in the Studio Map's groups (shared/command-list.ts,
+ * the one list behind both). The laptop's commands are on the map only.
+ */
 export function helpText(config: Config): string {
+  const groups = TELEGRAM_GROUPS.map((g) => [g.group.toUpperCase(), ...g.lines.map((l) => `${l.cmd}  ${l.text}`)].join("\n"));
   return [
     `Send video, voice notes, or text. ${captureHint(config)}`,
-    "/guide  the shoot guide: light, phone settings, mic, room tone",
-    "/status  the last 10 uploads",
-    "/rush 42  send #42's review cards now",
-    "/reel  send every waiting card now, without waiting for Saturday",
-    "/kill 42  stop #42 and drop it",
-    "/retry 42  re-run #42 from where it failed. /retry order 14 and /retry piece 14 2 do the same for an order or one piece",
-    "/idea <text>  save a standalone idea",
-    "/canon  list the canon inbox. /canon <text> adds one; /canon approve 3, /canon reject 3",
-    "/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh",
-    "/stats  how your last 30 first calls went, and how well the story brain guessed them",
-    "/lessons civics, /stats civics, /lessons refresh civics  the same for one lane",
     `Lanes: ${LANES.map((l) => `#${l.tags[0]} ${l.label}`).join(", ")}; ${SERIES_LINE}. Put one in a caption or note.`,
-    "/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget",
-    "/costs  this month's spend, top providers and the biggest items",
-    "/check  test every outside service live, plus a test render (a few cents)",
-    "/backup  back up the database to R2 now (it also runs every night at 3:30)",
-    "/feedback <text>  a note on anything: taste becomes a lesson, process and bugs go on /backlog",
-    "/reply <comment>  paste a Divine Union comment: who it goes to, and a reply to paste",
-    "/lesson 3  why the story brain follows lesson 3: its reviews, notes and history",
-    "/forget 3  drop lesson 3",
-    "/backlog  your process and bug notes, open and planned. /backlog done 3",
-    "/recipes  the recipe each station runs now",
-    "/trial transcribe whisper  try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3",
-    "/trials  the trials and their scores",
-    "/drop  a link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the lane. /drop logout-all signs every device out",
-    "/review  a link to the review room. /review 14 opens order 14",
-    "/orders  your last 10 orders. /order 14 shows one; /costs order 14 its spend beside the estimate",
-    "/decide  open decisions as buttons, 5 at a time. /decisions lists open ones and recent answers",
-    "/today  what to post today: zips, captions and a Mark posted button (it also comes every morning)",
-    "/posted 14-2 <link>  add the link to a post you marked without one",
-    "/resolve 14-2  a link to piece 14-2 as a DaVinci Resolve bundle, to finish by hand. Send the finished video back with #final 14-2",
-    "/bible du  the lane's live bible as one file, to paste into any other session. /bible civics for Regen Civics",
-    "/blender du <brief>  a 3D insert (a halo, an 11,111 counter, a made-up product on velvet): a preview still first, then Render it. 4k and 8s change size and length",
-    "/posting  which lanes post. /posting du on, /posting du off",
-    "/bio du tiktok <bio>  check an account's bio against the tell. /bio civics <bio> for a Regen Civics bio",
-    "/beds sheet du  10 Suno prompts for music beds. Send each file back with #bed #du, its moods and your plan (pro)",
-    "/beds civics  a lane's music beds. /bed fav 12, /bed off 12, /bed tier 12 pro",
-    "/numbers  each lane's posts and YouTube numbers (it also comes Sunday mornings). /numbers civics for one lane",
-  ].join("\n");
+    ...groups,
+  ].join("\n\n");
 }
 
 /**
@@ -147,73 +113,29 @@ async function check(ctx: Ctx): Promise<void> {
 }
 
 /** The code in the args ("42", "#42"), else the upload whose ack was replied to. */
-async function target(ctx: Ctx, c: Command, allowLatest: boolean): Promise<UploadRow | null> {
+async function target(ctx: Ctx, c: Command): Promise<UploadRow | null> {
   const { db } = ctx.deps;
   const code = parseCode(c.args.split(/\s+/)[0] ?? "");
   if (code) return findUploadBySeq(db, code.seq);
   if (c.replyTo !== null) return findUploadByAck(db, c.replyTo);
-  if (allowLatest) return (await recentUploads(db, 1))[0] ?? null;
   return null;
 }
 
 const stageLabel = (stage: string | null): string => STAGE_LABEL[stage as Stage] ?? String(stage);
 
 /**
- * M11: whether a deploy now would cut anything short, across every service
- * (the jobs table, not this process): the jobs running on a live lease. A
- * deploy waits up to the drain window for them, then hands them back.
+ * /rush 42: a video sent straight to the bot gets its cards now, not
+ * Saturday. /rush alone sends every waiting card (it took over /reel,
+ * 2026-12-05: one command for "now, not Saturday").
  */
-async function deployLines(ctx: Ctx): Promise<string[]> {
-  const { db } = ctx.deps;
-  const running = await db
-    .select({ kind: jobs.kind, n: count() })
-    .from(jobs)
-    .where(and(eq(jobs.status, "running"), gt(jobs.leaseUntil, new Date())))
-    .groupBy(jobs.kind);
-  const total = running.reduce((n, r) => n + r.n, 0);
-  const waiting = await outboxWaiting(db);
-  const out: string[] = [];
-  if (total === 0) out.push("Safe to deploy: nothing running.");
-  else {
-    const kinds = running.sort((a, b) => b.n - a.n).map((r) => (r.n > 1 ? `${r.kind} x${r.n}` : r.kind)).join(", ");
-    out.push(`Not safe to deploy yet: ${total} running (${kinds}). A deploy now waits up to ${Math.round(DEFAULT_DRAIN_SECONDS / 60)} minutes for them, then hands the rest back.`);
-  }
-  // LOW: the build and role, for Rye (public /health no longer says them).
-  const v = versionOf();
-  out.push(`Build ${v.label}${ctx.deps.config.role === "all" ? "" : `, role ${ctx.deps.config.role}`}.`);
-  if (waiting) out.push(`${waiting} message${waiting === 1 ? "" : "s"} to you waiting to send again (Telegram refused them).`);
-  return out;
-}
-
-async function status(ctx: Ctx): Promise<void> {
-  const { db, config, messenger } = ctx.deps;
-  const rows = await recentUploads(db, 10);
-  const lines = await Promise.all(
-    rows.map(async (u) => {
-      const states = (await clipsOf(db, u.sourceId)).map((c) => c.state);
-      const counts = [...new Set(states)].map((s) => `${states.filter((x) => x === s).length} ${s.replace("_", " ")}`);
-      const what = u.kind === "idea" ? "idea" : (u.mime.split("/")[0] ?? "file");
-      const failed = u.status === "failed" ? ` at ${stageLabel(u.failedStage)} (/retry ${u.seq})` : "";
-      const lane = laneOf(u.lane);
-      const where = lane.id !== config.defaultLane || u.series ? ` (${laneLabel({ lane: lane.id, series: u.series })})` : "";
-      return `#${u.seq} ${what}${where}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`;
-    }),
-  );
-  const spent = await spentTodayUsd(db, config.timezone);
-  await messenger.send(
-    [
-      rows.length ? "Last 10 uploads:" : "No uploads yet.",
-      ...lines,
-      `Claude today: $${spent.toFixed(2)} of $${config.dailyClaudeBudgetUsd.toFixed(2)}`,
-      ...(await deployLines(ctx)),
-    ].join("\n"),
-  );
-}
-
 async function rush(ctx: Ctx, c: Command): Promise<void> {
   const { db, messenger } = ctx.deps;
-  const up = await target(ctx, c, true);
-  if (!up) return void (await messenger.send("Nothing to rush yet."));
+  if (!c.args.trim() && c.replyTo === null) {
+    await saturdayBatch(ctx.deps);
+    return;
+  }
+  const up = await target(ctx, c);
+  if (!up) return void (await messenger.send("Which one? /rush 42, or /rush alone for every waiting card."));
   await db.update(uploads).set({ rush: true }).where(eq(uploads.sourceId, up.sourceId));
   // Its waiting jobs go to the front of the line.
   await prioritize(db, up.sourceId, 1);
@@ -231,7 +153,7 @@ async function kill(ctx: Ctx, c: Command): Promise<void> {
   if (code && code.n !== null) {
     return void (await messenger.send(`/kill stops a whole upload. To drop just ${clipCode(code.seq, code.n)}, tap Kill on its card.`));
   }
-  const up = await target(ctx, c, false);
+  const up = await target(ctx, c);
   if (!up) return void (await messenger.send("Which one? /kill 42, or reply /kill to its message."));
   // Kill first, then abort: the aborted run then finds the upload killed and stays quiet.
   const killed = await killUpload(db, up.sourceId);
@@ -243,7 +165,7 @@ async function retry(ctx: Ctx, c: Command): Promise<void> {
   const { db, messenger } = ctx.deps;
   // QA B3: /retry order 14 and /retry piece 14 2 (app/order-commands.ts).
   if (/^\s*(order|piece)\b/i.test(c.args)) return retryOrderCommand(ctx, c.args);
-  const up = await target(ctx, c, false);
+  const up = await target(ctx, c);
   if (!up) return void (await messenger.send("Which one? /retry 42, /retry order 14, or /retry piece 14 2"));
   if (up.status !== "failed") return void (await messenger.send(`#${up.seq} is ${up.status}, not failed.`));
   await retryUpload(db, up.sourceId);
@@ -442,13 +364,18 @@ async function numbersCommand(ctx: Ctx, args: string): Promise<void> {
 
 export async function runCommand(ctx: Ctx, c: Command): Promise<void> {
   switch (c.name) {
+    // 2026-12-05: /status went into /orders and /reel into /rush. The old
+    // names still work, with a line that says where they went.
     case "status":
-      return status(ctx);
+      return ordersCommand(ctx, "/status is part of /orders now.");
     case "rush":
       return rush(ctx, c);
     case "reel":
+      await ctx.deps.messenger.send("/reel is /rush now: /rush alone sends every waiting card.");
       await saturdayBatch(ctx.deps);
       return;
+    case "map":
+      return mapCommand(ctx);
     case "kill":
       return kill(ctx, c);
     case "retry":

@@ -110,8 +110,8 @@ test("/costs on a month with nothing spent", async () => {
 test("the help text lists /budget and /costs", async () => {
   t = await makeTestApp();
   const help = helpText(t.config).split("\n");
-  expect(help).toContain("/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget");
-  expect(help).toContain("/costs  this month's spend, top providers and the biggest items");
+  expect(help).toContain("/budget  this month's spend by show. /budget civics 200 sets a show's monthly budget");
+  expect(help).toContain("/costs  this month's spend, top providers and the biggest items. /costs order 14 for one order");
 });
 
 test("at 80% of a lane's budget Rye is warned once a month", async () => {

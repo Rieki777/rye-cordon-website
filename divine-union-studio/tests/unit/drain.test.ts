@@ -1,6 +1,6 @@
 // M11: a deploy mid-run. Every kind's run is in ctx.inflight, so shutdown
 // waits out the drain window, then stops what is left; each hands its job
-// back without counting the attempt. /status says whether a deploy now is safe.
+// back without counting the attempt. /map says whether a deploy now is safe.
 import { eq } from "drizzle-orm";
 import { afterEach, expect, test } from "vitest";
 import { drainAndRelease } from "../../app/build.ts";
@@ -59,13 +59,13 @@ test("the grace is the drain window less 30 s: 570 s by default, never under 30 
   expect(shutdownGraceMs({ RAILWAY_DEPLOYMENT_DRAINING_SECONDS: "20" })).toBe(30_000);
 });
 
-test("/status says whether a deploy now would cut anything short, across every service", async () => {
+test("/map says whether a deploy now would cut anything short, across every service", async () => {
   t = await makeTestApp();
-  await t!.app.handle(command("status"));
+  await t!.app.handle(command("map"));
   expect(t!.messenger.texts().at(-1)).toContain("Safe to deploy: nothing running.");
   for (const s of ["A", "B"]) await enqueue(t!.db, { kind: "render_variant", subject: s, idempotencyKey: `rv:${s}` });
   await enqueue(t!.db, { kind: "mezz", subject: "M", idempotencyKey: "mezz:M" });
   for (let i = 0; i < 3; i++) await claim(t!.db, { kinds: ["render_variant", "mezz"], leaseMs: 60_000 });
-  await t!.app.handle(command("status"));
+  await t!.app.handle(command("map"));
   expect(t!.messenger.texts().at(-1)).toContain("Not safe to deploy yet: 3 running (render_variant x2, mezz). A deploy now waits up to 10 minutes for them, then hands the rest back.");
 });

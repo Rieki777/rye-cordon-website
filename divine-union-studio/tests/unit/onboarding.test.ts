@@ -5,6 +5,7 @@
 // shoot guide in one message.
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { GUIDE_TEXT, SHORT_HELP, helpText, startText } from "../../app/commands.ts";
+import { TELEGRAM_GROUPS } from "../../shared/command-list.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { command } from "../helpers/events.ts";
 
@@ -28,7 +29,13 @@ test("/help all lists every command", async () => {
   await t.app.handle(command("help", "all"));
   const text = t.messenger.texts().at(-1)!;
   expect(text).toBe(helpText(t.config));
-  for (const c of ["/status", "/budget", "/costs", "/lessons", "/trial", "/guide", "/check"]) expect([c, text.includes(c)]).toEqual([c, true]);
+  for (const c of ["/map", "/orders", "/rush", "/budget", "/costs", "/lessons", "/trial", "/guide", "/check"]) expect([c, text.includes(c)]).toEqual([c, true]);
+  // One list behind it and the map: the groups in order, every Telegram command, nothing from the laptop.
+  for (const g of TELEGRAM_GROUPS) expect(text).toContain(`${g.group.toUpperCase()}\n${g.lines.map((l) => `${l.cmd}  ${l.text}`).join("\n")}`);
+  expect(text).not.toContain("pnpm");
+  for (const gone of ["/status ", "/reel "]) expect(text).not.toContain(gone);
+  // One Telegram message holds 4,096 characters.
+  expect(text.length).toBeLessThan(4096);
 });
 
 test("/start welcomes him with the five, the Home Screen, the cost, and lanes", async () => {

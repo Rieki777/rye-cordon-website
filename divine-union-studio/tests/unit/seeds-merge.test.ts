@@ -130,8 +130,9 @@ test("the help text names no SEEDS lane: Regen Civics carries the ship and the p
   const help = helpText(testConfig());
   expect(help).not.toMatch(/seeds/i);
   expect(help).toContain("Lanes: #du Divine Union, #civics Regen Civics; #ship ReGen Ship, #priestess Priestess and #amora Amora on Regen Civics.");
-  expect(help).toContain("/lessons civics, /stats civics, /lessons refresh civics  the same for one lane");
-  expect(help).toContain("/budget  this month's spend by lane. /budget civics 200 sets a lane's monthly budget");
+  expect(help).toContain("/lessons civics for one show");
+  expect(help).toContain("/stats civics for one show");
+  expect(help).toContain("/budget civics 200 sets a show's monthly budget");
 });
 
 test("Divine Union stays fully separate: no merged name or series reaches it", () => {

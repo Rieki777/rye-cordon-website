@@ -83,6 +83,16 @@ async function zipLinkOf(deps: Pick<HandpostDeps, "db" | "blobs">, row: PackageR
   return null;
 }
 
+/** Today's list as two numbers, for /map: still to post, and posted. Unlike loadToday it queues no zip and signs no link. */
+export async function todayCounts(deps: Pick<HandpostDeps, "db" | "config">, now: Date): Promise<{ toPost: number; posted: number }> {
+  const day = dayOf(now, deps.config.posting.timeZone);
+  const all = await approvedPackages(deps.db, new Date(day.start.getTime() - LOOKBACK_DAYS * 24 * 3_600_000));
+  const selected = selectToday(all, day, await postingStates(deps.db));
+  const posted = await postsOfPackages(deps.db, selected.packages.map((p) => p.id));
+  const done = selected.packages.filter((p) => posted.has(p.id)).length;
+  return { toPost: selected.packages.length - done, posted: done };
+}
+
 /** Today's list as it stands: lanes that are on, each item's post, zip link and (Divine Union) checklist. */
 export async function loadToday(deps: HandpostDeps, now: Date): Promise<TodayView> {
   const timeZone = deps.config.posting.timeZone;

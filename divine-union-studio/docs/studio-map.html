@@ -380,67 +380,66 @@ footer { color: var(--muted); font-size: 0.82rem; }
 <script>
 (function () {
   "use strict";
+  // COMMANDS:start (pnpm map:commands writes this block from shared/command-list.ts)
   var COMMANDS = [
     { g: "Send footage", items: [
-      ["/drop", "A link to the drop page: send 5 or 6 videos and a brief at once"],
-      ["/drop civics", "The drop page with a show picked"],
+      ["/drop", "A link to the drop page: send 5 or 6 videos and a brief at once. /drop civics picks the show; /drop logout-all signs every device out"],
       ["#du  #civics", "Put one in a caption or note to pick the show"],
-      ["/guide", "Shoot guide: light, phone settings, mic, room tone"],
-      ["/idea <text>", "Save a standalone idea"],
-      ["/status", "The last 10 uploads"],
-      ["/kill 42", "Stop #42 and drop it"],
-      ["/retry 42", "Re-run #42 from where it failed. /retry order 14, /retry piece 14 2"]
+      ["/guide", "The shoot guide: light, phone settings, mic, room tone"],
+      ["/idea \u003ctext>", "Save a standalone idea"]
     ]},
     { g: "Review", items: [
+      ["/map", "The Studio Map, with what's waiting on you and what's running right now"],
       ["/review", "A link to the review room. /review 14 opens order 14"],
-      ["/orders", "Your last 10 orders. /order 14 shows one"],
-      ["/rush 42", "Send #42's review cards now"],
-      ["/reel", "Send every waiting card now"]
+      ["/orders", "Your last 10 orders, and videos sent straight to the bot. /order 14 shows one"],
+      ["/retry order 14", "Pick order 14 up where it stopped. /retry piece 14 2 for one piece, /retry 42 for #42"],
+      ["/rush 42", "#42, a video sent straight to the bot: its cards now, not Saturday. /rush alone sends every waiting card"],
+      ["/kill 42", "Stop #42, a video sent straight to the bot, and drop it"]
     ]},
     { g: "Decide and teach", items: [
-      ["/decide", "Open decisions as buttons, 5 at a time"],
-      ["/decisions", "Open decisions and recent answers"],
-      ["/feedback <text>", "A note on anything. Taste becomes a lesson; process and bugs go on /backlog"],
-      ["/lessons", "What your reviews taught the Studio. /lessons civics for one show"],
-      ["/lesson 3", "Why the Studio follows lesson 3"],
-      ["/forget 3", "Drop lesson 3"],
-      ["/stats", "How your last 30 calls went, and how well the Studio guessed them"],
-      ["/canon", "The canon inbox. /canon approve 3, /canon reject 3"],
-      ["/bible du", "The show's live bible as one file, to paste into any other session"],
-      ["/backlog", "Your process and bug notes. /backlog done 3"]
+      ["/decide", "Open decisions as buttons, 5 at a time. /decisions lists open ones and recent answers"],
+      ["/feedback \u003ctext>", "A note on anything: taste becomes a lesson, process and bugs go on /backlog"],
+      ["/lessons", "What your reviews taught the Studio. /lessons civics for one show; /lessons drop 3, /lessons refresh"],
+      ["/lesson 3", "Why the Studio follows lesson 3: its reviews, notes and history. /forget 3 drops it"],
+      ["/stats", "How your last 30 first calls went, and how well the Studio guessed them. /stats civics for one show"],
+      ["/canon", "The canon inbox. /canon \u003ctext> adds one; /canon approve 3, /canon reject 3"],
+      ["/bible du", "The show's live bible as one file, to paste into any other session. /bible civics for Regen Civics"],
+      ["/backlog", "Your process and bug notes, open and planned. /backlog done 3"]
     ]},
     { g: "Post", items: [
-      ["/today", "What to post today, with zips, captions and Mark posted"],
-      ["/posted 14-2 <link>", "Add the link to a post you marked without one"],
-      ["/posting du on", "Turn a show's posting on or off"],
-      ["/bio du tiktok <bio>", "Check an account's bio against the tell"],
-      ["/reply <comment>", "Paste a Divine Union comment: who it goes to, and a reply"],
-      ["/numbers", "Each show's posts and YouTube numbers"]
+      ["/today", "What to post today: zips, captions and a Mark posted button (it also comes every morning)"],
+      ["/posted 14-2 \u003clink>", "Add the link to a post you marked without one"],
+      ["/posting", "Which shows post. /posting du on, /posting du off"],
+      ["/bio du tiktok \u003cbio>", "Check an account's bio against the tell. /bio civics \u003cbio> for Regen Civics"],
+      ["/reply \u003ccomment>", "Paste a Divine Union comment: who it goes to, and a reply to paste"],
+      ["/numbers", "Each show's posts and YouTube numbers (it also comes Sunday mornings). /numbers civics for one show"]
     ]},
     { g: "Finish and extras", items: [
-      ["/resolve 14-2", "Piece 14-2 as a DaVinci Resolve bundle"],
-      ["#final 14-2", "Caption on a finished video: replaces every vertical version. Add tiktok for one"],
-      ["/blender du <brief>", "A 3D insert: preview still first, then Render it. 4k and 8s change size and length"],
+      ["/resolve 14-2", "Piece 14-2 as a DaVinci Resolve bundle, to finish by hand"],
+      ["#final 14-2", "Caption on the finished video you send back: it replaces every vertical version. #final 14-2 tiktok for one"],
+      ["/blender du \u003cbrief>", "A 3D insert (a halo, an 11,111 counter, a made-up product on velvet): a preview still first, then Render it. 4k and 8s change size and length"],
       ["/beds sheet du", "10 Suno prompts for music beds"],
-      ["#bed #civics warm pro", "Caption on a Suno file: adds it as a bed"],
-      ["/beds civics", "A show's beds. /bed fav 12, /bed off 12, /bed tier 12 pro"]
+      ["#bed #du warm pro", "Caption on a Suno file: adds it as a bed, with its moods and your plan"],
+      ["/beds civics", "A show's music beds. /bed fav 12, /bed off 12, /bed tier 12 pro"]
     ]},
     { g: "Money and health", items: [
-      ["/budget", "This month's spend by show. /budget civics 200 sets a budget"],
-      ["/costs", "This month's spend and the biggest items. /costs order 14"],
-      ["/check", "Test every outside service live, plus a test render"],
-      ["/backup", "Back up the database now (it also runs nightly)"]
+      ["/budget", "This month's spend by show. /budget civics 200 sets a show's monthly budget"],
+      ["/costs", "This month's spend, top providers and the biggest items. /costs order 14 for one order"],
+      ["/check", "Test every outside service live, plus a test render (a few cents)"],
+      ["/backup", "Back up the database to R2 now (it also runs every night at 3:30)"]
     ]},
     { g: "Under the hood", items: [
       ["/recipes", "The recipe each station runs now"],
-      ["/trial transcribe whisper", "Try a new recipe in shadow and compare blind. /trial adopt 3"],
+      ["/trial transcribe whisper", "Try a new recipe in shadow; you compare both blind. /trial stop 3, /trial adopt 3"],
       ["/trials", "The trials and their scores"]
     ]},
     { g: "On the laptop", items: [
+      ["pnpm drop:file", "A drop from the laptop, for files too big for the phone: a /drop link, the show, a brief and the files"],
       ["pnpm youtube:auth civics", "One-time YouTube sign-in per channel"],
       ["pnpm look:swap C", "Put your chosen Divine Union look into its brand kit"]
     ]}
   ];
+  // COMMANDS:end
 
   var grid = document.getElementById("cmd-grid");
   var none = document.getElementById("cmd-none");

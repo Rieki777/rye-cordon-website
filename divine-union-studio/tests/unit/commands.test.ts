@@ -3,6 +3,7 @@ import { asc, eq } from "drizzle-orm";
 import { agentRuns, canonInbox, feedbackEvents, jobs, lessons, uploads } from "../../shared/db/schema.ts";
 import { getUpload } from "../../shared/repo.ts";
 import { SHORT_HELP, helpText } from "../../app/commands.ts";
+import { STUDIO_MAP_URL } from "../../app/map-command.ts";
 import { modelOutput } from "../helpers/builders.ts";
 import { command, video } from "../helpers/events.ts";
 import { success } from "../helpers/fake-agent.ts";
@@ -15,13 +16,41 @@ beforeEach(async () => {
 });
 afterEach(() => t.cleanup());
 
-test("/status lists recent uploads and today's Claude spend", async () => {
+test("/orders lists videos sent straight to the bot; /status still answers, as /orders", async () => {
   t.agent.enqueue(success(modelOutput(), 0.4));
   await t.app.handle(video());
   await t.app.drain();
   t.messenger.clear();
+  await t.app.handle(command("orders"));
+  expect(t.messenger.texts()).toEqual(["No orders yet. /drop sends the drop page link.\n\nSent straight to the bot:\n#1 video: cut, clips 1 drafted"]);
   await t.app.handle(command("status"));
-  expect(t.messenger.texts()).toEqual(["Last 10 uploads:\n#1 video: cut, clips 1 drafted\nClaude today: $0.40 of $10.00\nSafe to deploy: nothing running.\nBuild 0.1.0."]);
+  expect(t.messenger.texts().at(-1)).toBe("/status is part of /orders now.\nNo orders yet. /drop sends the drop page link.\n\nSent straight to the bot:\n#1 video: cut, clips 1 drafted");
+});
+
+test("/map gives the map's link, what waits on Rye, today's Claude spend and whether a deploy is safe", async () => {
+  t.agent.enqueue(success(modelOutput(), 0.4));
+  await t.app.handle(video());
+  await t.app.drain();
+  t.messenger.clear();
+  await t.app.handle(command("map"));
+  expect(t.messenger.texts()).toEqual([
+    [
+      `The Studio Map: ${STUDIO_MAP_URL}`,
+      "Tick things off there; the next session reads your ticks.",
+      "",
+      "Waiting on you now:",
+      "1 card from videos sent straight to the bot, waiting for Saturday: /rush",
+      "",
+      "Nothing running.",
+      "Claude today: $0.40 of $10.00.",
+      "Safe to deploy: nothing running.",
+      "Build 0.1.0.",
+    ].join("\n"),
+  ]);
+  await t.app.handle(command("rush"));
+  t.messenger.clear();
+  await t.app.handle(command("map"));
+  expect(t.messenger.texts()[0]).toContain("Nothing in the Studio is waiting on you right now.");
 });
 
 test("/retry re-runs a failed upload from its stage", async () => {
@@ -98,16 +127,16 @@ test("/check never holds up the next message", async () => {
   expect(t.messenger.texts()[1]).toMatch(/^Got it\. #1 /);
 });
 
-test("/reel sends every waiting card now", async () => {
+test("/rush alone sends every waiting card now; /reel still does, and says it's /rush now", async () => {
   t.agent.enqueue(success(modelOutput()));
   await t.app.handle(video());
   await t.app.drain();
   t.messenger.clear();
-  await t.app.handle(command("reel"));
+  await t.app.handle(command("rush"));
   expect(t.messenger.texts()[0]).toBe("Review reel. One card per clip: Approve, Redo, or Kill.");
   expect(t.messenger.cards()).toHaveLength(1);
   await t.app.handle(command("reel"));
-  expect(t.messenger.texts().at(-1)).toBe("Review reel: no cards waiting.");
+  expect(t.messenger.texts().slice(-2)).toEqual(["/reel is /rush now: /rush alone sends every waiting card.", "Review reel: no cards waiting."]);
 });
 
 test("/lessons lists what the story brain follows; /lessons drop retires any of them", async () => {
@@ -172,8 +201,8 @@ test("/stats: Rye's first call on the last 30 clips, and how often the story bra
 
 test("the help text lists /lessons and /stats", async () => {
   const help = helpText(t.config).split("\n");
-  expect(help).toContain("/lessons  what your reviews taught the story brain. /lessons drop 3, /lessons refresh");
-  expect(help).toContain("/stats  how your last 30 first calls went, and how well the story brain guessed them");
+  expect(help).toContain("/lessons  what your reviews taught the Studio. /lessons civics for one show; /lessons drop 3, /lessons refresh");
+  expect(help).toContain("/stats  how your last 30 first calls went, and how well the Studio guessed them. /stats civics for one show");
 });
 
 test("the help text says /check also runs a test render", async () => {

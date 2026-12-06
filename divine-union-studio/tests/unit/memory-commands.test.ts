@@ -231,7 +231,6 @@ test("a broken sorter pauses: later notes are saved, not sent, so it fails and a
 
 test("the help text lists the memory commands", () => {
   const help = helpText(t.config).split("\n");
-  expect(help).toContain("/lesson 3  why the story brain follows lesson 3: its reviews, notes and history");
-  expect(help).toContain("/forget 3  drop lesson 3");
+  expect(help).toContain("/lesson 3  why the Studio follows lesson 3: its reviews, notes and history. /forget 3 drops it");
   expect(help).toContain("/backlog  your process and bug notes, open and planned. /backlog done 3");
 });

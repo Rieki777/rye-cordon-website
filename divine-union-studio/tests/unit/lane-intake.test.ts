@@ -87,8 +87,8 @@ test("the lane rides on the brief to the story brain and the review card", async
   await t.app.handle(button(clipButton?.data ?? ""));
   expect((await t.db.select().from(feedback)).map((f) => [f.verdict, f.lane])).toEqual([["approve", "regen-civics"]]);
   t.messenger.clear();
-  await t.app.handle(command("status"));
-  expect(t.messenger.texts()[0]?.split("\n")[1]).toBe("#1 video (Regen Civics: ReGen Ship): cut, clips 1 approved");
+  await t.app.handle(command("orders"));
+  expect(t.messenger.texts()[0]?.split("\n")[3]).toBe("#1 video (Regen Civics: ReGen Ship): cut, clips 1 approved");
 });
 
 test("when tags pick different lanes, the ack says which won and which was ignored", async () => {

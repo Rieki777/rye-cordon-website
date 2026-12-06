@@ -1,8 +1,10 @@
 // Orders in Telegram (M1 1.2): /orders, /order 14 and /costs order 14.
 // Short replies: lead with the fact.
-import { and, count, desc, eq, inArray, like, or } from "drizzle-orm";
-import { orderFiles, orderPlans, orders, pieces, spendLedger } from "../shared/db/schema.ts";
-import { laneOf } from "../shared/lanes.ts";
+import { and, count, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { clips, orderFiles, orderPlans, orders, pieces, spendLedger, uploads } from "../shared/db/schema.ts";
+import { laneLabel, laneOf } from "../shared/lanes.ts";
+import { STAGE_LABEL } from "../shared/notify.ts";
+import type { Stage } from "../shared/status.ts";
 import { budgetLaneLabel, providerLabel } from "../shared/ledger.ts";
 import { getOrder } from "../shared/orders.ts";
 import { EDIT_NOTE_WINDOW_MS, editNoteSince } from "../stations/10-plan/edit-note.ts";
@@ -37,15 +39,45 @@ async function planLine(ctx: Ctx, orderId: string, version: number): Promise<str
   return plan ? `plan v${version}${plan.madeBy === "rye" ? " (your edit)" : ""}, est. ${usd(plan.estUsd)}` : `plan v${version}`;
 }
 
-/** /orders: the last 10 orders, newest first. */
-export async function ordersCommand(ctx: Ctx): Promise<void> {
+/** How many uploads sent straight to the bot /orders lists. */
+export const LOOSE_UPLOADS_SHOWN = 5;
+
+/**
+ * Videos, voice notes and ideas sent straight to the bot (no order): the
+ * newest few, each with where it stands and its clips. "#42 video: cut,
+ * clips 3 drafted". This was /status until 2026-12-05.
+ */
+export async function looseUploadLines(ctx: Ctx, limit = LOOSE_UPLOADS_SHOWN): Promise<string[]> {
+  const { db, config } = ctx.deps;
+  const rows = await db.select().from(uploads).where(isNull(uploads.orderId)).orderBy(desc(uploads.createdAt)).limit(limit);
+  const lines: string[] = [];
+  for (const u of rows) {
+    const states = (await db.select({ state: clips.state }).from(clips).where(eq(clips.sourceId, u.sourceId))).map((c) => c.state);
+    const counts = [...new Set(states)].map((s) => `${states.filter((x) => x === s).length} ${s.replace("_", " ")}`);
+    const what = u.kind === "idea" ? "idea" : (u.mime.split("/")[0] ?? "file");
+    const failed = u.status === "failed" ? ` at ${STAGE_LABEL[u.failedStage as Stage] ?? String(u.failedStage)} (/retry ${u.seq})` : "";
+    const lane = laneOf(u.lane);
+    const where = lane.id !== config.defaultLane || u.series ? ` (${laneLabel({ lane: lane.id, series: u.series })})` : "";
+    lines.push(`#${u.seq} ${what}${where}: ${u.status}${failed}${counts.length ? `, clips ${counts.join(", ")}` : ""}`);
+  }
+  return lines;
+}
+
+/**
+ * /orders: the last 10 orders, newest first, then the newest videos sent
+ * straight to the bot (it took over /status on 2026-12-05). `note` leads the
+ * reply when Rye typed the old name.
+ */
+export async function ordersCommand(ctx: Ctx, note: string | null = null): Promise<void> {
   const rows = await ctx.deps.db.select().from(orders).orderBy(desc(orders.seq)).limit(10);
-  if (rows.length === 0) return void (await ctx.deps.messenger.send("No orders yet. /drop sends the drop page link."));
-  const lines = [];
+  const loose = await looseUploadLines(ctx);
+  const lines = note ? [note] : [];
+  if (rows.length === 0) lines.push("No orders yet. /drop sends the drop page link.");
   for (const o of rows) {
     const parts = [`${await videoCount(ctx, o.id)} videos`, await planLine(ctx, o.id, o.planVersion)].filter(Boolean);
     lines.push(`#${o.seq} ${words(o.status)} (${laneOf(o.lane).label}): ${parts.join(", ")}`);
   }
+  if (loose.length) lines.push("", "Sent straight to the bot:", ...loose);
   await ctx.deps.messenger.send(lines.join("\n"));
 }
 
