@@ -178,6 +178,7 @@ export function PersonView({ person, note, children }: { person: PersonFacts; no
             {CHARTS.gkProfile(p.lines[0].gk, p.lines[1].gk)}
             {note ? ` · ${note}` : ""}
           </p>
+          <p className="lv-hint">{CHARTS.profileWhat}</p>
         </div>
       </div>
 

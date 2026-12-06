@@ -584,7 +584,7 @@ function togetherFacts(you: Who, them: Who, ca: Chart, cb: Chart, a: PersonFacts
     } else {
       state = "open";
       kind = "open-both";
-      about = `${name}, ${cw.what}: open in both of you, even together. What comes in here comes from outside: guests, neighbours, the land itself. Notice it, and let it pass through.`;
+      about = `${name}, ${cw.what}: open in both of you, even together. What comes in here comes from outside: guests, neighbors, the land itself. Notice it, and let it pass through.`;
     }
     if (kind) findings.push({ key: `center-${c}`, kind, text: about });
     return { center: c, name, state, about };

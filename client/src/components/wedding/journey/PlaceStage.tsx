@@ -1175,7 +1175,7 @@ export default function PlaceStage() {
           />
           <Select
             label="Hardiness zone, if you know it"
-            hint={said(fromData.zone)}
+            hint={<>How cold the winters get, from 1, the coldest, to 13. Not sure is fine.{said(fromData.zone)}</>}
             value={land.zone ? String(land.zone) : ""}
             onChange={(e) => void act({ step: "land.set", zone: e.target.value ? Number(e.target.value) : null })}
             options={ZONES}
