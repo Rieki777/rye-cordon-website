@@ -61,12 +61,45 @@ const answerSchema = z.object({
     .optional(),
 });
 
-const questSchema = z.object({
+/**
+ * Fix-S (QA2-09): the link becomes an href in Rye's email and in his inbox, so
+ * only http and https are kept. A bare address ("mysite.org") gets https://; any
+ * other scheme (javascript:, data:) is refused (null); text that is no address
+ * at all is left out.
+ */
+export function questLink(raw: string | undefined): string | undefined | null {
+  const t = raw?.trim();
+  if (!t) return undefined;
+  const full = /^[a-z][a-z0-9+-]*:/i.test(t) ? t : `https://${t}`;
+  let u: URL;
+  try {
+    u = new URL(full);
+  } catch {
+    return undefined;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (!u.hostname.includes(".")) return undefined;
+  return u.href;
+}
+
+export const questSchema = z.object({
   path: z.enum(Object.keys(QUEST_PATHS) as [PathId, ...PathId[]]),
   name: z.string().trim().min(1).max(200),
   email: z.string().trim().email().max(320),
   place: z.string().trim().max(200).optional(),
-  link: z.string().trim().max(500).optional(),
+  link: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((v, ctx) => {
+      const link = questLink(v);
+      if (link === null) {
+        ctx.addIssue({ code: "custom", message: "a link is an http or https address" });
+        return z.NEVER;
+      }
+      return link;
+    }),
   answers: z.array(answerSchema).min(1).max(4),
   company: z.string().max(0).optional(), // honeypot: must stay empty
   startedAt: z.number().optional(),
