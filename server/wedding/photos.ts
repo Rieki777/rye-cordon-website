@@ -24,7 +24,7 @@ import express, { type Request, type RequestHandler, type Response, type Router 
 import { nanoid } from "nanoid";
 import { LIMITS, type Actor, type Docs } from "../../shared/wedding/types";
 import { acceptImage } from "./imagefile";
-import type { Limiter } from "./limits";
+import { addressOf, type ByteBudget, type Limiter } from "./limits";
 import type { Session } from "./session";
 import type { WeddingStore } from "./store";
 
@@ -33,12 +33,23 @@ export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const GRACE_MS = 10 * 60 * 1000;
 /** a photo not attached to any note by now is deleted */
 export const UNATTACHED_MS = 60 * 60 * 1000;
-/** per design: photos not yet on a note */
+/** per design and side (the partners, the circle): photos not yet on a note */
 export const MAX_UNATTACHED = 20;
+/**
+ * Fix-S (QA2-03, QA2-07): the partners and the circle each have their own room, so the circle can never fill the
+ * partners'. A photo the page sends is at most 1600 pixels on its long side; measured through the page's own
+ * shrinking (2026-12-05), such a photo comes to about 450 KB at 16:9 and about 650 KB at a phone's 4:3.
+ */
+export const SIDES = {
+  /** 300 photos on the partners' notes at about 650 KB each: a lifetime of photos of the land */
+  partner: { photos: LIMITS.photos + MAX_UNATTACHED, bytes: 200_000_000 },
+  /** the circle's 150 photos on notes, at about 500 KB each */
+  circle: { photos: LIMITS.circlePhotos + MAX_UNATTACHED, bytes: 80_000_000 },
+} as const;
 /** per design: every photo kept, attached or not */
-export const MAX_PHOTOS = LIMITS.photos + MAX_UNATTACHED;
-/** per design: the bytes of every photo kept, attached or not */
-export const MAX_PHOTO_BYTES = 300_000_000;
+export const MAX_PHOTOS = SIDES.partner.photos + SIDES.circle.photos;
+/** per design: the bytes of every photo kept, attached or not (was 300 MB, shared) */
+export const MAX_PHOTO_BYTES = SIDES.partner.bytes + SIDES.circle.bytes;
 
 const photoKey = (wid: string, id: string) => `weddings/${wid}/photo-${id}`;
 const metaKey = (wid: string, id: string) => `weddings/${wid}/photometa-${id}`;
@@ -51,15 +62,19 @@ interface Meta {
   h: number;
   /** absent on a photo kept before the server counted bytes: counted as the largest a photo may be */
   bytes?: number;
+  /** Fix-S: sent by a household or a guest; absent for a partner's photo (and for photos kept before this was noted) */
+  circle?: true;
 }
 
-type Code = "bad" | "full" | "not-allowed" | "not-found" | "slow-down";
+type Code = "bad" | "full" | "not-allowed" | "not-found" | "slow-down" | "day-full";
 
 export interface PhotoDeps {
   router: Router;
   store: WeddingStore;
   now: () => number;
   limiter: Limiter;
+  /** Fix-S (QA2-07): photo and ground picture bytes per address and day, shared with /image */
+  bytes: ByteBudget;
   route: (fn: (req: Request, res: Response) => Promise<void>) => RequestHandler;
   fail: (res: Response, code: Code) => void;
   auth: (req: Request) => Promise<{ sess: Session; docs: Docs; actor: Actor }>;
@@ -94,7 +109,7 @@ export interface PhotoHandle {
 }
 
 export function mountPhotos(d: PhotoDeps): PhotoHandle {
-  const { router, store, now, limiter, route, fail, auth } = d;
+  const { router, store, now, limiter, bytes, route, fail, auth } = d;
 
   const drop = async (wid: string, id: string) => {
     try {
@@ -122,14 +137,16 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
    * Sweep what should go (photos nobody attached within the hour, a photo or
    * a note of one whose partner file is missing) and count what stays.
    */
-  async function sweepAndCount(wid: string, docs: Docs): Promise<{ photos: number; unattached: number; bytes: number }> {
+  async function sweepAndCount(wid: string, docs: Docs): Promise<Record<keyof typeof SIDES, { photos: number; unattached: number; bytes: number }>> {
     const kept = new Set(photoIds(docs));
+    // Fix-S (S2): a photo kept before the server noted who sent it is the circle's when a guest's note carries it
+    const guests = new Set(docs.after.journal.filter((j) => j.by === "guest" && j.photo).map((j) => j.photo!.id));
     const metaPrefix = `weddings/${wid}/photometa-`;
     const photoPrefix = `weddings/${wid}/photo-`;
     const keys = await store.list(`weddings/${wid}/photo`);
     const photos = new Set(keys.filter((k) => k.startsWith(photoPrefix)).map((k) => k.slice(photoPrefix.length)));
     const metas = new Set(keys.filter((k) => k.startsWith(metaPrefix)).map((k) => k.slice(metaPrefix.length)));
-    const out = { photos: 0, unattached: 0, bytes: 0 };
+    const out = { partner: { photos: 0, unattached: 0, bytes: 0 }, circle: { photos: 0, unattached: 0, bytes: 0 } };
     for (const id of Array.from(new Set([...Array.from(photos), ...Array.from(metas)]))) {
       let m: Meta | null = null;
       if (metas.has(id)) {
@@ -147,9 +164,10 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
         await drop(wid, id);
         continue;
       }
-      out.photos += 1;
-      if (!attached) out.unattached += 1;
-      out.bytes += typeof m?.bytes === "number" && m.bytes > 0 ? m.bytes : LIMITS.photoBytes;
+      const side = out[m?.circle || guests.has(id) ? "circle" : "partner"];
+      side.photos += 1;
+      if (!attached) side.unattached += 1;
+      side.bytes += typeof m?.bytes === "number" && m.bytes > 0 ? m.bytes : LIMITS.photoBytes;
     }
     return out;
   }
@@ -173,15 +191,25 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
       const clean = acceptImage(raw, { w, h }, LIMITS.imagePx);
       if (!clean) return fail(res, "bad");
       const answer = await serial(sess.wid, async () => {
-        const n = await sweepAndCount(sess.wid, docs);
-        if (n.unattached >= MAX_UNATTACHED || n.photos >= MAX_PHOTOS || n.bytes + clean.body.length > MAX_PHOTO_BYTES) return null;
+        const circle = actor.role !== "partner";
+        const n = (await sweepAndCount(sess.wid, docs))[circle ? "circle" : "partner"];
+        const cap = SIDES[circle ? "circle" : "partner"];
+        if (n.unattached >= MAX_UNATTACHED || n.photos >= cap.photos || n.bytes + clean.body.length > cap.bytes) return "full";
+        if (!bytes.take(addressOf(req), clean.body.length)) return "day-full";
         const id = nanoid(16);
-        await store.putBytes(photoKey(sess.wid, id), clean.body, clean.type);
-        const meta: Meta = { gid: sess.gid, at: now(), w, h, bytes: clean.body.length };
-        await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
+        const meta: Meta = { gid: sess.gid, at: now(), w, h, bytes: clean.body.length, ...(circle ? { circle: true as const } : {}) };
+        try {
+          await store.putBytes(photoKey(sess.wid, id), clean.body, clean.type);
+          await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
+        } catch (e) {
+          // nothing was kept, so nothing is spent of the address's day
+          bytes.give(addressOf(req), clean.body.length);
+          await drop(sess.wid, id);
+          throw e;
+        }
         return id;
       });
-      if (!answer) return fail(res, "full");
+      if (answer === "full" || answer === "day-full") return fail(res, answer);
       res.json({ id: answer, w, h });
     }),
   );

@@ -14,7 +14,7 @@
  * POST /api/inbox/:id/heard  marks a message as listened to.
  */
 
-import { secretBytes } from "./wedding/secret";
+import { ryeSecretBytes, verifyRyeToken } from "./wedding/secret";
 import {
   GetObjectCommand,
   ListObjectsV2Command,
@@ -22,7 +22,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import type { Express, Request, Response } from "express";
-import { jwtVerify, SignJWT } from "jose";
+import { SignJWT } from "jose";
 import { nanoid } from "nanoid";
 import type { Readable } from "stream";
 import { z } from "zod";
@@ -61,12 +61,33 @@ const answerSchema = z.object({
     .optional(),
 });
 
-const questSchema = z.object({
+/**
+ * Fix-S (QA2-09, S4): the link becomes an href in Rye's email and in his inbox,
+ * so only http and https are kept. A bare address ("mysite.org") gets https://.
+ * Anything else ("IG: @name", javascript:, data:) is left out and the message
+ * still goes: a recording is never refused for its link.
+ */
+export function questLink(raw: string | undefined): string | undefined {
+  const t = raw?.trim();
+  if (!t) return undefined;
+  const full = /^[a-z][a-z0-9+-]*:/i.test(t) ? t : `https://${t}`;
+  let u: URL;
+  try {
+    u = new URL(full);
+  } catch {
+    return undefined;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return undefined;
+  if (!u.hostname.includes(".")) return undefined;
+  return u.href;
+}
+
+export const questSchema = z.object({
   path: z.enum(Object.keys(QUEST_PATHS) as [PathId, ...PathId[]]),
   name: z.string().trim().min(1).max(200),
   email: z.string().trim().email().max(320),
   place: z.string().trim().max(200).optional(),
-  link: z.string().trim().max(500).optional(),
+  link: z.string().trim().max(500).optional().transform(questLink),
   answers: z.array(answerSchema).min(1).max(4),
   company: z.string().max(0).optional(), // honeypot: must stay empty
   startedAt: z.number().optional(),
@@ -129,7 +150,8 @@ const metaKey = (id: string) => `inbox/${id}/meta.json`;
 /* ---------------- auth for Rye's inbox ---------------- */
 
 // the one signing secret of the site: it refuses to run in production without a real one
-const secret = () => secretBytes();
+// Fix-S (QA2-08): Rye's own secret when it is set, JWT_SECRET until then
+const secret = () => ryeSecretBytes();
 
 export async function makeInboxToken(days = INBOX_DAYS) {
   return new SignJWT({ scope: "inbox" })
@@ -142,7 +164,7 @@ export async function makeInboxToken(days = INBOX_DAYS) {
 async function isInboxToken(token: string | undefined) {
   if (!token) return false;
   try {
-    const { payload } = await jwtVerify(token, secret());
+    const payload = await verifyRyeToken(token);
     return payload.scope === "inbox";
   } catch {
     return false;

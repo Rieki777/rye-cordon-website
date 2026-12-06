@@ -232,8 +232,8 @@ export interface LibraryRouteDeps {
   designOf: (req: Request) => Promise<string>;
   route: (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: () => void) => void;
   fail: (res: Response, code: "bad" | "slow-down") => void;
-  /** count one hit for this design; true when over the limit */
-  over: (designId: string) => boolean;
+  /** count one hit for this design and the caller's address (Fix-S, QA2-06); true when over a limit */
+  over: (designId: string, req: Request) => boolean;
 }
 
 const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
@@ -258,7 +258,7 @@ export function addLibraryRoutes(router: Router, d: LibraryRouteDeps): void {
         if (!l || !/^[1-9]$/.test(l)) return d.fail(res, "bad");
         layer = Number(l) as Layer;
       }
-      if (d.over(design)) return d.fail(res, "slow-down");
+      if (d.over(design, req)) return d.fail(res, "slow-down");
       answer(res, await d.library.search(q, layer));
     }),
   );
@@ -269,7 +269,7 @@ export function addLibraryRoutes(router: Router, d: LibraryRouteDeps): void {
       const design = await d.designOf(req);
       const id = req.params.id;
       if (typeof id !== "string" || !LIBRARY_ID.test(id)) return d.fail(res, "bad");
-      if (d.over(design)) return d.fail(res, "slow-down");
+      if (d.over(design, req)) return d.fail(res, "slow-down");
       answer(res, await d.library.companions(id));
     }),
   );

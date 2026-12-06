@@ -202,8 +202,8 @@ export interface NeighborRouteDeps {
   designOf: (req: Request) => Promise<{ wid: string; pin?: { lat: number; lon: number } }>;
   route: (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: () => void) => void;
   fail: (res: Response, code: "slow-down") => void;
-  /** count one hit for this design; true when over the limit */
-  over: (designId: string) => boolean;
+  /** count one hit for this design and the caller's address (Fix-S, QA2-06); true when over a limit */
+  over: (designId: string, req: Request) => boolean;
 }
 
 /** GET /neighbors, any role of a design; mount it on the wedding router before its catch-all */
@@ -217,7 +217,7 @@ export function addNeighborRoutes(router: Router, d: NeighborRouteDeps): void {
         res.json({ seen: {}, credit: NEIGHBORS_CREDIT });
         return;
       }
-      if (d.over(wid)) return d.fail(res, "slow-down");
+      if (d.over(wid, req)) return d.fail(res, "slow-down");
       const r = await d.neighbors.near(pin.lat, pin.lon);
       res.json({ seen: r.seen, ...(r.offline ? { offline: true as const } : {}), credit: NEIGHBORS_CREDIT });
     }),

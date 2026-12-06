@@ -70,7 +70,7 @@ import { addressOf, createLimiter, type Bucket } from "./limits";
 import { originOf, quoted, type Mail, type Mailer } from "./mail";
 import type { WeddingRepo } from "./repo";
 import { cookieName, COOKIE_DAYS, readCookie, setSessionCookie, type Session } from "./session";
-import { secretBytes, signingSecret } from "./secret";
+import { ryeSecretBytes, secretBytes, signingSecret, verifyRyeToken } from "./secret";
 import type { WeddingStore } from "./store";
 
 /* ---------------- where things are kept ---------------- */
@@ -167,12 +167,12 @@ export async function readSettleSession(token: string | undefined, sid: string):
 export const SETTLE_TAKEDOWN_DAYS = 30;
 
 export async function signSettleTakedown(pid: string, expires: string | number = `${SETTLE_TAKEDOWN_DAYS}d`): Promise<string> {
-  return new SignJWT({ pid, purpose: "settle-takedown" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(expires).sign(secretBytes());
+  return new SignJWT({ pid, purpose: "settle-takedown" }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(expires).sign(ryeSecretBytes());
 }
 
 export async function readSettleTakedown(token: string): Promise<{ pid: string } | null> {
   try {
-    const { payload } = await jwtVerify(token, secretBytes(), { algorithms: ["HS256"] });
+    const payload = await verifyRyeToken(token);
     if (payload.purpose !== "settle-takedown" || typeof payload.pid !== "string" || !SETTLE_PUBLIC_ID.test(payload.pid)) return null;
     return { pid: payload.pid };
   } catch {
