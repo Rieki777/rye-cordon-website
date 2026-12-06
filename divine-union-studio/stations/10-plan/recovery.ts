@@ -31,9 +31,9 @@
 // Each answers { ok: true, ... } or { ok: false, reason, status? }, never
 // throws for a subject that is gone or not failed. Status moves go through
 // shared/status.ts only.
-import { and, eq, inArray, like, or } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import type { Db } from "../../shared/db/client.ts";
-import { jobs, orderFiles, orderPlans, orders, pieces, renders, uploads } from "../../shared/db/schema.ts";
+import { edls, jobs, orderFiles, orderPlans, orders, pieces, renders, uploads } from "../../shared/db/schema.ts";
 import { OrderBudgetReached, orderSpendUsd } from "../../shared/ledger.ts";
 import { MIN_BUDGET_OVER_USD } from "../../shared/order-budget.ts";
 import { recordFeedback, targetRef } from "../../shared/feedback-events.ts";
@@ -41,7 +41,8 @@ import type { JobKind } from "../../shared/jobs.ts";
 import { laneOf } from "../../shared/lanes.ts";
 import { getOrder, sourcesOf } from "../../shared/orders.ts";
 import { getPiece, type PieceRow } from "../../shared/pieces.ts";
-import { moveOrder, movePiece, reopenOrderBudget, retryUpload, reviveBudgetStoppedPieces, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
+import { enqueue } from "../../shared/jobs.ts";
+import { moveOrder, movePiece, reopenOrderBudget, retryUpload, reviveBudgetStoppedPieces, setPieceStep, type OrderStatus, type PieceStatus } from "../../shared/status.ts";
 import { askOrderBudget, type BudgetCardDeps } from "./budget-card.ts";
 import type { PieceRetry } from "../../app/web/retry.ts";
 import { renderPieceKey } from "../14-render/station.ts";
@@ -104,7 +105,8 @@ export async function retryOrder(db: Db, orderId: string): Promise<RecoveryResul
   if (!order) return { ok: false, reason: "not_found" };
   if (stopped(order)) return { ok: false, reason: "budget_stopped", status: order.status };
   if (order.status !== "failed") {
-    const failed = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.orderId, orderId), eq(pieces.status, "failed")));
+    // F9: a piece stuck in redo or making (nothing running for it, its last job dead) is retried like a failed one.
+    const failed = await retriablePieces(db, orderId);
     if (!failed.length) return { ok: false, reason: "not_failed", status: order.status };
     let revived = 0;
     for (const p of failed) {
@@ -145,7 +147,12 @@ async function pieceSubjects(db: Db, piece: PieceRow): Promise<string[]> {
 export async function retryPiece(db: Db, pieceId: string): Promise<RecoveryResult> {
   const piece = await getPiece(db, pieceId);
   if (!piece) return { ok: false, reason: "not_found" };
-  if (piece.status !== "failed") return { ok: false, reason: "not_failed", status: piece.status };
+  if (piece.status !== "failed") {
+    const stuck = await stuckOf(db, piece);
+    if (!stuck) return { ok: false, reason: "not_failed", status: piece.status };
+    if (stopped(await getOrder(db, piece.orderId))) return { ok: false, reason: "budget_stopped", status: piece.status };
+    return retryStuck(db, piece, stuck);
+  }
   if (stopped(await getOrder(db, piece.orderId))) return { ok: false, reason: "budget_stopped", status: piece.status };
   const from = piece.failedStage;
   const def = from ? FLOW.get(from as Step) : undefined;
@@ -163,7 +170,102 @@ export async function retryPiece(db: Db, pieceId: string): Promise<RecoveryResul
       .where(and(eq(jobs.idempotencyKey, key), eq(jobs.status, "done")));
     revived += res.affectedRows;
   }
-  if (!(await movePiece(db, piece.id, "making", { step: from }))) return { ok: false, reason: "not_failed", status: (await getPiece(db, pieceId))?.status };
+  // F9: an edit that failed Check gets a fresh Director pass, and the walk starts over to wait for it.
+  const fresh = await freshPassIfFailedEdit(db, piece);
+  revived += fresh;
+  if (!(await movePiece(db, piece.id, "making", { step: fresh ? null : from }))) return { ok: false, reason: "not_failed", status: (await getPiece(db, pieceId))?.status };
+  await moveOrder(db, piece.orderId, "producing");
+  return { ok: true, status: "making", from, revived };
+}
+
+// ---- F9: stuck pieces ---------------------------------------------------------------------
+
+/** A job still pending, leased or waiting to retry. */
+const LIVE_JOB = new Set(["queued", "running", "failed"]);
+
+/** Every kind of job a piece's own work runs as, for reviving a stuck one. */
+const PIECE_KINDS: readonly JobKind[] = ["piece_advance", "direct", "direct_revise", "render_piece", "render_variant", "graphics", "qc", "critic", "package", "cover"];
+
+/** The jobs on a piece's own subjects (the piece, its renders, `<pieceId>:...`), newest first. Never the lane's shared mining. */
+async function jobsOfPiece(db: Db, piece: PieceRow) {
+  const rs = await db.select({ id: renders.id }).from(renders).where(eq(renders.pieceId, piece.id));
+  return db
+    .select({ id: jobs.id, kind: jobs.kind, status: jobs.status, lastError: jobs.lastError, payload: jobs.payload })
+    .from(jobs)
+    .where(or(inArray(jobs.subject, [piece.id, ...rs.map((r) => r.id)]), like(jobs.subject, `${piece.id}:%`)))
+    .orderBy(desc(jobs.id));
+}
+
+/** A piece left where Rye can't act: in redo or making, nothing running for it, its last job dead. */
+export type Stuck = { status: "redo" | "making"; jobId: string; kind: string; error: string | null };
+
+/**
+ * F9 (order 2, 2026-12-06): a Redo whose revise job died left the piece in
+ * redo, and a piece whose last job died with no driver left sat in making;
+ * neither shows a Retry. A piece is stuck when no job of its own is pending,
+ * leased or retrying, and its last one is dead (for a redo: the revise of
+ * the note it holds now). Null otherwise.
+ */
+export async function stuckOf(db: Db, piece: PieceRow): Promise<Stuck | null> {
+  if (piece.status !== "redo" && piece.status !== "making") return null;
+  const rows = await jobsOfPiece(db, piece);
+  if (rows.some((r) => LIVE_JOB.has(r.status))) return null;
+  const last =
+    piece.status === "redo"
+      ? rows.find((r) => r.kind === "direct_revise" && piece.redoNote !== null && (r.payload as { note?: string; critic?: boolean } | null)?.note === piece.redoNote && !(r.payload as { critic?: boolean }).critic)
+      : rows[0];
+  if (last?.status !== "dead") return null;
+  return { status: piece.status, jobId: last.id, kind: last.kind, error: last.lastError };
+}
+
+/** The order's failed pieces and the ones stuck in redo or making. */
+async function retriablePieces(db: Db, orderId: string): Promise<PieceRow[]> {
+  const rows = await db.select().from(pieces).where(and(eq(pieces.orderId, orderId), inArray(pieces.status, ["failed", "redo", "making"])));
+  const out: PieceRow[] = [];
+  for (const p of rows) if (p.status === "failed" || (await stuckOf(db, p))) out.push(p);
+  return out;
+}
+
+/** A dead job back to queued with fresh attempts and no parent, by id. */
+async function reviveJob(db: Db, id: string): Promise<number> {
+  const [res] = await db
+    .update(jobs)
+    .set({ status: "queued", attempts: 0, runAfter: new Date(), lastError: null, finishedAt: null, parentId: null, leaseUntil: null, leaseToken: null })
+    .where(and(eq(jobs.id, id), eq(jobs.status, "dead")));
+  return res.affectedRows;
+}
+
+/** The key of a retry's fresh Director pass, one per EDL version it replaces. */
+export const freshDirectKey = (pieceId: string, edlVersion: number): string => `direct:${pieceId}:retry-v${edlVersion}`;
+
+/**
+ * F9: a piece whose current edit failed Check gets a fresh Director pass on a
+ * retry (the direct step waits for it), so the walk goes on with a new edit
+ * rather than the one Rye can only Redo. Returns 1 when it queued one, else 0.
+ */
+async function freshPassIfFailedEdit(db: Db, piece: PieceRow): Promise<number> {
+  if (piece.edlVersion === 0) return 0;
+  const [edl] = await db.select({ checkOk: edls.checkOk }).from(edls).where(and(eq(edls.pieceId, piece.id), eq(edls.version, piece.edlVersion)));
+  if (!edl || edl.checkOk) return 0;
+  const res = await enqueue(db, { kind: "direct", subject: piece.id, idempotencyKey: freshDirectKey(piece.id, piece.edlVersion), laneId: piece.lane, payload: {} });
+  return res.created ? 1 : reviveJob(db, res.id);
+}
+
+/**
+ * F9: a stuck piece starts again from its last good step. In redo: its
+ * revise runs again, with Rye's note kept. In making: its dead jobs come
+ * back, and a missing edit, or one that failed Check, gets a fresh Director
+ * pass first (the direct step waits for it); then the driver walks again.
+ */
+async function retryStuck(db: Db, piece: PieceRow, stuck: Stuck): Promise<RecoveryResult> {
+  if (stuck.status === "redo") {
+    const revived = await reviveJob(db, stuck.jobId);
+    return { ok: true, status: "redo", from: "revise", revived };
+  }
+  let revived = await revive(db, PIECE_KINDS, await pieceSubjects(db, piece), `${piece.id}:`);
+  revived += await freshPassIfFailedEdit(db, piece);
+  const from = piece.step;
+  await setPieceStep(db, piece.id, null);
   await moveOrder(db, piece.orderId, "producing");
   return { ok: true, status: "making", from, revived };
 }

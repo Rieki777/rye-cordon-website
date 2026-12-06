@@ -22,6 +22,7 @@ import { registerQcSteps } from "../stations/15-qc/loop.ts";
 import { orderDoneLine } from "../stations/05-review/order-card.ts";
 import { registerEnhanceStep } from "../stations/13-enhance/steps.ts";
 import type { Ctx } from "./context.ts";
+import { healStuckPieces } from "./direct-jobs.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
 
 // M1 1.2: the app's flow gets 1.2's steps once, when the worker loads.
@@ -82,6 +83,8 @@ export const orderAdvanceSpec: JobSpec = {
     if (status === "producing" || status === "in_review") {
       // QA M9: the mezzanines wait for G0's Approve; queued once (their keys).
       await enqueueMakingMedia(db, order.id, order.lane);
+      // F9: a piece whose last job died with nothing running (a dead revise, a dead driver) moves where Rye can act.
+      await healStuckPieces(ctx, order.id).catch((err) => console.error(`Order ${order.seq}: stuck pieces weren't moved: ${errorText(err)}`));
       const live = await piecesOf(db, order.id, LIVE_PIECE);
       // Nothing left making: in review. A failed piece needs Rye (retry or kill), so it counts as settled:
       // the order is ready with problems and says which pieces and why, once per set of failed pieces.

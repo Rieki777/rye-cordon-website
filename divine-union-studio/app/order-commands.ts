@@ -135,11 +135,20 @@ export async function retryOrderCommand(ctx: Ctx, args: string): Promise<void> {
   if (!/^\d+[a-z]?$/.test(code)) return void (await messenger.send(`Which piece? /retry piece ${o.seq} 2`));
   const rows = (await db.select().from(pieces).where(eq(pieces.orderId, o.id))).filter((p) => pieceCode(p) === code || (/^\d+$/.test(code) && p.n === Number(code)));
   if (!rows.length) return void (await messenger.send(`Order ${o.seq} has no piece ${code}.`));
-  const failed = rows.filter((p) => p.status === "failed");
-  if (!failed.length) return void (await messenger.send(`Piece ${code} of order ${o.seq} is ${words(rows[0]!.status)}, not failed.`));
-  for (const p of failed) await retryPiece(db, p.id);
-  const from = failed[0]!.failedStage;
-  await messenger.send(`Retrying piece ${failed.length === 1 ? pieceCode(failed[0]!) : code} of order ${o.seq} from ${stepWords(from)}.`);
+  // F9: a piece stuck in redo or making (its last job dead, nothing running) is retried too.
+  const tried: { piece: (typeof rows)[number]; from: string | null }[] = [];
+  for (const p of rows) {
+    const res = await retryPiece(db, p.id);
+    if (res.ok) tried.push({ piece: p, from: res.from });
+  }
+  if (!tried.length) {
+    const p = rows[0]!;
+    const reopened = p.status === "in_review" ? " Redo or Kill it in the review room." : "";
+    return void (await messenger.send(`Piece ${code} of order ${o.seq} is ${words(p.status)}, with nothing stopped to retry.${reopened}`));
+  }
+  const first = tried[0]!;
+  const whence = first.from === "revise" ? "its Redo, with your note" : stepWords(first.from);
+  await messenger.send(`Retrying piece ${tried.length === 1 ? pieceCode(first.piece) : code} of order ${o.seq} from ${whence}.`);
 }
 
 /** After /retry of an upload: the failed orders it belongs to go back too. " Order 14 picks up where it stopped." or "". */

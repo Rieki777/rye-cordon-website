@@ -68,7 +68,13 @@ export const directStep: StepDef = {
     const piece = await laneOfPiece(s);
     return oneJob(s, "direct", piece.id, piece.lane, {});
   },
-  done: async (s) => (await laneOfPiece(s)).edlVersion > 0,
+  // F9: a retry's fresh Director pass (stations/10-plan/recovery.ts) runs on a piece that has an edit
+  // already; the step waits for it, so the walk goes on with the new edit, not the one that failed Check.
+  done: async (s) => {
+    const piece = await laneOfPiece(s);
+    if (piece.edlVersion === 0) return false;
+    return !(await jobsOf(s, "direct", piece.id)).some((j) => LIVE.has(j.status));
+  },
   failed: async (s) => {
     const piece = await laneOfPiece(s);
     const last = (await jobsOf(s, "direct", piece.id))[0];

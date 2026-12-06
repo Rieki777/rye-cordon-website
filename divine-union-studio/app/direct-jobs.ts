@@ -6,6 +6,7 @@
 import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { jobs, orders, pieces } from "../shared/db/schema.ts";
+import type { PieceRow } from "../shared/pieces.ts";
 import { enqueue, recordRecipe, wakeJobs, type Job, type NewJob } from "../shared/jobs.ts";
 import { isLaneId } from "../shared/lanes.ts";
 import { currentRecipe } from "../shared/stations.ts";
@@ -15,7 +16,9 @@ import { OrderBudgetReached } from "../shared/ledger.ts";
 import { getPiece } from "../shared/pieces.ts";
 import { noMaterials } from "../shared/review-source.ts";
 import { movePiece } from "../shared/status.ts";
-import { reopenAfterRevise } from "../stations/05-review/piece-review.ts";
+import { pingOrder, reopenAfterRevise } from "../stations/05-review/piece-review.ts";
+import { pieceCode, stuckOf } from "../stations/10-plan/recovery.ts";
+import { plainReason } from "./dead-alerts.ts";
 import { DirectStopped, directPiece, plainStop, reviseEdl, type DirectDeps, type FramePin } from "../stations/12-direct/director.ts";
 import { FINAL_STOPS } from "../shared/agent.ts";
 import { parseMineSubject } from "../stations/12-direct/steps.ts";
@@ -69,7 +72,62 @@ export const directSpec: JobSpec = {
       await directPiece(directDeps(ctx), job.subject, { jobKey: job.idempotencyKey, signal });
       return { done: true };
     }),
+  // F9: a dead Director run never leaves its piece in making: it fails at direct, where Retry and /retry work.
+  onDead: async (ctx, job) => failStuck(ctx, job.subject, "direct", job.lastError),
 };
+
+/** The piece's code and its order's seq, for a /retry line. */
+async function retryLine(ctx: Ctx, piece: PieceRow): Promise<string> {
+  const [order] = await ctx.deps.db.select({ seq: orders.seq }).from(orders).where(eq(orders.id, piece.orderId));
+  return order ? ` /retry piece ${order.seq} ${pieceCode(piece)} tries again, or Kill it in the review room.` : "";
+}
+
+/** A piece still making goes to failed at this step with this error; the order card and driver hear. Returns the /retry line. */
+async function failStuck(ctx: Ctx, pieceId: string, step: string, error: string | null): Promise<string> {
+  const db = ctx.deps.db;
+  const piece = await getPiece(db, pieceId);
+  if (!piece || piece.status !== "making") return "";
+  if (!(await movePiece(db, piece.id, "failed", { failedStage: step, lastError: error ?? "its job stopped" }))) return "";
+  await pingOrder(db, piece.orderId, piece.lane).catch((err) => console.warn(`order card ping for ${piece.orderId}: ${errorText(err)}`));
+  await wakeJobs(db, "order_advance", [piece.orderId]);
+  return retryLine(ctx, piece);
+}
+
+/** F9: a Redo whose revise died goes back to review on its current version, with Redo and Kill (and Approve with a video). */
+async function reopenDeadRevise(ctx: Ctx, pieceId: string, error: string | null): Promise<boolean> {
+  // A plain reason when there is one (a spending cap, a time limit); a run's own technical stop is left out.
+  const reason = plainReason(error);
+  const why = /[$_]|turns?/.test(reason) ? "its job kept failing" : `its job stopped (${reason})`;
+  const gate = await reopenAfterRevise(ctx.deps.db, pieceId, { kind: "stopped", why }, new Date(), { video: await hasVideo(ctx, pieceId) });
+  return gate !== null;
+}
+
+/** Which flow step a dead job of this kind belongs to, for a stuck piece's failed stage. */
+const STEP_OF_KIND: Record<string, string> = { direct: "direct", render_piece: "render_master", render_variant: "render_master", graphics: "render_master", qc: "qc_master", critic: "critic", package: "package", cover: "package" };
+
+/**
+ * F9: an order's pieces left where Rye can't act (stations/10-plan/recovery.ts
+ * stuckOf): a Redo whose revise died goes back to review with Redo and Kill;
+ * a piece in making whose last job died, with nothing running, fails at its
+ * step with that job's error, so Retry and /retry work. The order driver and
+ * the review room call this. Returns how many it moved.
+ */
+export async function healStuckPieces(ctx: Ctx, orderId: string): Promise<number> {
+  const db = ctx.deps.db;
+  const rows = await db.select().from(pieces).where(and(eq(pieces.orderId, orderId), inArray(pieces.status, ["redo", "making"])));
+  let moved = 0;
+  for (const piece of rows) {
+    const stuck = await stuckOf(db, piece);
+    if (!stuck) continue;
+    if (stuck.status === "redo") {
+      if (await reopenDeadRevise(ctx, piece.id, stuck.error)) {
+        moved++;
+        await tellReopened(ctx, piece.id);
+      }
+    } else if (await failStuck(ctx, piece.id, piece.step && piece.step !== "end" ? piece.step : (STEP_OF_KIND[stuck.kind] ?? "direct"), stuck.error)) moved++;
+  }
+  return moved;
+}
 
 /** A revise waiting on another one of the same piece looks again this often. */
 export const REVISE_WAIT_MS = 15_000;
@@ -158,4 +216,9 @@ export const directReviseSpec: JobSpec = {
       }
       return { done: true };
     }),
+  // F9: a revise that died (out of tries) never leaves the piece in redo: review reopens with Redo and Kill.
+  onDead: async (ctx, job) => {
+    if ((job.payload as unknown as RevisePayload | null)?.critic) return "";
+    return (await reopenDeadRevise(ctx, job.subject, job.lastError)) ? " It's back in the review room on its last version." : "";
+  },
 };

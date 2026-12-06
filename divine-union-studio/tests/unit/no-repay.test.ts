@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import type { Ctx } from "../../app/context.ts";
 import { directSpec } from "../../app/direct-jobs.ts";
-import { DEAD_GROUP_WAIT_MS, alertDead, runOne } from "../../app/worker.ts";
+import { runOne } from "../../app/worker.ts";
 import { agentCheckpointKey, isNoRetry, runAgent, type AgentRequest } from "../../shared/agent.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { agentRuns, appState, edls, jobs, moments, orderFiles, orders, pieces, spendLedger, transcripts, uploads } from "../../shared/db/schema.ts";
@@ -96,7 +96,9 @@ test("a station's own checkpoint key identifies the call, and accept decides wha
   expect(agent.requests).toHaveLength(2);
 });
 
-test("a Director run that ends out of turns is never retried: its job dies on the first attempt", async () => {
+// F8 changed the ending: a Director run that ends out of turns is never retried or repeated; the
+// fallback edit makes the piece instead, so the job is done after one paid run.
+test("a Director run that ends out of turns is never retried: the fallback makes the piece in the same attempt", async () => {
   await seedMakingOrder(db, blobs, "divine-union");
   agent.otherwise(studioResponder());
   await mineLane({ db, blobs, agent, config }, ORDER_ID, "divine-union");
@@ -108,11 +110,11 @@ test("a Director run that ends out of turns is never retried: its job dies on th
   const ctx = { deps, inflight: new Map(), running: new Map(), shuttingDown: false, alerter: { alert: async () => true } } as unknown as Ctx;
   await runOne(ctx, directSpec);
   const [job] = await db.select().from(jobs).where(eq(jobs.id, id));
-  expect([job?.status, job?.attempts]).toEqual(["dead", 5]);
+  expect([job?.status, job?.attempts]).toEqual(["done", 1]);
   expect(agent.requests.filter((r) => r.purpose === "direct")).toHaveLength(1);
-  // QA M8 (fix-ops): the alert is in Rye's words, and a dead job in an order waits a minute for its siblings.
-  await alertDead(ctx, Date.now() + DEAD_GROUP_WAIT_MS + 1000);
-  expect(messenger.texts().some((t) => /editing the piece stopped working/.test(t))).toBe(true);
+  const [row] = await db.select().from(edls).where(eq(edls.pieceId, P01));
+  expect(row?.madeBy).toBe("fallback");
+  expect(row?.warnings.some((w) => w.startsWith("the Director stopped before it finished"))).toBe(true);
 });
 
 test("an error during execution is still retried as usual", async () => {
