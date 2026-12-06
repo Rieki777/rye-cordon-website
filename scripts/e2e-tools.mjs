@@ -219,8 +219,8 @@ const scaleLine = async (page, pxm) => {
  * every tap target there is (each rect, oval, round and line, in the land's meters, wherever it is on the page), so no
  * finger can touch anything near it. The moved-click checks make their case there instead of hunting for one.
  */
-async function roomiest(page, plan, { anyRoom = false } = {}) {
-  const best = await mapSvg(page).evaluate((e, { poly, w, d }) => {
+async function roomiest(page, plan, { anyRoom = false, strip = null } = {}) {
+  const best = await mapSvg(page).evaluate((e, { poly, w, d, strip }) => {
     const toUser = e.getScreenCTM().inverse();
     const shapes = [];
     for (const g of e.querySelectorAll("[data-hit]")) {
@@ -268,6 +268,17 @@ async function roomiest(page, plan, { anyRoom = false } = {}) {
       }
       return c;
     };
+    // a strip (w by h meters, centered on the point) is clear when every point of it is: sampled at most 1.5 m apart, which
+    // no tap target fits between (each is at least 44 px across, more than 2 m at the scales the checks run at)
+    const samples = (p) => {
+      if (!strip) return [p];
+      const nx = Math.max(2, Math.ceil(strip.w / 1.5));
+      const ny = Math.max(2, Math.ceil(strip.h / 1.5));
+      const out = [];
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) out.push({ x: p.x - strip.w / 2 + (strip.w * i) / nx, y: p.y - strip.h / 2 + (strip.h * j) / ny });
+      return out;
+    };
+    const reach = strip ? Math.hypot(strip.w, strip.h) / 2 : 0;
     let out = null;
     const step = Math.max(w, d) / 90;
     for (let x = step; x < w; x += step)
@@ -275,16 +286,28 @@ async function roomiest(page, plan, { anyRoom = false } = {}) {
         const p = { x, y };
         if (!inside(p)) continue;
         const edge = Math.min(...poly.map((a, i) => seg(p, a, poly[(i + 1) % poly.length])));
-        if (edge < 3) continue;
-        let r = edge - 1;
-        for (const sh of shapes) {
-          r = Math.min(r, away(sh, p));
+        if (edge - reach < 2) continue;
+        let r = edge - reach - 1;
+        // a strip's middle must be clear by at least its half height before its samples are asked
+        if (strip) {
+          let mid = Infinity;
+          for (const sh of shapes) {
+            mid = Math.min(mid, away(sh, p));
+            if (mid < strip.h / 2) break;
+          }
+          if (mid < strip.h / 2) continue;
+        }
+        for (const q of samples(p)) {
+          for (const sh of shapes) {
+            r = Math.min(r, away(sh, q));
+            if (out && r <= out.r) break;
+          }
           if (out && r <= out.r) break;
         }
         if (!out || r > out.r) out = { x, y, r };
       }
     return out;
-  }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM });
+  }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM, strip });
   must(best && (anyRoom || best.r > 0), "the map has no spot clear of every tap target");
   return best;
 }
@@ -793,12 +816,14 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await fresh(page, sid);
       await moreTool(page, "A note");
       const z = await zoomTo(page);
-      const spot = await roomiest(page, v0.plan);
       // each at least 64 px across on the screen (so its 44 px target adds nothing past its edge, and the bare land beside
-      // it stays well inside 24 px of a click in it), and never smaller than the land draws a place; the room must hold
-      // the quiet corner's side and a meter more (its pointer area and the bare land past it) each way from the spot
+      // it stays well inside 24 px of a click in it), and never smaller than the land draws a place; the strip they need,
+      // with the bare land past the quiet corner (its stroke and a fingertip), must be clear of every tap target
       const side = Math.max(Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02, 64 / z);
-      must(spot.r >= side + 1, `the roomiest spot is ${spot.r.toFixed(1)} m clear, too little for two named areas of ${side.toFixed(1)} m side by side`);
+      const margin = 1.2;
+      const room = await roomiest(page, v0.plan, { strip: { w: 2 * side + margin, h: side } });
+      must(room.r > 0.3, `no strip of land ${(2 * side + margin).toFixed(1)} by ${side.toFixed(1)} m is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
+      const spot = { x: room.x - (2 * side + margin) / 2 + margin + side, y: room.y, r: room.r };
       const ca = { x: spot.x - side / 2, y: spot.y };
       const cb = { x: spot.x + side / 2, y: spot.y };
       for (const [label, at] of [["the quiet corner", ca], ["the still corner", cb]]) await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label, at, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
