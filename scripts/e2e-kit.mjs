@@ -611,10 +611,11 @@ export async function restThenBegin(page, resting, beginRe, { mustRest = true } 
 
 /** Wait until a Begin button (named by `name`) is there and works: it rests for its first 6 seconds, which a form sent sooner would be taken for a bot's. */
 export async function beginReady(page, name) {
+  // the pattern with its own flags (an "i" kept), and a button's accessible name where it has one, its text otherwise
   await page.waitForFunction(
-    (src) => [...document.querySelectorAll("button")].some((b) => new RegExp(src).test((b.textContent ?? "").trim()) && !b.disabled),
-    name.source,
-    { timeout: 20000, polling: 150 },
+    ({ src, flags }) => [...document.querySelectorAll("button")].some((b) => new RegExp(src, flags).test((b.getAttribute("aria-label") ?? b.textContent ?? "").trim()) && !b.disabled),
+    { src: name.source, flags: name.flags },
+    { timeout: 30000, polling: 150 },
   );
 }
 

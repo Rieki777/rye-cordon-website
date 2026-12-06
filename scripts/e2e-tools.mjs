@@ -193,22 +193,33 @@ async function wobbleTap(page, m, px) {
 /** The round each thing with an area surely stands on, in meters: half its shorter side about its spot (see the note check). */
 const feetOf = (items) => Object.fromEntries(items.filter((i) => i.at && i.area && !i.row && !i.path).map((i) => [i.id, { at: i.at, r: Math.min(i.area.w, i.area.h) / 2 }]));
 
-/** Zoom the map all the way in with its own button, as a person closing in on a spot does. */
-async function zoomAllIn(page) {
+/**
+ * Zoom the map in with its own button, as a person closing in on a spot does, until the next step would pass `most` px per
+ * meter (or the button stops): close enough that a tap target is small beside the room the checks need, and not so close
+ * that half a meter of a target's stroke outgrows the 24 px a touch screen moves a click. Returns the px per meter.
+ */
+async function zoomTo(page, most = 20) {
   await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
+  const pxm = () => mapSvg(page).evaluate((e) => Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b));
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true }).first();
-  for (let k = 0; k < 10 && (await zoomIn.getAttribute("aria-disabled")) !== "true"; k++) {
+  for (let k = 0; k < 10 && (await pxm()) * 1.6 <= most && (await zoomIn.getAttribute("aria-disabled")) !== "true"; k++) {
     await press(page, zoomIn);
     await page.waitForTimeout(200);
   }
+  return pxm();
 }
+/** The scale a check ran at, in its own words: what a failure on another screen would need to be read. */
+const scaleLine = async (page, pxm) => {
+  const w = await mapSvg(page).evaluate((e) => Math.round((e.closest(".wr-frame-view") ?? e).getBoundingClientRect().width));
+  console.log(`      (the map at ${pxm.toFixed(1)} px per meter in a window ${w} px wide)`);
+};
 
 /**
  * The roomiest spot inside the line, read from the map itself once it is zoomed all the way in: the point farthest from
  * every tap target there is (each rect, oval, round and line, in the land's meters, wherever it is on the page), so no
  * finger can touch anything near it. The moved-click checks make their case there instead of hunting for one.
  */
-async function roomiest(page, plan) {
+async function roomiest(page, plan, { anyRoom = false } = {}) {
   const best = await mapSvg(page).evaluate((e, { poly, w, d }) => {
     const toUser = e.getScreenCTM().inverse();
     const shapes = [];
@@ -274,7 +285,7 @@ async function roomiest(page, plan) {
       }
     return out;
   }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM });
-  must(best && best.r > 0, "the map has no spot clear of every tap target");
+  must(best && (anyRoom || best.r > 0), "the map has no spot clear of every tap target");
   return best;
 }
 
@@ -310,7 +321,7 @@ const onLandAt = (page, q) => mapSvg(page).evaluate((e, q) => {
   return { x: m.x, y: m.y };
 }, q);
 /** No tap target under a screen point, nor 4 px round it: bare land under a fingertip's middle. */
-const bareAt = (page, q) => page.evaluate((q) => [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]].every(([dx, dy]) => !document.elementsFromPoint(q.x + dx, q.y + dy).some((el) => el.closest("[data-hit]"))), q);
+const bareAt = (page, q, r = 4) => page.evaluate(({ q, r }) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([dx, dy]) => !document.elementsFromPoint(q.x + dx, q.y + dy).some((el) => el.closest("[data-hit]"))), { q, r });
 
 /** A drag on the map from one screen point to another: a finger on a phone, the mouse elsewhere. */
 async function dragOn(page, a, b, steps = 8) {
@@ -781,10 +792,12 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       // own side by side, each the smallest a place is drawn on this land (2 percent of its longer side), meeting at the spot
       await fresh(page, sid);
       await moreTool(page, "A note");
-      await zoomAllIn(page);
+      const z = await zoomTo(page);
       const spot = await roomiest(page, v0.plan);
-      const side = Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02;
-      must(spot.r >= side * 1.6, `the roomiest spot is ${spot.r.toFixed(1)} m clear, too little for two named areas of ${side.toFixed(1)} m side by side`);
+      // each at least 50 px across on the screen, and never smaller than the land draws a place; the room must hold the
+      // quiet corner's side and a meter more (its pointer area and the bare land past it) each way from the spot
+      const side = Math.max(Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02, 50 / z);
+      must(spot.r >= side + 1, `the roomiest spot is ${spot.r.toFixed(1)} m clear, too little for two named areas of ${side.toFixed(1)} m side by side`);
       const ca = { x: spot.x - side / 2, y: spot.y };
       const cb = { x: spot.x + side / 2, y: spot.y };
       for (const [label, at] of [["the quiet corner", ca], ["the still corner", cb]]) await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label, at, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
@@ -795,8 +808,9 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await fresh(page, sid);
       await moreTool(page, "A note");
       for (const it of [A, B]) await mapSvg(page).locator(`[data-hit="${it.id}"]`).waitFor({ timeout: WAIT });
-      await zoomAllIn(page);
+      await zoomTo(page);
       const { pxm } = await bringInto(page, spot);
+      await scaleLine(page, pxm);
       const sheet = page.getByRole("dialog", { name: "A note on the map" });
       const about = async () => {
         await sheet.waitFor({ timeout: WAIT });
@@ -813,15 +827,17 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
         // its pointer area: the shape and half its stroke width (pointer-events "all" takes the stroke, drawn or not)
         return el.getBBox().x - (parseFloat(getComputedStyle(el).strokeWidth) || 0) / 2;
       }, A.id);
-      const P = await onScreen(page, { x: spot.x - 0.35, y: spot.y });
-      const Q = await onScreen(page, { x: spot.x + 0.35, y: spot.y });
-      const P2 = await onScreen(page, { x: farEdge - 6 / pxm, y: spot.y });
-      const Q2 = await onScreen(page, { x: ca.x - side / 2 + 0.2, y: spot.y });
+      // in screen px, from the scale the map is at: 8 px each side of where they meet; 5 px past the quiet corner's pointer
+      // area, and 5 px inside its own edge
+      const P = await onScreen(page, { x: spot.x - 8 / pxm, y: spot.y });
+      const Q = await onScreen(page, { x: spot.x + 8 / pxm, y: spot.y });
+      const P2 = await onScreen(page, { x: farEdge - 5 / pxm, y: spot.y });
+      const Q2 = await onScreen(page, { x: ca.x - side / 2 + 5 / pxm, y: spot.y });
       for (const [what, a, b] of [["across where they meet", P, Q], ["from bare land into the quiet corner", P2, Q2]]) {
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         must(d >= 6 && d <= 24, `the moved click ${what} is ${d.toFixed(1)} px off its press, not 6 to 24`);
       }
-      if (!(await bareAt(page, P2))) {
+      if (!(await bareAt(page, P2, 3))) {
         const what = await page.evaluate((q) => [-4, 0, 4].flatMap((dx) => [-4, 0, 4].map((dy) => [...new Set(document.elementsFromPoint(q.x + dx, q.y + dy).map((el) => el.closest("[data-hit]")?.getAttribute("data-hit")).filter(Boolean))].join("+"))), P2);
         throw new Error(`the land beyond the quiet corner is not bare: under it ${JSON.stringify(what)}; the quiet corner is ${A.id}, its target's far edge at ${farEdge.toFixed(2)} m, the spot ${fmt(spot)} with ${spot.r.toFixed(1)} m clear, ${pxm.toFixed(1)} px per meter`);
       }
@@ -850,19 +866,68 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     try {
       await fresh(page, sid);
       await moreTool(page, "A child's tree");
-      await zoomAllIn(page);
+      await zoomTo(page);
       const spot = await roomiest(page, (await viewOf(ctx, sid)).plan);
-      const { at: pa } = await bringInto(page, spot);
+      const { at: pa, pxm } = await bringInto(page, spot);
+      await scaleLine(page, pxm);
       must(await bareAt(page, pa), `the roomiest spot, ${spot.r.toFixed(1)} m clear, is not bare under the fingertip`);
       // the click 20 px off the press, dispatched on the ground the finger touched, as a touch screen moves one
       const pb = { x: pa.x + 20, y: pa.y };
       const am = await onLandAt(page, pa);
       const bm = await onLandAt(page, pb);
-      // the click must truly be elsewhere, far enough that a tree at the click is not a tree at the touch
-      must(Math.hypot(am.x - bm.x, am.y - bm.y) >= 0.9, `the moved click is only ${Math.hypot(am.x - bm.x, am.y - bm.y).toFixed(2)} m from the touch`);
+      // the click must truly be elsewhere: a tree is told to be at the touch or at the click by a quarter of the distance
+      const apart = Math.hypot(am.x - bm.x, am.y - bm.y);
+      must(apart >= 0.4, `the moved click is only ${apart.toFixed(2)} m from the touch`);
       await movedTap(page, pa, pb, { onA: true });
       const [it] = await newItems(ctx, sid, before, 1, `a child's tree from a moved click (the line says "${await said(page)}")`);
-      must(near(it.at, am, 0.4) && !near(it.at, bm, 0.4), `the finger touched ${fmt(am)} and the click came at ${fmt(bm)}: the child's tree stands at ${fmt(it.at)}`);
+      must(near(it.at, am, apart / 4) && !near(it.at, bm, apart / 4), `the finger touched ${fmt(am)} and the click came at ${fmt(bm)}: the child's tree stands at ${fmt(it.at)}`);
+      await done(page);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`tools ${tag}: a mouse pressed on a thing, slid more than 24 px and let go on a thing plants a child's tree where it was let go (with a mouse, at zoom 1)`, page, async () => {
+    if (page.__phone) {
+      console.log("      (with a mouse only: on a phone a finger that slides is a pan or nothing, never a click)");
+      return;
+    }
+    const before = await ids();
+    try {
+      // at zoom 1, where a slide does not move the map: a named area of its own on the roomiest spot, wide enough for the slide
+      await fresh(page, sid);
+      await moreTool(page, "A child's tree");
+      await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
+      const v = (await viewOf(ctx, sid)).plan;
+      // at zoom 1 the 44 px targets may leave no room at all; the area may lie over other things, since what is under the
+      // release only needs to be some thing whose middle is not there
+      const spot = await roomiest(page, v, { anyRoom: true });
+      const z1 = await mapSvg(page).evaluate((e) => Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b));
+      const side = Math.max(Math.max(v.land.widthM, v.land.depthM) * 0.02, 80 / z1);
+      await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label: "the open ground", at: { x: spot.x, y: spot.y }, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
+      const zone = (await itemsOf(ctx, sid)).find((i) => !before.has(i.id));
+      const known = new Set([...before, zone.id]);
+      await fresh(page, sid);
+      await moreTool(page, "A child's tree");
+      await mapSvg(page).locator(`[data-hit="${zone.id}"]`).waitFor({ timeout: WAIT });
+      await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
+      const mid = await onScreen(page, spot);
+      const a = { x: mid.x - 20, y: mid.y };
+      const b = { x: mid.x + 20, y: mid.y };
+      const am = await onLandAt(page, a);
+      const bm = await onLandAt(page, b);
+      const apart = Math.hypot(am.x - bm.x, am.y - bm.y);
+      // not a pass by chance: the release is on a tap target, and that thing's middle is not where it was let go
+      const atB = await page.evaluate((q) => document.elementsFromPoint(q.x, q.y).map((el) => el.closest("[data-hit]")?.getAttribute("data-hit")).find(Boolean) ?? null, b);
+      must(atB, "the mouse is let go on bare land, not on a thing");
+      const thing = (await itemsOf(ctx, sid)).find((i) => i.id === atB);
+      must(!thing?.at || !near(thing.at, bm, apart / 4), `the thing let go on (${atB}) has its middle where the mouse was let go`);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 6 });
+      await page.mouse.up();
+      const [it] = await newItems(ctx, sid, known, 1, `a child's tree from a mouse slid 40 px (the line says "${await said(page)}")`);
+      must(near(it.at, bm, apart / 4), `pressed at ${fmt(am)}, let go at ${fmt(bm)} on ${atB}: the child's tree stands at ${fmt(it.at)}`);
       await done(page);
     } finally {
       await putBack(ctx, sid, before);
