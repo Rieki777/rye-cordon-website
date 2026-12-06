@@ -338,6 +338,18 @@ BotFather, my.telegram.org, platform logins, or env vars. End every session summ
 Handoff Breakdown table: YOU / CLAUDE CODE / WAITING ON YOU. See
 `PLAN.md` for the pattern.
 
+The Studio Map (https://claude.ai/artifact/HgRHfSakX8tz9m4bGK8esJ, source
+`docs/studio-map.html`) is the live version of that table. Its database has
+two collections the page reads: `waiting` (what's on Rye: `order`, `where`,
+`title`, `detail`, `done`, `doneAt`, `updated`; Rye ticks items done on the
+page) and `builds` (the tracker: `order`, `status` one of
+wait/test/building/next/live/later, `area`, `title`, `detail`, `commit`,
+`updated`). At session start, read `waiting` for Rye's ticks. When work
+lands or something new waits on Rye, update the rows with the ArtifactData
+tool (pin each write with `if_version`) in the same session. Names of keys
+only, never values. If a command changes, update `COMMANDS` in the page and
+republish.
+
 ## Writing style for anything Rye sees
 
 No em-dashes. American spelling. No AI-writing tells (no "delve", no

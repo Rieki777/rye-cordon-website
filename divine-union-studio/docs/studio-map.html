@@ -3,22 +3,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one vertical reel of five stages, top to bottom, the way a drop travels; side reels for the loops that feed it. */
+/* Layout: one column a phone can read. What's waiting on Rye first, then the build tracker, then the path a video takes, the commands, the lanes, her room, and where it runs. Live rows come from the page's database. */
 :root {
   --bg: #f6f5f0;
   --panel: #ffffff;
   --ink: #1d2420;
   --muted: #5d6862;
   --line: #d9dcd4;
-  --you: #b4530a;        /* a tap or a job that's yours */
+  --you: #b4530a;
   --you-soft: #fbeadb;
-  --gate: #6d3fb5;       /* the Studio waits for you here */
+  --gate: #6d3fb5;
   --gate-soft: #efe7fb;
-  --studio: #2f6b4f;     /* the Studio does it */
+  --studio: #2f6b4f;
   --studio-soft: #e3efe8;
+  --new: #0f6f8f;
+  --new-soft: #e0f0f5;
   --civics: #2f7d4f;
   --du: #8a5a12;
-  --new: #0f6f8f;
   --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
@@ -27,14 +28,16 @@
   :root:not([data-theme="light"]) {
     --bg: #141816; --panel: #1c211e; --ink: #e8ece7; --muted: #a2ada6; --line: #313934;
     --you: #f29a52; --you-soft: #3a2616; --gate: #b896f0; --gate-soft: #2a2140;
-    --studio: #79c39b; --studio-soft: #1d3127; --civics: #79c39b; --du: #e0b35f; --new: #6cc6e4;
+    --studio: #79c39b; --studio-soft: #1d3127; --new: #6cc6e4; --new-soft: #15303a;
+    --civics: #79c39b; --du: #e0b35f;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #141816; --panel: #1c211e; --ink: #e8ece7; --muted: #a2ada6; --line: #313934;
   --you: #f29a52; --you-soft: #3a2616; --gate: #b896f0; --gate-soft: #2a2140;
-  --studio: #79c39b; --studio-soft: #1d3127; --civics: #79c39b; --du: #e0b35f; --new: #6cc6e4;
+  --studio: #79c39b; --studio-soft: #1d3127; --new: #6cc6e4; --new-soft: #15303a;
+  --civics: #79c39b; --du: #e0b35f;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -44,349 +47,527 @@ body {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 28px 56px;
 }
-.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 28px; }
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 40px; }
 h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
-h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.05; letter-spacing: -0.01em; }
-h2 { font-size: 1.3rem; }
+h1 { font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.05; letter-spacing: -0.01em; }
+h2 { font-size: 1.35rem; }
 h3 { font-size: 1rem; font-weight: 700; }
 p { margin: 0; }
-.lede { color: var(--muted); max-width: 66ch; font-size: 1.02rem; }
+a { color: var(--new); }
 code, .cmd { font-family: var(--mono); font-size: 0.86em; }
-.cmd { background: var(--you-soft); color: var(--you); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.cmd { background: var(--you-soft); color: var(--you); padding: 1px 6px; border-radius: 4px; }
+.lede { color: var(--muted); max-width: 66ch; font-size: 1.02rem; }
+.muted { color: var(--muted); }
+.small { font-size: 0.86rem; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 0.88rem; color: var(--muted); }
-.key { display: inline-flex; align-items: center; gap: 8px; }
-.sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; }
-.sw.you { background: var(--you-soft); border-color: var(--you); }
-.sw.gate { background: var(--gate-soft); border-color: var(--gate); border-radius: 50%; }
-.sw.studio { background: var(--studio-soft); border-color: var(--studio); }
-.sw.new { background: transparent; border-color: var(--new); border-style: dashed; }
+header { display: grid; gap: 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-size: 0.82rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1.5px solid; }
+.chip.civics { color: var(--civics); border-color: var(--civics); }
+.chip.du { color: var(--du); border-color: var(--du); }
 
-.main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
-@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+nav.jump {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding: 8px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.jump a {
+  flex: none; text-decoration: none; color: var(--ink); font-size: 0.86rem; font-weight: 500;
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel);
+}
+nav.jump a:hover, nav.jump a:focus-visible { border-color: var(--ink); outline: none; }
 
-.reel { display: grid; gap: 0; }
-.stage { scroll-margin-top: 16px; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
+section { display: grid; gap: 14px; scroll-margin-top: 64px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.stamp { font: 500 0.78rem var(--mono); color: var(--muted); }
+
+/* Waiting on you */
+.wait-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wait-item {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: start;
+  background: var(--panel); border: 1.5px solid var(--gate); border-radius: 10px; padding: 12px 14px;
+}
+.wait-item input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--gate); cursor: pointer; }
+.wait-item input:focus-visible { outline: 2px solid var(--gate); outline-offset: 2px; }
+.wait-item .t { font-weight: 600; }
+.wait-item .d { color: var(--muted); font-size: 0.9rem; }
+.wait-item .where { font: 500 0.74rem var(--mono); color: var(--gate); text-transform: uppercase; letter-spacing: 0.06em; }
+.done-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--panel); }
+.done-box summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+.done-box .wait-item { border-color: var(--line); background: transparent; padding: 8px 0; border-width: 0 0 1px; border-radius: 0; }
+.done-box .wait-item .t { text-decoration: line-through; color: var(--muted); font-weight: 500; }
+.empty { color: var(--muted); border: 1px dashed var(--line); border-radius: 10px; padding: 14px; font-size: 0.92rem; }
+
+/* Tracker */
+.tally { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1.5px solid; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.s-live { color: var(--studio); border-color: var(--studio); background: var(--studio-soft); }
+.s-test { color: var(--you); border-color: var(--you); background: var(--you-soft); }
+.s-wait { color: var(--gate); border-color: var(--gate); background: var(--gate-soft); }
+.s-next { color: var(--new); border-color: var(--new); background: var(--new-soft); }
+.s-building { color: var(--new); border-color: var(--new); background: var(--new-soft); border-style: dashed; }
+.s-later { color: var(--muted); border-color: var(--line); background: transparent; }
+.groups { display: grid; gap: 18px; }
+.group { display: grid; gap: 8px; }
+.group h3 { display: flex; align-items: center; gap: 8px; }
+.rows { display: grid; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .t { font-weight: 600; }
+.row .d { grid-column: 1 / -1; color: var(--muted); font-size: 0.88rem; }
+.row .meta { font: 500 0.76rem var(--mono); color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.row .area { font: 500 0.72rem var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* Path */
+.path { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: stop; }
+.stop { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; }
 .rail { display: flex; flex-direction: column; align-items: center; }
-.num {
-  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
-  font: 700 0.95rem var(--display); background: var(--panel); border: 2px solid var(--line); color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.track { flex: 1; width: 2px; background: var(--line); min-height: 18px; }
-.body { padding-bottom: 26px; display: grid; gap: 10px; min-width: 0; }
-.where { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.step {
-  border: 1.5px solid var(--studio); background: var(--studio-soft); color: var(--ink);
-  border-radius: 8px; padding: 6px 10px; font-size: 0.88rem; line-height: 1.3; max-width: 100%;
-}
-.step small { display: block; color: var(--muted); font-size: 0.76rem; }
-.step.you { border-color: var(--you); background: var(--you-soft); }
-.step.gate { border-color: var(--gate); background: var(--gate-soft); border-radius: 999px; padding-inline: 14px; }
-.step.new { border-style: dashed; border-color: var(--new); }
-.arrow { color: var(--muted); font-size: 0.9rem; }
-.note { color: var(--muted); font-size: 0.88rem; max-width: 66ch; }
-.par { display: inline-flex; flex-direction: column; gap: 6px; }
-.lanes { display: flex; flex-wrap: wrap; gap: 8px; }
-.lane { font-size: 0.82rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1.5px solid; }
-.lane.civics { color: var(--civics); border-color: var(--civics); }
-.lane.du { color: var(--du); border-color: var(--du); }
+.num { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 700 0.9rem var(--display); background: var(--panel); border: 2px solid var(--studio); color: var(--studio); font-variant-numeric: tabular-nums; }
+.stop.you .num { border-color: var(--you); color: var(--you); background: var(--you-soft); }
+.stop.her .num { border-color: var(--du); color: var(--du); }
+.track { flex: 1; width: 2px; background: var(--line); min-height: 14px; }
+.stop:last-child .track { display: none; }
+.stop .body { padding-bottom: 18px; display: grid; gap: 4px; min-width: 0; }
+.stop .who { font: 500 0.72rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--studio); }
+.stop.you .who { color: var(--you); }
+.stop.her .who { color: var(--du); }
+.stop p { font-size: 0.92rem; color: var(--muted); max-width: 66ch; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.86rem; color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 7px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid; }
+.dot.studio { border-color: var(--studio); }
+.dot.you { border-color: var(--you); background: var(--you-soft); }
+.dot.her { border-color: var(--du); }
 
-.side { display: grid; gap: 14px; }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
-.box.new { border: 1.5px dashed var(--new); }
-.box ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
-.box p { font-size: 0.9rem; color: var(--muted); }
-.tag { font: 500 0.72rem var(--mono); color: var(--new); text-transform: uppercase; letter-spacing: 0.06em; }
+/* Commands */
+.search { display: flex; gap: 10px; align-items: center; }
+.search input { flex: 1; min-width: 0; font: inherit; padding: 9px 12px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--panel); color: var(--ink); }
+.search input:focus-visible { outline: none; border-color: var(--you); }
+.cmd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; align-items: start; }
+.cmd-group { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
+.cmd-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cmd-group li { display: grid; gap: 1px; font-size: 0.88rem; }
+.cmd-group li code { color: var(--you); font-weight: 500; overflow-wrap: anywhere; }
+.cmd-group li span { color: var(--muted); }
 
-.infra { display: grid; gap: 12px; }
-.infra-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-.svc { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; font-size: 0.9rem; }
+/* Lanes */
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.card.civics { border-top: 4px solid var(--civics); }
+.card.du { border-top: 4px solid var(--du); }
+.card ul, .card ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+.card .tag { font: 500 0.74rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.kayfabe { border: 1.5px solid var(--du); background: var(--panel); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.kayfabe ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+
+/* Where it runs */
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.svc { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 4px; font-size: 0.9rem; align-content: start; }
 .svc b { font-family: var(--display); font-size: 1rem; }
 .svc span { color: var(--muted); }
+.table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+th, td { text-align: left; padding: 7px 12px; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font: 600 0.74rem var(--body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+td code { font-size: 0.82rem; }
+.ok { color: var(--studio); font-weight: 600; }
+.miss { color: var(--you); font-weight: 600; }
 
-.loop { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
+.dates { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dates li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; font-size: 0.92rem; }
+.dates time { font: 500 0.82rem var(--mono); color: var(--gate); font-variant-numeric: tabular-nums; }
 footer { color: var(--muted); font-size: 0.82rem; }
-
-/* Your part: what you do at this stage, and what the Studio is waiting on you for. */
-.mine { border-left: 3px solid var(--you); background: var(--panel); border-radius: 0 10px 10px 0; padding: 10px 14px; display: grid; gap: 8px; font-size: 0.88rem; box-shadow: inset 0 0 0 1px var(--line); }
-.mine .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 20px; }
-.mine h4 { margin: 0 0 4px; font: 600 0.72rem var(--body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--you); }
-.mine .wait h4 { color: var(--gate); }
-.mine ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
-.mine .none { color: var(--muted); }
-.count { font: 600 0.72rem var(--body); color: var(--gate); background: var(--gate-soft); border-radius: 999px; padding: 2px 9px; vertical-align: middle; margin-left: 6px; white-space: nowrap; }
-.sw.mine { background: var(--panel); border-color: var(--you); border-width: 0 0 0 3px; border-radius: 0; }
-.glance { background: var(--panel); border: 1.5px solid var(--gate); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
-.glance ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 0.92rem; }
-.glance a { color: var(--gate); }
-@media (prefers-reduced-motion: no-preference) { .step { transition: transform .15s; } .step:hover { transform: translateY(-1px); } }
+.note { font-size: 0.86rem; color: var(--muted); max-width: 70ch; }
+@media (max-width: 520px) { .row { grid-template-columns: minmax(0, 1fr); } .row .meta { text-align: left; } }
 </style>
 
 <div class="wrap">
-  <header style="display:grid;gap:12px">
+  <header>
     <h1>The Studio Map</h1>
-    <p class="lede">How a drop from your phone becomes a posted video, and how what happens after posting feeds the next one. Two lanes run through the same engine: Regen Civics (the default) and Divine Union.</p>
-    <div class="lanes"><span class="lane civics">Regen Civics: posting on</span><span class="lane du">Divine Union: posting off until the look and bios are set</span></div>
-    <div class="legend">
-      <span class="key"><span class="sw you"></span>You do this</span>
-      <span class="key"><span class="sw gate"></span>The Studio waits for your tap</span>
-      <span class="key"><span class="sw studio"></span>The Studio does it</span>
-      <span class="key"><span class="sw new"></span>Added 2026-11-22</span>
-      <span class="key"><span class="sw mine"></span>Your part: your steps, and what's waiting on you</span>
+    <p class="lede">How a video gets from your phone to a posted clip, what you can say to the bot, and where the build stands right now. Two shows run through the same engine: Regen Civics (the default) and Divine Union.</p>
+    <div class="chips">
+      <span class="chip civics">Regen Civics: posting on</span>
+      <span class="chip du">Divine Union: posting off until the look and bios are set</span>
     </div>
   </header>
 
-  <section class="glance" aria-label="Waiting on you, in order">
-    <h2>Waiting on you, in the order I'd do them</h2>
-    <ol>
-      <li>Send <span class="cmd">/decide</span> and tap answers to the 10 open decisions (one of them is your Suno plan). <a href="#side-decisions">Decisions</a></li>
-      <li>Make your music beds in Suno from <span class="cmd">/beds sheet civics</span> and send them back with <code>#bed</code>. <a href="#side-beds">Music beds</a></li>
-      <li>Drop your first Regen Civics order. <a href="#stage-1">Stage 1</a></li>
-      <li>Set up Google sign-in for YouTube numbers. <a href="#stage-5">Stage 5</a></li>
-      <li>Once you pick the Divine Union look on its card, send that look's font files, then set the bios. <a href="#stage-4">Stage 4</a></li>
-      <li>Footage for the library and B-roll, by about December 22. <a href="#stage-1">Stage 1</a></li>
+  <nav class="jump" aria-label="Sections">
+    <a href="#waiting">Waiting on you</a>
+    <a href="#progress">Build progress</a>
+    <a href="#path">How a video gets made</a>
+    <a href="#commands">Commands</a>
+    <a href="#lanes">The two shows</a>
+    <a href="#partner">Her Resolve room</a>
+    <a href="#runs">Where it runs</a>
+    <a href="#dates">Coming up</a>
+  </nav>
+
+  <section id="waiting" aria-labelledby="waiting-h">
+    <div class="head">
+      <h2 id="waiting-h">Waiting on you</h2>
+      <span class="stamp" id="wait-stamp"></span>
+    </div>
+    <p class="note">In the order I'd do them. Tick one when it's done and the next Claude session reads your ticks.</p>
+    <ul class="wait-list" id="wait-open"><li class="empty">Loading your list. If it stays empty, open this page in claude.ai while signed in.</li></ul>
+    <details class="done-box" id="wait-done-box" hidden>
+      <summary id="wait-done-sum">Done</summary>
+      <ul class="wait-list" id="wait-done"></ul>
+    </details>
+  </section>
+
+  <section id="progress" aria-labelledby="progress-h">
+    <div class="head">
+      <h2 id="progress-h">Build progress</h2>
+      <span class="stamp" id="build-stamp"></span>
+    </div>
+    <p class="note">Each Claude session updates these rows as work lands, so this list changes without a new link. A commit is the code version that's live.</p>
+    <div class="tally" id="tally"></div>
+    <div class="groups" id="groups"><p class="empty">Loading the tracker.</p></div>
+  </section>
+
+  <section id="path" aria-labelledby="path-h">
+    <h2 id="path-h">How a video gets made</h2>
+    <div class="legend">
+      <span class="key"><span class="dot studio"></span>The Studio does it</span>
+      <span class="key"><span class="dot you"></span>You tap or film</span>
+      <span class="key"><span class="dot her"></span>Your partner, when she finishes a cut</span>
+    </div>
+    <ol class="path">
+      <li class="stop you"><div class="rail"><span class="num">1</span><span class="track"></span></div><div class="body">
+        <span class="who">You</span><h3>Film and drop</h3>
+        <p>Talk to camera, voice memos, photos. Send them on the drop page (<span class="cmd">/drop</span>) or straight to the bot, with one line about what it's for. <code>#du</code> sends it to Divine Union; no tag means Regen Civics.</p>
+      </div></li>
+      <li class="stop"><div class="rail"><span class="num">2</span><span class="track"></span></div><div class="body">
+        <span class="who">Studio</span><h3>Read the footage</h3>
+        <p>Every clip goes to one format, then a word-by-word transcript, faces and picture checks, and audio lined up with the camera.</p>
+      </div></li>
+      <li class="stop you"><div class="rail"><span class="num">3</span><span class="track"></span></div><div class="body">
+        <span class="who">You tap</span><h3>Approve the plan</h3>
+        <p>Claude splits the drop into pieces per show, with a cost estimate. You get a plan card: Approve, Edit or Kill. A thin brief gets up to three quick questions first. No footage gets you a shoot list.</p>
+      </div></li>
+      <li class="stop"><div class="rail"><span class="num">4</span><span class="track"></span></div><div class="body">
+        <span class="who">Studio</span><h3>Find the moments and write the edit</h3>
+        <p>A blind judge scores every moment against the show's checklist. The Director writes the edit list, and 23 checks must pass before anything renders.</p>
+      </div></li>
+      <li class="stop"><div class="rail"><span class="num">5</span><span class="track"></span></div><div class="body">
+        <span class="who">Studio</span><h3>Render, check, package</h3>
+        <p>Voice cleanup and color, a music bed under the voice where the show has one, then technical checks and a taste pass. One version per platform, each with its caption, cover, first comment and AI label, zipped.</p>
+      </div></li>
+      <li class="stop you"><div class="rail"><span class="num">6</span><span class="track"></span></div><div class="body">
+        <span class="who">You tap</span><h3>Review</h3>
+        <p>Watch each card: Approve, or Redo with a short note. Every note becomes a lesson. Long-form never goes out without its own Approve.</p>
+      </div></li>
+      <li class="stop her"><div class="rail"><span class="num">7</span><span class="track"></span></div><div class="body">
+        <span class="who">Optional: her</span><h3>Finish by hand in Resolve</h3>
+        <p><span class="cmd">/resolve 14-2</span> gives a bundle to open in DaVinci Resolve. Her finished cut comes back with <code>#final 14-2</code> and replaces every vertical version; <code>#final 14-2 tiktok</code> replaces one. You approve it like any other cut.</p>
+      </div></li>
+      <li class="stop you"><div class="rail"><span class="num">8</span><span class="track"></span></div><div class="body">
+        <span class="who">You</span><h3>Post by hand</h3>
+        <p>Every morning at 8 (Hawaii time) the bot sends a "post today" list: the zip, captions to copy, the AI label reminder. Post on the app, tap Mark posted and paste the link.</p>
+      </div></li>
+      <li class="stop"><div class="rail"><span class="num">9</span><span class="track"></span></div><div class="body">
+        <span class="who">Studio</span><h3>Learn from the numbers</h3>
+        <p>Sunday mornings: two numbers per show, the best and worst post. Clear winners and flops join your review notes as lessons, and every later plan and edit reads them.</p>
+      </div></li>
     </ol>
   </section>
 
-  <div class="main">
-    <section class="reel" aria-label="The five stages of a drop">
-      <div class="stage" id="stage-1">
-        <div class="rail"><div class="num">1</div><div class="track"></div></div>
-        <div class="body">
-          <h2>You drop</h2>
-          <p class="where">Your phone: the drop page in Safari, or the Telegram bot</p>
-          <div class="steps">
-            <div class="step you">Footage, voice memos, photos<small>big files are fine</small></div>
-            <span class="arrow">+</span>
-            <div class="step you">A one-line note<small>a tag picks the lane: <code>#civics</code> <code>#du</code></small></div>
-          </div>
-          <p class="note">No tag means Regen Civics. <code>#rye</code> and <code>#seeds</code> also mean Regen Civics now. <code>#ship</code>, <code>#priestess</code> and <code>#amora</code> pick a series inside it.</p>
-          <div class="mine">
-            <div class="cols">
-              <div><h4>Your steps</h4><ul>
-                <li>Record on your phone: talking to camera, voice memos, photos</li>
-                <li>Send them on the drop page or to the bot, with one line about what it's for</li>
-                <li>Add <code>#du</code> for Divine Union; leave it off for Regen Civics</li>
-              </ul></div>
-              <div class="wait"><h4>Waiting on you <span class="count">2</span></h4><ul>
-                <li>Your first Regen Civics order. Everything below starts with it.</li>
-                <li>Footage for the library, B-roll and voiceover by voice memo. I check for it around December 22.</li>
-              </ul></div>
-            </div>
-          </div>
-        </div>
-      </div>
+  <section id="commands" aria-labelledby="commands-h">
+    <h2 id="commands-h">Commands</h2>
+    <p class="note">Copied from the bot's own <code>/help all</code>. Numbers like 14-2 mean order 14, piece 2. <code>du</code> is Divine Union and <code>civics</code> is Regen Civics.</p>
+    <div class="search">
+      <label for="cmd-q" class="small muted">Find</label>
+      <input id="cmd-q" type="search" placeholder="Try: post, money, lesson, resolve" autocomplete="off">
+    </div>
+    <div class="cmd-grid" id="cmd-grid"></div>
+    <p class="empty" id="cmd-none" hidden>No command matches that. Try a shorter word.</p>
+  </section>
 
-      <div class="stage" id="stage-2">
-        <div class="rail"><div class="num">2</div><div class="track"></div></div>
-        <div class="body">
-          <h2>The Studio reads the order</h2>
-          <p class="where">Main service (core)</p>
-          <div class="steps">
-            <div class="step">Normalize<small>every clip to one format</small></div><span class="arrow">→</span>
-            <div class="step">Transcribe<small>Deepgram, word by word</small></div><span class="arrow">→</span>
-            <div class="step">Analyze<small>faces, picture, voice</small></div><span class="arrow">→</span>
-            <div class="step">Sync<small>lines up audio and camera</small></div><span class="arrow">→</span>
-            <div class="step">Plan<small>Claude splits it into pieces per lane, with a cost estimate</small></div>
-          </div>
-          <div class="steps">
-            <div class="step gate">G0: approve the plan card</div>
-            <span class="note">Approve, Edit or Kill. A thin brief gets up to 3 multiple-choice questions first. No footage means you get a shoot list.</span>
-          </div>
-          <div class="mine">
-            <div class="cols">
-              <div><h4>Your steps</h4><ul>
-                <li>Answer the multiple-choice questions, if any come</li>
-                <li>Read the plan card: the pieces, the lanes, the cost estimate</li>
-                <li>Tap Approve, Edit (say what to change) or Kill</li>
-              </ul></div>
-              <div class="wait"><h4>Waiting on you</h4><ul>
-                <li class="none">Nothing yet. A plan card comes once you drop an order.</li>
-              </ul></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="stage" id="stage-3">
-        <div class="rail"><div class="num">3</div><div class="track"></div></div>
-        <div class="body">
-          <h2>Each piece gets made</h2>
-          <p class="where">Main service for the thinking, the render service for the heavy work</p>
-          <div class="steps">
-            <div class="step">Mine<small>a blind judge scores every moment</small></div><span class="arrow">→</span>
-            <span class="par">
-              <div class="step">Direct<small>the edit list, checked against 27 rules</small></div>
-              <div class="step">Enhance<small>voice cleanup, color match</small></div>
-            </span><span class="arrow">→</span>
-            <div class="step">Render master<small>with a music bed under the voice</small></div><span class="arrow">→</span>
-            <div class="step">QC + critic<small>technical checks, then a taste pass</small></div><span class="arrow">→</span>
-            <div class="step">Variants<small>one per platform, QC again</small></div><span class="arrow">→</span>
-            <div class="step">Package<small>caption, cover, first comment, AI label, zip</small></div>
-          </div>
-          <div class="steps">
-            <div class="step gate">Review: Approve or Redo</div>
-            <span class="note">A Redo note is redone and becomes a lesson, and it is never lost to a warning the first cut already had. Long-form never goes out without its own Approve.</span>
-          </div>
-          <div class="mine">
-            <div class="cols">
-              <div><h4>Your steps</h4><ul>
-                <li>Watch each video card</li>
-                <li>Tap Approve, or Redo with a short note on what to change</li>
-                <li>Approve each long-form cut on its own</li>
-              </ul></div>
-              <div class="wait"><h4>Waiting on you <span class="count">3</span></h4><ul>
-                <li>Music beds from Suno. Until they're in, Regen Civics videos go out with no music under the voice.</li>
-                <li>The Divine Union look (C, D or E, on a decision card), then that look's font files. Its brand kit stays a draft until then.</li>
-                <li>Decision cards: whether a Suno bed alone needs the AI label, and who is on screen in the hymn videos.</li>
-              </ul></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="stage" id="stage-4">
-        <div class="rail"><div class="num">4</div><div class="track"></div></div>
-        <div class="body">
-          <h2>You post by hand</h2>
-          <p class="where">Telegram, every morning at 8 (Hawaii time)</p>
-          <div class="steps">
-            <div class="step new">"Post today" list<small>zip, caption to copy, first comment, AI label reminder</small></div><span class="arrow">→</span>
-            <div class="step you">Post it on the app</div><span class="arrow">→</span>
-            <div class="step you new">Tap Mark posted<small>paste the link, or add it later with <code>/posted</code></small></div>
-          </div>
-          <p class="note">Your posts set the spacing between future posts and stop the Studio from repeating a moment within 90 days. Divine Union items carry a pre-post checklist. Automatic posting through Upload-Post comes later; a reminder is set for December 7.</p>
-          <div class="mine">
-            <div class="cols">
-              <div><h4>Your steps</h4><ul>
-                <li>Open the 8 a.m. list (or send <span class="cmd">/today</span>)</li>
-                <li>Save the zip, post on the app, paste the caption and first comment</li>
-                <li>Turn on the app's AI label when the list says so</li>
-                <li>Tap Mark posted and paste the link, or send "skip"</li>
-              </ul></div>
-              <div class="wait"><h4>Waiting on you <span class="count">3</span></h4><ul>
-                <li>Divine Union bios: paste each into <span class="cmd">/bio du tiktok</span> (and the others) to check the tell, then send <span class="cmd">/posting du on</span>. This comes after the look.</li>
-                <li>Decision cards: where each lane posts first, freeing the @RegenCivics handle, Divine Union on Facebook, Threads and X for Regen Civics.</li>
-                <li>December 7: whether to start Upload-Post.</li>
-              </ul></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="stage" id="stage-5">
-        <div class="rail"><div class="num">5</div></div>
-        <div class="body">
-          <h2>The numbers teach the next one</h2>
-          <p class="where">Sunday mornings, plus <span class="cmd">/numbers</span> any time</p>
-          <div class="steps">
-            <div class="step new">Weekly digest<small>two numbers per lane, best and worst post</small></div><span class="arrow">→</span>
-            <div class="step">Lessons<small>with your review notes, read by every planner and director run</small></div><span class="arrow">→</span>
-            <div class="step">Back to stage 2</div>
-          </div>
-          <p class="note">YouTube numbers start once you connect each channel to Google once. TikTok and Instagram numbers come with Upload-Post.</p>
-          <div class="mine">
-            <div class="cols">
-              <div><h4>Your steps</h4><ul>
-                <li>Read the Sunday digest</li>
-                <li>Add a link it says is missing with <span class="cmd">/posted</span></li>
-                <li>Disagree with a lesson? <span class="cmd">/lessons</span>, then <span class="cmd">/forget</span> it</li>
-              </ul></div>
-              <div class="wait"><h4>Waiting on you <span class="count">1</span></h4><ul>
-                <li>Google sign-in for YouTube: make an OAuth client in Google Cloud, put its ID and secret into Railway, then run <code>pnpm youtube:auth civics</code> (and <code>du</code>) and paste each refresh token into Railway. Steps are in your shortlist.</li>
-              </ul></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <aside class="side" aria-label="Side loops">
-      <div class="box new">
-        <span class="tag">New</span>
-        <h3>Decisions</h3>
-        <p>Open questions arrive as buttons, 5 at a time, with my pick marked. Nothing answers itself.</p>
-        <p><span class="cmd">/decide</span> <span class="cmd">/decisions</span></p>
-        <div class="mine" id="side-decisions">
-          <div><h4>Your steps</h4><ul><li>Send <span class="cmd">/decide</span>, tap an answer on each card, send it again for the next 5</li></ul></div>
-          <div class="wait"><h4>Waiting on you <span class="count">10</span></h4><ul>
-            <li>Your Suno plan</li>
-            <li>Whether a Suno bed alone needs the AI label</li>
-            <li>The Divine Union look, round 2</li>
-            <li>Where each lane posts first in month 1</li>
-            <li>Divine Union on Facebook</li>
-            <li>Threads and X for Regen Civics</li>
-            <li>Who is on screen in the hymn videos</li>
-            <li>The pay reply in kayfabe.md</li>
-            <li>Freeing the @RegenCivics handle</li>
-            <li>Keeping 3 clips from your first order as tests</li>
-          </ul></div>
-        </div>
-      </div>
-      <div class="box new">
-        <span class="tag">New</span>
-        <h3>Music beds, made with Suno</h3>
+  <section id="lanes" aria-labelledby="lanes-h">
+    <h2 id="lanes-h">The two shows</h2>
+    <div class="two">
+      <div class="card civics">
+        <span class="tag">Default lane</span>
+        <h3>Regen Civics</h3>
         <ul>
-          <li><span class="cmd">/beds sheet civics</span> gives 10 Suno prompts</li>
-          <li>You make them in Suno, send each with <code>#bed</code></li>
-          <li>The edit picks one and lowers it under your voice</li>
-          <li>Divine Union stays silent by default</li>
-        </ul>
-        <div class="mine" id="side-beds">
-          <div><h4>Your steps</h4><ul>
-            <li>Send <span class="cmd">/beds sheet civics</span></li>
-            <li>Paste each prompt into Suno, keep the take you like</li>
-            <li>Send the file with a caption like <code>#bed #civics warm hopeful pro</code></li>
-          </ul></div>
-          <div class="wait"><h4>Waiting on you <span class="count">2</span></h4><ul>
-            <li>Your Suno plan (on a decision card). Beds made on Free get flagged.</li>
-            <li>The beds themselves: up to 10 for Regen Civics</li>
-          </ul></div>
-        </div>
-      </div>
-      <div class="box new">
-        <span class="tag">New</span>
-        <h3>Divine Union replies</h3>
-        <p><span class="cmd">/reply</span> a pasted comment. Believers, people in distress, and anyone trying to buy come to you, with a plain reply ready. Everything else gets an in-character draft that passes the lint.</p>
-        <div class="mine">
-          <div><h4>Your steps</h4><ul><li>Paste a comment after <span class="cmd">/reply</span>, then post the draft yourself or answer it as you</li></ul></div>
-          <div class="wait"><h4>Waiting on you</h4><ul><li class="none">Nothing until Divine Union starts posting</li></ul></div>
-        </div>
-      </div>
-      <div class="box">
-        <h3>Safety nets, always on</h3>
-        <ul>
-          <li>Kayfabe lint: no word that names the joke, no sale, no link to you</li>
-          <li>Budget caps on every AI run, and a pause when an order runs over its estimate</li>
-          <li>Failed messages saved and resent</li>
-          <li>Nightly database backup to R2</li>
-          <li><span class="cmd">/retry</span> for a stuck order or piece</li>
+          <li>Tags: <code>#civics</code>, or no tag. <code>#ship</code>, <code>#priestess</code>, <code>#amora</code> pick a series; <code>#seeds</code> and <code>#rye</code> still land here</li>
+          <li>Posting is on</li>
+          <li>Music beds from your Suno prompts, lowered under the voice</li>
+          <li>Posts only to its own Studio accounts</li>
         </ul>
       </div>
-      <div class="box">
-        <h3>Other commands</h3>
-        <p><span class="cmd">/today</span> <span class="cmd">/posting</span> <span class="cmd">/bio</span> <span class="cmd">/orders</span> <span class="cmd">/costs</span> <span class="cmd">/lessons</span> <span class="cmd">/check</span></p>
+      <div class="card du">
+        <span class="tag">Deadpan satire</span>
+        <h3>The Most Divine Union</h3>
+        <ul>
+          <li>Tag: <code>#du</code>. Your character is Brad Gardens</li>
+          <li>Posting is off until you approve the look (C, D or E) and every bio carries the tell</li>
+          <li>Silent by default: no music unless you ask</li>
+          <li>Ideas from her ChatGPT bible sit in an idea pool and become canon only through your <span class="cmd">/canon</span></li>
+        </ul>
       </div>
-    </aside>
-  </div>
-
-  <section class="infra" aria-label="Where it runs">
-    <h2>Where it runs</h2>
-    <div class="infra-grid">
-      <div class="svc"><b>Main service (core)</b><span>The bot, the drop and review pages, planning, mining, directing, packaging. studio.multiplayer.earth</span></div>
-      <div class="svc"><b>Render service</b><span>Renders and graphics only. 8 GB, 8 vCPU. Sends finished files back through the main service's Telegram server.</span></div>
-      <div class="svc"><b>Database (MySQL)</b><span>Orders, pieces, gates, lessons, posts, decisions, the cost ledger.</span></div>
-      <div class="svc"><b>Storage (R2)</b><span>Your footage, renders, packages, beds, nightly backups.</span></div>
-      <div class="svc"><b>Outside services</b><span>Claude, Deepgram, ElevenLabs, fal, Gemini, Modal, Replicate. Every paid call reserves against the budget first.</span></div>
+    </div>
+    <div class="kayfabe">
+      <h3>Divine Union's hard lines</h3>
+      <ul>
+        <li>The characters never wink. Nothing viewers see says "comedy" or carries <code>#satire</code>. The absurdity is the tell.</li>
+        <li>Prices stay absurd: $11,111 and up, or per aura, per incarnation. Never "$40 a session".</li>
+        <li>Nothing fake is ever sold. Believers, people in distress and anyone trying to pay go to you, never to the reply bot.</li>
+        <li>No link to your real name, profiles or the other show.</li>
+        <li>Health-style flags show on the review card. None of them blocks your Approve.</li>
+      </ul>
     </div>
   </section>
 
-  <section class="loop">
-    <h2>Coming up</h2>
-    <p class="note">December 7: a reminder about automatic posting (Upload-Post). Around December 22: library, B-roll and voiceover by voice memo start, once your footage is in. Saved for later, when you ask: the rehearsal order, the Resolve export, and the rest of the plan.</p>
+  <section id="partner" aria-labelledby="partner-h">
+    <h2 id="partner-h">Her Resolve room</h2>
+    <p class="note">For your partner, when she wants to finish a piece by hand. You can share her just this link.</p>
+    <div class="card">
+      <ol>
+        <li>You send <span class="cmd">/resolve 14-2</span> (or tap Open in Resolve on a post today card) and forward her the link. It works for 7 days and needs no login.</li>
+        <li>She unzips it and opens the timeline for the platform she's finishing. Captions, markers for the hook and the fills, and the show's colors and fonts come with it.</li>
+        <li>She edits, then exports a vertical master.</li>
+        <li>She sends it to the bot, or to you to forward, with the caption <code>#final 14-2</code>. Add a platform to replace only that one: <code>#final 14-2 tiktok</code>.</li>
+        <li>The Studio checks it and puts it on the packages. You tap Approve final, or Keep Studio cut.</li>
+      </ol>
+      <p class="note">For her to send to the bot herself, her Telegram ID has to be on the Studio's sender list. Until then, you forward her file.</p>
+    </div>
   </section>
 
-  <footer>Built from the Studio's code on 2026-11-22.</footer>
+  <section id="runs" aria-labelledby="runs-h">
+    <h2 id="runs-h">Where it runs</h2>
+    <div class="svc-grid">
+      <div class="svc"><b>Main service</b><span>The bot, the drop and review pages, planning, mining, the Director, packaging. studio.multiplayer.earth</span></div>
+      <div class="svc"><b>Render service</b><span>Renders, graphics and Resolve bundles. 8 GB, 8 vCPU.</span></div>
+      <div class="svc"><b>Database</b><span>Orders, pieces, your decisions, lessons, posts, the cost ledger.</span></div>
+      <div class="svc"><b>Storage (R2)</b><span>Footage, renders, packages, beds, Blender takes, nightly backups.</span></div>
+      <div class="svc"><b>Modal GPUs</b><span>Blender 3D inserts. No secrets, no network, $3 cap a take.</span></div>
+    </div>
+    <h3>Keys on Railway</h3>
+    <p class="note">Names only, never values. Checked on both services 2026-12-05.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Key</th><th scope="col">What it's for</th><th scope="col">State</th></tr></thead>
+        <tbody>
+          <tr><td><code>ANTHROPIC_API_KEY</code></td><td>Claude: plans, edits, captions</td><td class="ok">Set</td></tr>
+          <tr><td><code>DEEPGRAM_API_KEY</code></td><td>Transcripts</td><td class="ok">Set</td></tr>
+          <tr><td><code>ELEVENLABS_API_KEY</code>, <code>FAL_KEY</code>, <code>GEMINI_API_KEY</code>, <code>REPLICATE_API_TOKEN</code></td><td>Voice, images, AI fills</td><td class="ok">Set</td></tr>
+          <tr><td><code>MODAL_*</code></td><td>GPU work: Blender, enhance</td><td class="ok">Set</td></tr>
+          <tr><td><code>R2_*</code>, <code>DATABASE_URL</code>, <code>DU_TELEGRAM_BOT_TOKEN</code></td><td>Storage, database, the bot</td><td class="ok">Set</td></tr>
+          <tr><td><code>DU_TELEGRAM_SENDER_IDS</code></td><td>Lets her send <code>#final</code> herself</td><td class="miss">Missing</td></tr>
+          <tr><td><code>YOUTUBE_OAUTH_CLIENT_ID</code>, <code>_SECRET</code>, <code>YOUTUBE_REFRESH_TOKEN_*</code></td><td>Sunday YouTube numbers</td><td class="miss">Missing</td></tr>
+          <tr><td><code>UPLOAD_POST_API_KEY</code></td><td>Automatic posting, if you start it</td><td class="muted">Not yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="dates" aria-labelledby="dates-h">
+    <h2 id="dates-h">Coming up</h2>
+    <ul class="dates">
+      <li><time datetime="2026-12-07">Dec 7</time><span>Reminder: start automatic posting through Upload-Post, or keep posting by hand.</span></li>
+      <li><time datetime="2026-12-17">Dec 17</time><span>Cost check: real spend against the plan's estimates.</span></li>
+      <li><time datetime="2026-12-22">Dec 22</time><span>Reminder: footage for the library and B-roll, then voiceover by voice memo.</span></li>
+    </ul>
+  </section>
+
+  <footer>Built from the Studio's code, branch claude/divine-union-starter-kit-xc4lb4. Waiting and Build progress are live; the rest changes when the Studio does.</footer>
 </div>
+
+<script>
+(function () {
+  "use strict";
+  var COMMANDS = [
+    { g: "Send footage", items: [
+      ["/drop", "A link to the drop page: send 5 or 6 videos and a brief at once"],
+      ["/drop civics", "The drop page with a show picked"],
+      ["#du  #civics", "Put one in a caption or note to pick the show"],
+      ["/guide", "Shoot guide: light, phone settings, mic, room tone"],
+      ["/idea <text>", "Save a standalone idea"],
+      ["/status", "The last 10 uploads"],
+      ["/kill 42", "Stop #42 and drop it"],
+      ["/retry 42", "Re-run #42 from where it failed. /retry order 14, /retry piece 14 2"]
+    ]},
+    { g: "Review", items: [
+      ["/review", "A link to the review room. /review 14 opens order 14"],
+      ["/orders", "Your last 10 orders. /order 14 shows one"],
+      ["/rush 42", "Send #42's review cards now"],
+      ["/reel", "Send every waiting card now"]
+    ]},
+    { g: "Decide and teach", items: [
+      ["/decide", "Open decisions as buttons, 5 at a time"],
+      ["/decisions", "Open decisions and recent answers"],
+      ["/feedback <text>", "A note on anything. Taste becomes a lesson; process and bugs go on /backlog"],
+      ["/lessons", "What your reviews taught the Studio. /lessons civics for one show"],
+      ["/lesson 3", "Why the Studio follows lesson 3"],
+      ["/forget 3", "Drop lesson 3"],
+      ["/stats", "How your last 30 calls went, and how well the Studio guessed them"],
+      ["/canon", "The canon inbox. /canon approve 3, /canon reject 3"],
+      ["/bible du", "The show's live bible as one file, to paste into any other session"],
+      ["/backlog", "Your process and bug notes. /backlog done 3"]
+    ]},
+    { g: "Post", items: [
+      ["/today", "What to post today, with zips, captions and Mark posted"],
+      ["/posted 14-2 <link>", "Add the link to a post you marked without one"],
+      ["/posting du on", "Turn a show's posting on or off"],
+      ["/bio du tiktok <bio>", "Check an account's bio against the tell"],
+      ["/reply <comment>", "Paste a Divine Union comment: who it goes to, and a reply"],
+      ["/numbers", "Each show's posts and YouTube numbers"]
+    ]},
+    { g: "Finish and extras", items: [
+      ["/resolve 14-2", "Piece 14-2 as a DaVinci Resolve bundle"],
+      ["#final 14-2", "Caption on a finished video: replaces every vertical version. Add tiktok for one"],
+      ["/blender du <brief>", "A 3D insert: preview still first, then Render it. 4k and 8s change size and length"],
+      ["/beds sheet du", "10 Suno prompts for music beds"],
+      ["#bed #civics warm pro", "Caption on a Suno file: adds it as a bed"],
+      ["/beds civics", "A show's beds. /bed fav 12, /bed off 12, /bed tier 12 pro"]
+    ]},
+    { g: "Money and health", items: [
+      ["/budget", "This month's spend by show. /budget civics 200 sets a budget"],
+      ["/costs", "This month's spend and the biggest items. /costs order 14"],
+      ["/check", "Test every outside service live, plus a test render"],
+      ["/backup", "Back up the database now (it also runs nightly)"]
+    ]},
+    { g: "Under the hood", items: [
+      ["/recipes", "The recipe each station runs now"],
+      ["/trial transcribe whisper", "Try a new recipe in shadow and compare blind. /trial adopt 3"],
+      ["/trials", "The trials and their scores"]
+    ]},
+    { g: "On the laptop", items: [
+      ["pnpm youtube:auth civics", "One-time YouTube sign-in per channel"],
+      ["pnpm look:swap C", "Put your chosen Divine Union look into its brand kit"]
+    ]}
+  ];
+
+  var grid = document.getElementById("cmd-grid");
+  var none = document.getElementById("cmd-none");
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function drawCommands(q) {
+    q = (q || "").trim().toLowerCase();
+    grid.textContent = "";
+    var shown = 0;
+    COMMANDS.forEach(function (grp) {
+      var items = grp.items.filter(function (it) { return !q || (it[0] + " " + it[1] + " " + grp.g).toLowerCase().indexOf(q) !== -1; });
+      if (!items.length) return;
+      var box = el("div", "cmd-group");
+      box.appendChild(el("h3", null, grp.g));
+      var ul = el("ul");
+      items.forEach(function (it) { var li = el("li"); li.appendChild(el("code", null, it[0])); li.appendChild(el("span", null, it[1])); ul.appendChild(li); shown++; });
+      box.appendChild(ul);
+      grid.appendChild(box);
+    });
+    none.hidden = shown > 0;
+  }
+  drawCommands("");
+  document.getElementById("cmd-q").addEventListener("input", function (e) { drawCommands(e.target.value); });
+
+  var STATUS = [
+    ["wait", "Waiting on you"],
+    ["test", "Built, needs a real run"],
+    ["building", "Being built"],
+    ["next", "Next"],
+    ["live", "Live"],
+    ["later", "Later"]
+  ];
+  function fmtDate(s) { if (!s) return ""; var d = new Date(s + (s.length === 10 ? "T12:00:00" : "")); return isNaN(d) ? String(s) : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
+  function newest(rows) { var m = ""; rows.forEach(function (r) { var u = String(r.updated || ""); if (u > m) m = u; }); return m; }
+
+  function drawBuilds(rows) {
+    var groups = document.getElementById("groups");
+    var tally = document.getElementById("tally");
+    groups.textContent = ""; tally.textContent = "";
+    if (!rows.length) { groups.appendChild(el("p", "empty", "No rows yet. The next Claude session fills this in.")); return; }
+    STATUS.forEach(function (s) {
+      var list = rows.filter(function (r) { return r.status === s[0]; });
+      if (!list.length) return;
+      tally.appendChild(el("span", "pill s-" + s[0], list.length + " " + s[1].toLowerCase()));
+      var g = el("div", "group");
+      var h = el("h3"); h.appendChild(el("span", "pill s-" + s[0], s[1])); g.appendChild(h);
+      var box = el("div", "rows");
+      list.forEach(function (r) {
+        var row = el("div", "row");
+        var left = el("div");
+        left.appendChild(el("div", "area", r.area || ""));
+        left.appendChild(el("div", "t", r.title || ""));
+        row.appendChild(left);
+        var meta = [r.commit ? String(r.commit).slice(0, 7) : "", fmtDate(r.updated)].filter(Boolean).join("  ");
+        row.appendChild(el("div", "meta", meta));
+        if (r.detail) row.appendChild(el("div", "d", r.detail));
+        box.appendChild(row);
+      });
+      g.appendChild(box);
+      groups.appendChild(g);
+    });
+    var n = newest(rows);
+    document.getElementById("build-stamp").textContent = n ? "Updated " + fmtDate(n) : "";
+  }
+
+  var canWrite = true;
+  function drawWaiting(rows, db) {
+    var open = document.getElementById("wait-open");
+    var done = document.getElementById("wait-done");
+    var box = document.getElementById("wait-done-box");
+    open.textContent = ""; done.textContent = "";
+    var o = rows.filter(function (r) { return !r.done; });
+    var d = rows.filter(function (r) { return r.done; });
+    if (!rows.length) open.appendChild(el("li", "empty", "Nothing listed yet. The next Claude session fills this in."));
+    else if (!o.length) open.appendChild(el("li", "empty", "All clear. Nothing is waiting on you."));
+    function item(r) {
+      var li = el("li", "wait-item");
+      var cb = document.createElement("input");
+      cb.type = "checkbox"; cb.id = "w-" + r._id; cb.checked = !!r.done; cb.disabled = !canWrite || !db;
+      cb.setAttribute("aria-label", (r.done ? "Mark not done: " : "Mark done: ") + (r.title || ""));
+      cb.addEventListener("change", function () {
+        cb.disabled = true;
+        var val = cb.checked;
+        db.collection("waiting").doc(r._id).update({ done: val, doneAt: val ? new Date().toISOString() : null })
+          .catch(function (e) {
+            cb.checked = !val;
+            if (e && e.code === "invalid_argument") { canWrite = false; }
+          })
+          .then(function () { cb.disabled = !canWrite; });
+      });
+      li.appendChild(cb);
+      var txt = el("div");
+      if (r.where) txt.appendChild(el("div", "where", r.where));
+      txt.appendChild(el("div", "t", r.title || ""));
+      if (r.detail) txt.appendChild(el("div", "d", r.detail));
+      li.appendChild(txt);
+      return li;
+    }
+    o.forEach(function (r) { open.appendChild(item(r)); });
+    d.forEach(function (r) { done.appendChild(item(r)); });
+    box.hidden = !d.length;
+    document.getElementById("wait-done-sum").textContent = "Done (" + d.length + ")";
+    var n = newest(rows);
+    document.getElementById("wait-stamp").textContent = o.length ? o.length + " open" : "";
+  }
+
+  function rowsOf(snap) { return snap.docs.map(function (s) { var x = Object.assign({}, s.data()); x._id = s.id; return x; }); }
+
+  function slow(id, msg) { return setTimeout(function () { var n = document.getElementById(id); if (n && n.querySelector(".empty")) n.firstChild.textContent = msg; }, 10000); }
+
+  function start() {
+    if (!window.claude || !window.claude.use) {
+      document.getElementById("wait-open").firstChild.textContent = "The live list shows when this page is opened on claude.ai.";
+      document.getElementById("groups").firstChild.textContent = "The live tracker shows when this page is opened on claude.ai.";
+      return;
+    }
+    window.claude.use("db").then(function (db) {
+      if (!db) {
+        document.getElementById("wait-open").firstChild.textContent = "Sign in to claude.ai to see the live list.";
+        document.getElementById("groups").firstChild.textContent = "Sign in to claude.ai to see the live tracker.";
+        return;
+      }
+      var t1 = slow("wait-open", "Can't reach the list yet. It will show when the connection comes back.");
+      var t2 = slow("groups", "Can't reach the tracker yet. It will show when the connection comes back.");
+      db.collection("waiting").orderBy("order").onSnapshot(function (snap) { if (!snap.metadata.fromCache) clearTimeout(t1); drawWaiting(rowsOf(snap), db); }, function () { clearTimeout(t1); });
+      db.collection("builds").orderBy("order").onSnapshot(function (snap) { if (!snap.metadata.fromCache) clearTimeout(t2); drawBuilds(rowsOf(snap)); }, function () { clearTimeout(t2); });
+    });
+  }
+  start();
+})();
+</script>
