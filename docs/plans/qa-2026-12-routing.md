@@ -1,0 +1,65 @@
+# QA round routing table (R-23), opened 2026-12-06
+
+Every finding from the QA audit lanes, where it goes, and why. The full reports are in the lanes' notes folder (`qa-N-*-report.md`); the ids below are theirs. Base for every finding: main `37da4a6`, live.
+
+Verdicts: **FIX** (a fix lane does it), **ASK** (Rye's call; the default in brackets is what the lane builds unless he says otherwise), **HOLD** (waits for a named landing), **NOT** (not a finding, with the reason).
+
+## Fix lanes and their file zones (no file in two zones)
+
+| Lane | Zone | Holds |
+|---|---|---|
+| Fix-S | `shared/wedding/apply.ts` (the circle's limits only), `shared/wedding/types.ts` (`LIMITS` only), `server/**` (not `server/copy.test.ts`), `package.json` and `pnpm-lock.yaml` | the server's limits, the reading's cap, unused doors, dependency bumps |
+| Fix-W1 | the app's words: `client/src/components/wedding/**` except `plan/**` and `map/**`, `client/src/pages/wedding/**`, `shared/wedding/**` copy and demo files (not `apply.ts`, `types.ts`, `steps.ts`, `view.ts`, `outline.ts`, `healing.ts`, `land.ts`), `server/wedding/copy.test.ts`, `server/wedding/lint.test.ts` | every QA-4 finding inside the app |
+| Fix-W2 | the main site: `client/src/pages/*.tsx` (not `pages/wedding`), `client/src/components/**` outside `wedding/`, `client/src/data/**`, `client/index.html`, `client/public/**`, `shared/pageMeta.ts`, `server/copy.test.ts` | QA-4 findings on the site's own pages, the Google Fonts dependency, and QA-1 and QA-3 findings on these files as they arrive |
+| Lane 4 (not a QA lane) | `client/src/components/wedding/plan/**`, `client/src/components/wedding/map/**`, the shape and outline files, `scripts/e2e-tools.mjs`, `scripts/e2e-kit.mjs` | PR 64, PR 62, PR C. Words found in its files wait for it to land |
+
+Seam: Fix-S and PR 62 both change `shared/wedding/apply.ts` (Fix-S: the counts in `claim.add`, `journal.add`, `note.reply`, offers and rhymes; PR 62: R-21's refusal of a healing whole as a gift, in the same claim and offer steps). Fix-S lands first, with its hunks as small as it can make them; lane 4 rebases PR 62 onto it.
+
+## QA-2, security and privacy (2 high, 5 med, 4 low, 10 not measured)
+
+| Id | Sev | Finding (harm) | Verdict |
+|---|---|---|---|
+| QA2-01 | HIGH | released gift claims still count toward the 3000 cap: a guest link can kill a wedding's registry for good | FIX, Fix-S |
+| QA2-02 | HIGH | guests can fill the journal's 3000 and lock the partners out of their own notes | FIX, Fix-S |
+| QA2-03 | MED | the circle can fill rhymes, offers and photos for everyone | FIX, Fix-S |
+| QA2-04 | MED | map-note replies have no ceiling; no byte ceiling on a design | FIX, Fix-S |
+| QA2-05 | MED | `contact.submit` (no caller) and `newsletter.subscribe` have no limit; contact mails Rye through the same Resend key as sign-in links | FIX, Fix-S (delete `contact.submit`; a limit on the newsletter) |
+| QA2-06 | MED | one person can spend the site-wide daily budgets for plant and weather lookups (read) | FIX, Fix-S (a per-address budget beside the per-design one) |
+| QA2-07 | MED | no site-wide ceiling on stored bytes (read) | FIX, Fix-S (per-address daily bytes on `/photo` and `/image`; a lower per-design photo cap) |
+| QA2-08 | LOW | one secret signs everything, no rotation | FIX if cheap (a separate secret for the inbox, switch and take-down tokens, falling back to the old one so nothing breaks); otherwise listed for Rye |
+| QA2-09 | LOW | the quest's "link" can be any text and becomes an `href` | FIX, Fix-S |
+| QA2-10 | LOW | Google Fonts on every page, private ones included | FIX, Fix-W2 (self-host; also speed and the e2e page-load timeouts, lane 4's note) |
+| QA2-11 | LOW | advisories in dependencies | FIX, Fix-S (bump express, the AWS SDK, drizzle-orm; full gates) |
+| R-25 | - | the reading's site cap 60 → 12 a day | FIX, Fix-S; plus 3 a day per address in memory (QA-2's suggestion, coordinator's default, told to Rye) |
+
+## QA-4, the words (2 high, 10 med, 14 low, 14 not read)
+
+| Id | Sev | Finding | Verdict |
+|---|---|---|---|
+| QA4-01 | HIGH | /book says "Sent. Check your inbox" and nothing is sent | FIX, Fix-W2 (the words: the PDFs are right there; an honest failure). ASK whether he uses the newsletter list at all [default: keep the sign-up, true words] |
+| QA4-02 | HIGH | /journey dates the travel 2012 to 2014 "after serving", against his bio's 2014 homecoming | ASK [default: the card says 2014, matching the bio, and the Heart Collaborative card follows] → Fix-W2 |
+| QA4-03 | MED | "Bringing 4 of dig the pond" | FIX, Fix-W1 |
+| QA4-04 | MED | footer Join and blog Subscribe fail silently | FIX, Fix-W2 |
+| QA4-05 | MED | "No signal just now. Your printed pages have everything you need." on every failure | FIX, Fix-W1 |
+| QA4-06 | MED | "That one is for the couple to do." said to land designs | FIX, Fix-W1 |
+| QA4-07 | MED | non-plants counted as plants; "1223" without its comma | FIX, Fix-W1 |
+| QA4-08 | MED | "I" means the app in one line and the person in the next | FIX, Fix-W1 |
+| QA4-09 | MED | /sources points at a count the home page no longer shows | FIX, Fix-W2 |
+| QA4-10 | MED | "this phone", "this browser", "this device" for one place, said to desktop readers | FIX, Fix-W1 (its zone); strings in `plan/**` and `map/**` listed for lane 4 |
+| QA4-11 | MED | /book invites to "The Quest", which is nowhere | ASK [default: "Want to write one? Write to me." linking /contact] → Fix-W2 |
+| QA4-12 | MED | jargon with no help in the charts, the together view, the place stage | FIX, Fix-W1 |
+| QA4-13 to 15, 20, 21, 23, 26 | LOW | refusals with numbers in words; Dry and Arid; the elder's list; 2.47 and 2.5 acres; one act, several words; "Coloured"; praise in the third person in the sample | FIX, Fix-W1 |
+| QA4-16, 17, 19, 22, 24, 25 | LOW | "Speaking & Media"; "Field Notes" for three things; hyphens; title case mixed; two buttons to one address; a card promising a draft document | FIX, Fix-W2 (25: retitle the card unless he has the draft) |
+| QA4-18 | LOW | emoji left on the Media page's filters | ASK [default: they follow R-2 and go] → Fix-W2 |
+| Rye's choice | - | Hypha "proved"; founder wording; /anastasia's "not X but Y"; NeighbourGood spelling; the blog's food claim; health lines on his coaching pages; a price label in his own mail | ASK, listed for him; default: leave as they are |
+
+## Not yet in
+
+- QA-1 (routes, links, assets, share cards): running. Unit 1 found every address with a head of its own and the same share picture on all but /speaking; no finding ranked yet.
+- QA-3 (accessibility and speed): running. Found so far: `scripts/a11y.mjs` checks WCAG 2.1 only, drops moderate and minor, and covers no keyboard, no target size, no zoom, no print view.
+- Wave B (QA-5 to 7): waits for PR 64, PR 62 and PR C.
+
+## Non-findings
+
+- QA-2's "clean" list stands as measured (roles 190 of 190, links as 144-bit keys, the reading sends no birth data, headers, cookies, static serving, the built client carries no server name).
+- An unknown `/api/...` path answering the site's HTML with 404 (QA-2 for QA-1): to be judged by QA-1.
