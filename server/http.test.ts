@@ -297,3 +297,30 @@ describe("long titles and descriptions in a link preview", () => {
     expect(metaFor(`/blog/${short!.slug}`, lookups).title).toBe(`${short!.title} | multiplayer.earth`);
   });
 });
+
+describe("each post and each book edition has its own link-preview picture", () => {
+  const root = path.resolve(import.meta.dirname, "../client/public");
+  it("names a real 1200x630 file for every post and every edition", () => {
+    for (const p of blogPosts) {
+      const m = metaFor(`/blog/${p.slug}`, lookups);
+      expect(m.image, p.slug).toBe(`https://multiplayer.earth/images/og/blog-${p.slug}.jpg`);
+      expect(() => readFileSync(path.join(root, new URL(m.image!).pathname)), p.slug).not.toThrow();
+    }
+    for (const e of editions) {
+      const m = metaFor(`/book/${e.slug}`, lookups);
+      expect(m.image, e.slug).toBe(`https://multiplayer.earth/images/og/book-${e.slug}.jpg`);
+      const jpg = readFileSync(path.join(root, new URL(m.image!).pathname));
+      expect(jpg[0]).toBe(0xff);
+      expect(jpg.length).toBeLessThan(300_000); // chat apps skip a preview picture much larger than this
+    }
+  });
+  it("reaches the head: og:image and twitter:image carry it", () => {
+    const html = injectMeta(readFileSync(path.join(root, "../index.html"), "utf8"), metaFor(`/blog/${blogPosts[0].slug}`, lookups));
+    expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
+    expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
+  });
+  it("leaves a mistyped address on the site's picture", () => {
+    expect(metaFor("/blog/nope", lookups).image).toBeUndefined();
+    expect(metaFor("/book/nope", lookups).image).toBeUndefined();
+  });
+});

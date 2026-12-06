@@ -173,7 +173,7 @@ export function longTitle(title: string): string {
 export const cardDescription = (text: string) => atWord(text, 160);
 
 export interface MetaLookups {
-  blogPost?: (slug: string) => { title: string; excerpt?: string } | undefined;
+  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
   /** a shared design's public title and words, by its public id */
   sharedDesign?: (id: string) => { title: string; about?: string } | undefined;
@@ -225,6 +225,8 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         title: longTitle(post.title),
         description: cardDescription(post.excerpt ?? ROUTES["/blog"].description),
         canonical,
+        // its own link-preview picture (1200x630, made from its cover), else the site's
+        ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg`, imageAlt: post.title } : {}),
       };
     }
     return { ...ROUTES["/blog"], canonical };
@@ -238,6 +240,8 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         title: longTitle(`${ed.title}${ed.subtitle ? `, ${ed.subtitle.toLowerCase()}` : ""}`),
         description: cardDescription(ed.description ?? ed.subtitle ?? ROUTES["/book"].description),
         canonical,
+        image: `${SITE}/images/og/book-${book[1]}.jpg`,
+        imageAlt: `The cover of ${ed.title}`,
       };
     }
     return { ...ROUTES["/book"], canonical };
