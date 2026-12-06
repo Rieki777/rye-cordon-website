@@ -212,7 +212,16 @@ function screenRules(edl: Edl, ctx: CheckContext, o: Out): void {
     // C06
     for (const c of cues) {
       const need = readingTimeSec(c.text);
-      if (c.end - c.start < need - 1e-3) o.errors.push(`C06 ${pickName(pick)}: "${c.text}" is on screen ${(c.end - c.start).toFixed(2)} s; it needs ${need.toFixed(2)} s`);
+      if (c.end - c.start >= need - 1e-3) continue;
+      const msg = `C06 ${pickName(pick)}: "${c.text}" is on screen ${(c.end - c.start).toFixed(2)} s; it needs ${need.toFixed(2)} s`;
+      // A caption up for as long as its own words are spoken can't be slower than the speech
+      // (fast talk past about 2.5 words a second): a warning. Only a caption cut short of its
+      // words is an error, since an edit can fix that.
+      const first = c.words[0] ? words.get(c.words[0]) : undefined;
+      const last = c.words.at(-1) ? words.get(c.words.at(-1)!) : undefined;
+      const spoken = first && last ? last.end - first.start : 0;
+      if (spoken > 0 && c.end - c.start >= spoken - 1e-3) o.warnings.push(`${msg} (the words go by that fast)`);
+      else o.errors.push(msg);
     }
     // C09: one moving thing at a time.
     const wins = beatWindows(edl, words, pick);

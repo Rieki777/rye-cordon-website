@@ -18,13 +18,15 @@ describe("C06: reading time", () => {
   test("pass: calm six-word phrases", () => {
     expect(codes(errorsOf(edlFixture(words)))).not.toContain("C06");
   });
-  test("fail: one word at a time flashes by, where no repair reads in time", () => {
-    // F7: quick phrases join a neighbour (up to max_words plus 2) or take time from the next; the rest still fail.
-    const errors = errorsOf(edlFixture(words, { captions: { mode: "calm", emphasis: [], max_words: 1, lead_frames: 0 } })).filter((e) => e.startsWith("C06"));
-    expect(errors).toEqual([
-      'C06 h1/full: "assessed" is on screen 0.40 s; it needs 0.72 s',
-      'C06 h1/full: "this" is on screen 0.40 s; it needs 0.70 s',
-      'C06 h1/full: "morning." is on screen 0.45 s; it needs 0.72 s',
+  test("warn: one word at a time, up as long as each word is spoken, is as slow as the speech allows", () => {
+    // F7: quick phrases join a neighbour (up to max_words plus 2) or take time from the next.
+    // What still reads too fast is up for its whole spoken span, so no edit can slow it: a warning.
+    const result = checkEdl(edlFixture(words, { captions: { mode: "calm", emphasis: [], max_words: 1, lead_frames: 0 } }), lintContext(words, du));
+    expect(codes(result.errors)).not.toContain("C06");
+    expect(result.warnings.filter((w) => w.startsWith("C06"))).toEqual([
+      'C06 h1/full: "assessed" is on screen 0.40 s; it needs 0.72 s (the words go by that fast)',
+      'C06 h1/full: "this" is on screen 0.40 s; it needs 0.70 s (the words go by that fast)',
+      'C06 h1/full: "morning." is on screen 0.45 s; it needs 0.72 s (the words go by that fast)',
     ]);
   });
 });
