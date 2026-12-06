@@ -726,8 +726,25 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     const before = new Set(v0.plan.items.map((i) => i.id));
     const notes0 = new Set(v0.plan.notes.map((n) => n.id));
     try {
+      // the thing to tap is made, not looked for: on the roomiest spot of the map zoomed in, a named area of its own, large
+      // enough that a finger well away from its middle (at least 3 m) is still on its own footprint, by the app's own rule
+      // (pickAt: the smallest thing whose footprint the finger is on; an area stands on at least the round of half its
+      // shorter side about its spot). Nothing else is near it, so under the finger it can only be this thing.
+      // made first, so the note at the barest spot below never takes the room it needs
+      await fresh(page, sid);
+      await zoomTo(page);
+      const side = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02);
+      const margin = 0.75;
+      const room = await roomiest(page, v0.plan, { strip: { w: side + 2 * margin, h: side + 2 * margin } });
+      // a layout with no such room cannot hold this case: said and counted, not passed and not failed
+      if (room.r <= 0.3) throw new NoCase(`no square of land ${(side + 2 * margin).toFixed(1)} m across is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
+      const middle = { x: room.x, y: room.y };
+      await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label: "the reading corner", at: middle, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
+      const made = (await itemsOf(ctx, sid)).find((i) => !before.has(i.id) && i.label === "the reading corner");
+      must(made, "the named area was not added");
       await fresh(page, sid);
       await moreTool(page, "A note");
+      await mapSvg(page).locator(`[data-hit="${made.id}"]`).waitFor({ timeout: WAIT });
       // the barest place there is; on a crowded phone map a finger may land near a thing, so the note is said to be about the spot
       const [a] = await bareSpots(page, v0.plan.land, 1, { bare: true }).catch(() => bareSpots(page, v0.plan.land, 1));
       const drawn0 = await mapSvg(page).locator(".wr-pin-note").count();
@@ -741,23 +758,6 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       must(near(note.at, a, 1.5) && !note.itemId, `a note about this spot is at ${fmt(note.at)} about ${note.itemId ?? "the land"}, tapped ${fmt(a)}`);
       await until(async () => (await mapSvg(page).locator(".wr-pin-note").count()) === drawn0 + 1, WAIT, "the note's pin to be drawn");
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
-      // the thing to tap is made, not looked for: on the roomiest spot of the map zoomed in, a named area of its own, large
-      // enough that a finger well away from its middle (at least 3 m) is still on its own footprint, by the app's own rule
-      // (pickAt: the smallest thing whose footprint the finger is on; an area stands on at least the round of half its
-      // shorter side about its spot). Nothing else is near it, so under the finger it can only be this thing.
-      await zoomTo(page);
-      const side = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02);
-      const margin = 1.5;
-      const room = await roomiest(page, v0.plan, { strip: { w: side + 2 * margin, h: side + 2 * margin } });
-      // a layout with no such room cannot hold this case: said and counted, not passed and not failed
-      if (room.r <= 0.3) throw new NoCase(`no square of land ${(side + 2 * margin).toFixed(1)} m across is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
-      const middle = { x: room.x, y: room.y };
-      await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label: "the reading corner", at: middle, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
-      const made = (await itemsOf(ctx, sid)).find((i) => !before.has(i.id) && i.label === "the reading corner");
-      must(made, "the named area was not added");
-      await fresh(page, sid);
-      await moreTool(page, "A note");
-      await mapSvg(page).locator(`[data-hit="${made.id}"]`).waitFor({ timeout: WAIT });
       await zoomTo(page);
       const { pxm } = await bringInto(page, middle);
       await scaleLine(page, pxm);
