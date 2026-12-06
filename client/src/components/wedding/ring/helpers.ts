@@ -148,9 +148,9 @@ export function countSentence(c: { day: number; later: number; fence: number }):
     return c.later > 0 ? `Nothing is set for the morning yet. ${plural(c.later, "plant")} wait for a later season.` : "Nothing is set for the morning yet.";
   }
   let s = `${plural(c.day, "plant")} ${c.day === 1 ? "goes" : "go"} into the ground on the morning`;
-  if (c.fence > 0) s += `, ${c.fence} of them along the fence`;
+  if (c.fence > 0) s += `, ${num(c.fence)} of them along the fence`;
   s += ".";
-  if (c.later > 0) s += ` ${c.later} more ${c.later === 1 ? "waits" : "wait"} for a later season.`;
+  if (c.later > 0) s += ` ${num(c.later)} more ${c.later === 1 ? "waits" : "wait"} for a later season.`;
   return s;
 }
 
@@ -173,6 +173,19 @@ export function groupLater(items: Item[]): Round[] {
     if (ROLE_KIND[it.role] === "plant") g.plants += it.qty;
   }
   return Array.from(groups.values());
+}
+
+/**
+ * What a later round holds, in words that count only plants as plants:
+ * "3 plantings (40 plants)", "1 planting (6 plants) and 5 other things", or
+ * "2 things" when nothing in it grows. A creek or an owl box is not a planting.
+ */
+export function roundWords(g: Round): string {
+  const plantings = g.items.filter((i) => ROLE_KIND[i.role] === "plant").length;
+  const others = g.items.length - plantings;
+  if (plantings === 0) return plural(others, "thing");
+  const grows = `${plural(plantings, "planting")} (${plural(g.plants, "plant")})`;
+  return others > 0 ? `${grows} and ${plural(others, "other thing")}` : grows;
 }
 
 /**
