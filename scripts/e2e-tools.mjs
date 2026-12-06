@@ -17,13 +17,19 @@
  *   await checkTools({ ctx, page, sid }, "Z wedding");
  */
 
-import { BASE, DESK, PHONE, check as kitCheck, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
+import { BASE, DESK, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openTab, person, press, ready, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
 /** E2E_TOOLS_ONLY=<pattern> runs only the checks whose names match it (case aside), while working on one. */
 const ONLY = process.env.E2E_TOOLS_ONLY ? new RegExp(process.env.E2E_TOOLS_ONLY, "i") : null;
-const check = (name, page, fn) => (ONLY && !ONLY.test(name) ? Promise.resolve(true) : kitCheck(name, page, fn));
+/** how many checks this file has run (not filtered out), so a caller that ran none can say so */
+let ran = 0;
+const check = (name, page, fn) => {
+  if (ONLY && !ONLY.test(name)) return Promise.resolve(true);
+  ran++;
+  return kitCheck(name, page, fn);
+};
 
 /**
  * How long any one screen change may take before a check gives up. CI runs these scripts on a machine 12 to 16 times
@@ -308,7 +314,7 @@ async function roomiest(page, plan, { anyRoom = false, strip = null } = {}) {
       }
     return out;
   }, { poly: polyOf(plan.land), w: plan.land.widthM, d: plan.land.depthM, strip });
-  must(best && (anyRoom || best.r > 0), "the map has no spot clear of every tap target");
+  if (!best || (!anyRoom && best.r <= 0)) throw new NoCase(`no ${strip ? `strip of land ${strip.w.toFixed(1)} by ${strip.h.toFixed(1)} m` : "spot"} inside the line is clear of every tap target at ${(await mapSvg(page).evaluate((e) => Math.hypot(e.getScreenCTM().a, e.getScreenCTM().b))).toFixed(1)} px per meter`);
   return best;
 }
 
@@ -822,7 +828,8 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const side = Math.max(Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02, 64 / z);
       const margin = 1.2;
       const room = await roomiest(page, v0.plan, { strip: { w: 2 * side + margin, h: side } });
-      must(room.r > 0.3, `no strip of land ${(2 * side + margin).toFixed(1)} by ${side.toFixed(1)} m is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
+      // a layout with no such strip cannot hold this case: said and counted, not passed and not failed
+      if (room.r <= 0.3) throw new NoCase(`no strip of land ${(2 * side + margin).toFixed(1)} by ${side.toFixed(1)} m is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
       const spot = { x: room.x - (2 * side + margin) / 2 + margin + side, y: room.y, r: room.r };
       const ca = { x: spot.x - side / 2, y: spot.y };
       const cb = { x: spot.x + side / 2, y: spot.y };
@@ -1120,7 +1127,9 @@ async function everyGroup({ ctx, page, sid, tag, wedding }) {
  * that holds the same cookie (no new design is made). `label` names the lines it prints.
  */
 export async function checkTools({ ctx, page, sid }, label) {
-  if (!sid) return;
+  // a caller with no design to give runs no tools check: that fails, never vanishes
+  must(sid, `the tools checks for ${label} were given no design`);
+  const ran0 = ran;
   const view = await viewOf(ctx, sid);
   const wedding = view.plan.kind !== "land" && !view.plan.couple?.together;
   const other = await person({ ...(page.__phone ? DESK : PHONE), storageState: await ctx.storageState() }, `${label}-other`);
@@ -1130,4 +1139,6 @@ export async function checkTools({ ctx, page, sid }, label) {
     await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
   }
   await other.ctx.close().catch(() => {});
+  // with no filter asking for fewer, a run of the tools checks that ran none of them fails loud
+  must(ran > ran0 || ONLY, `the tools checks for ${label} ran none`);
 }

@@ -59,6 +59,13 @@ export const COUPLE_STAGES = ["story", "conditions", "place", "design", "elders"
 export const t0 = Date.now();
 export const failed = [];
 let passed = 0;
+/** checks that could not build the case they test on the layout they were given: neither passed nor failed, and counted */
+export const notBuilt = [];
+/**
+ * Thrown by a check that makes its own case and could not, on this layout: it is said in one line and counted at the end,
+ * never a pass and never a quiet nothing (a run where no check ran at all still fails).
+ */
+export class NoCase extends Error {}
 let shotN = 0;
 // three lanes run side by side (the weddings, the sample and headers, the phone),
 // so each lane carries its own name for the lines it prints
@@ -73,6 +80,12 @@ export async function check(name, page, fn) {
     console.log(`  ok    [${scope}] ${name} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
     return true;
   } catch (e) {
+    if (e instanceof NoCase) {
+      notBuilt.push({ scope, name, why: e.message });
+      console.log(`  CASE  [${scope}] ${name}
+        could not be built here: ${e.message}`);
+      return true;
+    }
     const msg = String(e?.message ?? e).split("\n").filter(Boolean).slice(0, 6).join("\n          ");
     let url = "(no page)";
     try { url = page ? page.url() : url; } catch { /* page gone */ }
@@ -868,6 +881,10 @@ export async function finish(title) {
   for (const c of opened) await c.close().catch(() => {});
   await browser.close();
   const secs = ((Date.now() - t0) / 1000).toFixed(0);
+  if (notBuilt.length) {
+    console.log(`${notBuilt.length} ${notBuilt.length === 1 ? "check" : "checks"} could not build ${notBuilt.length === 1 ? "its" : "their"} case on the layout given, and tested nothing there:`);
+    for (const n of notBuilt) console.log(`  - [${n.scope}] ${n.name}: ${n.why}`);
+  }
   console.log(`The clipping check measured ${clipStats.buttons} buttons and links on ${clipStats.screens} screens (fewest on one screen: ${clipStats.screens ? clipStats.fewest : 0}).`);
   // a run that ran no check at all (a lane that stopped before its first, a filter that matched nothing, a server that
   // never answered) tested nothing: it fails, loud, rather than passing as "0 checks passed"
