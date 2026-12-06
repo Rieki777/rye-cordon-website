@@ -589,6 +589,12 @@ describe("Fix-S (R-25): twelve a day for the whole site, three a day from one ad
     expect((await ask(three.a, three.sidA)).status).toBe(200);
     S.clock = T0;
   });
+
+  it("the canned writer bills nothing, so the address's three a day do not count it (the end to end run asks four from one address)", async () => {
+    expect(fakeWriter().free).toBe(true);
+    expect(writerFromEnv({ fake: true, production: false })?.free).toBe(true);
+    expect(writerFromEnv({ key: "made-up-key-for-this-test", production: true })?.free).toBeUndefined();
+  });
 });
 
 describe("the reading route, one at a time", () => {

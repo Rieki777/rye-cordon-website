@@ -124,6 +124,8 @@ export function checkReading(text: string, input: ReadingInput): string[] {
 export interface ReadingWriter {
   /** the model asked for */
   model: string;
+  /** Fix-S: true for a writer that bills nothing (the canned one): an address's three a day count only billed readings */
+  free?: boolean;
   /** the reading's text and the model the answer names, or null when none came back (declined, cut short) */
   write(msg: ReadingMessage, input: ReadingInput, note?: string, signal?: AbortSignal): Promise<{ text: string; model: string } | null>;
 }
@@ -198,7 +200,7 @@ export function fakeReading(input: ReadingInput): string {
 }
 
 export function fakeWriter(): ReadingWriter {
-  return { model: "sample (no model)", write: async (_msg, input) => ({ text: fakeReading(input), model: "sample (no model)" }) };
+  return { model: "sample (no model)", free: true, write: async (_msg, input) => ({ text: fakeReading(input), model: "sample (no model)" }) };
 }
 
 /**
@@ -326,16 +328,17 @@ export function mountReading(d: ReadingDeps) {
       if (inFlight.has(wid)) return refuse(res, "busy");
       // one address has three a day, whatever the design, so it cannot take the whole site's day
       const ip = addressOf(req);
-      if (asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "day-limit");
+      const billed = !writer.free;
+      if (billed && asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "day-limit");
       // counted at once, before anything is awaited, so two asks at the same moment cannot both slip under it
-      byAddress.set(ip, asksFrom(ip, day) + 1);
+      if (billed) byAddress.set(ip, asksFrom(ip, day) + 1);
       inFlight.add(wid);
       const stop = new AbortController();
       const timer = setTimeout(() => stop.abort(), READING_LIMITS.timeoutMs);
       try {
         if (!(await takeCall())) {
           // nothing was sent, so nothing is spent of this address's day
-          if (addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
+          if (billed && addressDay === day) byAddress.set(ip, Math.max(0, asksFrom(ip, day) - 1));
           return refuse(res, "site-limit");
         }
         // counted in the design before anything is sent, so a draft that is never kept still counts
