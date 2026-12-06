@@ -28,7 +28,7 @@ function BlogSubscribeForm() {
     return (
       <div className="flex items-center justify-center gap-2 text-emerald-deep">
         <CheckCircle className="w-5 h-5" />
-        <span style={{ fontFamily: "'DM Sans', sans-serif" }}>You're in. Watch for something worth reading.</span>
+        <span style={{ fontFamily: "'DM Sans', sans-serif" }}>You are on the list. A letter comes now and then.</span>
       </div>
     );
   }
@@ -39,7 +39,7 @@ function BlogSubscribeForm() {
         e.preventDefault();
         if (email.trim()) subscribe.mutate({ email: email.trim() });
       }}
-      className="flex gap-2 max-w-sm mx-auto"
+      className="flex flex-wrap gap-2 max-w-sm mx-auto"
     >
       <div className="relative flex-1">
         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
@@ -59,6 +59,12 @@ function BlogSubscribeForm() {
       >
         {subscribe.isPending ? "..." : "Subscribe"}
       </button>
+      {subscribe.isError && (
+        <p role="alert" className="w-full text-sm text-foreground/80 text-center">
+          That did not go through on my side. Try again later, or{" "}
+          <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">write to me</Link>.
+        </p>
+      )}
     </form>
   );
 }

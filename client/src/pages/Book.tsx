@@ -44,7 +44,7 @@ function DownloadGate() {
         <div className="flex items-center justify-center gap-2 text-emerald-deep mb-5">
           <CheckCircle className="w-5 h-5 text-gold-warm" />
           <p className="font-medium">
-            Sent. Check your inbox, and welcome to the NeighborGood.
+            You are on the list. The PDFs are right here to keep.
           </p>
         </div>
         <div className="space-y-4">
@@ -103,7 +103,8 @@ function DownloadGate() {
       </h3>
       <p className="text-foreground/70 text-center mb-5">
         The whole book is free to read right here, no email needed. If you want
-        the PDFs to keep or print, drop your address and they are yours.
+        the PDFs to keep or print, drop your address and they are yours, and you join
+        my infrequent letters.
       </p>
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1">
@@ -128,7 +129,7 @@ function DownloadGate() {
       </div>
       {subscribe.isError && (
         <p className="text-red-700 text-sm mt-2 text-center">
-          That didn't go through. Check the email and try again.
+          That did not go through on my side. The whole book is still free to read right here.
         </p>
       )}
     </form>
@@ -275,7 +276,8 @@ export default function Book() {
           </div>
 
           <p className="text-center mt-8 text-sm"><span className="inline-block px-4 py-1.5 rounded-full bg-[#24261d]/75 text-cream">
-            More days are being written. The Quest invites you to write your own.
+            More days are being written. Want to write one?{" "}
+            <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">Write to me</Link>.
           </span></p>
         </div>
       </section>
