@@ -14,7 +14,7 @@ import { StepError, type Step } from "../../shared/wedding/steps";
 import type { Docs, Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { jpegOf } from "./imagefixtures";
-import type { LibraryClient } from "./library";
+import { createLibrary, type LibraryClient } from "./library";
 import { createByteBudget } from "./limits";
 import { MAX_UNATTACHED, SIDES } from "./photos";
 import { CIRCLE_MAX_BYTES, DESIGN_MAX_BYTES, WeddingRepo } from "./repo";
@@ -77,7 +77,7 @@ const fakeLibrary: LibraryClient = {
   companions: async () => ({ plants: [] }),
 };
 
-function setup(extra: { limits?: Record<string, number>; photoBytesPerDay?: number } = {}) {
+function setup(extra: { limits?: Record<string, number>; photoBytesPerDay?: number; library?: (now: () => number) => LibraryClient } = {}) {
   const ctx = { server: undefined as unknown as ReturnType<ReturnType<typeof express>["listen"]>, base: "", store: memoryStore() as WeddingStore, handle: undefined as unknown as WeddingHandle, clock: T0 };
   beforeAll(async () => {
     const app = express();
@@ -87,7 +87,7 @@ function setup(extra: { limits?: Record<string, number>; photoBytesPerDay?: numb
       now: () => ctx.clock,
       limits: { create: 1000, give: 1000, mail: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000, image: 1000, photo: 1000, library: 1000, ...extra.limits },
       mailer: async () => true,
-      library: fakeLibrary,
+      library: extra.library ? extra.library(() => ctx.clock) : fakeLibrary,
       ...(extra.photoBytesPerDay ? { photoBytesPerDay: extra.photoBytesPerDay } : {}),
     });
     ctx.server = app.listen(0);
@@ -203,6 +203,86 @@ describe("QA2-06: one address has a daily budget of outside lookups, whatever th
     expect((await look(there, "fig")).status).toBe(200);
     S.clock = T0 + DAY + 1;
     expect((await look(one, "fig")).status).toBe(200);
+  });
+});
+
+/** Permapeople as a fake: made up keys, every answer an empty list, each call written down in `asked` */
+const fakePermapeople = (asked: string[]) => (now: () => number) =>
+  createLibrary({
+    now,
+    env: { PERMAPEOPLE_KEY_ID: "made-up-id", PERMAPEOPLE_KEY_SECRET: "made-up-secret" },
+    fetch: (async (url: string) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify({ plants: [] }), { status: 200 });
+    }) as typeof fetch,
+  });
+
+describe("Fix-S: a library answer already kept spends nothing of the address's day", () => {
+  const asked: string[] = [];
+  const S = setup({ limits: { libraryAddr: 3 }, library: fakePermapeople(asked) });
+
+  it("asking again for a search or companions already kept is answered, and only a new one counts", async () => {
+    S.clock = T0;
+    const W = await design(S.base, "10.9.7.1");
+    const look = (q: string) => W.a.raw("GET", `/api/w/library/plants?q=${q}`, { sid: W.sid });
+    const friends = (id: string) => W.a.raw("GET", `/api/w/library/plants/${id}/companions`, { sid: W.sid });
+    expect((await look("apple")).status).toBe(200);
+    expect((await friends("pp-1")).status).toBe(200);
+    expect((await look("pear")).status).toBe(200);
+    expect(asked).toHaveLength(3);
+    // the three new ones are this address's day; the same three again cost Permapeople nothing and are answered
+    for (let i = 0; i < 5; i++) {
+      expect((await look("apple")).status).toBe(200);
+      expect((await look("Apple ")).status).toBe(200);
+      expect((await friends("pp-1")).status).toBe(200);
+      expect((await look("pear")).status).toBe(200);
+    }
+    expect(asked).toHaveLength(3);
+    // a new one would ask Permapeople, so it is refused
+    expect(await look("fig")).toEqual({ status: 429, body: { error: "slow-down" } });
+    expect(await friends("pp-2")).toEqual({ status: 429, body: { error: "slow-down" } });
+    expect(asked).toHaveLength(3);
+  });
+});
+
+describe("Fix-S: a kept library answer still counts for the design", () => {
+  const asked: string[] = [];
+  const S = setup({ limits: { library: 4, libraryAddr: 1000 }, library: fakePermapeople(asked) });
+
+  it("once the design's lookups are spent, even an answer already kept is refused", async () => {
+    S.clock = T0;
+    const W = await design(S.base, "10.9.6.1");
+    const look = (q: string) => W.a.raw("GET", `/api/w/library/plants?q=${q}`, { sid: W.sid });
+    for (let i = 0; i < 4; i++) expect((await look("apple")).status).toBe(200);
+    expect(asked).toHaveLength(1);
+    expect(await look("apple")).toEqual({ status: 429, body: { error: "slow-down" } });
+    // another design from the same address has its own
+    const other = await design(S.base, "10.9.6.1");
+    expect((await other.a.raw("GET", "/api/w/library/plants?q=apple", { sid: other.sid })).status).toBe(200);
+  });
+});
+
+describe("Fix-S: a library answer older than the keeping time is not kept, so it spends the address's day", () => {
+  const asked: string[] = [];
+  const S = setup({ limits: { libraryAddr: 3 }, library: fakePermapeople(asked) });
+
+  it("a search kept a day and a moment ago is asked again and counted; one kept an hour ago is not", async () => {
+    S.clock = T0;
+    const W = await design(S.base, "10.9.5.1");
+    const look = (q: string) => W.a.raw("GET", `/api/w/library/plants?q=${q}`, { sid: W.sid });
+    expect((await look("apple")).status).toBe(200);
+    S.clock = T0 + DAY - 60 * 60 * 1000;
+    expect((await look("pear")).status).toBe(200);
+    expect((await look("plum")).status).toBe(200);
+    expect(asked).toHaveLength(3);
+    // a day and a moment on: apple's own count has left the address's day, and apple's answer is no longer kept
+    S.clock = T0 + DAY + 1;
+    expect((await look("apple")).status).toBe(200);
+    expect(asked).toHaveLength(4);
+    // pear is still kept, so it is free; the address's day is now apple, pear and plum again, so a new one is refused
+    expect((await look("pear")).status).toBe(200);
+    expect(asked).toHaveLength(4);
+    expect(await look("fig")).toEqual({ status: 429, body: { error: "slow-down" } });
   });
 });
 

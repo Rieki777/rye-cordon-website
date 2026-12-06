@@ -17,9 +17,9 @@ import { asksOf, countAsk, keepReading, readingYeses } from "../../shared/weddin
 import type { Docs, Plan, Shared } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
 import { registerWeddingRoutes } from "./index";
-import { createOutbound, HOST_CAPS } from "./outbound";
+import { createOutbound, HOST_CAPS, type Outbound } from "./outbound";
 import { checkReading, createSiteDay, fakeReading, fakeWriter, READING_LIMITS, writerFromEnv, type ReadingWriter } from "./reading";
-import { memoryStore } from "./store";
+import { memoryStore, type WeddingStore } from "./store";
 import { ELDER, GUEST, PA, PB, makeCtx, run, seededWedding } from "./testkit";
 
 /* ---------------- made up people ---------------- */
@@ -310,7 +310,7 @@ class Browser {
   }
 }
 
-function server(writer: ReadingWriter | null, opts: { siteDay?: number } = {}) {
+function server(writer: ReadingWriter | null, opts: { siteDay?: number; store?: WeddingStore; outbound?: Outbound } = {}) {
   const S = { base: "", calls: [] as { user: string; note?: string }[], clock: T0 };
   let srv: ReturnType<ReturnType<typeof express>["listen"]>;
   const wrapped: ReadingWriter | null = writer && {
@@ -324,12 +324,12 @@ function server(writer: ReadingWriter | null, opts: { siteDay?: number } = {}) {
     const app = express();
     app.set("trust proxy", 1);
     registerWeddingRoutes(app, {
-      store: memoryStore(),
+      store: opts.store ?? memoryStore(),
       now: () => S.clock,
       limits: { create: 1000, steps: 100000, stepsPartner: 100000, stepsGuest: 100000, stepsAddr: 100000 },
       mailer: async () => true,
       reading: wrapped,
-      readingOutbound: createOutbound({ "api.anthropic.com": { perMinute: 1000, perDay: opts.siteDay ?? 1000 } }),
+      readingOutbound: opts.outbound ?? createOutbound({ "api.anthropic.com": { perMinute: 1000, perDay: opts.siteDay ?? 1000 } }),
     });
     srv = app.listen(0);
     await new Promise<void>((r) => srv.once("listening", r));
@@ -638,6 +638,52 @@ describe("Fix-S (N1): the site's day gives back a call that was never sent", () 
     const fresh = createSiteDay(memoryStore(), () => T0, 2);
     await fresh.give();
     expect([await fresh.take(), await fresh.take(), await fresh.take()]).toEqual([true, true, false]);
+  });
+});
+
+describe("Fix-S (N1): the route gives the site's day back a call that was never sent", () => {
+  const base = memoryStore();
+  /** a store that can run something just after the site's day is counted, before the design is */
+  let afterCount: (() => Promise<unknown>) | null = null;
+  const store: WeddingStore = {
+    ...base,
+    put: async (key, body) => {
+      await base.put(key, body);
+      if (key.startsWith("weddings/reading/day-") && afterCount) {
+        const f = afterCount;
+        afterCount = null;
+        await f();
+      }
+    },
+  };
+  let open = true;
+  const gate: Outbound = { take: () => open };
+  const S = server(fakeWriter(), { store, outbound: gate });
+  const siteCount = async () => {
+    const raw = await base.get(`weddings/reading/day-${new Date(S.clock).toISOString().slice(0, 10)}.json`);
+    return raw ? (JSON.parse(raw) as { n: number }).n : 0;
+  };
+
+  it("a minute's budget that says no sends nothing, and the site's day is as it was", async () => {
+    const c = await readyCouple(S.base);
+    open = false;
+    for (let i = 0; i < READING_LIMITS.sitePerDay + 1; i++) {
+      expect(await ask(c.a, c.sidA)).toMatchObject({ status: 429, body: { refused: "site-limit" } });
+    }
+    expect(await siteCount()).toBe(0);
+    open = true;
+    expect((await ask(c.a, c.sidA)).status).toBe(200);
+    expect(await siteCount()).toBe(1);
+  });
+
+  it("a yes taken back after the site's day is counted, before anything is sent, ends \"changed\" and gives the call back", async () => {
+    const c = await readyCouple(S.base);
+    const before = await siteCount();
+    const written = S.calls.length;
+    afterCount = () => c.b.raw("POST", "/api/w/do", { sid: c.sidB, json: { step: "love.reading", yes: false } });
+    expect(await ask(c.a, c.sidA)).toMatchObject({ status: 409, body: { refused: "changed" } });
+    expect(S.calls).toHaveLength(written);
+    expect(await siteCount()).toBe(before);
   });
 });
 
