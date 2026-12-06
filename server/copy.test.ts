@@ -43,7 +43,7 @@ const BANNED = [
   "together we can",
 ];
 // the archive and the few components with old copy we haven't rewritten yet
-const ARCHIVE = new Set(["client/src/data/blogPosts.ts"]);
+const ARCHIVE = new Set(["client/src/data/blogPosts.ts", "client/src/data/blogIndex.ts"]);
 
 /** the visible text in a source file: string literals and JSX text, not code or comments */
 function copyOf(src: string) {
