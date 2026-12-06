@@ -864,9 +864,9 @@ export const LIMITS = {
   claimsCouple: 1000,
   /** released claims kept for history; the oldest released go past this */
   releasedKept: 1000,
-  /** offers not declined, from the whole circle; and from one guest id */
+  /** offers from one guest id; `offers` counts only offers still waiting, and keeps only that many declined */
   offersPerGuest: 5,
-  /** rhymes not hidden, from everyone; a partner may write up to twice `rhymes` stored; one guest id, hidden or not */
+  /** rhymes from one guest id, hidden or not; `rhymes` counts only those shown, and keeps only that many hidden */
   rhymesPerGuest: 5,
   /** journal notes by the circle, in all and from one guest id */
   circleJournal: 1500,

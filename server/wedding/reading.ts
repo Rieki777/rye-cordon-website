@@ -65,7 +65,7 @@ export const READING_LIMITS = {
 export const READING_HOST = "api.anthropic.com";
 export const DEFAULT_READING_MODEL = "claude-opus-5-5";
 
-export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "phones-differ" | "busy" | "day-limit" | "total-limit" | "site-limit" | "could-not" | "unavailable" | "changed";
+export type ReadingRefusal = "bad-ask" | "not-set-up" | "needs-births" | "needs-yes" | "needs-yes-again" | "phones-differ" | "busy" | "day-limit" | "total-limit" | "site-limit" | "address-limit" | "could-not" | "unavailable" | "changed";
 
 const STATUS: Record<ReadingRefusal, number> = {
   "bad-ask": 400,
@@ -78,6 +78,8 @@ const STATUS: Record<ReadingRefusal, number> = {
   "day-limit": 429,
   "total-limit": 429,
   "site-limit": 429,
+  /** Fix-S (S3): one address has asked for its three readings today, whatever the design */
+  "address-limit": 429,
   "could-not": 422,
   unavailable: 503,
   changed: 409,
@@ -329,7 +331,7 @@ export function mountReading(d: ReadingDeps) {
       // one address has three a day, whatever the design, so it cannot take the whole site's day
       const ip = addressOf(req);
       const billed = !writer.free;
-      if (billed && asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "day-limit");
+      if (billed && asksFrom(ip, day) >= READING_LIMITS.perAddressPerDay) return refuse(res, "address-limit");
       // counted at once, before anything is awaited, so two asks at the same moment cannot both slip under it
       if (billed) byAddress.set(ip, asksFrom(ip, day) + 1);
       inFlight.add(wid);

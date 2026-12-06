@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { applyStep } from "../../shared/wedding/apply";
+import { applyStep, ShareRefusal } from "../../shared/wedding/apply";
 import { StepError, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Journal } from "../../shared/wedding/types";
 import { GUEST, GUEST2, makeCtx, PA, run, seededWedding } from "./testkit";
@@ -16,6 +16,8 @@ const code = (fn: () => unknown) => {
   try {
     fn();
   } catch (e) {
+    // the key the server sends: a guest at their own share is told so, never that the design is full
+    if (e instanceof ShareRefusal) return e.key;
     if (e instanceof StepError) return e.code;
     throw e;
   }
@@ -79,7 +81,7 @@ describe("QA2-02: the circle cannot lock the partners out of their journal", () 
   it("one guest id has a share of its own, and another guest still writes", () => {
     const { docs, ids } = seededWedding();
     const d: Docs = { ...docs, after: { ...docs.after, journal: notes(LIMITS.journalPerGuest, { guestId: GUEST2.guestId }) } };
-    expect(code(() => run(d, { step: "journal.add", text: "hi", name: "Pat", itemId: ids.hens }, GUEST2))).toBe("full");
+    expect(code(() => run(d, { step: "journal.add", text: "hi", name: "Pat", itemId: ids.hens }, GUEST2))).toBe("your-share");
     const held = run(d, { step: "claim.add", itemId: ids.apple, qty: 1, name: "Pia" }, GUEST).docs;
     expect(code(() => run(held, { step: "journal.add", text: "hi", name: "Pia", itemId: ids.apple }, GUEST))).toBe("no error");
   });
@@ -95,11 +97,25 @@ describe("QA2-03: rhymes, offers and photos follow the same rule", () => {
     expect(code(() => run(shown, { step: "rhyme.add", name: "A guest", text: "a rhyme" }, GUEST))).toBe("full");
     expect(code(() => run(shown, { step: "rhyme.add", name: "John", text: "our rhyme" }, PA))).toBe("no error");
     const one: Docs = { ...docs, circle: { ...docs.circle, rhymes: rh(LIMITS.rhymesPerGuest, { guestId: GUEST.guestId }) } };
-    expect(code(() => run(one, { step: "rhyme.add", name: "Same", text: "again" }, GUEST))).toBe("full");
+    expect(code(() => run(one, { step: "rhyme.add", name: "Same", text: "again" }, GUEST))).toBe("your-share");
     expect(code(() => run(one, { step: "rhyme.add", name: "Other", text: "mine" }, GUEST2))).toBe("no error");
-    // what is kept stays bounded even so
-    const kept: Docs = { ...docs, circle: { ...docs.circle, rhymes: rh(2 * LIMITS.rhymes, { hidden: true }) } };
-    expect(code(() => run(kept, { step: "rhyme.add", name: "John", text: "x" }, PA))).toBe("full");
+  });
+
+  it("B1: rhymes can never be closed for good: twice over, a fill of 500 is hidden, hidden ones are kept only so far, and everyone still writes", { timeout: 60_000 }, () => {
+    let { docs: d } = seededWedding();
+    const ctx = makeCtx(7000);
+    for (let round = 0; round < 2; round++) {
+      for (let i = d.circle.rhymes.filter((r) => !r.hidden).length; i < LIMITS.rhymes; i++) d = applyStep(d, { step: "rhyme.add", name: "Fill", text: "x" } as Step, guest(round * 1000 + i), ctx).docs;
+      expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("full");
+      for (const r of d.circle.rhymes.filter((x) => !x.hidden)) d = applyStep(d, { step: "rhyme.hide", id: r.id, hidden: true } as Step, PA, ctx).docs;
+      expect(d.circle.rhymes.filter((r) => r.hidden).length).toBeLessThanOrEqual(LIMITS.rhymes);
+      expect(d.circle.rhymes.length).toBeLessThanOrEqual(LIMITS.rhymes);
+      expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("no error");
+      expect(code(() => run(d, { step: "rhyme.add", name: "John", text: "ours" }, PA))).toBe("no error");
+    }
+    // the rhyme hidden last can still be shown again
+    const last = d.circle.rhymes.filter((r) => r.hidden).at(-1)!;
+    expect(code(() => run(d, { step: "rhyme.hide", id: last.id, hidden: false }, PA))).toBe("no error");
   });
 
   it("declined offers leave room, and one guest id has five", () => {
@@ -108,8 +124,24 @@ describe("QA2-03: rhymes, offers and photos follow the same rule", () => {
     const declined: Docs = { ...docs, circle: { ...docs.circle, offers: of(LIMITS.offers, { declinedAt: "t" }) } };
     expect(code(() => run(declined, { step: "offer.add", name: "A real guest", text: "a cake" }, GUEST))).toBe("no error");
     const one: Docs = { ...docs, circle: { ...docs.circle, offers: of(LIMITS.offersPerGuest, { guestId: GUEST.guestId }) } };
-    expect(code(() => run(one, { step: "offer.add", name: "Same", text: "more" }, GUEST))).toBe("full");
+    expect(code(() => run(one, { step: "offer.add", name: "Same", text: "more" }, GUEST))).toBe("your-share");
     expect(code(() => run(one, { step: "offer.add", name: "Other", text: "bread" }, GUEST2))).toBe("no error");
+    // placed offers are gifts on their way, not offers waiting
+    const placed: Docs = { ...docs, circle: { ...docs.circle, offers: of(LIMITS.offers, { placedItemId: "x" }) } };
+    expect(code(() => run(placed, { step: "offer.add", name: "A real guest", text: "a cake" }, GUEST))).toBe("no error");
+    const waiting: Docs = { ...docs, circle: { ...docs.circle, offers: of(LIMITS.offers) } };
+    expect(code(() => run(waiting, { step: "offer.add", name: "A guest", text: "a cake" }, GUEST))).toBe("full");
+  });
+
+  it("B1: declined offers are kept only so far, so declining always makes room", () => {
+    const { docs } = seededWedding();
+    const of = (n: number, over = {}) => Array.from({ length: n }, (_, i) => ({ id: `o${i}`, guestId: `gx${i}`, name: "n", text: "t", createdAt: "t", ...over }));
+    let d: Docs = { ...docs, circle: { ...docs.circle, offers: [...of(LIMITS.offers, { declinedAt: "2026-01-01T00:00:00.000Z" }), ...docs.circle.offers] } };
+    d = run(d, { step: "offer.decline", id: docs.circle.offers[0].id }, PA).docs;
+    expect(d.circle.offers.filter((o) => o.declinedAt).length).toBe(LIMITS.offers);
+    // the oldest declined went, the one declined just now stayed
+    expect(d.circle.offers.some((o) => o.id === docs.circle.offers[0].id)).toBe(true);
+    expect(d.circle.offers.some((o) => o.id === "o0")).toBe(false);
   });
 
   it("the circle's photos never use the partners' room", () => {
@@ -121,7 +153,7 @@ describe("QA2-03: rhymes, offers and photos follow the same rule", () => {
     // without a photo the guest's note still goes
     expect(code(() => run(d, { step: "journal.add", text: "mine", name: "Pat", itemId: ids.hens }, GUEST2))).toBe("no error");
     const one: Docs = { ...docs, after: { ...docs.after, journal: pics.slice(0, LIMITS.photosPerGuest).map((j) => ({ ...j, guestId: GUEST2.guestId })) } };
-    expect(code(() => run(one, { step: "journal.add", text: "mine", name: "Pat", itemId: ids.hens, photo: { id: "guestpic02", w: 100, h: 100 } }, GUEST2))).toBe("full");
+    expect(code(() => run(one, { step: "journal.add", text: "mine", name: "Pat", itemId: ids.hens, photo: { id: "guestpic02", w: 100, h: 100 } }, GUEST2))).toBe("your-share");
   });
 
   it("a guest's own share is counted by guest id, never by name", () => {

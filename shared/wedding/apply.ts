@@ -83,6 +83,23 @@ const claimsFull = (claims: Claim[], partner: boolean) =>
   claims.filter(isLive).length >= LIMITS.claims + (partner ? LIMITS.claimsCouple : 0);
 /** Fix-S (QA2-02, 03): one guest id's share of a list */
 const mine = (list: { guestId?: string }[], guestId: string | undefined) => list.filter((x) => !!guestId && x.guestId === guestId).length;
+/** Fix-S: a list of history (claims let go of, rhymes hidden, offers declined) keeps only its newest `keep` old entries */
+function keepNewest<T>(list: T[], old: (x: T) => string | undefined, keep: number): T[] {
+  const gone = list.filter((x) => old(x) !== undefined);
+  if (gone.length <= keep) return list;
+  const drop = new Set(gone.sort((x, y) => (old(x)! < old(y)! ? -1 : old(x)! > old(y)! ? 1 : 0)).slice(0, gone.length - keep));
+  return list.filter((x) => !drop.has(x));
+}
+/**
+ * Fix-S: refused because this guest id has used its own share of a list, not because the design is full.
+ * The server says "your-share"; anywhere else it reads as "full".
+ */
+export class ShareRefusal extends StepError {
+  readonly key = "your-share" as const;
+  constructor(list: string) {
+    super("full", `your share of ${list}`);
+  }
+}
 
 /** A gift as it is stored: a date sent as null, and any text left empty, are simply absent. */
 function cleanGift(g: Omit<ItemIn["gift"], "date"> & { date?: string | null }): Item["gift"] {
@@ -318,11 +335,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     const c = circle.claims.find((x) => x.id === id)!;
     c.releasedAt = ctx.now;
     // Fix-S (QA2-01): released claims are history only; keep the newest so the list stays bounded
-    const gone = circle.claims.filter((x) => x.releasedAt);
-    if (gone.length > LIMITS.releasedKept) {
-      const old = new Set(gone.sort((x, y) => (x.releasedAt! < y.releasedAt! ? -1 : x.releasedAt! > y.releasedAt! ? 1 : 0)).slice(0, gone.length - LIMITS.releasedKept).map((x) => x.id));
-      circle.claims = circle.claims.filter((x) => !old.has(x.id));
-    }
+    circle.claims = keepNewest(circle.claims, (x) => x.releasedAt, LIMITS.releasedKept);
     if (docs.day.arrived.includes(id)) mut("day").arrived = docs.day.arrived.filter((x) => x !== id);
     if (owns(docs.priv.guestEmails, id)) delete mut("priv").guestEmails[id];
   }
@@ -910,9 +923,9 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
 
     /* ---- offers ---- */
     case "offer.add": {
-      // Fix-S (QA2-03): a declined offer leaves room, and one guest id has a share of its own
-      const open = docs.circle.offers.filter((o) => !o.declinedAt);
-      if (open.length >= LIMITS.offers || mine(docs.circle.offers, actor.guestId) >= LIMITS.offersPerGuest) throw new StepError("full", "offers");
+      // Fix-S (QA2-03): only offers still waiting fill the list, and one guest id has a share of its own
+      if (docs.circle.offers.filter((o) => !o.declinedAt && !o.placedItemId).length >= LIMITS.offers) throw new StepError("full", "offers");
+      if (mine(docs.circle.offers, actor.guestId) >= LIMITS.offersPerGuest) throw new ShareRefusal("offers");
       const name = needText(step.name);
       const text = needText(step.text);
       id = ctx.id();
@@ -949,16 +962,19 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "offer.decline": {
       if (!docs.circle.offers.some((o) => o.id === step.id)) throw new StepError("not-found", "offer");
-      mut("circle").offers.find((o) => o.id === step.id)!.declinedAt = ctx.now;
+      const c = mut("circle");
+      c.offers.find((o) => o.id === step.id)!.declinedAt = ctx.now;
+      // Fix-S (B1): declined offers are history only; keep the newest
+      c.offers = keepNewest(c.offers, (o) => o.declinedAt, LIMITS.offers);
       break;
     }
 
     /* ---- festivities ---- */
     case "rhyme.add": {
-      // Fix-S (QA2-03): a hidden rhyme leaves room; a partner is never refused for the circle's, only past a bound on what is kept
-      const shown = docs.circle.rhymes.filter((r) => !r.hidden).length;
-      if (isPartner ? docs.circle.rhymes.length >= 2 * LIMITS.rhymes : shown >= LIMITS.rhymes || docs.circle.rhymes.length >= 2 * LIMITS.rhymes || mine(docs.circle.rhymes, actor.guestId) >= LIMITS.rhymesPerGuest) {
-        throw new StepError("full", "rhymes");
+      // Fix-S (QA2-03, B1): a hidden rhyme leaves room, and a partner is never refused because of the circle's
+      if (!isPartner) {
+        if (docs.circle.rhymes.filter((r) => !r.hidden).length >= LIMITS.rhymes) throw new StepError("full", "rhymes");
+        if (mine(docs.circle.rhymes, actor.guestId) >= LIMITS.rhymesPerGuest) throw new ShareRefusal("rhymes");
       }
       const name = needText(step.name);
       const text = needText(step.text);
@@ -971,6 +987,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const r = mut("circle").rhymes.find((x) => x.id === step.id)!;
       if (step.hidden) r.hidden = true;
       else delete r.hidden;
+      // Fix-S (B1): hidden rhymes are kept only so far; the oldest go, so hiding always makes room
+      if (step.hidden) {
+        const c = out.circle;
+        // oldest written first; the one hidden just now is kept, so it can still be shown again
+        const at = new Map(c.rhymes.map((x, i) => [x.id, x.id === step.id ? "~" : String(i).padStart(8, "0")] as const));
+        c.rhymes = keepNewest(c.rhymes, (x) => (x.hidden ? at.get(x.id) : undefined), LIMITS.rhymes);
+      }
       break;
     }
     case "song.add": {
@@ -1110,9 +1133,11 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       const after = docs.after;
       // Fix-S (QA2-02, 03): the circle's notes and photos have a share of their own, so a partner is never refused because of them
       const side = after.journal.filter((j) => (j.by === "guest") === !isPartner);
-      if (isPartner ? side.length >= LIMITS.journal : side.length >= LIMITS.circleJournal || mine(side, actor.guestId) >= LIMITS.journalPerGuest) throw new StepError("full", "journal");
+      if (side.length >= (isPartner ? LIMITS.journal : LIMITS.circleJournal)) throw new StepError("full", "journal");
+      if (!isPartner && mine(side, actor.guestId) >= LIMITS.journalPerGuest) throw new ShareRefusal("journal");
       const pics = side.filter((j) => j.photo);
-      if (step.photo && (isPartner ? pics.length >= LIMITS.photos : pics.length >= LIMITS.circlePhotos || mine(pics, actor.guestId) >= LIMITS.photosPerGuest)) throw new StepError("full", "photos");
+      if (step.photo && pics.length >= (isPartner ? LIMITS.photos : LIMITS.circlePhotos)) throw new StepError("full", "photos");
+      if (step.photo && !isPartner && mine(pics, actor.guestId) >= LIMITS.photosPerGuest) throw new ShareRefusal("photos");
       // a photo goes on one note only: borrowing another note's photo (a private one, say) would show it to whoever reads the new note
       if (step.photo && after.journal.some((j) => j.photo?.id === step.photo!.id)) throw new StepError("taken", "photo");
       if (step.itemId) itemOrThrow(step.itemId);

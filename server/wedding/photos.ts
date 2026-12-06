@@ -66,7 +66,7 @@ interface Meta {
   circle?: true;
 }
 
-type Code = "bad" | "full" | "not-allowed" | "not-found" | "slow-down";
+type Code = "bad" | "full" | "not-allowed" | "not-found" | "slow-down" | "day-full";
 
 export interface PhotoDeps {
   router: Router;
@@ -193,14 +193,14 @@ export function mountPhotos(d: PhotoDeps): PhotoHandle {
         const n = (await sweepAndCount(sess.wid, docs))[circle ? "circle" : "partner"];
         const cap = SIDES[circle ? "circle" : "partner"];
         if (n.unattached >= MAX_UNATTACHED || n.photos >= cap.photos || n.bytes + clean.body.length > cap.bytes) return "full";
-        if (!bytes.take(addressOf(req), clean.body.length)) return "slow-down";
+        if (!bytes.take(addressOf(req), clean.body.length)) return "day-full";
         const id = nanoid(16);
         await store.putBytes(photoKey(sess.wid, id), clean.body, clean.type);
         const meta: Meta = { gid: sess.gid, at: now(), w, h, bytes: clean.body.length, ...(circle ? { circle: true as const } : {}) };
         await store.put(metaKey(sess.wid, id), JSON.stringify(meta));
         return id;
       });
-      if (answer === "full" || answer === "slow-down") return fail(res, answer);
+      if (answer === "full" || answer === "day-full") return fail(res, answer);
       res.json({ id: answer, w, h });
     }),
   );

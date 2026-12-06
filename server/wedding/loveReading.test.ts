@@ -580,8 +580,8 @@ describe("Fix-S (R-25): twelve a day for the whole site, three a day from one ad
     expect((await ask(one.a, one.sidA)).status).toBe(200);
     expect((await ask(two.a, two.sidA)).status).toBe(200);
     const r = await ask(three.a, three.sidA);
-    expect(r).toMatchObject({ status: 429, body: { refused: "day-limit" } });
-    expect(READING.refused["day-limit"]).toBe("That is three readings asked for today. Try again tomorrow.");
+    // its own key: the design itself has asked nothing today, so "day-limit" would say something false
+    expect(r).toMatchObject({ status: 429, body: { refused: "address-limit" } });
     // the same design from the other partner's own address still may
     expect((await ask(three.b, three.sidB)).status).toBe(200);
     // and the next day the address has its three again

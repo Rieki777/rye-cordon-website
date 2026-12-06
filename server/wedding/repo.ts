@@ -32,7 +32,8 @@ const CACHE_MAX = 500;
  * Fix-S (QA2-04): a design's five documents together, as stored. Measured 2026-12-05: the sample design is 43 KB;
  * every count at its limit with the sample's kind of words is 2.7 MB; the circle's whole share of every list with
  * the longest words it may send is 5.4 MB. A change that grows a design past its ceiling is refused "full"; a change
- * that shrinks it always goes through, so a design over the line can always be cleared.
+ * that shrinks it always goes through, so a design over the line can always be cleared. The ceiling is asked for by
+ * the caller (only the steps a person takes, /do); joining, Rye's switch, a take-down and a reading never meet it.
  */
 export const DESIGN_MAX_BYTES = 8_000_000;
 /** the ceiling for a change the circle makes, so the partners keep room of their own above it */
@@ -160,7 +161,7 @@ export class WeddingRepo {
         const sizes = { ...was };
         for (const [n, t] of Array.from(text)) sizes[n] = Buffer.byteLength(t);
         const total = sumOf(sizes);
-        if (total > (opts.maxBytes ?? DESIGN_MAX_BYTES) && total > sumOf(was)) throw new StepError("full", "design");
+        if (opts.maxBytes !== undefined && total > opts.maxBytes && total > sumOf(was)) throw new StepError("full", "design");
         await this.save(wid, before, out.docs, out.touched, text, sizes);
       }
       return out;

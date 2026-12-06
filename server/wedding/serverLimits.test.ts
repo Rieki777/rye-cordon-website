@@ -148,7 +148,7 @@ describe("QA2-07: one address has a daily budget of photo and picture bytes", ()
     const two = await design(S.base, here);
     expect((await one.a.upload(one.sid)).status).toBe(200);
     expect((await two.a.upload(two.sid)).status).toBe(200);
-    expect(await one.a.upload(one.sid)).toEqual({ status: 429, body: { error: "slow-down" } });
+    expect(await one.a.upload(one.sid)).toEqual({ status: 429, body: { error: "day-full" } });
     expect((await two.a.upload(two.sid, "/api/w/image")).status).toBe(429);
     const there = await design(S.base, "10.9.9.2");
     expect((await there.a.upload(there.sid)).status).toBe(200);
@@ -177,6 +177,38 @@ describe("QA2-06: one address has a daily budget of outside lookups, whatever th
   });
 });
 
+describe("S3, S7: over HTTP, a guest is told their own share, and can always let go of a gift", () => {
+  const S = setup();
+
+  it("a guest's sixth rhyme is refused as their share, not as a full design", async () => {
+    S.clock = T0;
+    const W = await design(S.base);
+    const g = new Browser(S.base);
+    const sidG = (await g.open(W.links.guest!)).body.sid as string;
+    for (let i = 0; i < 5; i++) expect((await g.do(sidG, { step: "rhyme.add", name: "Pia", text: `rhyme ${i}` })).status).toBe(200);
+    expect(await g.do(sidG, { step: "rhyme.add", name: "Pia", text: "one more" })).toEqual({ status: 409, body: { error: "your-share" } });
+  });
+
+  it("between the circle's ceiling and the design's, a guest may not add but may let go, and the partners still add", async () => {
+    S.clock = T0;
+    const W = await design(S.base);
+    const item = (await W.a.do(W.sid, { step: "item.add", item: { role: "orchard", label: "the pear", at: { x: 10, y: 10 }, qty: 3, when: "day", gift: { open: true } } })).body.id as string;
+    const g = new Browser(S.base);
+    const sidG = (await g.open(W.links.guest!)).body.sid as string;
+    const claim = (await g.do(sidG, { step: "claim.add", itemId: item, qty: 1, name: "Pia" })).body.id as string;
+    // the design grows to just past the circle's ceiling (a change that asks for no ceiling, as a test may)
+    await S.handle.repo.mutate(W.wid, (cur) => {
+      const reply = { by: "a" as const, text: "z".repeat(600), at: "2026-12-05T10:00:00.000Z" };
+      const n = Math.ceil((CIRCLE_MAX_BYTES + 200_000) / (100 * 660));
+      const notes = Array.from({ length: n }, (_, i) => ({ id: `pad${i}`, at: { x: 1, y: 1 }, by: "a" as const, text: "t", createdAt: "t", replies: Array.from({ length: 100 }, () => reply) }));
+      return { docs: { ...cur, plan: { ...cur.plan, notes } }, touched: ["plan"], result: null };
+    });
+    expect(await g.do(sidG, { step: "rhyme.add", name: "Pia", text: "a rhyme" })).toEqual({ status: 409, body: { error: "full" } });
+    expect((await g.do(sidG, { step: "claim.release", id: claim })).status).toBe(200);
+    expect((await W.a.do(W.sid, { step: "journal.add", text: "our own note" })).status).toBe(200);
+  });
+});
+
 describe("QA2-04: a design cannot grow past its ceiling", () => {
   const sizeOf = (d: Docs) => (["plan", "circle", "day", "after", "priv"] as const).reduce((a, n) => a + Buffer.byteLength(JSON.stringify(d[n])), 0);
   /** a design whose map notes hold long replies, to about `bytes` */
@@ -202,14 +234,23 @@ describe("QA2-04: a design cannot grow past its ceiling", () => {
       const a = applyStep(cur, s as unknown as Step, PA, makeCtx(5000));
       return { docs: a.docs, touched: a.touched, result: null };
     };
-    const err = await repo.mutate(d.plan.id, step({ step: "note.reply", id: "note0", text: "y".repeat(600) })).then(() => null, (e) => e);
+    const most = { maxBytes: DESIGN_MAX_BYTES };
+    const err = await repo.mutate(d.plan.id, step({ step: "note.reply", id: "note0", text: "y".repeat(600) }), most).then(() => null, (e) => e);
     expect(err).toBeInstanceOf(StepError);
     expect((err as StepError).code).toBe("full");
     // the store holds what it held
     expect(sizeOf((await new WeddingRepo((repo as any).store, () => T0).load(d.plan.id))!)).toBe(sizeOf(d));
     // removing a note always goes through
-    expect(await repo.mutate(d.plan.id, step({ step: "note.remove", id: "note1" }))).not.toBeNull();
-    expect(await repo.mutate(d.plan.id, step({ step: "note.reply", id: "note0", text: "now there is room" }))).not.toBeNull();
+    expect(await repo.mutate(d.plan.id, step({ step: "note.remove", id: "note1" }), most)).not.toBeNull();
+    expect(await repo.mutate(d.plan.id, step({ step: "note.reply", id: "note0", text: "now there is room" }), most)).not.toBeNull();
+  });
+
+  it("S1: a change that does not ask for the ceiling (joining, Rye's switch, a take-down, a reading) is never refused for size", async () => {
+    const repo = new WeddingRepo(memoryStore(), () => T0);
+    const d = heavy(DESIGN_MAX_BYTES + 5000);
+    await repo.create(d.plan.id, d);
+    const grow = (cur: Docs) => ({ docs: { ...cur, priv: { ...cur.priv, disabled: true } }, touched: ["priv" as const], result: null });
+    expect(await repo.mutate(d.plan.id, grow)).not.toBeNull();
   });
 
   it("holds the circle's changes to a lower ceiling, so the partners keep room above it", async () => {

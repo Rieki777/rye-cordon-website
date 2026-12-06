@@ -10,7 +10,7 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { applyStep, joinSeatB, newDocs, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
+import { applyStep, joinSeatB, newDocs, ShareRefusal, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
 import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -29,7 +29,7 @@ import { mountReading, writerFromEnv, type ReadingWriter } from "./reading";
 import type { Outbound } from "./outbound";
 import { mountSettlements, type SettleHandle, type SettleOptions } from "./settlement";
 import { magicMail, originOf, reportMail, resendMailer, type Mailer } from "./mail";
-import { CIRCLE_MAX_BYTES, WeddingRepo, type MutateResult } from "./repo";
+import { CIRCLE_MAX_BYTES, DESIGN_MAX_BYTES, WeddingRepo, type MutateResult } from "./repo";
 import {
   clearSessionCookie,
   cookieName,
@@ -92,7 +92,8 @@ export interface WeddingHandle {
   settlements: SettleHandle;
 }
 
-type ErrCode = StepError["code"] | "closed" | "slow-down";
+/** Fix-S (S3): "your-share", a guest at their own share of a list; "day-full", an address's photo bytes for the day spent */
+type ErrCode = StepError["code"] | "closed" | "slow-down" | "your-share" | "day-full";
 
 const STATUS: Record<ErrCode, number> = {
   bad: 400,
@@ -105,6 +106,8 @@ const STATUS: Record<ErrCode, number> = {
   "has-claims": 409,
   resting: 423,
   "slow-down": 429,
+  "your-share": 409,
+  "day-full": 429,
 };
 
 class HttpError extends Error {
@@ -114,6 +117,17 @@ class HttpError extends Error {
 }
 
 const GIVING = new Set(["claim.add", "offer.add", "rhyme.add"]);
+
+/**
+ * Fix-S (QA2-04, S7): the byte ceiling a step meets. A partner's steps meet the design's; the circle's steps that add
+ * an entry meet the circle's lower one, so the partners keep room above it; the circle's other steps (letting go of a
+ * gift, arriving, planting) add nothing to speak of and are never refused for size.
+ */
+const CIRCLE_ADDS = new Set(["claim.add", "offer.add", "rhyme.add", "journal.add"]);
+function ceilingFor(partner: boolean, step: string): { maxBytes?: number } {
+  if (partner) return { maxBytes: DESIGN_MAX_BYTES };
+  return CIRCLE_ADDS.has(step) ? { maxBytes: CIRCLE_MAX_BYTES } : {};
+}
 
 const nameField = z.string().overwrite(stripHidden).trim().max(LIMITS.name).optional();
 const createSchema = z.object({
@@ -277,7 +291,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, _next: NextFunction) => {
       fn(req, res).catch((e: unknown) => {
         if (e instanceof HttpError || e instanceof StepError) {
-          if (!res.headersSent) fail(res, e.code as ErrCode);
+          if (!res.headersSent) fail(res, e instanceof ShareRefusal ? e.key : (e.code as ErrCode));
           return;
         }
         console.error("[Wedding] request failed:", e instanceof Error ? e.message : "unknown");
@@ -544,7 +558,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
         photosBefore = photoIds(d);
         const a = applyStep(d, step, actor, ctx);
         return { docs: a.docs, touched: a.touched, result: a };
-      }, partner ? {} : { maxBytes: CIRCLE_MAX_BYTES });
+      }, ceilingFor(partner, step.step));
       if (!out) throw new HttpError("closed");
       if (!partner) limiter.count("steps", circleBudget);
       const applied = out.result;
@@ -603,7 +617,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
       // and its true size must be the one declared: the picture can become public when the design is shared
       const clean = acceptImage(body, { w, h }, LIMITS.imagePx);
       if (!clean) return fail(res, "bad");
-      if (!photoBytes.take(addressOf(req), clean.body.length)) return fail(res, "slow-down");
+      if (!photoBytes.take(addressOf(req), clean.body.length)) return fail(res, "day-full");
 
       const id = nanoid(16);
       await repo.putGround(sess.wid, id, clean.body, clean.type);
