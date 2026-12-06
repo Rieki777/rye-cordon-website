@@ -25,7 +25,7 @@ export const TODAY = {
   /** when the list has gone round */
   roundAgain: "That is all for today. Here is the first one again.",
   remind: "Remind me here each day",
-  remindHint: "Kept on this device only. Nothing is sent.",
+  remindHint: "Kept only in this browser. Nothing is sent.",
   closeLanding: "Close",
   landingLabel: "Today, for this design",
   companions: "Every day",

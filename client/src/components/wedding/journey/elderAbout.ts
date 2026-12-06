@@ -27,11 +27,31 @@ export interface AboutGroup {
 const MANY = 3;
 const FENCE: Item["role"][] = ["fence-tree", "fence-shrub"];
 
-const nameOf = (i: Item, kind?: Plan["kind"]) => {
+/**
+ * A thing's entry: its kind, then its own name when it has one ("Great tree:
+ * the wedding oak"). A name that only repeats the kind is left out ("House",
+ * never "House: the house"); a name that already says the kind stands alone
+ * ("The linden for a child", never "Linden: the linden for a child"); and the
+ * name after the colon starts small ("A home for wild neighbors: an owl box").
+ */
+export function nameOf(i: Item, kind?: Plan["kind"]): string {
   // a land design has "the mound", never "the wedding mound"
   const n = itemName(i, kind);
-  return i.label && i.label.toLowerCase() !== n.toLowerCase() ? `${n}: ${i.label}` : n;
-};
+  const label = i.label?.trim();
+  if (!label) return n;
+  const core = label.replace(/^(the|a|an)\s+/i, "").toLowerCase();
+  const kindWord = n.replace(/^(the|a|an)\s+/i, "").toLowerCase();
+  if (core === kindWord) return n;
+  // the kind, or its plural, as a whole word in the name: "the oaks in the north woods", "three comfrey plants"
+  const words = core.split(/[\s,]+/);
+  const forms = [kindWord, `${kindWord}s`, `${kindWord}es`, kindWord.replace(/y$/, "ies")];
+  const k = kindWord.split(/\s+/).length;
+  const says = words.some((_, at) => forms.includes(words.slice(at, at + k).join(" ")));
+  if (says) return label.charAt(0).toUpperCase() + label.slice(1);
+  // only an article is made small: "Wren's linden" keeps its capital
+  const small = /^(The|A|An)\s/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+  return `${n}: ${small}`;
+}
 
 /** Where on the map a spot stands, in plain words: "top left of the map", "the middle of the map". */
 export function whereOnMap(plan: Pick<Plan, "land">, at: Point): string {

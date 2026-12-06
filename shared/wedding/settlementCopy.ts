@@ -12,9 +12,9 @@ export const SETTLE_COPY = {
     "A settlement is a few family domains side by side, around a common clearing with a common house and a school. I keep it as private as a design: only the people who hold its links can see it, and it never reads your design. It holds only the copies its neighbors choose to hand it.",
   fromDesign: "Which design begins it?",
   fromDesignHint: "A settlement is begun from one of your designs. It does not join on its own: you can join with it, or with another one, once it is made.",
-  noDesignHere: "I do not know any of your designs on this phone yet. Open one with its private link, and I will remember it here.",
+  noDesignHere: "I do not know any of your designs in this browser yet. Open one with its private link, and I will remember it here.",
   pasteLink: "Your design's private link",
-  pasteHint: "The link that opens your design as you. It stays on this phone.",
+  pasteHint: "The link that opens your design as you. It stays in this browser.",
   openIt: "Open this design",
   name: "The settlement's name",
   nameHint: "A name the neighbors will know it by.",
@@ -73,7 +73,7 @@ export const SETTLE_COPY = {
   joinedNote: "You have joined. Your land is on the map.",
   privateFound: "Something private would stand in the copy, so I did not send it:",
   privateFix: "Change those words in your design (often a plant's label), then try again.",
-  rememberHint: "Open your design on this phone once, and come back to this invitation: I will list it here.",
+  rememberHint: "Open your design in this browser once, and come back to this invitation: I will list it here.",
   alreadyIn: "This design is already in the settlement.",
 
   /* a joined domain's own card */
@@ -125,7 +125,7 @@ export const SETTLE_COPY = {
   newInviteHint: "The old one stops working at once. Domains that have joined stay.",
   /* lane SEC3: a new keepers' link */
   newKeeper: "Make a new keepers' link",
-  newKeeperConfirm: "The old keepers' link stops working at once, on every phone that opened it. This phone moves to the new one. Anyone who keeps the settlement with you will need the new link.",
+  newKeeperConfirm: "The old keepers' link stops working at once, in every browser that opened it. This browser moves to the new one. Anyone who keeps the settlement with you will need the new link.",
   newKeeperYes: "Make the new link",
   newKeeperKeep: "Keep the old one",
   newKeeperDone: "A new keepers' link is made. The old one no longer opens anything. Keep this one somewhere safe.",
@@ -152,7 +152,7 @@ export const SETTLE_COPY = {
   cardTitle: "Settlements",
   cardLead: "Join your land with your neighbors' around a common clearing. A settlement holds only a copy of your design, and only when you send it.",
   yourSettlements: "Your settlements",
-  invitesHere: "Invitations on this phone",
+  invitesHere: "Invitations in this browser",
   thisDesignIn: "This design is in",
 
   /* the library */

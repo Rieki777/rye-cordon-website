@@ -109,7 +109,7 @@ async function enterBirth(page, { date, time, town, solo = false }) {
   const first = form.getByRole("list", { name: "Matching towns" }).getByRole("button").first();
   await first.waitFor({ timeout: 8000 });
   await press(page, first);
-  await press(page, form.getByRole("button", { name: "Keep my birth details", exact: true }));
+  await press(page, form.getByRole("button", { name: "Save your birth details", exact: true }));
   const chart = charts.locator("[data-chart]").first();
   const choose = charts.locator("[data-birth-choose]");
   await chart.or(choose).first().waitFor({ timeout: 20000 });
@@ -328,7 +328,7 @@ async function walkReading() {
     must(/could work out roughly when each of you was born from it/.test(said), "it does not say what a chart can tell, before the yes");
     must(/Your own story is sent as you wrote it, so read it first/.test(said), "it does not say the story is sent as written");
     must(/What is kept: the reading/.test(said), "it does not say what is kept");
-    must(/Nothing is sent until both of you have said yes, each on your own phone/.test(said), "it does not say both must say yes");
+    must(/Nothing is sent until both of you have said yes, each with your own link/.test(said), "it does not say both must say yes");
     await press(pa, panel.locator("[data-reading-sent] summary"));
     const sent = await panel.locator("[data-reading-sent]").innerText();
     must(sent.includes("Write the reading for Asha and Ben."), "the message shown is not for Asha and Ben");
@@ -340,7 +340,7 @@ async function walkReading() {
     must(r.status() === 409 && (await r.json()).refused === "needs-yes", `before any yes the server answered ${r.status()}`);
     await press(pa, panel.getByRole("button", { name: "Yes, I agree to send this" }));
     await until(async () => /You have said yes/.test(await panel.innerText()), 8000, "Asha's yes");
-    must(/Ben has not said yes yet\. Ben says it on their own phone/.test(await panel.innerText()), "it does not say Ben has not said yes");
+    must(/Ben has not said yes yet\. Ben says it with their own link/.test(await panel.innerText()), "it does not say Ben has not said yes");
     const still = await api(A.ctx, pa).post("/reading", { charts: {} });
     must((await still.json()).refused === "needs-yes", "one yes was enough for the server");
     cleanWords(said, "reading consent");
@@ -420,14 +420,14 @@ async function walkReading() {
     await until(async () => /You have said yes/.test(await panel.innerText()), 8000, "Asha's new yes");
   });
 
-  await check("the refusals are plain sentences: three readings a day", pb, async () => {
+  await check("the refusals are plain sentences: 3 readings a day", pb, async () => {
     const ben = await readingTab(pb);
     await press(pb, ben.getByRole("button", { name: "Yes, I agree to send this" }));
     await press(pb, ben.getByRole("button", { name: "Write our reading" }));
     await ben.locator("[data-reading-text]").waitFor({ timeout: 30000 });
     // the fourth of the day
     await press(pb, ben.getByRole("button", { name: "Write it again" }));
-    await until(async () => /That is three readings asked for today\. Try again tomorrow\./.test(await ben.locator("[data-reading-said]").innerText()), 15000, "the day's limit, said plainly");
+    await until(async () => /That is 3 readings asked for today\. Try again tomorrow\./.test(await ben.locator("[data-reading-said]").innerText()), 15000, "the day's limit, said plainly");
     must((await ben.locator("[data-reading-text]").count()) === 1, "the kept reading went when a fourth was refused");
   });
 
@@ -492,7 +492,7 @@ if (ca && cb) {
     const said = await panel.innerText();
     must(/Ben is an? /.test(said), "Ben's chart is not said of Ben");
     must((await panel.locator("[data-birth-form]").count()) === 0, "a form on Ben's side");
-    must((await panel.getByRole("button", { name: "Remove my birth details" }).count()) === 0, "a remove button on Ben's side");
+    must((await panel.getByRole("button", { name: "Remove your birth details" }).count()) === 0, "a remove button on Ben's side");
     await shot(pa, "their-chart", panel);
     await scan(pa, "desktop their chart");
   });
@@ -538,8 +538,8 @@ await check("one person designing land alone reads their own chart, worded for o
   await pl.getByRole("radiogroup", { name: "Where would you like to begin?" }).waitFor();
   await pl.getByLabel(/call this land/i).fill("Hill Field");
   await pl.getByLabel("Your name, if you like", { exact: true }).fill("Cai");
-  await beginReady(pl, /^Begin my design/);
-  await press(pl, pl.getByRole("button", { name: /^Begin my design/ }));
+  await beginReady(pl, /^Begin your design/);
+  await press(pl, pl.getByRole("button", { name: /^Begin your design/ }));
   await pl.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(pl);
   must(await keepLink(pl, 15000), "the new design's first screen never showed (no private link card)");

@@ -89,11 +89,11 @@ async function beginLand(page, { name, nameA, starter }) {
   await page.getByLabel(/call this land/i).fill(name);
   await page.getByLabel("Your name, if you like", { exact: true }).fill(nameA);
   if (starter) await press(page, page.getByRole("radio", { name: starter }));
-  await beginReady(page, /^Begin my design/); // the Begin button rests for 6 seconds (a form sent sooner is treated as a bot)
-  await press(page, page.getByRole("button", { name: /^Begin my design/ }));
+  await beginReady(page, /^Begin your design/); // the Begin button rests for 6 seconds (a form sent sooner is treated as a bot)
+  await press(page, page.getByRole("button", { name: /^Begin your design/ }));
   await page.waitForURL(/\/w\/[^/]+\/(design|place)/, { timeout: 30000 });
   await ready(page);
-  // a new design's first screen carries "This is your private link": only "I have kept it" closes it
+  // a new design's first screen carries "This is your private link": only "Done, it is kept" closes it
   must(await keepLink(page, 15000), "the first screen of a new design does not show the private link card");
   return sidOf(page);
 }
@@ -904,11 +904,9 @@ async function hectare() {
     if ((await list.getAttribute("open")) === null) await press(pg, list.locator("summary"));
     const ticks = list.locator("ul").first().locator("[data-mark]");
     const total = await ticks.count();
-    // the count line counts the places to raise or build (a second list) with the plants
-    const every = await list.locator("[data-mark]").count();
     must(total >= 2, `the list to untick holds ${total} plants`);
     await press(pg, ticks.first());
-    await until(async () => new RegExp(`^${every - 1} of ${every} plantings are marked as in the ground\\.`, "m").test(await mark.innerText()), 8000, `${every - 1} of ${every} plantings marked`);
+    await until(async () => new RegExp(`^${total - 1} of ${total} plantings are marked as in the ground[.,]`, "m").test(await mark.innerText()), 8000, `${total - 1} of ${total} plantings marked`);
     const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
     must(states.filter((s) => s === "false").length === 1 && states[0] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
     await scan(pg, "hectare what went in the ground");
@@ -1118,7 +1116,7 @@ async function hectare() {
     await fold.scrollIntoViewIfNeeded();
     if ((await fold.getAttribute("aria-expanded")) !== "true") await press(pg, fold);
     must(/allowed where you live|law/i.test(await mainText(pg)), "no word of what the place allows beside remembrance");
-    const keep = pg.getByRole("checkbox", { name: /^Keep this with (our|my) design$/ });
+    const keep = pg.getByRole("checkbox", { name: /^Keep this with your design$/ });
     await keep.click();
     await until(() => keep.isChecked(), 8000, "the teaching switch to be on");
     await until(async () => (await viewOf(ctx, sid)).couple?.addons?.remembrance === true, 8000, "the teaching to be kept");
@@ -1297,8 +1295,8 @@ async function hectare() {
     await p.waitForURL(/\/w\/new\?way=land&from=/, { timeout: 10000 });
     await p.getByText(/Starting from Willow Hectare food forest/).waitFor();
     await p.getByLabel(/call this land/i).fill("My own hectare");
-    await beginReady(p, /^Begin my design/);
-    await press(p, p.getByRole("button", { name: /^Begin my design/ }));
+    await beginReady(p, /^Begin your design/);
+    await press(p, p.getByRole("button", { name: /^Begin your design/ }));
     await p.waitForURL(/\/w\/[^/]+\/design/, { timeout: 30000 });
     await ready(p);
     const rsid = sidOf(p);
@@ -1646,19 +1644,19 @@ async function pot() {
     const add = pg.getByLabel("Add a place", { exact: true });
     await add.fill("The south balcony");
     await press(pg, pg.getByRole("button", { name: "Add this place", exact: true }));
-    await pg.getByRole("heading", { name: "When I go back" }).waitFor({ timeout: 8000 });
-    await press(pg, pg.getByRole("button", { name: "I went back", exact: true }));
+    await pg.getByRole("heading", { name: "When you go back" }).waitFor({ timeout: 8000 });
+    await press(pg, pg.getByRole("button", { name: "Add a visit", exact: true }));
     await pg.getByLabel("The day", { exact: true }).fill("2026-11-01");
     await pg.getByLabel("What I noticed", { exact: true }).fill("The light came in low and gold.");
-    await pg.getByLabel("I slept there under the stars").check();
-    await press(pg, pg.getByRole("button", { name: "Keep this visit", exact: true }));
-    const visits = pg.getByRole("list", { name: "My visits, oldest first" });
+    await pg.getByLabel("Slept there under the stars").check();
+    await press(pg, pg.getByRole("button", { name: "Save this visit", exact: true }));
+    const visits = pg.getByRole("list", { name: "Your visits, oldest first" });
     await visits.waitFor();
     must(/November 1, 2026|1 November 2026|Sunday, November 1/i.test(await visits.innerText()), `the visit says: ${await visits.innerText()}`);
     must(/slept there under the stars/i.test(await visits.innerText()) && /low and gold/.test(await visits.innerText()), "the visit lost its night or its words");
-    await press(pg, pg.getByRole("button", { name: "The day I knew", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Add the day you knew", exact: true }));
     await pg.getByLabel("The day I knew", { exact: true }).fill("2026-11-08");
-    await press(pg, pg.getByRole("button", { name: "Keep this day", exact: true }));
+    await press(pg, pg.getByRole("button", { name: "Save this day", exact: true }));
     await waitText(pg, "The day I knew: ", 6000);
     const place = (await viewOf(ctx, sid)).plan.land.places[0];
     must(place.visits?.length === 1 && place.visits[0].date === "2026-11-01", `the place holds ${JSON.stringify(place.visits)}`);

@@ -228,7 +228,7 @@ describe("eve stage", () => {
 describe("living stage", () => {
   it("states the plain count and the first two summers", () => {
     const html = render(stages.living, "partner");
-    expect(html).toMatch(/\d+ plantings wait for the wedding day/);
+    expect(html).toMatch(/\d+ plantings[^.]* wait for the wedding day/);
     expect(html).toContain("This map comes alive after the planting");
     expect(html).toContain("The first two summers");
     expect(html).toContain("August 29");
@@ -240,7 +240,7 @@ describe("living stage", () => {
       d.day.phase = "done";
       d.day.planted = d.plan.items.filter((i) => i.when === "day" && i.role === "family-tree").map((i) => i.id);
     });
-    expect(html).toMatch(/\d+ plantings on the wedding day\. \d+ (are|is) in the ground\./);
+    expect(html).toMatch(/\d+ plantings[^.]* on the wedding day\. [\d,]+ plantings? (are|is) in the ground/);
     expect(html).not.toContain("This map comes alive");
   });
 
@@ -630,12 +630,12 @@ describe("kin and who the land is for", () => {
     };
     const mine = render(stages.living, "partner", said);
     expect(mine).toContain("Our children, and theirs.");
-    expect(mine).toContain("Take it out");
+    expect(mine).toContain("Remove");
     // who the land is for is the partners' own words: a household is never sent them (shared/wedding/view.ts)
     const theirs = render(stages.living, "household", said);
     expect(theirs).not.toContain("Who this land is for");
     expect(theirs).not.toContain("Our children, and theirs.");
-    expect(theirs).not.toContain("Take it out");
+    expect(theirs).not.toContain("This land is for");
     expect(render(stages.living, "household")).not.toContain("Who this land is for");
     const set = run(freshWedding(), { step: "settings.set", forWhom: "Our children." }, PA);
     expect(set.docs.plan.settings.forWhom).toBe("Our children.");
@@ -763,7 +763,7 @@ describe("a land design on the living map", () => {
 
   it("says planting day, and has no first night or two nights apart", () => {
     const t = all("partner");
-    expect(t).toMatch(/plantings wait for the planting day|plantings on the planting day/);
+    expect(t).toMatch(/plantings[^.]* wait for the planting day|plantings[^.]* on the planting day/);
     expect(t).not.toContain(ADDONS["first-night"]!.title);
     expect(t).not.toContain(ADDONS["two-nights"]!.title);
     expect(t).toContain(ADDONS.remembrance!.title);

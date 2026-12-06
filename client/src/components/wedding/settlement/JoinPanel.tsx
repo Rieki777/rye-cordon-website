@@ -35,7 +35,7 @@ export function JoinPanel({ id, ssid, initialSid, prefer, title = SETTLE_COPY.jo
     if (r.error === "taken") return setTrouble({ text: SETTLE_COPY.alreadyIn });
     if (r.error === "not-allowed") {
       forgetDesign(sid);
-      return setTrouble({ text: "That design did not open as yours on this phone. Open it again with its private link." });
+      return setTrouble({ text: "That design did not open as yours in this browser. Open it again with its private link." });
     }
     if (r.error === "full") return setTrouble({ text: `This settlement already holds ${SETTLE_LIMITS.domains} domains, as many as it can.` });
     if (r.error === "slow-down") return setTrouble({ text: "That is a lot of joining for one hour. Try again a little later." });

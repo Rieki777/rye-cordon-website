@@ -22,17 +22,19 @@ export type Status = "loading" | "ready" | "closed" | "resting" | "gone" | "offl
 
 /** Kind words for each refusal. Screens show `TROUBLE[error]`. */
 export const TROUBLE: Record<Trouble, string> = {
-  "not-allowed": "That one is for the couple to do.",
+  "not-allowed": "Only the people designing this land can do that one.",
   "not-found": "That is no longer here. Someone may have changed it a moment ago.",
   "not-yours": "That gift is in someone else's hands.",
   taken: "Someone has just taken that one. Have a look at what is still open.",
   full: "This design has as many of those as it can hold.",
   "has-claims": "Someone is already bringing this, so it has to stay for now.",
   bad: "Something in that did not fit. Have another look and try again.",
-  resting: "This design is resting for now.",
+  resting: "This design is resting for now. Come back to the same link later.",
   closed: "This page has closed. Open your link again to come back in.",
-  offline: "No signal just now. Your printed pages have everything you need.",
+  offline: "That did not reach me. Check your connection and try again in a moment.",
   "slow-down": "That was a lot at once. Give it a minute and try again.",
+  "your-share": "You have added as many of those as one person can here. Thank you for every one.",
+  "day-full": "That is as many photos as can be sent from this connection today. Try again tomorrow.",
 };
 
 export interface WeddingCtx {

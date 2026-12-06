@@ -375,7 +375,7 @@ export function shareMessage(plan: Pick<Plan, "kind" | "couple">, url: string, n
  */
 export function openLinkMessage(plan: Pick<Plan, "kind" | "couple">, url: string): string {
   const day = plan.kind === "land" ? "the planting day" : "the day";
-  return `The link for ${day}: ${url} Open it on the same phone you chose your things with, and it shows where they go on the land.`;
+  return `The link for ${day}: ${url} Open it in the same browser you chose your things in, and it shows where they go on the land.`;
 }
 
 /** A person's page, from their own link: `/w?to=day#<key>` opens straight on "Where your things go". */

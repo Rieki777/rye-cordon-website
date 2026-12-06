@@ -290,7 +290,7 @@ export const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" }) {
   await page.goto(`${BASE}/w/new?way=${way}`);
   // the button rests for its first seconds ("Getting ready"): its Begin name only shows once it works
-  const begin = page.getByRole("button", { name: /Begin, and invite my beloved/ });
+  const begin = page.getByRole("button", { name: /Begin, and invite your beloved/ });
   await restThenBegin(page, "Getting ready", /^Begin, and invite/);
   if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
   if (b) await press(page, page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: b, exact: true }));
@@ -361,7 +361,7 @@ export async function addHousehold(page, name, praise, first) {
 }
 
 /**
- * A new design's first screen carries "This is your private link", which only "I have kept it" closes.
+ * A new design's first screen carries "This is your private link", which only "Done, it is kept" closes.
  * Close it when it is there (it comes a moment after the page: `wait` is how long to look for it).
  * Returns whether there was a card to close.
  */
@@ -369,7 +369,7 @@ export async function keepLink(page, wait = 3000) {
   const card = page.locator("[data-first-link]");
   const seen = await card.first().waitFor({ timeout: wait }).then(() => true, () => false);
   if (!seen) return false;
-  await press(page, card.getByRole("button", { name: "I have kept it", exact: true }));
+  await press(page, card.getByRole("button", { name: "Done, it is kept", exact: true }));
   await card.first().waitFor({ state: "detached", timeout: 5000 });
   return true;
 }

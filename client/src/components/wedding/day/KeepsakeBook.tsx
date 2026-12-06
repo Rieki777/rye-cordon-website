@@ -81,7 +81,7 @@ export default function KeepsakeBook({
           <h2 className="wk-title">
             {data.heading}
           </h2>
-          <p className="wk-sub">{data.land ? "The planting day" : "The wedding day"}</p>
+          <p className="wk-sub">{data.dayName}</p>
           {data.when ? <p className="wk-sub">{data.when}</p> : null}
           {data.place ? <p className="wk-sub">{data.place}</p> : null}
         </section>

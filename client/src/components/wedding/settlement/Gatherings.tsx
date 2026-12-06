@@ -159,7 +159,7 @@ function GatheringCard({ g, view, busy, act, designBase }: { g: SettleGathering;
         ) : null}
         {forMe ? (
           <Button variant="quiet" disabled={busy} aria-pressed={!!g.linked} onClick={() => void act({ step: "gathering.link", id: g.id, on: !g.linked })}>
-            {g.linked ? "Untie it from my planting day" : SETTLE_COPY.linkToDay}
+            {g.linked ? "Untie it from your planting day" : SETTLE_COPY.linkToDay}
           </Button>
         ) : null}
         {forMe && g.linked && designBase ? (

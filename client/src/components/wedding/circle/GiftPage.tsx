@@ -335,7 +335,7 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
               This one is mine
             </Button>
             <Button variant="quiet" onClick={() => setAsking(false)}>
-              Never mind
+              Cancel
             </Button>
           </div>
         </form>

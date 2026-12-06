@@ -97,7 +97,7 @@ export function LooseDateField({ label, saved, onKeep }: { label: string; saved:
                 setSeason(v);
                 keep({ season: v });
               }}
-              options={[{ value: "", label: "Pick one" }, ...SEASONS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))]}
+              options={[{ value: "", label: "Choose one" }, ...SEASONS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))]}
             />
           ) : null}
           {how === "month" ? (
@@ -109,7 +109,7 @@ export function LooseDateField({ label, saved, onKeep }: { label: string; saved:
                 setMonth(e.target.value);
                 keep({ month: e.target.value });
               }}
-              options={[{ value: "", label: "Pick one" }, ...MONTH_NAMES.map((m, i) => ({ value: String(i + 1), label: m }))]}
+              options={[{ value: "", label: "Choose one" }, ...MONTH_NAMES.map((m, i) => ({ value: String(i + 1), label: m }))]}
             />
           ) : null}
         </div>

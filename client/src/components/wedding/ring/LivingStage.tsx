@@ -21,7 +21,6 @@ import { Button, ButtonRow, Card, CanonPanel, Empty, Notice, Page, Segmented, Sh
 import { LandMap, MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { num } from "@/components/wedding/kit/num";
 import { SOURCES } from "@shared/wedding/canon";
 import { ADDONS, KINFOLK, LAND_COPY, LIVING, STAGE_COPY } from "@shared/wedding/copy";
 import type { Item, Journal, Season, Years } from "@shared/wedding/types";
@@ -37,7 +36,7 @@ import { NoteForm, NoteList } from "./Notes";
 import TreePage from "./TreePage";
 import { GroveLink, GrovePage } from "./Grove";
 import { YearSection } from "./YearSection";
-import { dayPlantings, groupLater, inGroundIds, monthDay } from "./helpers";
+import { cap, dayPlantings, groundWords, groupLater, inGroundIds, kindsWords, monthDay, roundWords } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
 import MarkPlanted from "../day/MarkPlanted";
 import { TodayCard } from "@/components/wedding/today/TodayCard";
@@ -57,7 +56,6 @@ const YEAR_OPTIONS: { value: string; label: string }[] = [
   { value: "150", label: "150 years" },
 ];
 
-const plantings = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "planting" : "plantings"}`;
 const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
 /** The living map, or, at <base>/living/<itemId>, the page of that one tree or place. */
@@ -102,17 +100,20 @@ function LivingMap() {
   const generalNotes = landNotes(view.after.journal);
 
   const before = view.day.phase === "before";
+  // plantings count only what grows; a pond, a house or an owl box is a place, and is done rather than planted
+  const all = kindsWords(total);
+  const groundNow = groundWords(total, groundSet);
   const headline = alone
-    ? `${plantings(total.length)} in the design. ${inGround === 0 ? "None is in the ground yet." : `${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`}`
+    ? `${all} in the design. ${groundNow ? `${cap(groundNow)}.` : "None is in the ground yet."}`
     : before && inGround === 0
-      ? `${plantings(total.length)} wait for the ${dayWord}.`
-      : `${plantings(total.length)} on the ${dayWord}. ${inGround} ${inGround === 1 ? "is" : "are"} in the ground.`;
+      ? `${all} ${total.length === 1 ? "waits" : "wait"} for the ${dayWord}.`
+      : `${all} on the ${dayWord}. ${groundNow ? `${cap(groundNow)}.` : "None is in the ground yet."}`;
 
   // the first night and the two nights apart are the books' wedding rite, so a land design never shows them
   const twoNights = partner && !land && view.couple?.addons["two-nights"] ? ADDONS["two-nights"] : undefined;
   const firstNight = partner && !land && view.couple?.addons["first-night"] ? ADDONS["first-night"] : undefined;
   // one person designing alone keeps it with "my" design
-  const keepLabel = land ? (plan.couple.seats.b.joined ? "Keep this with our design" : "Keep this with my design") : "Keep this with our wedding";
+  const keepLabel = land ? "Keep this with your design" : unwed(plan, "Keep this with your wedding");
 
   return (
     <Page wide title={c.title} lead={land && !partner ? LAND_COPY.living.leadCircle : unwed(plan, c.lead)} hand={c.hand}>
@@ -147,7 +148,7 @@ function LivingMap() {
                 years={years}
                 planted={planted}
                 calloutAction={(id) => ({ label: "Open its page", run: () => go("living", id) })}
-                label={`The land from above. ${inGround} of ${plantings(total.length)} are in the ground. Tap a tree to open its page.`}
+                label={`The land from above, ${all} on it. ${groundNow ? `${cap(groundNow)}.` : "None is in the ground yet."} Tap a tree to open its page.`}
               />
             </MapFrame>
           </div>
@@ -227,8 +228,7 @@ function LivingMap() {
                         {g.round}
                         <span className="wr-hint">
                           {": "}
-                          {plantings(g.items.length)}
-                          {g.plants > 0 ? `, ${num(g.plants)} ${g.plants === 1 ? "plant" : "plants"}` : ""}
+                          {roundWords(g)}
                         </span>
                       </p>
                       <ul className="m-0 list-disc pl-5">

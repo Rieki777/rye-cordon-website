@@ -149,7 +149,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Kind words for a form that did not go through. They never name an error. */
 function kindWords(t: Trouble | "unkept"): string {
-  if (t === "offline") return "No signal just now. What you typed is still here, so you can try again when your phone finds a signal.";
+  if (t === "offline") return "That did not reach me. What you typed is still here, so you can try again once your connection is back.";
   // the limit is five new designs an hour from one place, so the words say an hour, truthfully
   if (t === "slow-down") return "That is as many new designs as one place can begin in an hour. Please try again in an hour. What you typed is still here.";
   return "I could not make that just yet. Nothing you typed is lost, so please try again.";
@@ -342,7 +342,7 @@ function NewInner() {
     return (
       <div className="pt-16 md:pt-24">
       <Page
-        eyebrow={together ? NEW_WAY.together.eyebrow : "Our wedding"}
+        eyebrow={together ? NEW_WAY.together.eyebrow : "Your wedding"}
         title={together ? NEW_WAY.together.madeTitle : "You have begun."}
         lead={together ? NEW_WAY.together.madeLead : "Your wedding now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved."}
       >
@@ -514,7 +514,7 @@ function NewInner() {
           <Field
             label="Your email, if you like"
             error={emailError}
-            hint="So you can get back in from another phone. Only you ever see it."
+            hint="So you can get back in from another phone or computer. Only you ever see it."
             type="email"
             value={email}
             onChange={(e) => {
@@ -552,7 +552,7 @@ function NewInner() {
         </div>
         <ButtonRow className="mt-4">
           <Button type="submit" size="large" disabled={!ready || busy || shared.state === "loading"}>
-            {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite my beloved"}
+            {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite your beloved"}
           </Button>
         </ButtonRow>
         <p className="wr-hint mt-2" role="status" aria-live="polite">

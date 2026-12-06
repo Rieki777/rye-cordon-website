@@ -15,16 +15,16 @@ import { Button, ButtonRow } from "@/components/wedding/kit";
 import { deviceDesigns, forgetDesign, signOutHere, type DeviceDesign, type DeviceKind } from "./linkMemory";
 
 export const DEVICE_COPY = {
-  title: "Your designs on this device",
+  title: "Your designs in this browser",
   lead: "This browser remembers the designs you opened in it, so you can find your way back without your link.",
   warn: "The list lives only in this browser. Anyone who uses this browser can open these designs, so on a shared or family computer, forget yours when you are done.",
   open: "Open",
-  forget: "Forget on this device",
+  forget: "Forget in this browser",
   // lane SEC3: forgetting also ends this browser's session, so its history no longer opens the design
-  forgot: "Forgotten on this device, and this browser is signed out of it, so going back in its history no longer opens it. The design itself is untouched: its private link still opens it.",
-  forgetting: "Forgetting it on this device.",
-  forgotOffline: "Forgotten on this device. I could not reach the server to sign this browser out of it, so going back in this browser's history may still open it: try again when you are online, or clear this site's data.",
-  forgetAll: "Forget them all on this device",
+  forgot: "Forgotten in this browser, and it is signed out of it, so going back in its history no longer opens it. The design itself is untouched: its private link still opens it.",
+  forgetting: "Forgetting it in this browser.",
+  forgotOffline: "Forgotten in this browser. I could not reach the server to sign this browser out of it, so going back in this browser's history may still open it: try again when you are online, or clear this site's data.",
+  forgetAll: "Forget them all in this browser",
   kind: { land: "A land design", wedding: "A wedding", together: "A Space of Love" } satisfies Record<DeviceKind, string>,
   opened: "Last opened",
 } as const;

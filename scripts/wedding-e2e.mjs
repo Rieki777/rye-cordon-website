@@ -175,7 +175,7 @@ async function weddingX() {
     await waitText(pb, "You are here as Ben", 8000);
     await waitText(pb, "Ben, you are inside your wedding now.", 4000);
     must(!pb.url().includes("#"), "the partner's address kept the key");
-    // a beloved who joined through the invitation was never shown their own link: the first screen offers it, and only I have kept it closes it
+    // a beloved who joined through the invitation was never shown their own link: the first screen offers it, and only Done, it is kept closes it
     must(await keepLink(pb, 15000), "the invited partner is not shown their private link on the first screen");
     const cookies = await B.ctx.cookies();
     must(cookies.some((c) => c.name === `mpe_w_${sidOf(pb)}`), "no session cookie for this wedding");
@@ -450,13 +450,13 @@ async function weddingX() {
     must(/Book 6 telling/.test(await panel.innerText()), "the shelter telling is not told");
     await press(pa, panel.getByRole("button", { name: "A house and a table", exact: true }));
     must(/Book 8 telling/.test(await panel.innerText()), "the house telling is not told");
-    const keepNight = pa.locator("#more-first-night").getByRole("checkbox", { name: "Keep this with our wedding" });
+    const keepNight = pa.locator("#more-first-night").getByRole("checkbox", { name: "Keep this with your wedding" });
     await keepNight.click();
     await until(() => keepNight.isChecked(), 8000, "the first night to be kept");
     // remembrance, with its line about the law
     await press(pa, pa.getByRole("button", { name: /^Remembering those who have gone/ }));
     must(/allowed where you live|law/i.test(await pa.locator("#more-remembrance").innerText()), "remembrance has no word of what the place allows");
-    const keepRem = pa.locator("#more-remembrance").getByRole("checkbox", { name: "Keep this with our wedding" });
+    const keepRem = pa.locator("#more-remembrance").getByRole("checkbox", { name: "Keep this with your wedding" });
     await keepRem.click();
     await until(() => keepRem.isChecked(), 8000, "remembrance to be kept");
     await until(async () => {
@@ -468,7 +468,7 @@ async function weddingX() {
   await check("the first night, remembrance and a tree for each child now show on the living map, and the child cards come with the tree", pa, async () => {
     await goStage(pa, "conditions");
     await press(pa, pa.getByRole("button", { name: /^A tree for each child/ }));
-    const keepChild = pa.locator("#more-child-tree").getByRole("checkbox", { name: "Keep this with our wedding" });
+    const keepChild = pa.locator("#more-child-tree").getByRole("checkbox", { name: "Keep this with your wedding" });
     await keepChild.click();
     await until(() => keepChild.isChecked(), 8000, "the child tree teaching to be kept");
     await goStage(pa, "living");
@@ -562,7 +562,7 @@ async function weddingX() {
     const first = form.getByRole("list", { name: "Matching towns" }).getByRole("button").first();
     await first.waitFor({ timeout: 8000 });
     await press(pa, first);
-    await press(pa, form.getByRole("button", { name: "Keep my birth details", exact: true }));
+    await press(pa, form.getByRole("button", { name: "Save your birth details", exact: true }));
     // a time close to a change of line asks which window it was: take the first one
     const chart = charts.locator("[data-chart]").first();
     const choose = charts.locator("[data-birth-choose]");
@@ -571,7 +571,7 @@ async function weddingX() {
     await chart.waitFor({ timeout: 20000 });
     const said = await charts.innerText();
     must(/Gene Keys/.test(said) && /Human Design/.test(said), "the chart does not name Human Design and the Gene Keys");
-    for (const b of ["Change my birth details", "Remove my birth details"]) await charts.getByRole("button", { name: b, exact: true }).waitFor();
+    for (const b of ["Change your birth details", "Remove your birth details"]) await charts.getByRole("button", { name: b, exact: true }).waitFor();
     const v = await mine(pa);
     must(v.plan.couple.love?.birth?.a?.date === "1984-03-12" && v.plan.couple.love.birth.a.zone, "the server does not hold the birth details of the first partner");
     must(!v.plan.couple.love.birth.b, "the other partner's birth details were set by the first partner");
@@ -751,11 +751,10 @@ async function weddingX() {
     if ((await list.first().getAttribute("open")) === null) await press(pa, list.first().locator("summary"));
     const ticks = list.first().locator("ul").first().locator("[data-mark]");
     const total = await ticks.count();
-    const every = await list.first().locator("[data-mark]").count(); // the count line also counts the places to raise or build
     must(total > 3, `the list to untick holds only ${total} plants`);
     must((await ticks.evaluateAll((bs) => bs.filter((b) => b.getAttribute("aria-pressed") === "true").length)) === total, "not every plant shows as planted after marking all");
     await press(pa, ticks.nth(1));
-    await until(async () => new RegExp(`^${every - 1} of ${every} plantings are marked as in the ground\\.`, "m").test(await mark.innerText()), 8000, `${every - 1} of ${every} plantings marked`);
+    await until(async () => new RegExp(`^${total - 1} of ${total} plantings are marked as in the ground[.,]`, "m").test(await mark.innerText()), 8000, `${total - 1} of ${total} plantings marked`);
     const states = await ticks.evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-pressed")));
     must(states.filter((s) => s === "false").length === 1 && states[1] === "false", `unticking one left ${states.filter((s) => s === "false").length} unplanted (${states.join(",")})`);
     await axeScan(pa, "X /living (what went in the ground)", 1280);
@@ -1236,12 +1235,12 @@ async function landDesigner(opts, label) {
   const landOf = async () => (await viewOf(ctx, sid)).plan.land;
 
   /* ---- the Space of Love home ---- */
-  await check("/space: three ways in, Open my design, a sample, and the Space of Love tab in the nav", pg, async () => {
+  await check("/space: three ways in, Open your design, a sample, and the Space of Love tab in the nav", pg, async () => {
     await pg.goto(`${BASE}/space`);
     await pg.getByRole("heading", { level: 1, name: "Space of Love" }).waitFor();
     const hrefs = await pg.locator("#ways a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
     must(JSON.stringify(hrefs) === JSON.stringify(["/w/new?way=wedding", "/w/new?way=together", "/w/new?way=land"]), `the three ways in link to ${JSON.stringify(hrefs)}`);
-    must((await pg.getByRole("link", { name: "Open my design", exact: true }).getAttribute("href")) === "/w", "Open my design does not go to /w");
+    must((await pg.getByRole("link", { name: "Open your design", exact: true }).getAttribute("href")) === "/w", "Open your design does not go to /w");
     const sample = await pg.getByRole("link", { name: /sample/i }).first().getAttribute("href");
     must(/^\/games\/wedding\/sample/.test(sample ?? ""), `the sample link goes to ${sample}`);
     must((await pg.locator("a[href='/space']").count()) > 0, "the site nav has no Space of Love tab");
@@ -1254,8 +1253,8 @@ async function landDesigner(opts, label) {
     await press(pg, pg.locator("#ways a[href='/w/new?way=land']"));
     await pg.waitForURL(/\/w\/new\?way=land/);
     // the Begin button rests for its first 6 seconds ("Getting your land ready"), then works
-    await restThenBegin(pg, "Getting your land ready", /^Begin my design/);
-    await pg.getByRole("button", { name: /^Begin my design/ }).waitFor();
+    await restThenBegin(pg, "Getting your land ready", /^Begin your design/);
+    await pg.getByRole("button", { name: /^Begin your design/ }).waitFor();
     must((await pg.getByRole("group", { name: "You are" }).count()) === 0, "the land form asks God or Goddess, which a land design does not need");
     await axeScan(pg, "/w/new?way=land", width);
   });
@@ -1264,8 +1263,8 @@ async function landDesigner(opts, label) {
   await check("begin a land design: its name and mine, then straight to the land", pg, async () => {
     await pg.getByLabel(/call this land/i).fill(phone ? "Heron Field" : "Willow Bend");
     await pg.getByLabel("Your name, if you like", { exact: true }).fill(phone ? "Ife" : "Asha");
-    await beginReady(pg, /^Begin my design/);
-    await press(pg, pg.getByRole("button", { name: /^Begin my design/ }));
+    await beginReady(pg, /^Begin your design/);
+    await press(pg, pg.getByRole("button", { name: /^Begin your design/ }));
     await pg.waitForURL(/\/w\/[^/]+\/place/);
     await ready(pg);
     sid = sidOf(pg);
@@ -1275,7 +1274,7 @@ async function landDesigner(opts, label) {
   }).then((ok) => ok || me.reject(new Error("the land design was not created")));
   if (!sid) return;
 
-  await check("a new design's first screen carries This is your private link, only I have kept it closes it, and a reload does not bring it back", pg, async () => {
+  await check("a new design's first screen carries This is your private link, only Done, it is kept closes it, and a reload does not bring it back", pg, async () => {
     const card = pg.locator("[data-first-link]");
     await card.waitFor({ timeout: 15000 });
     // the card's title is a named region, not a heading: it stands above the stage's own h1
@@ -1291,7 +1290,7 @@ async function landDesigner(opts, label) {
     await pg.reload();
     await ready(pg);
     await pg.waitForTimeout(1500);
-    must((await card.count()) === 0, "the private link card came back after I have kept it");
+    must((await card.count()) === 0, "the private link card came back after Done, it is kept");
   });
 
   await check("its stages are exactly The land, The design, Other eyes, Print, Living on it and Settings, and the frame never says wedding", pg, async () => {
@@ -1853,18 +1852,18 @@ async function landDesigner(opts, label) {
   if (!phone) LAND.privacyDone.resolve(true);
   // last, because forgetting a design here makes this browser meet it as new again
   if (!phone) {
-    await check("/space lists the design under Your designs on this device, and Forget on this device removes it (the design itself stays)", pg, async () => {
+    await check("/space lists the design under Your designs in this browser, and Forget in this browser removes it (the design itself stays)", pg, async () => {
       await pg.goto(`${BASE}/space`);
       const sec = pg.locator("[data-on-this-device]");
-      await sec.getByRole("heading", { name: "Your designs on this device" }).waitFor({ timeout: 10000 });
+      await sec.getByRole("heading", { name: "Your designs in this browser" }).waitFor({ timeout: 10000 });
       const mine = sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" });
       must((await mine.count()) === 1, `the list holds ${await mine.count()} entries for Willow Bend`);
       must((await mine.getByRole("link", { name: /^Open Willow Bend/ }).count()) === 1, "the entry has no Open");
       await axeScan(pg, "/space with a design on this device", width);
       const keyBefore = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).me;
       must(keyBefore, "no private link to try after forgetting");
-      await press(pg, mine.getByRole("button", { name: /^Forget on this device/ }));
-      await waitText(pg, "Forgotten on this device, and this browser is signed out of it", 4000);
+      await press(pg, mine.getByRole("button", { name: /^Forget in this browser/ }));
+      await waitText(pg, "Forgotten in this browser, and it is signed out of it", 4000);
       must((await sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" }).count()) === 0, "the design is still listed after it was forgotten");
       // this browser is signed out of it (going back in its history no longer opens it); the design itself is untouched: its private link still opens it
       must(!(await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).ok(), "this browser is still signed in to the design it forgot");

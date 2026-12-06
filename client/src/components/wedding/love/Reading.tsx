@@ -77,7 +77,15 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
     setWriting(true);
     const r = await api.write(solo ? { a: charts.a } : { a: charts.a, b: charts.b! });
     setWriting(false);
-    if (!r.ok) setSaid(r.refused === "needs-yes" && solo ? READING.needsYesSolo : (READING.refused[r.refused] ?? READING.refused.unavailable));
+    if (!r.ok) setSaid(refusal(r.refused));
+  };
+  // a refusal in words that fit one person or two, with the limits' live numbers when the page has them
+  const refusal = (code: string) => {
+    if (solo && code === "needs-yes") return READING.needsYesSolo;
+    if (solo && code === "needs-births") return READING.needsBirthsSolo;
+    if (status && code === "day-limit") return READING.dayLimit(status.perDay);
+    if (status && code === "total-limit") return READING.totalLimit(status.ever);
+    return READING.refused[code] ?? READING.refused.unavailable;
   };
 
   const canWrite = !!status?.setUp && yeses.enough && status.asked < status.ever;

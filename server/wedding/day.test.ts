@@ -711,7 +711,7 @@ describe("the keepsake book: only what is ticked", () => {
     expect(text).toContain("The south meadow, Hollis farm");
     expect(text).toContain("We met at a seed swap");
     expect(text).toContain("The Lindqvist family");
-    expect(text).toContain("Their old apple tree by the gate");
+    expect(text).toContain("Your old apple tree by the gate");
     expect(text).toContain("The Rowan Song");
     expect(text).toContain("Thank you");
   });

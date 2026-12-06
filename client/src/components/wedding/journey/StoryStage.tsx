@@ -166,7 +166,7 @@ export default function StoryStage() {
               </>
             ) : null}
           </dl>
-          <p className="wr-hint mt-3">{cap(w.call)} can change their own on their phone.</p>
+          <p className="wr-hint mt-3">{cap(w.call)} can change their own, from their own link.</p>
         </Card>
       );
     }
