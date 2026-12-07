@@ -1,7 +1,11 @@
 // Orders in Telegram (M1 1.2): /orders, /order 14 and /costs order 14.
 // Short replies: lead with the fact.
 import { and, count, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
-import { clips, orderFiles, orderPlans, orders, pieces, spendLedger, uploads } from "../shared/db/schema.ts";
+import { clips, jobs, orderFiles, orderPlans, orders, pieces, spendLedger, uploads } from "../shared/db/schema.ts";
+import { ROLE_OF_KIND, reclaimExpired, type JobKind } from "../shared/jobs.ts";
+import { OVERDUE_MS, pieceWait } from "../shared/order-log.ts";
+import { clockTime } from "../stations/10-plan/card.ts";
+import { KIND_WORDS } from "./dead-alerts.ts";
 import { laneLabel, laneOf } from "../shared/lanes.ts";
 import { STAGE_LABEL } from "../shared/notify.ts";
 import type { Stage } from "../shared/status.ts";
@@ -143,12 +147,57 @@ export async function retryOrderCommand(ctx: Ctx, args: string): Promise<void> {
   }
   if (!tried.length) {
     const p = rows[0]!;
+    // F9 follow-up: in making or redo with a job still pending or leased: say what it waits on, and nudge an overdue one.
+    if (p.status === "making" || p.status === "redo") {
+      return void (await messenger.send(await waitAnswer(ctx, o.seq, pieceCode(p), p)));
+    }
     const reopened = p.status === "in_review" ? " Redo or Kill it in the review room." : "";
     return void (await messenger.send(`Piece ${code} of order ${o.seq} is ${words(p.status)}, with nothing stopped to retry.${reopened}`));
   }
   const first = tried[0]!;
   const whence = first.from === "revise" ? "its Redo, with your note" : stepWords(first.from);
   await messenger.send(`Retrying piece ${tried.length === 1 ? pieceCode(first.piece) : code} of order ${o.seq} from ${whence}.`);
+}
+
+/** "3:40 pm", or "Dec 6, 3:40 pm" on another day, in Rye's zone. */
+function whenText(at: Date, timeZone: string, now = new Date()): string {
+  const day = (d: Date) => d.toLocaleDateString("en-US", { timeZone, month: "short", day: "numeric" });
+  return day(at) === day(now) ? clockTime(at, timeZone) : `${day(at)}, ${clockTime(at, timeZone)}`;
+}
+
+/**
+ * F9 follow-up: what a piece that has sat in making or redo for over 30
+ * minutes waits on, in plain words: the job (the deepest one: a child before
+ * the driver waiting on it), its state and since when. A job past its lease
+ * goes back to the queue; one due long ago that nothing took is queued again,
+ * and the line names the service that should take it.
+ */
+async function waitAnswer(ctx: Ctx, seq: number, code: string, piece: typeof pieces.$inferSelect): Promise<string> {
+  const { db } = ctx.deps;
+  const tz = ctx.deps.config.timezone;
+  const now = new Date();
+  const w = await pieceWait(db, piece);
+  const head = `Piece ${code} of order ${seq} has been ${words(piece.status)} since ${whenText(w.since, tz, now)}`;
+  if (w.budgetHold === "held") return `${head}: order ${seq} is paused at its budget. Raise or Stop here on its budget card.`;
+  // The deepest thing holding it: a child before the driver that waits on it.
+  const job = w.children[0] ?? w.jobs.find((j) => j.kind !== "piece_advance") ?? w.jobs[0];
+  if (!job) return `${head}, with nothing running for it. /retry piece ${seq} ${code} again in a minute, or Kill it in the review room.`;
+  const what = KIND_WORDS[job.kind as JobKind]?.what ?? job.kind.replace(/_/g, " ");
+  const lines = [`${head}, waiting on ${what}.`];
+  if (job.status === "running" && job.leaseUntil && job.leaseUntil.getTime() < now.getTime()) {
+    await reclaimExpired(db, now);
+    lines.push(`It was running, but its service stopped under it at ${whenText(job.leaseUntil, tz, now)}. It's queued again.`);
+  } else if (job.status === "running") {
+    lines.push(`It has been running since ${whenText(job.updatedAt, tz, now)}.`);
+  } else if (job.pendingChildren === 0 && job.runAfter.getTime() < now.getTime() - OVERDUE_MS) {
+    await db.update(jobs).set({ status: "queued", runAfter: now }).where(and(eq(jobs.id, job.id), inArray(jobs.status, ["queued", "failed"])));
+    lines.push(`It was due at ${whenText(job.runAfter, tz, now)} and nothing has taken it. It's queued again; if it sits, check that the ${ROLE_OF_KIND[job.kind as JobKind] ?? "worker"} service is running.`);
+  } else if (job.runAfter.getTime() > now.getTime()) {
+    lines.push(`Its next try is at ${whenText(job.runAfter, tz, now)}${job.status === "failed" ? ", after a failed one" : ""}.`);
+  } else {
+    lines.push(`It has been queued since ${whenText(job.updatedAt, tz, now)}.`);
+  }
+  return lines.join(" ");
 }
 
 /** After /retry of an upload: the failed orders it belongs to go back too. " Order 14 picks up where it stopped." or "". */

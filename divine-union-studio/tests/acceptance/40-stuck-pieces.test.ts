@@ -3,7 +3,7 @@
 // long-form whose edit failed Check sat in making with no job behind it; and
 // /retry piece answered "is redo, not failed" or "is making, not failed".
 import { and, eq, inArray, notInArray } from "drizzle-orm";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { orderAdvanceSpec } from "../../app/order-jobs.ts";
 import { alertDead } from "../../app/worker.ts";
 import { reviseJob } from "../../app/direct-jobs.ts";
@@ -11,6 +11,7 @@ import { edls, jobs, pieces } from "../../shared/db/schema.ts";
 import { latestGate } from "../../shared/gates.ts";
 import { enqueue, type Job } from "../../shared/jobs.ts";
 import { getPiece } from "../../shared/pieces.ts";
+import { logLongWaits } from "../../shared/order-log.ts";
 import { freshDirectKey } from "../../stations/10-plan/recovery.ts";
 import { makeTestApp, type TestApp } from "../helpers/app.ts";
 import { button, command } from "../helpers/events.ts";
@@ -179,4 +180,55 @@ test("F9: a Director job that dies fails its piece at the edit, with a /retry li
   expect([piece?.status, piece?.failedStage, piece?.lastError]).toEqual(["failed", "direct", "Director down"]);
   const [direct] = await t.db.select().from(jobs).where(eq(jobs.kind, "direct"));
   expect(direct?.deadNote).toBe(" /retry piece 1 1 tries again, or Kill it in the review room.");
+}, 120_000);
+
+// Item 4 (batch C): production logged only errors, so nobody could follow an order on Railway.
+test("item 4: one plain log line per order step, with the order, the piece id, the step, the outcome and the spend, never the brief", async () => {
+  const lines: string[] = [];
+  const spy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(" ")));
+  try {
+    await madeOrder([modelPiece(SHORT)]);
+  } finally {
+    spy.mockRestore();
+  }
+  const steps = lines.filter((l) => /^order \d+/.test(l));
+  const money = /, \$\d+\.\d\d so far$/;
+  for (const l of steps) expect(l).toMatch(money);
+  const said = steps.map((l) => l.replace(money, ""));
+  expect(said).toContain("order 1: plan v1 out for review");
+  expect(said).toContain("order 1: plan review approved (telegram)");
+  for (const step of ["mine", "direct", "render_master", "package"]) expect(said).toContain(`order 1 piece 1 (${P1}): ${step} started`);
+  expect(said).toContain(`order 1 piece 1 (${P1}): review open for Rye`);
+  expect(said).toContain("order 1: pieces in the making");
+  // One line per change: a step walked twice is logged once.
+  expect(new Set(said).size).toBe(said.length);
+  expect(lines.join("\n")).not.toContain("A long one from the session.");
+}, 120_000);
+
+/** Order 2's long-form, as it sat: in making for hours, its driver waiting on a child job nothing took. */
+async function waitingLong(): Promise<string> {
+  await madeOrder([modelPiece(SHORT)]);
+  const hoursAgo = new Date(Date.now() - 2 * 3_600_000);
+  await t.db.update(pieces).set({ status: "making", step: "enhance", updatedAt: hoursAgo }).where(eq(pieces.id, P1));
+  const { id: driver } = await enqueue(t.db, { kind: "piece_advance", subject: P1, idempotencyKey: `piece_advance:${P1}:held`, laneId: "divine-union" });
+  const { id: child } = await enqueue(t.db, { kind: "enhance_order", subject: ORDER_ID, idempotencyKey: `enhance_order:${ORDER_ID}:held`, laneId: "divine-union", parentId: driver, runAfter: hoursAgo });
+  await t.db.update(jobs).set({ updatedAt: hoursAgo }).where(inArray(jobs.id, [driver, child]));
+  return child;
+}
+
+test("F9 follow-up: a piece in making for over 30 minutes is a log line naming the jobs it waits on", async () => {
+  await waitingLong();
+  const lines: string[] = [];
+  expect(await logLongWaits(t.db, { orderId: ORDER_ID }, (l) => lines.push(l))).toBe(1);
+  const line = lines[0]!;
+  expect(line.startsWith(`order 1 piece 1 (${P1}): making at enhance for 2 h 0 min; live jobs: enhance_order queued (attempts 0/5, lease until none, next run `)).toBe(true);
+  expect(line).toMatch(/; piece_advance queued \(attempts 0\/5, lease until none, next run \S+, waiting on 1 child job\)$/);
+}, 120_000);
+
+test("F9 follow-up: /retry piece on a long wait says what it waits on, and queues an overdue job again", async () => {
+  const child = await waitingLong();
+  await t.app.handle(command("retry", "piece 1 1"));
+  expect(t.messenger.texts().at(-1)).toMatch(/^Piece 1 of order 1 has been making since \d{1,2}:\d\d [ap]m, waiting on the cleanup pass\. It was due at \d{1,2}:\d\d [ap]m and nothing has taken it\. It's queued again; if it sits, check that the worker service is running\.$/);
+  const [job] = await t.db.select().from(jobs).where(eq(jobs.id, child));
+  expect(job!.runAfter.getTime()).toBeGreaterThan(Date.now() - 60_000);
 }, 120_000);

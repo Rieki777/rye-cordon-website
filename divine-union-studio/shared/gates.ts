@@ -17,6 +17,7 @@ import { monotonicFactory } from "ulid";
 import type { Conn, Db, Tx } from "./db/client.ts";
 import { clips, feedback, gates, trialSamples, trials, COMPARE_PICKS, LESSON_STAGES, type COMPARE_VERDICTS, type GATE_KINDS, type SURFACES } from "./db/schema.ts";
 import { recordFeedback, targetRef } from "./feedback-events.ts";
+import { logStep, orderOfPiece } from "./order-log.ts";
 import { GateNotAllowed } from "./gate-errors.ts";
 import { decisionEffects } from "./decision-gate.ts";
 import { finalEffects } from "./final-gate.ts";
@@ -419,9 +420,15 @@ export async function decideGate(
 ): Promise<DecideResult> {
   const now = opts.now ?? new Date();
   try {
-    return await db.transaction((tx) => decideIn(tx, gateId, decision, note, { by, via, now }, expectedVersion, opts), {
+    const res = await db.transaction((tx) => decideIn(tx, gateId, decision, note, { by, via, now }, expectedVersion, opts), {
       isolationLevel: "read committed",
     });
+    // Item 4: Rye's decision on a plan or a piece is a step of its order, in the log (never the note).
+    if (res.ok && (res.gate.kind === "order_plan" || res.gate.kind === "piece_review")) {
+      const piece = res.gate.kind === "piece_review";
+      await logStep(db, { orderId: piece ? orderOfPiece(res.gate.subjectRef) : res.gate.subjectRef, pieceId: piece ? res.gate.subjectRef : null, step: piece ? "review" : "plan review", outcome: `${res.gate.status}${note ? " with a note" : ""} (${via})` });
+    }
+    return res;
   } catch (err) {
     if (err instanceof Refused) return { ok: false, reason: "not_allowed", gate: err.gate, why: err.message };
     throw err;

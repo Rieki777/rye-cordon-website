@@ -33,6 +33,7 @@ import { FORMATS, LANE_IDS, laneDir, laneOf, type LaneId } from "../../shared/la
 import { budgetsNow, monthSpend } from "../../shared/ledger.ts";
 import type { Messenger } from "../../shared/messenger.ts";
 import { errorText } from "../../shared/notify.ts";
+import { logStep } from "../../shared/order-log.ts";
 import {
   FILL_KINDS,
   FILL_SOURCES,
@@ -653,6 +654,7 @@ export async function savePlanVersion(deps: PlanDeps, order: OrderV1, draft: Pla
   await putJson(deps.blobs, orderJsonKey(order.order_id), { ...order, plan });
   await writeEstimate(deps.db, order.order_id, plan.version, priced);
   await trySendCard(deps, order, plan);
+  await logStep(deps.db, { orderId: order.order_id, step: "plan", outcome: `v${plan.version} out for review` });
   return plan;
 }
 
@@ -745,6 +747,7 @@ export async function planOrder(deps: PlanDeps, orderId: string, opts: PlanOptio
       return null;
     }
     await failOrder(deps.db, orderId, "plan", errorText(err));
+    await logStep(deps.db, { orderId, step: "plan", outcome: "failed" });
     await tell(deps, `Order ${row.seq}: planning failed: ${errorText(err)}. /order ${row.seq} shows where it stands.`);
     return null;
   }
@@ -825,6 +828,7 @@ export async function replanOrder(deps: PlanDeps, orderId: string, opts: PlanOpt
       return null;
     }
     await failOrder(deps.db, orderId, "plan", errorText(err));
+    await logStep(deps.db, { orderId, step: "plan", outcome: "failed" });
     await tell(deps, `Order ${row.seq}: the replan failed: ${errorText(err)}. /order ${row.seq} shows where it stands.`);
     return null;
   }

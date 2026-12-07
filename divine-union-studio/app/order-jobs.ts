@@ -22,6 +22,8 @@ import { registerQcSteps } from "../stations/15-qc/loop.ts";
 import { orderDoneLine } from "../stations/05-review/order-card.ts";
 import { registerEnhanceStep } from "../stations/13-enhance/steps.ts";
 import type { Ctx } from "./context.ts";
+import type { Db } from "../shared/db/client.ts";
+import { logLongWaits, logStep } from "../shared/order-log.ts";
 import { healStuckPieces } from "./direct-jobs.ts";
 import { submitBotDrafts } from "../stations/01-capture/bot-order.ts";
 import type { JobSpec, Outcome } from "./worker.ts";
@@ -74,6 +76,7 @@ export const orderAdvanceSpec: JobSpec = {
     const current = await getOrder(db, order.id);
     if (status === "understanding" || (status === "planning" && current?.planVersion === 0)) {
       const res = await advance(FLOW, ORDER_GROUPS, { ctx, orderId: order.id, pieceId: null, driverJobId: job.id });
+      await noteOrderStep(db, order.id, res.state === "finished" ? "understanding" : res.at, res.state === "finished" ? "done" : res.state === "failed" ? "failed" : "started");
       if (res.state === "children") return { waitForChildren: true };
       if (res.state === "waiting") return { defer: later(LOOK_AGAIN_MS) };
       if (res.state === "failed") {
@@ -86,8 +89,11 @@ export const orderAdvanceSpec: JobSpec = {
     if (status === "producing" || status === "in_review") {
       // QA M9: the mezzanines wait for G0's Approve; queued once (their keys).
       await enqueueMakingMedia(db, order.id, order.lane);
+      await noteOrderStep(db, order.id, "pieces", status === "producing" ? "in the making" : "ready for Rye");
       // F9: a piece whose last job died with nothing running (a dead revise, a dead driver) moves where Rye can act.
       await healStuckPieces(ctx, order.id).catch((err) => console.error(`Order ${order.seq}: stuck pieces weren't moved: ${errorText(err)}`));
+      // F9 follow-up: a piece in making or redo for over 30 minutes, and what holds it, in the log.
+      await logLongWaits(db, { orderId: order.id });
       const live = await piecesOf(db, order.id, LIVE_PIECE);
       // Nothing left making: in review. A failed piece needs Rye (retry or kill), so it counts as settled:
       // the order is ready with problems and says which pieces and why, once per set of failed pieces.
@@ -101,6 +107,7 @@ export const orderAdvanceSpec: JobSpec = {
       }
       if (live.every((p) => p.status === "approved")) {
         await moveOrder(db, order.id, "done");
+        await noteOrderStep(db, order.id, "order", "done");
         // F3: a killed piece isn't approved; the line counts both.
         const killed = (await piecesOf(db, order.id, ["killed"])).length;
         const why = !live.length ? "nothing left to make" : killed ? `${live.length} approved, ${killed} killed` : "every piece approved";
@@ -112,6 +119,17 @@ export const orderAdvanceSpec: JobSpec = {
     return { done: true, worked: false };
   },
 };
+
+/** The step each order last logged, so the driver logs a line only when it changes (once more after a restart). */
+const ORDER_STEP_LOGGED = new Map<string, string>();
+
+/** Item 4: one log line when an order's step or outcome changes. */
+async function noteOrderStep(db: Db, orderId: string, step: string, outcome: string): Promise<void> {
+  const key = `${step}|${outcome}`;
+  if (ORDER_STEP_LOGGED.get(orderId) === key) return;
+  ORDER_STEP_LOGGED.set(orderId, key);
+  await logStep(db, { orderId, step, outcome });
+}
 
 /** A card is resent when its gate has had no message for this long (the send failed, or the process died after the save). */
 export const CARD_RESEND_AFTER_MS = 60_000;
@@ -157,7 +175,9 @@ export const pieceAdvanceSpec: JobSpec = {
     if (now?.status !== "making") return { done: true, worked: false };
     const res = await advance(FLOW, PIECE_GROUPS, { ctx, orderId: now.orderId, pieceId: now.id, driverJobId: job.id });
     const step = res.state === "finished" ? END_STEP : res.at;
-    await setPieceStep(db, now.id, step);
+    // Item 4: one line when the piece moves to a new step (or finishes, or fails).
+    if (await setPieceStep(db, now.id, step)) await logStep(db, { orderId: now.orderId, pieceId: now.id, step: step === END_STEP ? "flow" : step, outcome: step === END_STEP ? "finished" : res.state === "failed" ? "failed" : "started" });
+    else if (res.state === "failed") await logStep(db, { orderId: now.orderId, pieceId: now.id, step, outcome: "failed" });
     if (res.state === "failed" && (await movePiece(db, now.id, "failed", { failedStage: res.at, lastError: res.error }))) {
       // The order card says which piece failed and why; the order driver looks again now.
       await pingOrder(db, now.orderId, now.lane).catch((err) => console.warn(`order card ping for ${now.orderId}: ${errorText(err)}`));

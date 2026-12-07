@@ -93,15 +93,29 @@ function coverage(rows: readonly WindowRow[], inSec: number, outSec: number): Wi
   return out;
 }
 
-/** A piece's enhance step is done when every window its moments need (a long moment may need several) has settled. */
+/**
+ * A piece's enhance step is done when every window its moments need (a long
+ * moment may need several) has settled. F9: a moment is measured inside its
+ * source, as keptWindows cuts the windows: a last moment whose end hold runs
+ * past the video's end was never covered there, so the step waited forever
+ * (order 2's long-form sat in making behind it).
+ */
 export async function enhanceDone(db: Db, orderId: string, moments: readonly Moment[]): Promise<boolean> {
   const rows = await windowsOfOrder(db, orderId);
-  return moments.every((m) =>
-    (["picture", "voice"] as const).every((kind) => {
-      const c = coverage(rows.filter((r) => r.sourceId === m.sourceId && r.kind === kind), m.inSec, m.outSec);
+  const durations = new Map<string, number>();
+  for (const id of new Set(moments.map((m) => m.sourceId))) {
+    const media = await mediaRow(db, id).catch(() => null);
+    durations.set(id, Number((media ? probeOf(media).durationSec : null) ?? Infinity));
+  }
+  return moments.every((m) => {
+    const inSec = Math.max(0, m.inSec);
+    const outSec = Math.min(m.outSec, durations.get(m.sourceId) ?? Infinity);
+    if (!(outSec > inSec + 1e-3)) return true;
+    return (["picture", "voice"] as const).every((kind) => {
+      const c = coverage(rows.filter((r) => r.sourceId === m.sourceId && r.kind === kind), inSec, outSec);
       return c !== null && c.every((r) => r.status !== "queued");
-    }),
-  );
+    });
+  });
 }
 
 /** After the children: the windows that failed, for one loud message. */

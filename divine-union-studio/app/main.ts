@@ -27,6 +27,7 @@ import {
 import { loadConfig } from "../shared/config.ts";
 import { makeDb, migrateDbLocked } from "../shared/db/client.ts";
 import { hasRole, parseRole } from "../shared/jobs.ts";
+import { logLongWaits } from "../shared/order-log.ts";
 import { onLedgerError } from "../shared/ledger.ts";
 import type { Messenger } from "../shared/messenger.ts";
 import { R2Multipart } from "../shared/multipart.ts";
@@ -294,6 +295,8 @@ if (bot) {
 // Only this role's kinds of job (shared/jobs.ts ROLE_OF_KIND); every kind for ROLE=all.
 app.start();
 if (ownsBot) app.checkDrive().catch(logAlertFailure);
+// F9 follow-up: at boot, a line per piece in making or redo for over 30 minutes and the jobs that hold it.
+if (hasRole(role, "worker")) void logLongWaits(db);
 
 // /health on PORT, for Railway's healthcheck. A port that can't be had is
 // logged, not fatal: the pipeline matters more than the probe.

@@ -18,6 +18,7 @@ import { isCheckFailure, plainCheckError, plainNotice, plainQcFlag, plainText } 
 import type { Materials, PieceRow, ReviewSource } from "../../shared/review-source.ts";
 import { IllegalTransition, PIECE_STATUSES, movePiece, transitionPiece } from "../../shared/status.ts";
 import type { StepDef } from "../10-plan/flow.ts";
+import { logStep } from "../../shared/order-log.ts";
 
 export { getPiece };
 export type Order = typeof orders.$inferSelect;
@@ -45,11 +46,18 @@ export async function pingOrder(db: Db, orderId: string, laneId: string | null =
  * that can't open its gate stays making.
  */
 export async function openPieceReview(db: Db, pieceId: string, now = new Date()): Promise<GateRow> {
-  return (await reviewIn(db, pieceId, now, async (tx, piece) => {
-    if (piece.status === "making") await transitionPiece(tx, pieceId, "in_review", { step: "review" });
-    else if (piece.status !== "in_review") throw new IllegalTransition(`piece ${pieceId} is ${piece.status}, not ready for review`);
+  let moved: { orderId: string } | null = null;
+  const gate = (await reviewIn(db, pieceId, now, async (tx, piece) => {
+    if (piece.status === "making") {
+      await transitionPiece(tx, pieceId, "in_review", { step: "review" });
+      moved = { orderId: piece.orderId };
+    } else if (piece.status !== "in_review") throw new IllegalTransition(`piece ${pieceId} is ${piece.status}, not ready for review`);
     return true;
   }))!;
+  // Item 4: the piece's last step, in the log.
+  const m = moved as { orderId: string } | null;
+  if (m) await logStep(db, { orderId: m.orderId, pieceId, step: "review", outcome: "open for Rye" });
+  return gate;
 }
 
 /**

@@ -166,3 +166,16 @@ describe("H6: an enhanced window past the storage rules", () => {
     expect(done!.madeAt).toBeInstanceOf(Date);
   });
 });
+
+describe("F9: a moment past its video's end", () => {
+  test("a last moment whose end hold runs past the end is done once the windows inside the video settle", async () => {
+    await media("SE", 100);
+    // The long-form's last moment: speech to 99 s, then a 3 s hold the video doesn't have.
+    const moments = [{ sourceId: "SE", inSec: 80, outSec: 102 }];
+    const { windows } = await enhanceOrder(db, "ORDE", "divine-union", moments);
+    expect(Math.max(...windows.map((w) => w.outSec))).toBe(100);
+    expect(await enhanceDone(db, "ORDE", moments)).toBe(false);
+    for (const w of windows) await updateWindow(db, w.id, { status: "done" });
+    expect(await enhanceDone(db, "ORDE", moments)).toBe(true);
+  });
+});

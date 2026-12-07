@@ -357,6 +357,11 @@ export async function setPieceEdlVersion(conn: Conn, pieceId: string, version: n
 }
 
 /** The flow step a piece is on. Not a status: the driver records where it stands. */
-export async function setPieceStep(conn: Conn, pieceId: string, step: string | null): Promise<void> {
-  await conn.update(pieces).set({ step }).where(eq(pieces.id, pieceId));
+export async function setPieceStep(conn: Conn, pieceId: string, step: string | null): Promise<boolean> {
+  // Only a change writes, so the piece's updated_at says when it last moved (shared/order-log.ts long waits).
+  const [res] = await conn
+    .update(pieces)
+    .set({ step })
+    .where(and(eq(pieces.id, pieceId), sql`NOT (${pieces.step} <=> ${step})`));
+  return res.affectedRows === 1;
 }
