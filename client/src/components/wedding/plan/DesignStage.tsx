@@ -2084,7 +2084,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const more = (
     // on a phone it opens upward over the map, but in full screen it sits near the top of a box that scrolls, so it opens downward there
-    <Popover label="More" ariaLabel="More choices: undo, start over" icon={false} up={!wide && mode === "map" && !(full && !!slotEl)}>
+    <Popover label="More" ariaLabel="More choices: undo, start over" icon={false} up={!wide && mode === "map" && !(full && !!slotEl)} float={!wide && full && !!slotEl}>
       <div className="flex flex-col gap-1">
         <Button variant="quiet" className="w-full !justify-start" disabled={!undo || undoing} onClick={() => void doUndo()}>
           <Undo2 aria-hidden size={16} />

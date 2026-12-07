@@ -6,7 +6,8 @@
  * the layers and the key open from it in a small popover.
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Layers } from "lucide-react";
 import { Button, Check } from "@/components/wedding/kit";
 import { MapKey, PartnerHealingKey } from "@/components/wedding/map";
@@ -134,20 +135,79 @@ export default function ViewControls(p: ViewControlsProps) {
   );
 }
 
-/** A small panel that opens under its button. Escape or a tap elsewhere closes it, and focus goes back to the button. */
-export function Popover({ label, ariaLabel, children, align = "end", up = false, icon = true, className }: { label: string; ariaLabel?: string; children: React.ReactNode; align?: "start" | "end"; up?: boolean; icon?: boolean; className?: string }) {
+/**
+ * A small panel that opens under its button. Escape or a tap elsewhere closes it, and focus goes back to the button.
+ * `float`: the panel is drawn over everything on the page, at its button, instead of inside the box the button is in (lane 4:
+ * in the map's full screen on a phone the layer's own box would cut it off, and a thing's details sheet lies over that box).
+ * Floating, it takes focus when it opens, and Tab past either end of it closes it and gives focus back to the button.
+ */
+export function Popover({ label, ariaLabel, children, align = "end", up = false, icon = true, className, float = false }: { label: string; ariaLabel?: string; children: React.ReactNode; align?: "start" | "end"; up?: boolean; icon?: boolean; className?: string; float?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const id = useId();
+  const [at, setAt] = useState<{ top: number; left: number; right: number; room: number } | null>(null);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (box.current?.contains(t) || panel.current?.contains(t)) return;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
+  // floating: under its button wherever the button is now, and kept there while anything scrolls or the window changes
+  useLayoutEffect(() => {
+    if (!open || !float) return;
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect();
+      if (!r) return;
+      const top = r.bottom + 4;
+      setAt({ top, left: r.left, right: window.innerWidth - r.right, room: Math.max(120, window.innerHeight - top - 8) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const first = panel.current?.querySelector<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+    first?.focus({ preventScroll: true });
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, float]);
+  const shut = () => {
+    setOpen(false);
+    btn.current?.focus();
+  };
+  const panelEl = (
+    <div
+      ref={panel}
+      id={id}
+      hidden={!open}
+      data-wr-over-map={float ? "" : undefined}
+      className={`${float ? "fixed z-[70] overflow-y-auto" : `absolute z-30 ${up ? "bottom-full mb-1" : "top-full mt-1"} ${align === "end" ? "right-0" : "left-0"}`} w-[min(22rem,calc(100vw-2rem))] rounded-xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] p-3 shadow-lg`}
+      style={float && at ? { top: at.top, maxHeight: at.room, ...(align === "end" ? { right: at.right } : { left: at.left }) } : undefined}
+      /* floating over everything, a choice made in it closes it, so what the choice brings (a question, a sheet) is not under it */
+      onClick={float ? (e) => void ((e.target as Element).closest("button, a") && setOpen(false)) : undefined}
+      onKeyDown={
+        float
+          ? (e) => {
+              if (e.key !== "Tab") return;
+              const all = Array.from(panel.current?.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])") ?? []).filter((el) => !el.hasAttribute("disabled"));
+              const edge = e.shiftKey ? all[0] : all[all.length - 1];
+              if (!edge || document.activeElement === edge) {
+                e.preventDefault();
+                shut();
+              }
+            }
+          : undefined
+      }
+    >
+      {children}
+    </div>
+  );
   return (
     <div
       ref={box}
@@ -155,8 +215,7 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
           e.stopPropagation();
-          setOpen(false);
-          btn.current?.focus();
+          shut();
         }
       }}
     >
@@ -165,13 +224,7 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
         {label}
         <ChevronDown aria-hidden size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>
-      <div
-        id={id}
-        hidden={!open}
-        className={`absolute z-30 w-[min(22rem,calc(100vw-2rem))] rounded-xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] p-3 shadow-lg ${align === "end" ? "right-0" : "left-0"} ${up ? "bottom-full mb-1" : "top-full mt-1"}`}
-      >
-        {children}
-      </div>
+      {float && typeof document !== "undefined" ? createPortal(panelEl, document.body) : panelEl}
     </div>
   );
 }
