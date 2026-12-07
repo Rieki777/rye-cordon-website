@@ -1046,14 +1046,23 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "rhyme.hide": {
       if (!docs.circle.rhymes.some((r) => r.id === step.id)) throw new StepError("not-found", "rhyme");
-      // Fix-S (nit 4): a hidden rhyme is still the couple's to read and show again, so none is ever let go of. Hidden
-      // ones are kept up to the circle's own number; past that, hiding is refused and the couple is told the way out.
+      // Fix-S (nit 4): a hidden rhyme is still the couple's to read and show again, so none is ever let go of unasked.
+      // Hidden ones are kept up to the circle's own number; past that, hiding is refused and the couple is told the
+      // ways out: remove one for good (rhyme.remove) or show one again.
       if (step.hidden && !docs.circle.rhymes.find((x) => x.id === step.id)!.hidden && docs.circle.rhymes.filter((x) => x.hidden).length >= LIMITS.rhymes) {
         throw new HiddenFull();
       }
       const r = mut("circle").rhymes.find((x) => x.id === step.id)!;
       if (step.hidden) r.hidden = true;
       else delete r.hidden;
+      break;
+    }
+    case "rhyme.remove": {
+      // Fix-S (R-32): the couple's way out at the hidden ones' limit, and from a flood: one rhyme gone for good.
+      // A rhyme already gone is no change, so a second tap or a step sent twice is never an error.
+      if (!docs.circle.rhymes.some((r) => r.id === step.id)) break;
+      const c = mut("circle");
+      c.rhymes = c.rhymes.filter((r) => r.id !== step.id);
       break;
     }
     case "song.add": {
