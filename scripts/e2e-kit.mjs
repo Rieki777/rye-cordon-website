@@ -106,9 +106,18 @@ async function answers(page, ms = 5000) {
 }
 
 /**
+ * Whether the page answers after a failure: a page that is only slow (mid-load on a busy runner) gets a second, longer
+ * chance before it is called stuck, so a page silent for 15 s in all is the only one every later check skips.
+ */
+async function answersAfterFailure(page) {
+  return (await answers(page, 5000)) || (await answers(page, 10000));
+}
+
+/**
  * Where a page that stopped answering is stuck: its main thread paused through the DevTools protocol (a pause reaches a
- * script in the middle of a loop), and the top frames said. A frame with no address is code a check sent with
- * page.evaluate: its source is said too, so a loop in a check is told from a loop in the app.
+ * script in the middle of a loop), and the top frames said. A frame with no source address is code a check sent with
+ * page.evaluate, Playwright's own code that runs it, or the page's own inline code: the source of the top such frame is
+ * said too, so a loop in a check can be told from a loop in the app.
  */
 async function whereStuck(page) {
   const own = page.__cdp ?? null;
@@ -121,13 +130,13 @@ async function whereStuck(page) {
     const paused = new Promise((yes) => cdp.once("Debugger.paused", yes));
     await within(cdp.send("Debugger.pause"), 5000);
     const ev = await within(paused, 5000);
-    const lines = ev.callFrames.slice(0, 8).map((f) => `${f.functionName || "(anonymous)"} at ${f.url || "(code a check sent with page.evaluate)"}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`);
+    const lines = ev.callFrames.slice(0, 8).map((f) => `${f.functionName || "(anonymous)"} at ${f.url || "(no source address)"}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`);
     const sent = ev.callFrames.find((f) => !f.url);
     if (sent) {
       const { scriptSource } = await within(cdp.send("Debugger.getScriptSource", { scriptId: sent.location.scriptId }), 5000);
-      lines.push(`the check's code it is in: ${scriptSource.replace(/\s+/g, " ").slice(0, 600)}`);
+      lines.push(`the code of its top frame with no source address: ${scriptSource.replace(/\s+/g, " ").slice(0, 600)}`);
     }
-    await cdp.send("Debugger.resume").catch(() => {});
+    await within(cdp.send("Debugger.resume"), 5000).catch(() => {});
     return lines;
   } catch (e) {
     return [`its main thread could not be paused to see where (${String(e?.message ?? e).split("\n")[0]})`];
@@ -163,7 +172,7 @@ export async function check(name, page, fn) {
     try { url = page ? page.url() : url; } catch { /* page gone */ }
     failed.push({ scope, name, url, msg });
     console.log(`  FAIL  [${scope}] ${name}\n        at ${url}\n        ${msg}`);
-    if (page && !page.isClosed() && !(await answers(page))) {
+    if (page && !page.isClosed() && !(await answersAfterFailure(page))) {
       // a page that does not answer would take a screenshot's whole timeout and save nothing: say where it is stuck instead
       stoppedPages.set(page, name);
       console.log(`        the page stopped answering; where its main thread is:\n          ${(await whereStuck(page)).join("\n          ")}`);
