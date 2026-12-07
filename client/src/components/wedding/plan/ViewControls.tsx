@@ -141,7 +141,10 @@ export default function ViewControls(p: ViewControlsProps) {
  * in the map's full screen on a phone the layer's own box would cut it off, and a thing's details sheet lies over that box).
  * Floating, it takes focus when it opens (on its first choice that can be taken), and Tab past either end of it closes it
  * and gives focus back to the button. It opens under its button, or above it when the screen has more room there, and is
- * never taller than that room. While it is open, Escape closes it first, wherever focus is on the page.
+ * never taller than that room.
+ * Any panel closes once focus moves on to something outside it and its button (a thing on the map, a sheet that opens), so
+ * no panel is left open behind what a person is now in. Escape closes it while focus is in it, on its button or nowhere
+ * (a tap may leave focus nowhere), before anything under it (a sheet, the map's full screen) closes on the same press.
  */
 export function Popover({ label, ariaLabel, children, align = "end", up = false, icon = true, className, float = false }: { label: string; ariaLabel?: string; children: React.ReactNode; align?: "start" | "end"; up?: boolean; icon?: boolean; className?: string; float?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -151,6 +154,11 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
   const id = useId();
   const [at, setAt] = useState<{ top?: number; bottom?: number; left: number; right: number; room: number } | null>(null);
   const shutRef = useRef(() => {});
+  // focus in the panel, on its button, or nowhere (the page itself): the places a panel's Escape and its focus belong to
+  const ours = () => {
+    const a = document.activeElement;
+    return !a || a === document.body || !!box.current?.contains(a) || !!panel.current?.contains(a);
+  };
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -158,10 +166,12 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       if (box.current?.contains(t) || panel.current?.contains(t)) return;
       setOpen(false);
     };
-    // Escape closes the open panel first, wherever focus is (it may have moved on into the page, or never come in), and
-    // nothing under it (a sheet, the map's full screen) closes on the same press
+    // Escape closes the open panel first while focus is in it, on its button or nowhere, and nothing under it (a sheet, the
+    // map's full screen) closes on the same press; focus anywhere else keeps its own Escape (a dialog, a name card)
     const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented || !ours()) return;
+      // a dialog open over the page that the panel is not in takes its own Escape
+      if (Array.from(document.querySelectorAll("dialog[open], [role=dialog]")).some((d) => d.getClientRects().length > 0 && !d.contains(panel.current))) return;
       e.preventDefault();
       e.stopPropagation();
       shutRef.current();
@@ -198,8 +208,9 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
     };
   }, [open, float]);
   const shut = () => {
+    const back = ours();
     setOpen(false);
-    btn.current?.focus();
+    if (back) btn.current?.focus();
   };
   shutRef.current = shut;
   const panelEl = (
@@ -233,6 +244,13 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
     <div
       ref={box}
       className={`relative ${align === "end" ? "ml-auto" : ""} ${className ?? ""}`}
+      // focus moved on to something outside the panel and its button: the panel closes (a press inside it that gives focus
+      // to nothing, or a tap elsewhere, is left to the tap's own rule)
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (!open || !to || box.current?.contains(to) || panel.current?.contains(to)) return;
+        setOpen(false);
+      }}
     >
       <Button ref={btn} variant="quiet" className="!min-h-11 whitespace-nowrap" aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         {icon ? <Layers aria-hidden size={16} /> : null}
