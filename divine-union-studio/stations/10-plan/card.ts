@@ -4,7 +4,7 @@
 // its why). Plain text, no markup.
 import { desc, eq } from "drizzle-orm";
 import { createLoginLink } from "../../app/web/auth.ts";
-import type { Config } from "../../shared/config.ts";
+import { DEFAULT_STUDIO_TZ, type Config } from "../../shared/config.ts";
 import { KILL_PROMPT } from "../../shared/kill-prompt.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { orderPlans, orders } from "../../shared/db/schema.ts";
@@ -158,7 +158,7 @@ export type PlanCard = { text: string; buttons: Button[][] };
 export function renderPlanCard(order: Pick<OrderV1, "seq" | "sources">, plan: Plan, gateId: string, opts: CardOptions = {}): PlanCard {
   const director = plan.mode === "director";
   const what = director ? "shoot list" : "plan";
-  const summary = summaryLine(plan, opts.now ?? new Date(), opts.timeZone ?? "America/Los_Angeles");
+  const summary = summaryLine(plan, opts.now ?? new Date(), opts.timeZone ?? DEFAULT_STUDIO_TZ);
   // Red team H5: where the order pauses for Rye's OK, under the summary line.
   const cap = money(orderBudgetUsd(plan.est_usd_total, opts.budgetMargin ?? DEFAULT_ORDER_BUDGET_MARGIN));
   const head = `Order ${order.seq} ${plan.version > 1 ? `new ${what}` : what}: ${summary}.\nIf it runs past ${cap}, it pauses and asks you.`;

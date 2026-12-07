@@ -140,3 +140,16 @@ test("the red-team's operations settings: defaults, and each one set", () => {
   });
   expect(() => loadConfig({ ...ENV, MEDIA_SLOTS: "0" })).toThrow(/MEDIA_SLOTS/);
 });
+
+// Item 5 (Ask and Learn batch C): plan cards read TZ, the posting list POST_TODAY_TZ, and Rye's
+// laptop a third. Now every time he reads comes from one zone: STUDIO_TZ, else POST_TODAY_TZ.
+test("one zone for everything Rye reads: STUDIO_TZ, else POST_TODAY_TZ, never TZ", () => {
+  const plain = loadConfig({ ...ENV, TZ: "America/Los_Angeles" });
+  expect([plain.timezone, plain.posting.timeZone]).toEqual(["Pacific/Honolulu", "Pacific/Honolulu"]);
+  const post = loadConfig({ ...ENV, TZ: "America/Los_Angeles", POST_TODAY_TZ: "America/Denver" });
+  expect([post.timezone, post.posting.timeZone]).toEqual(["America/Denver", "America/Denver"]);
+  const studio = loadConfig({ ...ENV, TZ: "America/Los_Angeles", POST_TODAY_TZ: "America/Denver", STUDIO_TZ: "America/New_York" });
+  expect([studio.timezone, studio.posting.timeZone]).toEqual(["America/New_York", "America/New_York"]);
+  expect(loadConfig({ ...ENV, STUDIO_TZ: "" }).timezone).toBe("Pacific/Honolulu");
+  expect(() => loadConfig({ ...ENV, STUDIO_TZ: "Mars/Olympus" })).toThrow(/STUDIO_TZ/);
+});

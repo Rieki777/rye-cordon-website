@@ -7,7 +7,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getJson, type BlobStore } from "../../shared/blob.ts";
-import type { Config } from "../../shared/config.ts";
+import { DEFAULT_STUDIO_TZ, type Config } from "../../shared/config.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { orders } from "../../shared/db/schema.ts";
 import { decideGate, latestGate } from "../../shared/gates.ts";
@@ -40,7 +40,7 @@ async function orderBySeq(db: Db, raw: string | undefined) {
 
 export function orderSheetRoutes(deps: OrderSheetDeps): Route[] {
   const { db } = deps;
-  const tz = deps.config.timezone ?? "America/Los_Angeles";
+  const tz = deps.config.timezone ?? DEFAULT_STUDIO_TZ;
   const now = () => (deps.auth.now ?? (() => new Date()))();
   return [
     guarded(deps.auth, "GET", "/api/order-sheet/:seq", async (_req, res, ctx) => {

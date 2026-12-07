@@ -35,6 +35,22 @@ export const DEFAULT_MONTHLY_BUDGETS: MonthlyBudgets = {
   capUsd: 450,
 };
 
+/** A zone name Intl knows. */
+function validZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Rye's zone when nothing says otherwise: Hawaii (UTC-10, no DST). */
+export const DEFAULT_STUDIO_TZ = "Pacific/Honolulu";
+
+/** Item 5: the one zone Rye reads times in: STUDIO_TZ, else POST_TODAY_TZ (Pacific/Honolulu by default). */
+export const studioZone = (e: { STUDIO_TZ?: string | undefined; POST_TODAY_TZ: string }): string => e.STUDIO_TZ?.trim() || e.POST_TODAY_TZ;
+
 const Env = z.object({
   DATABASE_URL: z.string().min(1),
   R2_ACCOUNT_ID: z.string().min(1),
@@ -87,21 +103,22 @@ const Env = z.object({
   DAILY_CLAUDE_BUDGET_USD: z.coerce.number().positive().default(10),
   ENABLED_PLATFORMS: z.string().default("youtube_shorts,tiktok,instagram"),
   DRIVE_POLL_MINUTES: z.coerce.number().int().min(1).max(59).default(5),
+  // Node's own process zone only. Every time Rye reads uses STUDIO_TZ (below).
   TZ: z.string().default("America/Los_Angeles"),
+  // Item 5 (Ask and Learn batch C): the one time zone for everything Rye reads
+  // and every "Rye's day" (plan cards, ready-by lines, the posting list, the
+  // digests, the Saturday cards, the budgets' day and month). Unset: POST_TODAY_TZ.
+  STUDIO_TZ: z
+    .string()
+    .optional()
+    .refine((tz) => tz === undefined || tz.trim() === "" || validZone(tz), "STUDIO_TZ must be a time zone name, such as Pacific/Honolulu"),
   // The hand-posting bridge (upgrades v2 item 5): the "post today" list goes out at this
   // hour (0 to 23) of Rye's day, in POST_TODAY_TZ (he is in Hawaii, UTC-10, no DST).
   POST_TODAY_HOUR: z.coerce.number().int().min(0).max(23).default(8),
   POST_TODAY_TZ: z
     .string()
-    .default("Pacific/Honolulu")
-    .refine((tz) => {
-      try {
-        new Intl.DateTimeFormat("en-US", { timeZone: tz });
-        return true;
-      } catch {
-        return false;
-      }
-    }, "POST_TODAY_TZ must be a time zone name, such as Pacific/Honolulu"),
+    .default(DEFAULT_STUDIO_TZ)
+    .refine(validZone, "POST_TODAY_TZ must be a time zone name, such as Pacific/Honolulu"),
   // Upgrades v2 item 9: the weekly numbers digest reads YouTube with this OAuth
   // client and one refresh token per lane channel (YOUTUBE_REFRESH_TOKEN_<LANE>,
   // made by pnpm youtube:auth <lane>). All optional: unset, the digest runs on the posts table.
@@ -221,11 +238,11 @@ export type Config = {
   budgets: MonthlyBudgets;
   /** The brief's platforms the story brain may use (brief v2 names). */
   enabledPlatforms: BriefPlatform[];
+  /** Rye's zone (STUDIO_TZ, else POST_TODAY_TZ): every time he reads, and every "Rye's day". */
   timezone: string;
   /**
    * The hand-posting bridge: the hour of Rye's day the "post today" list goes
-   * out (POST_TODAY_HOUR, 8 by default), and the time zone his day is in
-   * (POST_TODAY_TZ, Pacific/Honolulu by default).
+   * out (POST_TODAY_HOUR, 8 by default), and his zone (the same as timezone).
    */
   posting: { listHour: number; timeZone: string };
   /**
@@ -440,8 +457,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dailyClaudeBudgetUsd: e.DAILY_CLAUDE_BUDGET_USD,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: parsePlatforms(e.ENABLED_PLATFORMS),
-    timezone: e.TZ,
-    posting: { listHour: e.POST_TODAY_HOUR, timeZone: e.POST_TODAY_TZ },
+    timezone: studioZone(e),
+    posting: { listHour: e.POST_TODAY_HOUR, timeZone: studioZone(e) },
     youtube: youtubeClient
       ? {
           clientId: youtubeClient,

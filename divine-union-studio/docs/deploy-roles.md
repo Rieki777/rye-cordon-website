@@ -33,7 +33,7 @@ them). Per-role variables are a later change.
 | Variable | api | worker | render |
 |---|---|---|---|
 | `ROLE` | `api` | `worker` | `render` |
-| Everything the service has today (`DATABASE_URL`, `R2_*`, `DU_TELEGRAM_BOT_TOKEN`, `DU_TELEGRAM_OWNER_CHAT_ID`, `DEEPGRAM_*`, `ANTHROPIC_API_KEY`, `STORY_BRAIN_MODEL*`, `TZ`, `DEFAULT_LANE`, `DAILY_CLAUDE_BUDGET_USD`) | yes | yes | yes |
+| Everything the service has today (`DATABASE_URL`, `R2_*`, `DU_TELEGRAM_BOT_TOKEN`, `DU_TELEGRAM_OWNER_CHAT_ID`, `DEEPGRAM_*`, `ANTHROPIC_API_KEY`, `STORY_BRAIN_MODEL*`, `TZ`, `STUDIO_TZ` (Rye's zone, optional), `DEFAULT_LANE`, `DAILY_CLAUDE_BUDGET_USD`) | yes | yes | yes |
 | `DU_TELEGRAM_SENDER_IDS` | yes | no | no |
 | `DU_TELEGRAM_API_ID`, `DU_TELEGRAM_API_HASH` (big-file mode) | yes | leave out | leave out |
 | `DU_TELEGRAM_SERVER_LISTEN` | `::` (big-file mode, once worker or render exist) | no | no |

@@ -259,7 +259,7 @@ one `offerTrial()` call after its real output is saved.
 
 Hand posting (upgrades v2 item 5, `stations/17-handpost/`): until a
 publisher exists, Rye posts from his phone. Every morning at
-`POST_TODAY_HOUR` (8) of his day (`POST_TODAY_TZ`, Pacific/Honolulu) the api
+`POST_TODAY_HOUR` (8) of his day (`STUDIO_TZ`, else `POST_TODAY_TZ`, Pacific/Honolulu; one zone for every time Rye reads) the api
 sends a "post today" list: each approved package whose post time is today,
 in lanes whose posting switch is on, with its zip, the texts to copy, the AI
 label and kids reminders, a Mark posted button, and in Divine Union the
@@ -274,7 +274,7 @@ against the tell; `/bio civics <bio>` checks a Regen Civics bio carries
 nothing of Divine Union.
 
 The weekly numbers digest (upgrades v2 item 9, `stations/08-analytics/`):
-Sundays at 9:00 of Rye's day (`POST_TODAY_TZ`) a worker job
+Sundays at 9:00 of Rye's day (`STUDIO_TZ`) a worker job
 (`app/numbers-jobs.ts`) reads each lane's recent posts' YouTube numbers
 (read-only OAuth, `YOUTUBE_OAUTH_CLIENT_ID`/`_SECRET` and one
 `YOUTUBE_REFRESH_TOKEN_<LANE>` per channel, all optional), saves them in

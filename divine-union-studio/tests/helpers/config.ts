@@ -26,7 +26,8 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     dailyClaudeBudgetUsd: 10,
     budgets: DEFAULT_MONTHLY_BUDGETS,
     enabledPlatforms: ["youtube_shorts", "tiktok", "instagram"],
-    timezone: "America/Los_Angeles",
+    // Item 5: one zone, Rye's, as config.ts reads it (STUDIO_TZ, else POST_TODAY_TZ).
+    timezone: "Pacific/Honolulu",
     posting: { listHour: 8, timeZone: "Pacific/Honolulu" },
     // Upgrades v2 item 9: YouTube off, as with none of its variables set; the digest's tests turn it on.
     youtube: null,
