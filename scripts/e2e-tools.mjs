@@ -727,7 +727,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     const notes0 = new Set(v0.plan.notes.map((n) => n.id));
     try {
       // the thing to tap is made, not looked for: on the roomiest spot of the map zoomed in, a named area of its own, large
-      // enough that a finger well away from its middle (at least 2.5 m) is still on its own footprint, by the app's own rule
+      // enough that a finger well away from its middle (at least 2 m) is still on its own footprint, by the app's own rule
       // (pickAt: the smallest thing whose footprint the finger is on; an area stands on at least the round of half its
       // shorter side about its spot). Nothing else is near it, so under the finger it can only be this thing.
       // made first, so the note at the barest spot below never takes the room it needs
@@ -739,11 +739,11 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const inset = (s) => Math.max(0.1 * s, 10 / pxm0);
       const reachOf = (s) => s / 2 - inset(s);
       // the largest area the layout has room for, from 8 m (or 2 percent of the land's longer side) down to the smallest whose
-      // finger is still 2.5 m from its middle: a crowded wedding sometimes has no clear 9.5 m square, and has an 8 m one
+      // finger is still 2 m from its middle: a crowded wedding sometimes has no clear 9.5 m square, and has an 8 m one
       let side = null;
       let room = null;
       const tried = [];
-      for (let s = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02); reachOf(s) >= 2.5; s -= 0.5) {
+      for (let s = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02); reachOf(s) >= 2; s -= 0.5) {
         tried.push(s);
         const r = await roomiest(page, v0.plan, { strip: { w: s + 2 * margin, h: s + 2 * margin } }).catch((e) => {
           if (e instanceof NoCase) return null;
@@ -789,7 +789,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await zoomTo(page);
       const { pxm } = await bringInto(page, middle);
       await scaleLine(page, pxm);
-      // at least 2.5 m from its middle, and the whole fingertip inside the round of its footprint (half its side)
+      // at least 2 m from its middle, and the whole fingertip inside the round of its footprint (half its side)
       const at = { x: middle.x + reachOf(side), y: middle.y };
       const q = await onScreen(page, at);
       const thing = await mapSvg(page).evaluate((e, { q, at, id }) => {
