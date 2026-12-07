@@ -48,7 +48,7 @@ jobs:
           echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: The wedding rite, end to end (desktop and an emulated iPhone 13)
-        # about 11 minutes here with the full screen editor's checks (both sizes); a runner a third slower needs about 15
+        # 12.4 and 14.3 minutes measured on PR 80's runs (the slower one with a failure's waits); 1.5 times the slower
         timeout-minutes: 22
         run: node scripts/wedding-e2e.mjs http://localhost:3000
       - name: Phone tap map (every tap plants, launches or rests as it should)
@@ -62,8 +62,8 @@ jobs:
           echo $! > server.pid
           for i in $(seq 1 30); do curl -sf http://localhost:3000/health && break; sleep 1; done
       - name: The land designer, end to end (starters, gardens, guilds, the planting day, the library, photos, privacy)
-        # about 10 minutes here; a runner a third slower needs about 13
-        timeout-minutes: 18
+        # 10.2 minutes measured on PR 80's run; 1.5 times that, rounded up
+        timeout-minutes: 16
         run: node scripts/space-e2e.mjs http://localhost:3000
       - name: Start the site again for the love story's charts
         run: |
