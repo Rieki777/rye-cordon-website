@@ -9,7 +9,7 @@
  * calendar, worded as gatherings the land can hold through the year.
  */
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
@@ -81,6 +81,12 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
   const [at, setAt] = useState<string | null>(null);
   /** the rhyme asking "remove for good?" */
   const [asking, setAsking] = useState<string | null>(null);
+  /** true while a rhyme's own button is on its way, so its refusal stays beside it */
+  const rhymeActing = useRef(false);
+  // any other action (a song, a gathering, the form) starts clean: its refusal is not this rhyme's to show
+  useEffect(() => {
+    if (busy && !rhymeActing.current) setAt(null);
+  }, [busy]);
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -93,9 +99,14 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
 
   async function onRhyme(id: string, step: Parameters<typeof act>[0]) {
     setAt(id);
-    const done = await act(step);
-    if (done) setAt(null);
-    return done;
+    rhymeActing.current = true;
+    try {
+      const done = await act(step);
+      if (done) setAt(null);
+      return done;
+    } finally {
+      rhymeActing.current = false;
+    }
   }
 
   function ask(id: string | null, focus: string) {
@@ -123,7 +134,7 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {rhymes.map((r) => (
-            <li key={r.id} data-rhyme={r.id} tabIndex={-1} aria-label={`Rhyme by ${r.name}`} className="outline-offset-4">
+            <li key={r.id} data-rhyme={r.id} tabIndex={-1} aria-label={`Rhyme by ${r.name}: ${r.text}`} className="outline-offset-4">
               <Card tone={r.hidden ? "plain" : "gold"} className={r.hidden ? "opacity-80 border-dashed" : undefined}>
                 <Hand as="div" className="!mt-0 whitespace-pre-line">
                   {r.text}
