@@ -743,7 +743,8 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       let side = null;
       let room = null;
       const tried = [];
-      for (let s = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02); reachOf(s) >= 2; s -= 0.5) {
+      const first = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02);
+      for (let s = first; reachOf(s) >= 2; s -= 0.5) {
         tried.push(s);
         const r = await roomiest(page, v0.plan, { strip: { w: s + 2 * margin, h: s + 2 * margin } }).catch((e) => {
           if (e instanceof NoCase) return null;
@@ -757,6 +758,8 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       }
       // a layout with no such room cannot hold this case: said and counted, not passed and not failed
       if (!room) {
+        // at a zoom this low (under about 5 px per meter) the fingertip's 10 px alone is more than the first size can spare, so no size was tried at all
+        if (!tried.length) throw new NoCase(`at ${pxm0.toFixed(1)} px per meter the fingertip's 10 px is ${(10 / pxm0).toFixed(1)} m, so no area of ${first.toFixed(1)} m or less leaves the finger 2 m from its middle on its own footprint`);
         // for the words only: the largest square this layout does have clear, so a reader can see how near it came
         let has = null;
         for (let s = tried[tried.length - 1] - 0.5; s >= 2 && !has; s -= 0.5) {
