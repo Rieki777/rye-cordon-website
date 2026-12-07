@@ -171,6 +171,19 @@ describe("festivities stage", () => {
     expect(html.indexOf("Pond digging day")).toBeLessThan(html.indexOf("The eve"));
   });
 
+  it("R-32: gives a partner \"Remove for good\" on every rhyme, shown or hidden, and a household or guest none", () => {
+    const tweak = (d: ReturnType<typeof demoDocs>) => {
+      d.circle.rhymes[0].hidden = true;
+    };
+    const couple = render(stages.festivities, "partner", tweak);
+    const count = couple.match(/>Remove for good</g)?.length ?? 0;
+    expect(count).toBe(demoDocs().circle.rhymes.length);
+    expect(couple).toContain('aria-label="Remove for good: rhyme by');
+    // the question opens only when asked
+    expect(couple).not.toContain("Once it is gone");
+    for (const who of ["household", "guest"] as const) expect(render(stages.festivities, who, tweak)).not.toContain("Remove for good");
+  });
+
   it("fades a hidden rhyme for the couple only and keeps its line breaks", () => {
     const tweak = (d: ReturnType<typeof demoDocs>) => {
       d.circle.rhymes[0].hidden = true;

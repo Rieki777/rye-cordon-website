@@ -882,7 +882,7 @@ export const LIMITS = {
   releasedKept: 1000,
   /** offers from one guest id; `offers` counts only offers still waiting, and keeps only that many declined */
   offersPerGuest: 5,
-  /** rhymes from one guest id, hidden or not; `rhymes` counts only those shown, and keeps only that many hidden */
+  /** rhymes from one guest id, hidden or not; `rhymes` counts only those shown, and past that many hidden, hiding is refused */
   rhymesPerGuest: 5,
   /** journal notes by the circle, in all and from one guest id */
   circleJournal: 1500,

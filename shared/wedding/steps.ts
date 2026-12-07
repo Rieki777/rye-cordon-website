@@ -193,6 +193,7 @@ export const stepSchema = z.discriminatedUnion("step", [
   // the festivities
   s("rhyme.add", { name: text(LIMITS.name), text: text(LIMITS.rhyme) }),
   s("rhyme.hide", { id, hidden: z.boolean() }),
+  s("rhyme.remove", { id }),
   /** a song, and where to hear it: an http or https address only */
   s("song.add", { title: text(LIMITS.name), url: z.string().trim().url().max(LIMITS.url).regex(/^https?:\/\//i).optional() }),
   s("song.remove", { id }),
@@ -281,7 +282,7 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "household.add": P, "household.update": P, "household.remove": P,
   "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS, "claim.email": P,
   "offer.add": GUESTS, "offer.place": P, "offer.decline": P,
-  "rhyme.add": CIRCLE, "rhyme.hide": P, "song.add": P, "song.remove": P,
+  "rhyme.add": CIRCLE, "rhyme.hide": P, "rhyme.remove": P, "song.add": P, "song.remove": P,
   "gathering.add": P, "gathering.update": P, "gathering.remove": P,
   "day.set": P, "day.freeze": P, "eve.check": P, "day.phase": P, "day.at": P,
   "day.arrive": CIRCLE, "item.planted": CIRCLE, "day.plantAll": P,

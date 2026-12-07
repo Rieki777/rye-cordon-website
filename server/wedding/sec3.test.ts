@@ -616,6 +616,7 @@ const BODIES: Record<StepName, Record<string, unknown>> = {
   "offer.decline": { id: Z },
   "rhyme.add": { name: "n", text: "t" },
   "rhyme.hide": { id: Z, hidden: true },
+  "rhyme.remove": { id: Z },
   "song.add": { title: "s" },
   "song.remove": { id: Z },
   "gathering.add": { date: "2027-01-01", title: "t" },

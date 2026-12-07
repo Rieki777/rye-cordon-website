@@ -84,7 +84,7 @@ const claimsFull = (claims: Claim[], partner: boolean) =>
   claims.filter(isLive).length >= LIMITS.claims + (partner ? LIMITS.claimsCouple : 0);
 /** Fix-S (QA2-02, 03): one guest id's share of a list */
 const mine = (list: { guestId?: string }[], guestId: string | undefined) => list.filter((x) => !!guestId && x.guestId === guestId).length;
-/** Fix-S: a list of history (claims let go of, rhymes hidden, offers declined) keeps only its newest `keep` old entries */
+/** Fix-S: a list of history (claims let go of, offers declined) keeps only its newest `keep` old entries */
 function keepNewest<T>(list: T[], old: (x: T) => string | undefined, keep: number): T[] {
   const gone = list.filter((x) => old(x) !== undefined);
   if (gone.length <= keep) return list;
@@ -99,6 +99,17 @@ export class ShareRefusal extends StepError {
   readonly key = "your-share" as const;
   constructor(list: string) {
     super("full", `your share of ${list}`);
+  }
+}
+
+/**
+ * Fix-S (nit 4): refused because as many rhymes are hidden as are kept; nothing is trimmed to make room.
+ * The server says "hidden-full"; anywhere else it reads as "full".
+ */
+export class HiddenFull extends StepError {
+  readonly key = "hidden-full" as const;
+  constructor() {
+    super("full", "hidden rhymes");
   }
 }
 
@@ -1035,16 +1046,23 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
     case "rhyme.hide": {
       if (!docs.circle.rhymes.some((r) => r.id === step.id)) throw new StepError("not-found", "rhyme");
+      // Fix-S (nit 4): a hidden rhyme is still the couple's to read and show again, so none is ever let go of unasked.
+      // Hidden ones are kept up to the circle's own number; past that, hiding is refused and the couple is told the
+      // ways out: remove one for good (rhyme.remove) or show one again.
+      if (step.hidden && !docs.circle.rhymes.find((x) => x.id === step.id)!.hidden && docs.circle.rhymes.filter((x) => x.hidden).length >= LIMITS.rhymes) {
+        throw new HiddenFull();
+      }
       const r = mut("circle").rhymes.find((x) => x.id === step.id)!;
       if (step.hidden) r.hidden = true;
       else delete r.hidden;
-      // Fix-S (B1): hidden rhymes are kept only so far; the oldest go, so hiding always makes room
-      if (step.hidden) {
-        const c = out.circle;
-        // oldest written first; the one hidden just now is kept, so it can still be shown again
-        const at = new Map(c.rhymes.map((x, i) => [x.id, x.id === step.id ? "~" : String(i).padStart(8, "0")] as const));
-        c.rhymes = keepNewest(c.rhymes, (x) => (x.hidden ? at.get(x.id) : undefined), LIMITS.rhymes);
-      }
+      break;
+    }
+    case "rhyme.remove": {
+      // Fix-S (R-32): the couple's way out at the hidden ones' limit, and from a flood: one rhyme gone for good.
+      // A rhyme already gone is no change, so a second tap or a step sent twice is never an error.
+      if (!docs.circle.rhymes.some((r) => r.id === step.id)) break;
+      const c = mut("circle");
+      c.rhymes = c.rhymes.filter((r) => r.id !== step.id);
       break;
     }
     case "song.add": {

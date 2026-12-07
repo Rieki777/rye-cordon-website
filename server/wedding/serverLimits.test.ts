@@ -11,7 +11,7 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyStep, newDocs } from "../../shared/wedding/apply";
 import { StepError, type Step } from "../../shared/wedding/steps";
-import type { Docs, Links } from "../../shared/wedding/types";
+import { LIMITS, type Docs, type Links } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { jpegOf } from "./imagefixtures";
 import { createLibrary, type LibraryClient } from "./library";
@@ -296,6 +296,38 @@ describe("S3, S7: over HTTP, a guest is told their own share, and can always let
     const sidG = (await g.open(W.links.guest!)).body.sid as string;
     for (let i = 0; i < 5; i++) expect((await g.do(sidG, { step: "rhyme.add", name: "Pia", text: `rhyme ${i}` })).status).toBe(200);
     expect(await g.do(sidG, { step: "rhyme.add", name: "Pia", text: "one more" })).toEqual({ status: 409, body: { error: "your-share" } });
+  });
+
+  it("nit 4: a partner hiding a rhyme past the hidden ones kept is told so in its own key, and the rhyme stays", async () => {
+    S.clock = T0;
+    const W = await design(S.base);
+    await S.handle.repo.mutate(W.wid, (cur) => {
+      const rhymes = Array.from({ length: LIMITS.rhymes + 1 }, (_, i) => ({ id: `rh${i}`, guestId: `gx${i}`, name: "n", text: `t${i}`, createdAt: "t", ...(i < LIMITS.rhymes ? { hidden: true } : {}) }));
+      return { docs: { ...cur, circle: { ...cur.circle, rhymes } }, touched: ["circle"], result: undefined };
+    });
+    expect(await W.a.do(W.sid, { step: "rhyme.hide", id: `rh${LIMITS.rhymes}`, hidden: true })).toEqual({ status: 409, body: { error: "hidden-full" } });
+    const me = (await W.a.raw("GET", "/api/w/me", { sid: W.sid })).body;
+    expect(me.circle.rhymes).toHaveLength(LIMITS.rhymes + 1);
+  });
+
+  it("R-32: a guest asking to remove a rhyme is refused at the server and it stays; a partner removes it and it is gone from both views", async () => {
+    S.clock = T0;
+    const W = await design(S.base);
+    const g = new Browser(S.base);
+    const sidG = (await g.open(W.links.guest!)).body.sid as string;
+    const id = (await g.do(sidG, { step: "rhyme.add", name: "Pia", text: "a rhyme for you" })).body.id as string;
+    expect(await g.do(sidG, { step: "rhyme.remove", id })).toEqual({ status: 403, body: { error: "not-allowed" } });
+    const rhymeIds = async (b: Browser, sid: string) => ((await b.raw("GET", "/api/w/me", { sid })).body.circle.rhymes as { id: string }[]).map((r) => r.id);
+    expect(await rhymeIds(g, sidG)).toContain(id);
+    // a partner of another design cannot reach it either: there it names nothing
+    const other = await design(S.base);
+    expect((await other.a.do(other.sid, { step: "rhyme.remove", id })).status).toBe(200);
+    expect(await rhymeIds(W.a, W.sid)).toContain(id);
+    // this design's partner removes it, and it is gone for everyone; asking again is no change
+    expect((await W.a.do(W.sid, { step: "rhyme.remove", id })).status).toBe(200);
+    expect(await rhymeIds(W.a, W.sid)).not.toContain(id);
+    expect(await rhymeIds(g, sidG)).not.toContain(id);
+    expect((await W.a.do(W.sid, { step: "rhyme.remove", id })).status).toBe(200);
   });
 
   it("between the circle's ceiling and the design's, a guest may not add but may let go, and the partners still add", async () => {

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { applyStep, ShareRefusal } from "../../shared/wedding/apply";
+import { applyStep, HiddenFull, ShareRefusal } from "../../shared/wedding/apply";
 import { StepError, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Journal } from "../../shared/wedding/types";
 import { GUEST, GUEST2, makeCtx, PA, run, seededWedding } from "./testkit";
@@ -17,7 +17,7 @@ const code = (fn: () => unknown) => {
     fn();
   } catch (e) {
     // the key the server sends: a guest at their own share is told so, never that the design is full
-    if (e instanceof ShareRefusal) return e.key;
+    if (e instanceof ShareRefusal || e instanceof HiddenFull) return e.key;
     if (e instanceof StepError) return e.code;
     throw e;
   }
@@ -101,21 +101,74 @@ describe("QA2-03: rhymes, offers and photos follow the same rule", () => {
     expect(code(() => run(one, { step: "rhyme.add", name: "Other", text: "mine" }, GUEST2))).toBe("no error");
   });
 
-  it("B1: rhymes can never be closed for good: twice over, a fill of 500 is hidden, hidden ones are kept only so far, and everyone still writes", { timeout: 60_000 }, () => {
+  it("nit 4: a fill of 500 is hidden and everyone still writes; past 500 hidden, hiding is refused and no rhyme is ever let go of", { timeout: 60_000 }, () => {
     let { docs: d } = seededWedding();
+    // the seeded wall's own rhymes (one of them hidden) set aside, so the numbers are the limit's own
+    d = { ...d, circle: { ...d.circle, rhymes: [] } };
     const ctx = makeCtx(7000);
-    for (let round = 0; round < 2; round++) {
-      for (let i = d.circle.rhymes.filter((r) => !r.hidden).length; i < LIMITS.rhymes; i++) d = applyStep(d, { step: "rhyme.add", name: "Fill", text: "x" } as Step, guest(round * 1000 + i), ctx).docs;
-      expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("full");
-      for (const r of d.circle.rhymes.filter((x) => !x.hidden)) d = applyStep(d, { step: "rhyme.hide", id: r.id, hidden: true } as Step, PA, ctx).docs;
-      expect(d.circle.rhymes.filter((r) => r.hidden).length).toBeLessThanOrEqual(LIMITS.rhymes);
-      expect(d.circle.rhymes.length).toBeLessThanOrEqual(LIMITS.rhymes);
-      expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("no error");
-      expect(code(() => run(d, { step: "rhyme.add", name: "John", text: "ours" }, PA))).toBe("no error");
+    const fill = (round: number) => {
+      for (let i = d.circle.rhymes.filter((r) => !r.hidden).length; i < LIMITS.rhymes; i++) d = applyStep(d, { step: "rhyme.add", name: "Fill", text: `x${round}-${i}` } as Step, guest(round * 1000 + i), ctx).docs;
+    };
+    fill(0);
+    expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("full");
+    for (const r of d.circle.rhymes.filter((x) => !x.hidden)) d = applyStep(d, { step: "rhyme.hide", id: r.id, hidden: true } as Step, PA, ctx).docs;
+    // the first fill, hidden: guests write again, and the partners too
+    expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("no error");
+    expect(code(() => run(d, { step: "rhyme.add", name: "John", text: "ours" }, PA))).toBe("no error");
+    // a second fill: as many are hidden as are kept, so the next hide is refused in words of its own, and nothing goes
+    fill(1);
+    const written = d.circle.rhymes.map((r) => `${r.id}|${r.text}`);
+    expect(written).toHaveLength(LIMITS.rhymes * 2);
+    const next = d.circle.rhymes.find((r) => !r.hidden)!;
+    expect(code(() => run(d, { step: "rhyme.hide", id: next.id, hidden: true }, PA))).toBe("hidden-full");
+    // hiding one already hidden is no change, and is never refused
+    const old = d.circle.rhymes.find((r) => r.hidden)!;
+    expect(code(() => run(d, { step: "rhyme.hide", id: old.id, hidden: true }, PA))).toBe("no error");
+    // the way out the words give: show a hidden one again, then this one hides
+    d = run(d, { step: "rhyme.hide", id: old.id, hidden: false }, PA).docs;
+    d = run(d, { step: "rhyme.hide", id: next.id, hidden: true }, PA).docs;
+    expect(d.circle.rhymes.find((r) => r.id === next.id)!.hidden).toBe(true);
+    expect(d.circle.rhymes.filter((r) => r.hidden)).toHaveLength(LIMITS.rhymes);
+    // every rhyme ever written is still there, word for word, for the couple to read and show again
+    expect(d.circle.rhymes.map((r) => `${r.id}|${r.text}`)).toEqual(written);
+  });
+
+  it("R-32: a partner removes a rhyme for good, shown or hidden; a guest or a household never can; a rhyme already gone is no change", () => {
+    const { docs, ids } = seededWedding();
+    const [shown, hidden] = [docs.circle.rhymes.find((r) => !r.hidden)!, docs.circle.rhymes.find((r) => r.hidden)!];
+    for (const who of [GUEST, { role: "household", householdId: ids.hhA, guestId: "gA" } as Actor]) {
+      expect(code(() => run(docs, { step: "rhyme.remove", id: shown.id }, who))).toBe("not-allowed");
     }
-    // the rhyme hidden last can still be shown again
-    const last = d.circle.rhymes.filter((r) => r.hidden).at(-1)!;
-    expect(code(() => run(d, { step: "rhyme.hide", id: last.id, hidden: false }, PA))).toBe("no error");
+    let d = run(docs, { step: "rhyme.remove", id: shown.id }, PA).docs;
+    d = run(d, { step: "rhyme.remove", id: hidden.id }, PA).docs;
+    expect(d.circle.rhymes.map((r) => r.id)).not.toContain(shown.id);
+    expect(d.circle.rhymes.map((r) => r.id)).not.toContain(hidden.id);
+    expect(d.circle.rhymes).toHaveLength(docs.circle.rhymes.length - 2);
+    const again = run(d, { step: "rhyme.remove", id: shown.id }, PA);
+    expect(again.docs.circle).toEqual(d.circle);
+  });
+
+  it("R-32: the wall never closes for good: at 500 hidden and 500 shown, removing one lets the refused hide through, and a guest writes again", { timeout: 60_000 }, () => {
+    let { docs: d } = seededWedding();
+    d = { ...d, circle: { ...d.circle, rhymes: [] } };
+    const ctx = makeCtx(7100);
+    const fill = (round: number) => {
+      for (let i = d.circle.rhymes.filter((r) => !r.hidden).length; i < LIMITS.rhymes; i++) d = applyStep(d, { step: "rhyme.add", name: "Fill", text: `x${round}-${i}` } as Step, guest(round * 1000 + i), ctx).docs;
+    };
+    fill(0);
+    for (const r of d.circle.rhymes.filter((x) => !x.hidden)) d = applyStep(d, { step: "rhyme.hide", id: r.id, hidden: true } as Step, PA, ctx).docs;
+    fill(1);
+    // the flood's worst: guests are told the wall is full, and the couple cannot hide another
+    expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("full");
+    const flood = d.circle.rhymes.find((r) => !r.hidden)!;
+    expect(code(() => run(d, { step: "rhyme.hide", id: flood.id, hidden: true }, PA))).toBe("hidden-full");
+    // a hidden one removed for good makes room, and the refused hide goes through
+    d = run(d, { step: "rhyme.remove", id: d.circle.rhymes.find((r) => r.hidden)!.id }, PA).docs;
+    d = run(d, { step: "rhyme.hide", id: flood.id, hidden: true }, PA).docs;
+    expect(d.circle.rhymes.find((r) => r.id === flood.id)!.hidden).toBe(true);
+    // a flood rhyme still shown, removed for good: a real guest writes again
+    d = run(d, { step: "rhyme.remove", id: d.circle.rhymes.find((r) => !r.hidden)!.id }, PA).docs;
+    expect(code(() => run(d, { step: "rhyme.add", name: "A real guest", text: "mine" }, GUEST))).toBe("no error");
   });
 
   it("declined offers leave room, and one guest id has five", () => {

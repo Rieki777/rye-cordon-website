@@ -3,13 +3,13 @@
  * The festivities: the rhyme wall where friends leave their chastushki, the
  * song list, the games of the ten days, and the schedule of gatherings and
  * work parties. Everyone in the circle can read all of it and add a rhyme.
- * Only the couple hides a rhyme, keeps the songs, plans a game as a
+ * Only the couple hides a rhyme or removes one for good, keeps the songs, plans a game as a
  * gathering and keeps the schedule. A land design that has called a planting
  * day has this stage too, as "Gatherings": the same rhymes, songs, games and
  * calendar, worded as gatherings the land can hold through the year.
  */
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
@@ -61,6 +61,13 @@ export default function FestivitiesStage() {
 
 const sectionHead = "m-0 mb-3 text-2xl font-medium";
 
+/** Removing a rhyme for good asks first, and says plainly it cannot be undone. */
+export const RHYME_REMOVE = {
+  ask: "Remove this rhyme for good? Once it is gone, I cannot bring it back.",
+  yes: "Yes, remove it",
+  no: "Keep it",
+};
+
 /* ---------------- the rhyme wall ---------------- */
 
 function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
@@ -70,18 +77,56 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
   const [name, setName] = useState(() => readName(planId) || first);
   const [text, setText] = useState("");
   const rhymes = [...view.circle.rhymes].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  /** the rhyme whose own button was refused last, so the words show beside it and not under the form far below */
+  const [at, setAt] = useState<string | null>(null);
+  /** the rhyme asking "remove for good?" */
+  const [asking, setAsking] = useState<string | null>(null);
+  /** true while a rhyme's own button is on its way, so its refusal stays beside it */
+  const rhymeActing = useRef(false);
+  // any other action (a song, a gathering, the form) starts clean: its refusal is not this rhyme's to show
+  useEffect(() => {
+    if (busy && !rhymeActing.current) setAt(null);
+  }, [busy]);
 
   async function add(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || !text.trim()) return;
     writeName(planId, name.trim());
+    setAt(null);
     const done = await act({ step: "rhyme.add", name: name.trim(), text: text.trim() });
     if (done) setText("");
   }
 
+  async function onRhyme(id: string, step: Parameters<typeof act>[0]) {
+    setAt(id);
+    rhymeActing.current = true;
+    try {
+      const done = await act(step);
+      if (done) setAt(null);
+      return done;
+    } finally {
+      rhymeActing.current = false;
+    }
+  }
+
+  function ask(id: string | null, focus: string) {
+    setAsking(id);
+    // after the change is drawn: the question when it opens, the button that opened it when it closes
+    setTimeout(() => document.querySelector<HTMLElement>(focus)?.focus(), 0);
+  }
+
+  async function remove(id: string) {
+    const i = rhymes.findIndex((r) => r.id === id);
+    const next = rhymes[i + 1] ?? rhymes[i - 1];
+    if (!(await onRhyme(id, { step: "rhyme.remove", id }))) return;
+    setAsking(null);
+    // the rhyme is gone, so the one that took its place, or the wall itself, takes the focus
+    setTimeout(() => document.querySelector<HTMLElement>(next ? `[data-rhyme="${next.id}"]` : "#fest-rhymes")?.focus(), 0);
+  }
+
   return (
     <section aria-labelledby="fest-rhymes">
-      <h2 id="fest-rhymes" className={sectionHead}>
+      <h2 id="fest-rhymes" className={sectionHead} tabIndex={-1}>
         The rhyme wall
       </h2>
       {rhymes.length === 0 ? (
@@ -89,7 +134,7 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {rhymes.map((r) => (
-            <li key={r.id}>
+            <li key={r.id} data-rhyme={r.id} tabIndex={-1} aria-label={`Rhyme by ${r.name}: ${r.text}`} className="outline-offset-4">
               <Card tone={r.hidden ? "plain" : "gold"} className={r.hidden ? "opacity-80 border-dashed" : undefined}>
                 <Hand as="div" className="!mt-0 whitespace-pre-line">
                   {r.text}
@@ -102,11 +147,42 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
                       variant="quiet"
                       disabled={busy}
                       aria-label={`${r.hidden ? "Show again" : "Hide"}: rhyme by ${r.name}`}
-                      onClick={() => void act({ step: "rhyme.hide", id: r.id, hidden: !r.hidden })}
+                      onClick={() => void onRhyme(r.id, { step: "rhyme.hide", id: r.id, hidden: !r.hidden })}
                     >
                       {r.hidden ? "Show again" : "Hide"}
                     </Button>
+                    {asking === r.id ? null : (
+                      <Button
+                        variant="quiet"
+                        disabled={busy}
+                        data-rhyme-remove={r.id}
+                        aria-label={`Remove for good: rhyme by ${r.name}`}
+                        onClick={() => ask(r.id, `[data-rhyme-ask="${r.id}"]`)}
+                      >
+                        Remove for good
+                      </Button>
+                    )}
                   </div>
+                ) : null}
+                {partner && asking === r.id ? (
+                  <div className="mt-3 flex flex-col gap-2" role="group" aria-labelledby={`rhyme-ask-${r.id}`}>
+                    <p id={`rhyme-ask-${r.id}`} data-rhyme-ask={r.id} tabIndex={-1} className="m-0">
+                      {RHYME_REMOVE.ask}
+                    </p>
+                    <ButtonRow>
+                      <Button disabled={busy} onClick={() => void remove(r.id)}>
+                        {RHYME_REMOVE.yes}
+                      </Button>
+                      <Button variant="quiet" onClick={() => ask(null, `[data-rhyme-remove="${r.id}"]`)}>
+                        {RHYME_REMOVE.no}
+                      </Button>
+                    </ButtonRow>
+                  </div>
+                ) : null}
+                {error && at === r.id ? (
+                  <p className="wr-error mt-2" role="alert">
+                    {TROUBLE[error]}
+                  </p>
                 ) : null}
               </Card>
             </li>
@@ -130,7 +206,7 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
           </Button>
         </ButtonRow>
         {text.trim() && !name.trim() ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">Add your name above, and the button opens.</p> : null}
-        {error ? <p className="wr-error mt-2">{TROUBLE[error]}</p> : null}
+        {error && !at ? <p className="wr-error mt-2">{TROUBLE[error]}</p> : null}
       </form>
     </section>
   );
