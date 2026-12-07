@@ -135,11 +135,15 @@ export const REVISE_WAIT_MS = 15_000;
 /** critic: the critic's fixes (1.8) as a note, not Rye's Redo. */
 export type RevisePayload = { note: string; pins?: FramePin[]; critic?: boolean };
 
-/** The job a Redo makes (1.7): keyed by the piece and the version it revises, so a double tap revises once. */
-export const reviseJob = (pieceId: string, fromVersion: number, payload: RevisePayload, laneId: string): NewJob => ({
+/**
+ * The job a Redo makes (1.7): keyed by the piece, the version it revises, the note and the
+ * Redo's round (the piece's redo count), so a double tap revises once, and a second Redo
+ * with the same words after a dead revise is a new job, never skipped as the old one.
+ */
+export const reviseJob = (pieceId: string, fromVersion: number, payload: RevisePayload, laneId: string, round = 0): NewJob => ({
   kind: "direct_revise",
   subject: pieceId,
-  idempotencyKey: `direct_revise:${pieceId}:v${fromVersion}:${createHash("sha256").update(payload.note).digest("hex").slice(0, 12)}`,
+  idempotencyKey: `direct_revise:${pieceId}:v${fromVersion}:${createHash("sha256").update(payload.note).digest("hex").slice(0, 12)}${round > 0 ? `:r${round}` : ""}`,
   laneId,
   payload: payload as unknown as Record<string, unknown>,
 });
@@ -167,10 +171,10 @@ export const directReviseSpec: JobSpec = {
   // note's words has no note yet (shared/piece-gate.ts), so it never starts on a placeholder.
   schedule: async (ctx) => {
     const rows = await ctx.deps.db
-      .select({ id: pieces.id, lane: pieces.lane, edlVersion: pieces.edlVersion, redoNote: pieces.redoNote })
+      .select({ id: pieces.id, lane: pieces.lane, edlVersion: pieces.edlVersion, redoNote: pieces.redoNote, redoCount: pieces.redoCount })
       .from(pieces)
       .where(and(eq(pieces.status, "redo"), isNotNull(pieces.redoNote)));
-    for (const r of rows) await enqueue(ctx.deps.db, reviseJob(r.id, r.edlVersion, { note: r.redoNote! }, r.lane));
+    for (const r of rows) await enqueue(ctx.deps.db, reviseJob(r.id, r.edlVersion, { note: r.redoNote! }, r.lane, r.redoCount));
   },
   run: (ctx, job, signal) =>
     guarded(ctx, signal, async () => {

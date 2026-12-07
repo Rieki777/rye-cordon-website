@@ -84,3 +84,17 @@ test("a piece in redo with its note gets one revise of its version; one still wa
   const revises = await db.select().from(jobs).where(eq(jobs.kind, "direct_revise"));
   expect(revises.map((j) => [j.subject, j.idempotencyKey, j.payload])).toEqual([[p1, reviseJob(p1, 1, { note: "Tighter." }, "divine-union").idempotencyKey, { note: "Tighter." }]]);
 });
+
+// Order 2, live: a revise died on its spending cap, the piece went back to review, and Rye's
+// second Redo with the same words made no job (same key as the dead one), so it sat in redo.
+test("a second Redo with the same note after a dead revise gets a new revise", async () => {
+  const p1 = `${ORDER_ID}-p01`;
+  const ctx = { deps: { db } } as unknown as Ctx;
+  await db.update(pieces).set({ status: "redo", edlVersion: 1, redoNote: "Tighter.", redoCount: 1 }).where(eq(pieces.id, p1));
+  await directReviseSpec.schedule(ctx);
+  await db.execute(sql`UPDATE jobs SET status = 'dead' WHERE kind = 'direct_revise'`);
+  await db.update(pieces).set({ status: "redo", redoCount: 2 }).where(eq(pieces.id, p1));
+  await directReviseSpec.schedule(ctx);
+  const revises = await db.select().from(jobs).where(eq(jobs.kind, "direct_revise"));
+  expect(revises.map((j) => j.status).sort()).toEqual(["dead", "queued"]);
+});
