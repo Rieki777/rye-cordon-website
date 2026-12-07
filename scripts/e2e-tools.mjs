@@ -1885,8 +1885,12 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       const made = async (what) => {
         const [it] = await newItems(ctx, sid, known, 1, what);
         known = new Set([...known, it.id]);
-        // on a phone the new thing's sheet rises from under the tabs, over the tools: put it away, as a person does
-        if (page.__phone) await closeDetails(page).catch(() => {});
+        // on a phone the new thing's sheet rises from under the tabs, over the tools: put it away, as a person does. It can
+        // rise a moment after the thing is stored, so wait for it first, or the close finds nothing and the sheet stays
+        if (page.__phone) {
+          await detailSheet(page).waitFor({ timeout: WAIT });
+          await closeDetails(page);
+        }
         return it;
       };
       await toolInFull(page, "A row");
