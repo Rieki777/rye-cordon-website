@@ -423,11 +423,16 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       await press(page, rowTool);
       const before = await plan();
       for (const t of [0.35, 0.65]) {
-        const q = await toScreen(page, at(t));
+        // read once the map stands still, with no scroll of its own between the read and the tap
+        await stillMap(page);
+        const [q] = await onScreen(page, [at(t)]);
         await page.mouse.click(q.x, q.y);
         await page.waitForTimeout(200);
       }
       const drawn = await until(async () => (await plan()).items.find((i) => !before.items.some((x) => x.id === i.id) && i.row), 8000, "the drawn row to be kept");
+      // the row runs where the two taps were meant to go (a tap read off a moving map lands somewhere else)
+      const off = (u, v) => Math.hypot(u.x - v.x, u.y - v.y);
+      must(off(drawn.at, at(0.35)) < 1 && off(drawn.row, at(0.65)) < 1, `the drawn row runs from ${JSON.stringify(drawn.at)} to ${JSON.stringify(drawn.row)}, not from ${JSON.stringify(at(0.35))} to ${JSON.stringify(at(0.65))}`);
       must(isFenceRole(drawn), `the drawn row is a ${drawn.role}, not a row of fence plants`);
       must(!EDGE_NAME.test(drawn.label), `the drawn row is named "${drawn.label}", a name the rules read as the living fence`);
       await press(page, page.getByRole("button", { name: "Select a thing" }).first());
@@ -437,15 +442,16 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       const far = line.map((c, i) => ({ c, i })).filter(({ i }) => i !== k && i !== (k + 1) % line.length).sort((u, v) => Math.hypot(v.c.x - m.x, v.c.y - m.y) - Math.hypot(u.c.x - m.x, u.c.y - m.y))[0];
       const mid = { x: line.reduce((s, c) => s + c.x, 0) / line.length, y: line.reduce((s, c) => s + c.y, 0) / line.length };
       // starting the line editor scrolls the map up to the top of the page, smoothly, and then draws the editor's own line
-      // (The property line. Undo Done) above it, which pushes the map down; toScreen scrolls the map to the middle again.
-      // A place on the screen read while any of that moves is not where the corner ends up (61 px off was measured, and the
-      // drag then only selected that line's text). So the way toward the middle is measured first (only its difference is
-      // used, which no scroll changes), and the corner is taken by its own handle after that, once the map stands still
-      const c = await toScreen(page, far.c);
-      const m2 = await toScreen(page, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 });
+      // (The property line. Undo Done) above it, which pushes the map down; toScreen would scroll it again before each
+      // read. A place on the screen read while any of that moves is not where the corner ends up (61 px off was measured,
+      // and the drag then only selected that line's text), and two reads with movement between them give a wrong way to
+      // the middle (10 px too long was measured, and the corner was kept 3.3 m from where it was meant to go). So once the
+      // map stands still, the corner and the way to the middle are read together, with no scroll, and the mouse takes the
+      // corner by its own handle
       const handle = page.getByRole("button", { name: new RegExp(`^Corner ${far.i + 1} of ${line.length} of the property line`) });
       await handle.waitFor();
       await stillMap(page);
+      const [c, m2] = await onScreen(page, [far.c, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 }]);
       const hb = await handle.boundingBox();
       const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
       const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
@@ -457,6 +463,11 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       must(on.startsWith(`Corner ${far.i + 1} of ${line.length} of the property line`), `the mouse would go down on "${on}", not on corner ${far.i + 1} of the line`);
       await drag(page, from, to);
       await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(p0.land.boundary), 8000, "the moved corner to be kept");
+      // the corner is kept where the drag meant it to go, a quarter of the way to the middle (a drag read off a moving map
+      // goes further or not as far)
+      const meant = { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 };
+      const kept = corners((await plan()).land)[far.i];
+      must(kept && Math.hypot(kept.x - meant.x, kept.y - meant.y) < 1, `the moved corner is kept at ${JSON.stringify(kept)}, not at ${JSON.stringify(meant)} where the drag meant it to go`);
       await page.waitForTimeout(700);
       const p = await edge("after a new line, with a row drawn by the fence", { onMap: false });
       const now = p.items.find((i) => i.id === drawn.id);
@@ -472,6 +483,20 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       if (await done.count()) await press(page, done.first());
     });
   }
+}
+
+/** Where places on the land (in meters) are on the screen now, all read at once and with no scroll first. */
+async function onScreen(page, pts) {
+  return mapSvg(page).evaluate((e, q) => {
+    const m = e.getScreenCTM();
+    return q.map((pt) => {
+      const p = e.createSVGPoint();
+      p.x = pt.x;
+      p.y = pt.y;
+      const s = p.matrixTransform(m);
+      return { x: s.x, y: s.y };
+    });
+  }, pts);
 }
 
 /** Where a place on the land (in meters) is on the screen. */
