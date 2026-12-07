@@ -436,8 +436,25 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
       const far = line.map((c, i) => ({ c, i })).filter(({ i }) => i !== k && i !== (k + 1) % line.length).sort((u, v) => Math.hypot(v.c.x - m.x, v.c.y - m.y) - Math.hypot(u.c.x - m.x, u.c.y - m.y))[0];
       const mid = { x: line.reduce((s, c) => s + c.x, 0) / line.length, y: line.reduce((s, c) => s + c.y, 0) / line.length };
-      const from = await toScreen(page, far.c);
-      const to = await toScreen(page, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 });
+      // starting the line editor scrolls the map up to the top of the page, smoothly, and then draws the editor's own line
+      // (The property line. Undo Done) above it, which pushes the map down; toScreen scrolls the map to the middle again.
+      // A place on the screen read while any of that moves is not where the corner ends up (61 px off was measured, and the
+      // drag then only selected that line's text). So the way toward the middle is measured first (only its difference is
+      // used, which no scroll changes), and the corner is taken by its own handle after that, once the map stands still
+      const c = await toScreen(page, far.c);
+      const m2 = await toScreen(page, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 });
+      const handle = page.getByRole("button", { name: new RegExp(`^Corner ${far.i + 1} of ${line.length} of the property line`) });
+      await handle.waitFor();
+      await stillMap(page);
+      const hb = await handle.boundingBox();
+      const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
+      const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
+      // what the mouse goes down on, said if it is not this corner's handle (a drag begun beside it only selects text)
+      const on = await page.evaluate(({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        return el?.closest('[role="button"]')?.getAttribute("aria-label") ?? el?.textContent?.trim().slice(0, 40) ?? "nothing";
+      }, from);
+      must(on.startsWith(`Corner ${far.i + 1} of ${line.length} of the property line`), `the mouse would go down on "${on}", not on corner ${far.i + 1} of the line`);
       await drag(page, from, to);
       await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(p0.land.boundary), 8000, "the moved corner to be kept");
       await page.waitForTimeout(700);
