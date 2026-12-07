@@ -48,6 +48,20 @@ export const CHECK_RULES = "check@1";
 
 /** An edge in a gap between two words shorter than this is inside a word (IT Reelsmaker: a word heard twice from a 30 to 60 ms dip). */
 export const DIP_SEC = 0.07;
+/** A gap at most this long is connected speech (two words touching), not a dip inside one word. */
+export const TOUCH_SEC = 0.01;
+
+/**
+ * C01's dip: a 30 to 60 ms dip is the transcriber splitting one word (a word heard twice), an
+ * error. Words that touch (TOUCH_SEC or less) are connected speech: order 2 had lines of 40
+ * words with every boundary at 0 ms, so no clean edge was near. An edge there is a normal cut,
+ * a warning that QC and Rye's review still hear.
+ */
+function dip(o: { errors: string[]; warnings: string[] }, msg: string, gap: number): void {
+  if (gap <= TOUCH_SEC) o.warnings.push(`${msg} (connected speech, no pause near)`);
+  else o.errors.push(`${msg}, inside a word`);
+}
+
 /** A pad may shrink to the gap to the next word less this margin when speech is tight. */
 export const PAD_MARGIN_SEC = 0.02;
 export const FADE_MS = { min: 20, max: 40 } as const;
@@ -131,10 +145,12 @@ function edgeRules(edl: Edl, ctx: CheckContext, o: Out): void {
       if (w.k < a.k && w.end > s.in + 1e-6) o.errors.push(`C01 ${s.id}: the in edge at ${s.in.toFixed(3)} s is inside ${w.id} "${w.text}"`);
       if (w.k > b.k && w.start < s.out - 1e-6) o.errors.push(`C01 ${s.id}: the out edge at ${s.out.toFixed(3)} s is inside ${w.id} "${w.text}"`);
     }
+    // A dip under DIP_SEC between two words: the edit snaps away from it when a real gap is near
+    // (times.ts snapToWords). See dip() for which dips fail.
     const before = words.prev(s.in_word);
-    if (before && a.start - before.end < DIP_SEC) o.errors.push(`C01 ${s.id}: the in edge sits in a ${Math.round((a.start - before.end) * 1000)} ms dip between ${before.id} and ${a.id}, inside a word`);
+    if (before && a.start - before.end < DIP_SEC) dip(o, `C01 ${s.id}: the in edge sits in a ${Math.round((a.start - before.end) * 1000)} ms dip between ${before.id} and ${a.id}`, a.start - before.end);
     const after = words.next(s.out_word);
-    if (after && after.start - b.end < DIP_SEC) o.errors.push(`C01 ${s.id}: the out edge sits in a ${Math.round((after.start - b.end) * 1000)} ms dip between ${b.id} and ${after.id}, inside a word`);
+    if (after && after.start - b.end < DIP_SEC) dip(o, `C01 ${s.id}: the out edge sits in a ${Math.round((after.start - b.end) * 1000)} ms dip between ${b.id} and ${after.id}`, after.start - b.end);
     // C02: pads in the kit's range, or shrunk to a tight gap.
     const roomIn = before ? (a.start - before.end - PAD_MARGIN_SEC) * 1000 : Infinity;
     const roomOut = after ? (after.start - b.end - PAD_MARGIN_SEC) * 1000 : Infinity;

@@ -62,6 +62,37 @@ describe("C01: edges on a word or silence boundary", () => {
     const res = checkEdl(edl, lintContext(w, du, { moments: [{ src: "s1", in_word: "s1:w1", out_word: "s1:w5", end_hold_ms: 0 }] }));
     expect(res.errors).toContain("C01 g1: the out edge sits in a 40 ms dip between s1:w4 and s1:w5, inside a word");
   });
+
+  test("warn: an edge between two touching words in connected speech (order 2, live)", () => {
+    // Rye's run-on lines: every word ends where the next begins, so there's no clean edge near.
+    const t: Transcript = {
+      engine: "deepgram",
+      duration_sec: 6,
+      speakers: 1,
+      utterances: [
+        {
+          start: 1,
+          end: 2.6,
+          speaker: 0,
+          text: "And all these isms and these cults",
+          words: [
+            { word: "And", start: 1.0, end: 1.2 },
+            { word: "all", start: 1.2, end: 1.4 },
+            { word: "these", start: 1.4, end: 1.6 },
+            { word: "isms", start: 1.6, end: 1.9 },
+            { word: "and", start: 1.9, end: 2.0 },
+            { word: "these", start: 2.0, end: 2.2 },
+            { word: "cults", start: 2.2, end: 2.6 },
+          ],
+        },
+      ],
+    };
+    const w = wordsOf(t);
+    const edl = edlFixture(w, { segments: [seg("g1", "s1:w3", "s1:w7", { pad_in_ms: 0 })], beats: [] });
+    const res = checkEdl(edl, lintContext(w, du, { moments: [{ src: "s1", in_word: "s1:w1", out_word: "s1:w7", end_hold_ms: 0 }] }));
+    expect(res.errors.filter((e) => e.includes("dip"))).toEqual([]);
+    expect(res.warnings).toContain("C01 g1: the in edge sits in a 0 ms dip between s1:w2 and s1:w3 (connected speech, no pause near)");
+  });
 });
 
 describe("C02: pads in the lane's range", () => {
