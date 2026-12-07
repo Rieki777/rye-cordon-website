@@ -727,17 +727,45 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     const notes0 = new Set(v0.plan.notes.map((n) => n.id));
     try {
       // the thing to tap is made, not looked for: on the roomiest spot of the map zoomed in, a named area of its own, large
-      // enough that a finger well away from its middle (at least 3 m) is still on its own footprint, by the app's own rule
+      // enough that a finger well away from its middle (at least 2.5 m) is still on its own footprint, by the app's own rule
       // (pickAt: the smallest thing whose footprint the finger is on; an area stands on at least the round of half its
       // shorter side about its spot). Nothing else is near it, so under the finger it can only be this thing.
       // made first, so the note at the barest spot below never takes the room it needs
       await fresh(page, sid);
-      await zoomTo(page);
-      const side = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02);
+      const pxm0 = await zoomTo(page);
       const margin = 0.75;
-      const room = await roomiest(page, v0.plan, { strip: { w: side + 2 * margin, h: side + 2 * margin } });
+      // the finger goes down this far inside the round of the area's footprint: a tenth of its side, and never less than
+      // 10 px, so the whole fingertip (6 px round the point) is on the area
+      const inset = (s) => Math.max(0.1 * s, 10 / pxm0);
+      const reachOf = (s) => s / 2 - inset(s);
+      // the largest area the layout has room for, from 8 m (or 2 percent of the land's longer side) down to the smallest whose
+      // finger is still 2.5 m from its middle: a crowded wedding sometimes has no clear 9.5 m square, and has an 8 m one
+      let side = null;
+      let room = null;
+      const tried = [];
+      for (let s = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02); reachOf(s) >= 2.5; s -= 0.5) {
+        tried.push(s);
+        const r = await roomiest(page, v0.plan, { strip: { w: s + 2 * margin, h: s + 2 * margin } }).catch((e) => {
+          if (e instanceof NoCase) return null;
+          throw e;
+        });
+        if (r && r.r > 0.3) {
+          side = s;
+          room = r;
+          break;
+        }
+      }
       // a layout with no such room cannot hold this case: said and counted, not passed and not failed
-      if (room.r <= 0.3) throw new NoCase(`no square of land ${(side + 2 * margin).toFixed(1)} m across is clear of every tap target (the clearest by ${room.r.toFixed(2)} m)`);
+      if (!room) {
+        // for the words only: the largest square this layout does have clear, so a reader can see how near it came
+        let has = null;
+        for (let s = tried[tried.length - 1] - 0.5; s >= 2 && !has; s -= 0.5) {
+          const r = await roomiest(page, v0.plan, { strip: { w: s + 2 * margin, h: s + 2 * margin } }).catch(() => null);
+          if (r && r.r > 0.3) has = s + 2 * margin;
+        }
+        throw new NoCase(`no square of land from ${(tried[0] + 2 * margin).toFixed(1)} down to ${(tried[tried.length - 1] + 2 * margin).toFixed(1)} m across is clear of every tap target at ${pxm0.toFixed(1)} px per meter (the largest clear is ${has ? `${has.toFixed(1)} m` : "under 3.5 m"})`);
+      }
+      console.log(`      (the area made for the note is ${side.toFixed(1)} m across; the finger goes down ${reachOf(side).toFixed(1)} m from its middle)`);
       const middle = { x: room.x, y: room.y };
       await apiDo(ctx, sid, { step: "item.add", item: { role: "zone", label: "the reading corner", at: middle, area: { w: side, h: side }, qty: 1, when: "day", gift: { open: false } } });
       const made = (await itemsOf(ctx, sid)).find((i) => !before.has(i.id) && i.label === "the reading corner");
@@ -761,8 +789,8 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await zoomTo(page);
       const { pxm } = await bringInto(page, middle);
       await scaleLine(page, pxm);
-      // 40 percent of its side from its middle: at least 3.2 m, and inside the round of its footprint (half its side)
-      const at = { x: middle.x + side * 0.4, y: middle.y };
+      // at least 2.5 m from its middle, and the whole fingertip inside the round of its footprint (half its side)
+      const at = { x: middle.x + reachOf(side), y: middle.y };
       const q = await onScreen(page, at);
       const thing = await mapSvg(page).evaluate((e, { q, at, id }) => {
         const r = e.getBoundingClientRect();
@@ -774,7 +802,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
         });
         return { id, x: q.x - r.left, y: q.y - r.top, at, alone };
       }, { q, at, id: made.id });
-      must(thing.alone, `the area made for the note, ${made.id}, is not alone under a fingertip ${(side * 0.4).toFixed(1)} m from its middle, at ${fmt(at)} on a map at ${pxm.toFixed(1)} px per meter`);
+      must(thing.alone, `the area made for the note, ${made.id}, is not alone under a fingertip ${reachOf(side).toFixed(1)} m from its middle, at ${fmt(at)} on a map at ${pxm.toFixed(1)} px per meter`);
       if (await sheet.isVisible().catch(() => false)) await sheet.waitFor({ state: "hidden" });
       must((await toolOn(page)).includes("A note"), `after a note the tools show ${await toolOn(page)}`);
       const tapThing = () => (page.__phone ? mapSvg(page).tap({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }) : mapSvg(page).click({ position: { x: Math.round(thing.x), y: Math.round(thing.y) } }));
@@ -805,7 +833,9 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       await sheet.getByLabel("Your note", { exact: true }).fill("A seat by the edge.");
       await press(page, sheet.getByRole("button", { name: "Pin it", exact: true }));
       const three = await until(async () => (await viewOf(ctx, sid)).plan.notes.find((n) => !notes0.has(n.id) && n.id !== note.id && n.id !== two.id), WAIT, "the third note to be stored");
-      must(!three.itemId && near(three.at, thing.at, 1.5), `a note about this spot, tapped at ${fmt(thing.at)} on ${thing.id} (its middle ${fmt(middle)}), was pinned at ${fmt(three.at)} about ${three.itemId ?? "the land"}`);
+      // at the spot tapped, and nearer it than the area's middle
+      const off = (p) => Math.hypot(p.x - three.at.x, p.y - three.at.y);
+      must(!three.itemId && near(three.at, thing.at, 1.5) && off(thing.at) < off(middle), `a note about this spot, tapped at ${fmt(thing.at)} on ${thing.id} (its middle ${fmt(middle)}), was pinned at ${fmt(three.at)} about ${three.itemId ?? "the land"}`);
       await done(page);
       // with Select on, each pin is a thing to tap that opens the note
       await onMap(page, `pin:note-${note.id}`);
