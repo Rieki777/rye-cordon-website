@@ -20,7 +20,7 @@ import type { Config } from "../../shared/config.ts";
 import { plainJsonSchema } from "../../shared/contract.ts";
 import type { Db } from "../../shared/db/client.ts";
 import { edls, pieces } from "../../shared/db/schema.ts";
-import { Edl, EdlOps, ModelEdl, edlKey, locate, type EdlMaker, type EdlOp, type WordIndex } from "../../shared/edl.ts";
+import { Edl, EdlOps, MAX_HOLD_MS, ModelEdl, edlKey, locate, type EdlMaker, type EdlOp, type WordIndex } from "../../shared/edl.ts";
 import { editProfileFor } from "../../shared/edit-profiles.ts";
 import { paidCallKey } from "../../shared/jobs.ts";
 import { errorText } from "../../shared/notify.ts";
@@ -51,6 +51,26 @@ import { BadAnchors, buildEdl, toModel, type EdlMeta } from "./times.ts";
 // prices, and a run takes 2 or 3 turns. The caps leave about twice that.
 // stations/10-plan/estimate.ts RUN_CAPS_USD prices runs from these (a test
 // keeps them equal).
+/** The hold fields the EDL caps at MAX_HOLD_MS: a held beat, a moment's end hold, a protected pause. */
+const HOLD_KEYS = new Set(["hold_after_ms", "end_hold_ms"]);
+
+/**
+ * F12: a hold the Director asks for past MAX_HOLD_MS is trimmed to it before the schema
+ * reads the output. Order 2's last Redo asked for hold_after_ms over 10000; the schema
+ * refused the whole edit twice and the piece was left with no video and no Redo left.
+ * A long hold is a taste choice with a hard ceiling, so the ceiling is applied, not fought.
+ */
+export function clampHolds(value: unknown, inPause = false): unknown {
+  if (Array.isArray(value)) return value.map((v) => clampHolds(v, inPause));
+  if (!value || typeof value !== "object") return value;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    const capped = (HOLD_KEYS.has(k) || (inPause && k === "ms")) && typeof v === "number" && v > MAX_HOLD_MS;
+    out[k] = capped ? MAX_HOLD_MS : clampHolds(v, k === "protected_pauses" || (inPause && k !== "ms"));
+  }
+  return out;
+}
+
 export const DIRECT_CAPS = { maxTurns: 6, maxBudgetUsd: 1.0 } as const;
 export const DIRECT_LONG_CAPS = { maxTurns: 6, maxBudgetUsd: 2.5 } as const;
 export const REVISE_CAPS = { maxTurns: 4, maxBudgetUsd: 0.8 } as const;
@@ -456,7 +476,7 @@ export async function directPiece(deps: DirectDeps, pieceId: string, opts: Direc
       }
       throw stopped(new DirectStopped(`the Director stopped: ${describeStop(res)}`, res.outcome), res);
     }
-    const parsed = ModelEdl.safeParse(res.output);
+    const parsed = ModelEdl.safeParse(clampHolds(res.output));
     if (parsed.success) {
       const built = assemble(s, withBed(parsed.data, bed, s.kit), version, "director", opts.now);
       if (built.errors.length === 0) return save(built.edl);
@@ -560,7 +580,7 @@ export async function reviseEdl(deps: DirectDeps, pieceId: string, redo: { note:
       ...(opts.jobKey ? { idempotencyKey: paidCallKey(opts.jobKey, `revise-${attempt}`) } : {}),
     });
     if (res.outcome !== "success") throw stopped(new DirectStopped(`the Director's revise stopped: ${describeStop(res)}`, res.outcome), res);
-    const parsed = ReviseOutput.safeParse(res.output);
+    const parsed = ReviseOutput.safeParse(clampHolds(res.output));
     if (parsed.success) {
       const out = await applyAndSave(deps, s, current, [...parsed.data.ops, ...music], critic ? "critic_fix" : "revise", parsed.data.approve_odds, redo.note, opts.now);
       if (out.ok || out.taken) return out;
