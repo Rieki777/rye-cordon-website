@@ -52,6 +52,8 @@ export interface MapFrameProps {
    */
   full?: boolean;
   onFullChange?: (full: boolean) => void;
+  /** what full screen holds, when it is more than the map (the design stage: "The design"): it names the layer and what a screen reader is told */
+  fullWhat?: string;
   /**
    * Whatever the parent wants shown inside the full screen layer, beside the map (to its right from 900px wide, under it on a narrower
    * screen), in a box of its own that scrolls. Drawn only while full screen is open, and not at all when it is left out. It is part of the
@@ -97,6 +99,9 @@ export function claimMapFull(root: Pick<Element, "setAttribute" | "removeAttribu
   };
 }
 
+/** How many times a map on this page went full screen: each opening marks its own step in the history (no dice in map code). */
+let fullOpenings = 0;
+
 /** How far a press may wander and still be a tap, in px. The width of a thumb's slip on glass, and of an unsteady click. */
 export const TAP_SLOP = 10;
 /**
@@ -141,7 +146,7 @@ export function viewKeeper() {
   };
 }
 
-export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, full: fullProp, onFullChange, fullSlot, fullSlotLabel = "Map tools", children }: MapFrameProps) {
+export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, className, fullscreen = true, full: fullProp, onFullChange, fullSlot, fullSlotLabel = "Map tools", fullWhat, children }: MapFrameProps) {
   const lnd = land ?? plan?.land ?? { widthM: 100, upIs: "N" as Compass };
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>(WHOLE);
@@ -272,8 +277,9 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
   useEffect(() => {
     if (wasFullSaid.current === full) return;
     wasFullSaid.current = full;
-    setSaid(full ? "The map is full screen. Press Escape to close it." : "The map is back in the page.");
-  }, [full]);
+    const what = fullWhat ?? "The map";
+    setSaid(full ? `${what} is full screen. Press Escape to close it.` : `${what} is back in the page.`);
+  }, [full, fullWhat]);
 
   // the page's scroll while the map is in the page, for putting it back (a parent can open full screen without the button)
   useEffect(() => {
@@ -356,8 +362,22 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       }, 0);
     };
     window.addEventListener("keydown", onKey);
+    // Back closes full screen, the way out a phone offers first: opening adds one step to the history and Back takes it;
+    // closing any other way (Close, Escape, the parent) takes that step back too, so none is left behind
+    const mark = `full-${Date.now()}-${++fullOpenings}`;
+    const ours = () => (window.history.state as { wrMapFull?: string } | null)?.wrMapFull === mark;
+    window.history.pushState({ ...((window.history.state as object | null) ?? {}), wrMapFull: mark }, "");
+    let popped = false;
+    const onPop = () => {
+      if (ours()) return;
+      popped = true;
+      close();
+    };
+    window.addEventListener("popstate", onPop);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("popstate", onPop);
+      if (!popped && ours()) window.history.back();
       html.style.overflow = kept.html;
       body.style.overflow = kept.body;
       html.style.overscrollBehavior = kept.over;
@@ -461,7 +481,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
         ref={frame}
         className={full ? "wr-frame wr-frame-full" : ["wr-frame", className].filter(Boolean).join(" ")}
         role={full ? "region" : undefined}
-        aria-label={full ? "Map, full screen" : undefined}
+        aria-label={full ? `${fullWhat ?? "Map"}, full screen` : undefined}
       >
         <div className="wr-frame-body">
           <div

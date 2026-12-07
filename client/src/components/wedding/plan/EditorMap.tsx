@@ -47,6 +47,11 @@ export interface EditorMapProps {
   hideLayers?: Layer[];
   /** what a land tool draws on top, in meters: pins, a line being drawn, the property line's handles */
   overlay?: ReactNode;
+  /** lane 4: full screen is the whole editor. The stage owns whether the map is full screen, and what shows beside it there. */
+  full?: boolean;
+  onFullChange?: (full: boolean) => void;
+  /** a stable host the stage renders its tools, palette, panels and status into while the map is full screen */
+  fullSlot?: ReactNode;
 }
 
 interface Shift {
@@ -58,7 +63,7 @@ interface Shift {
 const REST_MS = 600;
 
 function EditorMapBase(props: EditorMapProps) {
-  const { plan, season, years, selectedId, tool, pins, rowStart, draftAt, onItem, onLand, onMove, label, ground, showLabels, hideLayers, overlay } = props;
+  const { plan, season, years, selectedId, tool, pins, rowStart, draftAt, onItem, onLand, onMove, label, ground, showLabels, hideLayers, overlay, full, onFullChange, fullSlot } = props;
   const [shift, setShift] = useState<Shift | null>(null);
   const [said, setSaid] = useState("");
   const shiftRef = useRef<Shift | null>(null);
@@ -157,7 +162,7 @@ function EditorMapBase(props: EditorMapProps) {
       className="wr-editor-map outline-none"
     >
       <style>{EDITOR_MAP_CSS}</style>
-      <MapFrame plan={shown}>
+      <MapFrame plan={shown} full={full} onFullChange={onFullChange} fullSlot={fullSlot} fullSlotLabel="The design's tools" fullWhat={fullSlot ? "The design" : undefined}>
         <LandMap
           plan={shown}
           season={season}

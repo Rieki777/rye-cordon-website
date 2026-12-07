@@ -12,7 +12,7 @@
 
 
 import { createRequire } from "module";
-import { mkdirSync, readFileSync, rmSync } from "fs";
+import { mkdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { AsyncLocalStorage } from "async_hooks";
 
@@ -42,10 +42,12 @@ Run it against a server on this computer, or set E2E_WRITE=1 if you mean it and 
 `);
   process.exit(2);
 }
-// one folder per script, so running both in a row keeps the first one's screenshots
+// one folder per script and per run (named by when it began), so no run's screenshots are lost to the next: a failure
+// seen once still has its evidence when it is looked at
 const SCRIPT = (process.argv[1] ?? "e2e").split(/[\\/]/).pop().replace(/\.mjs$/, "");
-export const SHOTS = fileURLToPath(new URL(`../e2e-failures/${SCRIPT}/`, import.meta.url));
-rmSync(SHOTS, { recursive: true, force: true }); // screenshots of an earlier run would only confuse
+const RUN = new Date().toISOString().replace(/[:.]/g, "-");
+export const SHOTS = fileURLToPath(new URL(`../e2e-failures/${SCRIPT}/${RUN}/`, import.meta.url));
+const SHOTS_SHOWN = `e2e-failures/${SCRIPT}/${RUN}/`;
 export const STAGE_TITLES = {
   story: "Choosing each other", conditions: "The seven conditions", place: "Finding the place", design: "The design",
   elders: "The elders", visiting: "The visiting", invitation: "Your invitation", circle: "The circle",
@@ -787,7 +789,7 @@ export async function fullScreenRoundTrip(page) {
     must(open.locked, `${at}: the page behind can still scroll`);
     must(open.focus === "Close full screen map", `${at}: the focus is on "${open.focus}", not on the Close button`);
     must(/full screen/i.test(open.said), `${at}: a screen reader is told nothing ("${open.said}")`);
-    must(await page.getByRole("region", { name: "Map, full screen" }).count(), `${at}: the full screen map is not a named region`);
+    must(await page.getByRole("region", { name: /, full screen$/ }).count(), `${at}: the full screen map is not a named region`);
     must(await page.getByRole("button", { name: "Close full screen map", exact: true }).isVisible(), `${at}: no visible Close button`);
     // the page behind is out of reach: Tab and Shift+Tab, from wherever focus is, never land on anything of the page under the map
     let inside = 0;
@@ -900,7 +902,7 @@ export async function finish(title) {
   // never answered) tested nothing: it fails, loud, rather than passing as "0 checks passed"
   if (!failed.length && passed === 0) failed.push({ scope: "script", name: "the run itself", url: "", msg: "no check ran at all" });
   if (failed.length) {
-    console.error(`\n${title}: ${failed.length} failed, ${passed} passed, in ${secs}s. Screenshots are in e2e-failures/.`);
+    console.error(`\n${title}: ${failed.length} failed, ${passed} passed, in ${secs}s. Screenshots are in ${SHOTS_SHOWN}`);
     for (const f of failed) console.error(`  - [${f.scope}] ${f.name}\n      ${f.url}\n      ${f.msg.replace(/\n/g, "\n      ")}`);
     process.exit(1);
   }
