@@ -139,7 +139,9 @@ export default function ViewControls(p: ViewControlsProps) {
  * A small panel that opens under its button. Escape or a tap elsewhere closes it, and focus goes back to the button.
  * `float`: the panel is drawn over everything on the page, at its button, instead of inside the box the button is in (lane 4:
  * in the map's full screen on a phone the layer's own box would cut it off, and a thing's details sheet lies over that box).
- * Floating, it takes focus when it opens, and Tab past either end of it closes it and gives focus back to the button.
+ * Floating, it takes focus when it opens (on its first choice that can be taken), and Tab past either end of it closes it
+ * and gives focus back to the button. It opens under its button, or above it when the screen has more room there, and is
+ * never taller than that room. While it is open, Escape closes it first, wherever focus is on the page.
  */
 export function Popover({ label, ariaLabel, children, align = "end", up = false, icon = true, className, float = false }: { label: string; ariaLabel?: string; children: React.ReactNode; align?: "start" | "end"; up?: boolean; icon?: boolean; className?: string; float?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -147,7 +149,8 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
-  const [at, setAt] = useState<{ top: number; left: number; right: number; room: number } | null>(null);
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number; right: number; room: number } | null>(null);
+  const shutRef = useRef(() => {});
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -155,22 +158,39 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       if (box.current?.contains(t) || panel.current?.contains(t)) return;
       setOpen(false);
     };
+    // Escape closes the open panel first, wherever focus is (it may have moved on into the page, or never come in), and
+    // nothing under it (a sheet, the map's full screen) closes on the same press
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      shutRef.current();
+    };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc, true);
+    };
   }, [open]);
-  // floating: under its button wherever the button is now, and kept there while anything scrolls or the window changes
+  // floating: at its button wherever the button is now (under it, or above it when there is more room above), and kept
+  // there while anything scrolls or the window changes; never taller than the room it has, so its last choice is on screen
   useLayoutEffect(() => {
     if (!open || !float) return;
     const place = () => {
       const r = btn.current?.getBoundingClientRect();
       if (!r) return;
-      const top = r.bottom + 4;
-      setAt({ top, left: r.left, right: window.innerWidth - r.right, room: Math.max(120, window.innerHeight - top - 8) });
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const need = panel.current?.scrollHeight ?? 0;
+      const side = { left: r.left, right: window.innerWidth - r.right };
+      if (need > below && above > below) setAt({ ...side, bottom: window.innerHeight - r.top + 4, room: above });
+      else setAt({ ...side, top: r.bottom + 4, room: below });
     };
     place();
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
-    const first = panel.current?.querySelector<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])");
+    const first = Array.from(panel.current?.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])") ?? []).find((el) => !el.hasAttribute("disabled"));
     first?.focus({ preventScroll: true });
     return () => {
       window.removeEventListener("resize", place);
@@ -181,6 +201,7 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
     setOpen(false);
     btn.current?.focus();
   };
+  shutRef.current = shut;
   const panelEl = (
     <div
       ref={panel}
@@ -188,7 +209,7 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       hidden={!open}
       data-wr-over-map={float ? "" : undefined}
       className={`${float ? "fixed z-[70] overflow-y-auto" : `absolute z-30 ${up ? "bottom-full mb-1" : "top-full mt-1"} ${align === "end" ? "right-0" : "left-0"}`} w-[min(22rem,calc(100vw-2rem))] rounded-xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] p-3 shadow-lg`}
-      style={float && at ? { top: at.top, maxHeight: at.room, ...(align === "end" ? { right: at.right } : { left: at.left }) } : undefined}
+      style={float && at ? { top: at.top, bottom: at.bottom, maxHeight: at.room, ...(align === "end" ? { right: at.right } : { left: at.left }) } : undefined}
       /* floating over everything, a choice made in it closes it, so what the choice brings (a question, a sheet) is not under it */
       onClick={float ? (e) => void ((e.target as Element).closest("button, a") && setOpen(false)) : undefined}
       onKeyDown={
@@ -212,12 +233,6 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
     <div
       ref={box}
       className={`relative ${align === "end" ? "ml-auto" : ""} ${className ?? ""}`}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          e.stopPropagation();
-          shut();
-        }
-      }}
     >
       <Button ref={btn} variant="quiet" className="!min-h-11 whitespace-nowrap" aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         {icon ? <Layers aria-hidden size={16} /> : null}

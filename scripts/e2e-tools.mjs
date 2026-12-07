@@ -2116,6 +2116,14 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       await press(page, more);
       const undo = (await moreMenu(page)).getByRole("button", { name: /^Undo: / }).first();
       await undo.waitFor({ timeout: WAIT });
+      // every choice in it is on the screen, the last one too (it opened under More and ran off the foot of a phone)
+      const off = await (await moreMenu(page)).evaluate((m) =>
+        Array.from(m.querySelectorAll("button, a"))
+          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), r: el.getBoundingClientRect() }))
+          .filter(({ r }) => r.top < 0 || r.bottom > window.innerHeight)
+          .map(({ name, r }) => `"${name}" from ${Math.round(r.top)} to ${Math.round(r.bottom)} on a screen ${window.innerHeight} px tall`),
+      );
+      must(!off.length, `with the details open, More's menu runs off the screen: ${off.join("; ")}`);
       const seen = await tappableAtMiddle(undo);
       must(seen.ok, `with the details open, More's Undo cannot be tapped: ${seen.why}`);
       await press(page, undo);
@@ -2265,6 +2273,32 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       const focused = await page.evaluate(() => ({ text: (document.activeElement?.textContent ?? "").trim().slice(0, 40), pressed: document.activeElement?.getAttribute("aria-pressed") ?? null, tag: document.activeElement?.tagName }));
       must(focused.text === "List" && focused.pressed === "true", `after the List view link, focus is on ${JSON.stringify(focused)}`);
       await press(page, page.getByRole("button", { name: "Map", exact: true }));
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`full ${tag}: with nothing to undo yet, More opens with focus on its first choice that can be taken, and Escape, wherever focus is in the layer, closes More, not full screen`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      await press(page, s.getByRole("button", { name: MORE, exact: true }));
+      const menu = await moreMenu(page);
+      await menu.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ timeout: WAIT });
+      const state = await menu.evaluate((m) => {
+        const undo = Array.from(m.querySelectorAll("button")).find((b) => /^(Undo|Nothing to undo yet|Nothing more to undo)/.test((b.getAttribute("aria-label") || b.textContent || "").trim()));
+        const a = document.activeElement;
+        return { undoOff: !!undo?.disabled, inMenu: m.contains(a), on: (a?.getAttribute("aria-label") || a?.textContent || a?.tagName || "").trim().slice(0, 40), onOff: !!(a && a.disabled) };
+      });
+      must(state.undoOff, "a design just opened has something to undo, so this check cannot see a menu whose Undo is off");
+      // on a phone in full screen the menu floats over everything and takes focus; elsewhere it opens in place under More
+      if (page.__phone) must(state.inMenu && !state.onOff, `with Undo off, focus after opening More is on "${state.on}", not on a choice in the menu that can be taken`);
+      // and wherever focus has gone in the layer meanwhile, the menu open over it is what Escape closes first
+      await s.getByRole("button", { name: "Select a thing", exact: true }).focus();
+      await page.keyboard.press("Escape");
+      await menu.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ state: "hidden", timeout: WAIT });
+      must(await s.isVisible(), "with More open and focus in the layer, Escape closed full screen, not More");
     } finally {
       await closeFull(page).catch(() => {});
     }
