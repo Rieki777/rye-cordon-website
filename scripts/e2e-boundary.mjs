@@ -102,18 +102,50 @@ async function shot(page, name) {
   await page.screenshot({ path: `${dir}/${name}-${page.__phone ? "phone" : "desktop"}.png` });
 }
 
-/** Wait until the map has stopped moving on the screen (starting a tool scrolls it smoothly), then answer its box. */
+/**
+ * Wait until the page's own scroll has ended. Starting a tool or the line editor brings the map up with the app's smooth
+ * scroll (behavior "smooth" in the app, which the tests' reduced motion does not stop); a scroll the test makes while that
+ * one runs is lost, and the page ends where the app's scroll was going (the map 51 to 90 px higher than meant was measured,
+ * and on a slow runner its top corner under the site's bar). Ended: the page has not moved for 250 ms, within 30 s.
+ */
+async function scrollEnded(page) {
+  const ok = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const until = performance.now() + 30000;
+        let y = scrollY;
+        let since = performance.now();
+        const tick = () => {
+          const now = performance.now();
+          if (scrollY !== y) {
+            y = scrollY;
+            since = now;
+          }
+          if (now - since >= 250) return done(true);
+          if (now > until) return done(false);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  must(ok, "the page was still scrolling after 30 s");
+}
+
+/** Wait until the map has stopped moving on the screen, the app's own scroll ended first, then answer its box. */
 async function stillMap(page) {
   const frame = mapSvg(page);
+  await scrollEnded(page);
   await frame.evaluate((e) => e.scrollIntoView({ block: "center" }));
   let was = null;
+  let still = 0;
   await page.waitForTimeout(300);
-  for (let still = 0, i = 0; still < 3 && i < 40; i++) {
+  for (let i = 0; still < 3 && i < 40; i++) {
     await page.waitForTimeout(150);
     const r = await frame.boundingBox();
     still = r && was && Math.abs(r.x - was.x) < 0.5 && Math.abs(r.y - was.y) < 0.5 ? still + 1 : 0;
     was = r;
   }
+  must(still >= 3, "the map was still moving on the screen after 6 s of looking");
   return frame.boundingBox();
 }
 
@@ -439,15 +471,17 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       // a corner away from the drawn row moves in: the line changes, the fence is laid again
       await openLandPanel(page);
       await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
+      // the editor is up (its own line with Done), so the app's scroll toward it has begun before stillMap waits it out
+      await page.getByRole("button", { name: "Done", exact: true }).first().waitFor();
       const far = line.map((c, i) => ({ c, i })).filter(({ i }) => i !== k && i !== (k + 1) % line.length).sort((u, v) => Math.hypot(v.c.x - m.x, v.c.y - m.y) - Math.hypot(u.c.x - m.x, u.c.y - m.y))[0];
       const mid = { x: line.reduce((s, c) => s + c.x, 0) / line.length, y: line.reduce((s, c) => s + c.y, 0) / line.length };
-      // starting the line editor scrolls the map up to the top of the page, smoothly, and then draws the editor's own line
-      // (The property line. Undo Done) above it, which pushes the map down; toScreen would scroll it again before each
-      // read. A place on the screen read while any of that moves is not where the corner ends up (61 px off was measured,
-      // and the drag then only selected that line's text), and two reads with movement between them give a wrong way to
-      // the middle (10 px too long was measured, and the corner was kept 3.3 m from where it was meant to go). So once the
-      // map stands still, the corner and the way to the middle are read together, with no scroll, and the mouse takes the
-      // corner by its own handle
+      // starting the line editor brings the map up with the app's smooth scroll, and then draws the editor's own line (The
+      // property line. Undo Done) above it, which pushes the map down. A place on the screen read while any of that moves is
+      // not where the corner ends up (61 px off was measured, and the drag then only selected that line's text), and two
+      // reads with movement between them give a wrong way to the middle (up to 57 px too long was measured, and the corner
+      // kept up to 19 m from where it was meant to go). So once the map stands still (stillMap waits out the app's scroll
+      // first), the corner and the way to the middle are read together, with no scroll, and the mouse takes the corner by
+      // its own handle
       const handle = page.getByRole("button", { name: new RegExp(`^Corner ${far.i + 1} of ${line.length} of the property line`) });
       await handle.waitFor();
       await stillMap(page);
@@ -518,16 +552,3 @@ async function onScreen(page, pts) {
   }, pts);
 }
 
-/** Where a place on the land (in meters) is on the screen. */
-async function toScreen(page, pt) {
-  const svg = mapSvg(page);
-  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
-  return svg.evaluate((e, q) => {
-    const m = e.getScreenCTM();
-    const p = e.createSVGPoint();
-    p.x = q.x;
-    p.y = q.y;
-    const s = p.matrixTransform(m);
-    return { x: s.x, y: s.y };
-  }, pt);
-}
