@@ -2384,7 +2384,8 @@ async function skipGeometry(link) {
     const svg = a.ownerSVGElement;
     const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
     // the site's bar, measured on its own (not by the app's own way of finding it): the topmost fixed thing at the
-    // screen's top-left; none while the map's full screen layer lies over everything
+    // screen's top-left; none while the map's full screen layer lies over everything. (An open dialog's backdrop or a fixed
+    // background on a page with no bar would be taken for the bar: that can only make this check fail, never pass wrongly)
     const fixed = document.querySelector("aside[data-wr-full-slot]") ? null : document.elementsFromPoint(10, 1).find((e) => getComputedStyle(e).position === "fixed");
     const barBottom = fixed ? fixed.getBoundingClientRect().bottom : 0;
     let v = { left: Math.max(win.left, 0), top: Math.max(win.top, 0, barBottom), right: Math.min(win.right, innerWidth), bottom: Math.min(win.bottom, innerHeight) };
@@ -2433,6 +2434,22 @@ async function skipInSight(page, map, where, { turn = false, keepScroll = false 
   skipPlacedWell(await skipGeometry(link), `${where}, the page scrolled 120 px`);
   await page.evaluate(() => window.scrollBy({ top: -120, behavior: "instant" }));
   await painted(page);
+  // and the page can still be scrolled all the way down while the link has focus: placing it again never pulls the page
+  // back to the map (PR 89's read: the page could not be scrolled past the map)
+  const bottom = await page.evaluate(async () => {
+    const most = document.scrollingElement.scrollHeight - innerHeight;
+    const was = scrollY;
+    for (let i = 0; i < 6; i++) {
+      window.scrollBy({ top: Math.ceil(most / 5), behavior: "instant" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    const reached = Math.round(scrollY);
+    window.scrollTo({ top: was, behavior: "instant" });
+    return { most: Math.round(most), reached };
+  });
+  await painted(page);
+  must(bottom.reached >= bottom.most - 2, `${where}: with the link focused, the page could not be scrolled to its foot (it reached ${bottom.reached} of ${bottom.most})`);
   if (turn) {
     // the phone turned while the link has focus: it is placed again on the new screen
     const was = page.viewportSize();
