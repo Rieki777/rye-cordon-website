@@ -2475,6 +2475,30 @@ async function focusName(page) {
   });
 }
 
+/** Walk `n` stops with `key` (Tab or Shift+Tab) from where focus is, and name each stop outside the sheet whose middle the sheet covers. */
+async function coveredWalk(page, key, n) {
+  const covered = [];
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press(key);
+    const at = await page.evaluate(() => {
+      const a = document.activeElement;
+      const sh = document.querySelector('section[role="region"].fixed');
+      if (!a || a === document.body || sh?.contains(a)) return null;
+      const r = a.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      // a stop under the sheet, or one the browser could not bring into sight (its middle off the screen)
+      const hit = x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight ? document.elementFromPoint(x, y) : null;
+      return !hit || sh?.contains(hit) ? (a.getAttribute("aria-label") || a.textContent || a.tagName).trim().replace(/\s+/g, " ").slice(0, 30) : null;
+    });
+    if (at && !covered.includes(at)) covered.push(at);
+  }
+  return covered;
+}
+/** The page's live regions (where it says what happened) that a screen reader can no longer hear because they are inert. */
+const silencedRegions = (page) =>
+  page.evaluate(() => Array.from(document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')).filter((el) => el.closest("[inert]")).length);
+
 /**
  * Focus and Escape, as a keyboard and a screen reader meet them: each sheet and question takes focus when it comes and
  * gives it back when it goes, and each Escape closes the one thing on top.
@@ -2501,7 +2525,7 @@ async function keyboardWay({ ctx, page, sid, tag }) {
   });
 
   if (page.__phone) {
-    await check(`keys ${tag}: a thing's sheet opened from the List view takes focus, Tab never lands on what it covers, and Escape gives focus back to Edit`, page, async () => {
+    await check(`keys ${tag}: a thing's sheet opened from the List view takes focus, neither Tab nor Shift+Tab lands on what it covers, its live regions still speak, and Escape gives focus back to Edit`, page, async () => {
       await fresh(page, sid);
       await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
       const edit = page.getByRole("button", { name: /^Edit / }).first();
@@ -2513,24 +2537,97 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       await sheet.waitFor({ timeout: WAIT });
       await painted(page);
       must(await sheet.evaluate((el) => el.contains(document.activeElement)), `the sheet opened and focus stayed on "${await focusName(page)}"`);
-      const covered = [];
-      for (let i = 0; i < 8; i++) {
-        await page.keyboard.press("Tab");
-        const at = await page.evaluate(() => {
-          const a = document.activeElement;
-          const sh = document.querySelector('section[role="region"].fixed');
-          if (!a || a === document.body || sh?.contains(a)) return null;
-          const r = a.getBoundingClientRect();
-          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return hit && sh?.contains(hit) ? (a.getAttribute("aria-label") || a.textContent || a.tagName).trim().slice(0, 30) : null;
-        });
-        if (at) covered.push(at);
-      }
-      must(!covered.length, `with the sheet open, Tab landed on things the sheet covers: ${covered.join("; ")}`);
+      const ahead = await coveredWalk(page, "Tab", 40);
+      await sheet.locator("h2").focus();
+      const back = await coveredWalk(page, "Shift+Tab", 40);
+      must(!ahead.length && !back.length, `with the sheet open, the keyboard landed on things the sheet covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+      const silenced = await silencedRegions(page);
+      must(!silenced, `with the sheet open, ${silenced} of the page's live regions are inert, so what is done from the sheet is not said`);
+      await sheet.locator("h2").focus();
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden", timeout: WAIT });
-      const back = await focusName(page);
-      must(back === editName, `after Escape, focus is on "${back}", not on "${editName}"`);
+      const backTo = await focusName(page);
+      must(backTo === editName, `after Escape, focus is on "${backTo}", not on "${editName}"`);
+    });
+  }
+
+  if (page.__phone) {
+    // a thing's half sheet, opened on the map: the map and the tabs stay above it; what it covers is out of the keyboard's way
+    const halfSheet = async () => {
+      await fresh(page, sid);
+      const it = (await itemsOf(ctx, sid)).find((i) => i.at && !i.row && !i.area);
+      await tapAt(page, it.at);
+      const sheet = detailSheet(page);
+      await sheet.waitFor({ timeout: WAIT });
+      // the sheet opens at the height it last had: half, here
+      const lower = sheet.getByRole("button", { name: "Show the map again", exact: true });
+      if (await lower.count()) await press(page, lower);
+      await sheet.getByRole("button", { name: "Show more of the details", exact: true }).waitFor({ timeout: WAIT });
+      await painted(page);
+      return sheet;
+    };
+    await check(`keys ${tag}: a thing's half sheet keeps the keyboard off what it covers both ways, its live regions still speak, and its height toggle keeps focus`, page, async () => {
+      const sheet = await halfSheet();
+      await sheet.locator("h2").focus();
+      const ahead = await coveredWalk(page, "Tab", 40);
+      await sheet.locator("h2").focus();
+      const back = await coveredWalk(page, "Shift+Tab", 40);
+      must(!ahead.length && !back.length, `with the half sheet open, the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+      const silenced = await silencedRegions(page);
+      must(!silenced, `with the half sheet open, ${silenced} of the page's live regions are inert`);
+      const grow = sheet.getByRole("button", { name: "Show more of the details", exact: true });
+      await grow.focus();
+      await page.keyboard.press("Enter");
+      await sheet.getByRole("button", { name: "Show the map again", exact: true }).waitFor({ timeout: WAIT });
+      await painted(page);
+      const on = await focusName(page);
+      must(on === "Show the map again", `after the sheet grew, focus is on "${on}", not on its toggle`);
+      // back to half, as the sheet keeps its height for the next one
+      await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
+      await closeDetails(page);
+    });
+
+    await check(`keys ${tag}: Start this design over with a thing's half sheet open brings its question into sight, not under the sheet`, page, async () => {
+      await halfSheet();
+      await press(page, page.getByRole("button", { name: MORE, exact: true }).first());
+      await press(page, page.getByRole("button", { name: "Start this design over", exact: true }).first());
+      const keep = page.getByRole("button", { name: "Keep the design", exact: true }).first();
+      await keep.waitFor({ timeout: WAIT });
+      await painted(page);
+      const seen = await tappableAtMiddle(keep);
+      must(seen.ok, `the question came, and Keep the design is out of sight: ${seen.why}`);
+      await press(page, keep);
+    });
+
+    await check(`full ${tag}: with a thing's details open, Escape from the layer's own buttons (Close full screen) closes the details first`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+        const sheet = detailSheet(page);
+        await page.getByRole("button", { name: "Close full screen map", exact: true }).focus();
+        await page.keyboard.press("Escape");
+        await painted(page);
+        const left = { sheet: await sheet.isVisible(), full: (await slot(page).count()) === 1 };
+        must(!left.sheet && left.full, `Escape on Close full screen left the details ${left.sheet ? "open" : "closed"} and full screen ${left.full ? "open" : "closed"}`);
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`full ${tag}: a sheet open before full screen and closed in it leaves the page behind full screen out of reach`, page, async () => {
+      try {
+        await halfSheet();
+        await openFull(page);
+        await press(page, detailSheet(page).getByRole("button", { name: "Close", exact: true }));
+        await detailSheet(page).waitFor({ state: "hidden", timeout: WAIT });
+        const open = await page.evaluate(() => ["footer", ".skip-to-content"].filter((q) => { const el = document.querySelector(q); return el && !el.closest("[inert]"); }));
+        must(!open.length, `with full screen open, ${open.join(" and ")} behind it can be reached again`);
+      } finally {
+        await closeFull(page).catch(() => {});
+      }
     });
   }
 
