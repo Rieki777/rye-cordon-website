@@ -125,7 +125,7 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
           <span id="land-sum" className="min-w-0 text-[15px] text-[var(--wr-soft)]">
             {summary}
           </span>
-          <ChevronDown aria-hidden className={`h-5 w-5 flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown aria-hidden className={`mr-1.5 h-5 w-5 flex-none transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
         </button>
       )}
       {differs && before ? (

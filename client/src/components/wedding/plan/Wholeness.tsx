@@ -38,6 +38,8 @@ function Dial({ g }: { g: Gauge }) {
   );
 }
 
+// lane 4 (QA4-04): the arrow turns at the button's right edge, and a 20 px arrow half turned is 28 px across: it keeps 6 px
+// of room so it never sticks out of the button as it turns, and does not turn at all for those who ask for less motion
 function Fold({ id, open, onToggle, title, line }: { id: string; open: boolean; onToggle: () => void; title: string; line?: string }) {
   return (
     <h2 className="m-0 font-normal">
@@ -51,7 +53,7 @@ function Fold({ id, open, onToggle, title, line }: { id: string; open: boolean; 
             </span>
           ) : null}
         </span>
-        <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden size={20} className={`mr-1.5 flex-none transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </button>
     </h2>
   );

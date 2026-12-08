@@ -40,7 +40,7 @@ function Fold({ title, line, open, onToggle, children, tone = "plain" }: { title
             <span className="wr-eyebrow block">{title}</span>
             {line && !open ? <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]"><span className="sr-only">: </span>{line}</span> : null}
           </span>
-          <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown aria-hidden size={20} className={`mr-1.5 flex-none transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
         </button>
       </h3>
       {open ? (
@@ -325,7 +325,7 @@ export default function SunPanel({ plan, onMarks, show, defaultOpen = false, def
             <span className="wr-eyebrow block">Sun, wind and water</span>
             <span className="block text-[15px] font-normal text-[var(--wr-soft)] [font-family:var(--wr-serif)]"><span className="sr-only">: </span>Where the sun goes, the wind, and how the land lies</span>
           </span>
-          <ChevronDown aria-hidden size={20} className={`flex-none transition-transform ${open ? "rotate-180" : ""}`} />
+          <ChevronDown aria-hidden size={20} className={`mr-1.5 flex-none transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
         </button>
       </h2>
       {open ? (
