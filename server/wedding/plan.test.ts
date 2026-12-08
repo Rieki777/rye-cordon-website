@@ -2973,7 +2973,7 @@ describe("nothing is a gift in a land design with no planting day", () => {
 /* ---------------- the design stage, pass 2: pinned map, halo, placing, Done, sprite tiles ---------------- */
 
 import { doneMeans, tapOnItemPlaces } from "../../client/src/components/wedding/plan/helpers";
-import { halfTop, sheetTop } from "../../client/src/components/wedding/plan/DetailSheet";
+import { fullSheetTop, halfTop, sheetTop } from "../../client/src/components/wedding/plan/DetailSheet";
 import { moreBelow } from "../../client/src/components/wedding/plan/Rail";
 import { EDITOR_MAP_CSS, FOCUS_GOLD, HALO_FILL, HALO_STROKE, haloPad } from "../../client/src/components/wedding/plan/Halo";
 import { spriteFor, thumbStyle } from "../../client/src/components/wedding/map/thumb";
@@ -3026,6 +3026,15 @@ describe("the phone's half sheet", () => {
     expect(sheetTop(453, 664, 420)).toBe(453);
     // a tab bar lower still leaves the sheet its room
     expect(halfTop(560, 664)).toBe(484);
+  });
+  it("in the map's full screen starts under the layer's tabs, where More is, even when they sit low (review of PR 78's CI)", () => {
+    // 390 by 664, placing: the line with Done is three lines tall and the tabs end at 549; the page's rule (484) would cover More
+    expect(fullSheetTop(549, 664, 380)).toBe(549);
+    // the tabs higher than the map's foot: the sheet starts under the map
+    expect(fullSheetTop(300, 664, 380)).toBe(380);
+    // tabs lower still: the sheet keeps 72 px, its title and Close, and opens taller with its own button
+    expect(fullSheetTop(600, 664, 380)).toBe(592);
+    expect(fullSheetTop(455, 664)).toBe(455);
   });
 });
 

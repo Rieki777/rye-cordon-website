@@ -18,7 +18,7 @@
  */
 
 import { mkdirSync, writeFileSync } from "fs";
-import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf } from "./e2e-kit.mjs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, detailSheet, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -743,7 +743,8 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       let side = null;
       let room = null;
       const tried = [];
-      for (let s = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02); reachOf(s) >= 2; s -= 0.5) {
+      const first = Math.max(8, Math.max(v0.plan.land.widthM, v0.plan.land.depthM) * 0.02);
+      for (let s = first; reachOf(s) >= 2; s -= 0.5) {
         tried.push(s);
         const r = await roomiest(page, v0.plan, { strip: { w: s + 2 * margin, h: s + 2 * margin } }).catch((e) => {
           if (e instanceof NoCase) return null;
@@ -757,6 +758,8 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       }
       // a layout with no such room cannot hold this case: said and counted, not passed and not failed
       if (!room) {
+        // at a zoom this low (under about 5 px per meter) the fingertip's 10 px alone is more than the first size can spare, so no size was tried at all
+        if (!tried.length) throw new NoCase(`at ${pxm0.toFixed(1)} px per meter the fingertip's 10 px is ${(10 / pxm0).toFixed(1)} m, so no area of ${first.toFixed(1)} m or less leaves the finger 2 m from its middle on its own footprint`);
         // for the words only: the largest square this layout does have clear, so a reader can see how near it came
         let has = null;
         for (let s = tried[tried.length - 1] - 0.5; s >= 2 && !has; s -= 0.5) {
@@ -1675,7 +1678,9 @@ async function openFull(page) {
   }
   await slot(page).getByRole("group", { name: "Tools", exact: true }).waitFor({ timeout: WAIT });
 }
+/** Close full screen with its own button; when it is already closed (a check that closed it itself, then its finally), nothing is waited for. */
 async function closeFull(page) {
+  if (!(await slot(page).count())) return;
   await press(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
   await slot(page).waitFor({ state: "detached", timeout: WAIT });
 }
@@ -1761,7 +1766,7 @@ async function inSightInLayer(loc) {
   });
 }
 /** Pick a fruit tree in the layer and plant it at a bare spot; returns what was stored. */
-async function fruitInFull(page, ctx, sid, before, land) {
+async function fruitInFull(page, ctx, sid, before, land, { keepSheet = false } = {}) {
   const s = slot(page);
   if (page.__phone) {
     await press(page, s.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
@@ -1771,10 +1776,31 @@ async function fruitInFull(page, ctx, sid, before, land) {
   const [a] = await spotFull(page, land);
   await tapFull(page, a);
   const [it] = await newItems(ctx, sid, before, 1, "a fruit tree placed in full screen");
-  if (page.__phone) await closeDetails(page).catch(() => {});
+  // on a phone the tree placed is selected and its details sheet opens over the layer; on a slow machine it opens after the
+  // tree is stored, so wait for it before closing it, or it opens after and stays (CI on PR 78)
+  if (page.__phone) {
+    await detailSheet(page).waitFor({ timeout: WAIT });
+    if (!keepSheet) await closeDetails(page);
+  }
   return it;
 }
 const MORE = "More choices: undo, start over";
+/** More's own panel, found by the button's aria-controls wherever it is drawn (in the layer, or over it on a phone). */
+async function moreMenu(page) {
+  const id = await slot(page).getByRole("button", { name: MORE, exact: true }).getAttribute("aria-controls");
+  return page.locator(`[id="${id}"]`);
+}
+/** Whether a thing's middle is that thing as a finger finds it: on the screen, and nothing over it. */
+async function tappableAtMiddle(loc) {
+  return loc.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    const ok = x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight && !!hit && (hit === el || el.contains(hit));
+    return { ok, why: `its middle at ${Math.round(x)},${Math.round(y)}; at its middle: ${hit ? hit.tagName.toLowerCase() + (hit.textContent ? ` "${hit.textContent.trim().slice(0, 30)}"` : "") : "nothing"}` };
+  });
+}
 
 async function fullEditor({ ctx, page, sid, tag, wedding }) {
   const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
@@ -1862,8 +1888,12 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       const made = async (what) => {
         const [it] = await newItems(ctx, sid, known, 1, what);
         known = new Set([...known, it.id]);
-        // on a phone the new thing's sheet rises from under the tabs, over the tools: put it away, as a person does
-        if (page.__phone) await closeDetails(page).catch(() => {});
+        // on a phone the new thing's sheet rises from under the tabs, over the tools: put it away, as a person does. It can
+        // rise a moment after the thing is stored, so wait for it first, or the close finds nothing and the sheet stays
+        if (page.__phone) {
+          await detailSheet(page).waitFor({ timeout: WAIT });
+          await closeDetails(page);
+        }
         return it;
       };
       await toolInFull(page, "A row");
@@ -2055,12 +2085,57 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       const more = s.getByRole("button", { name: MORE, exact: true });
       must((await more.count()) === 1, `More is in the full screen layer ${await more.count()} times`);
       await press(page, more);
-      const undo = s.getByRole("button", { name: /^Undo: / }).first();
+      const undo = (await moreMenu(page)).getByRole("button", { name: /^Undo: / }).first();
       await undo.waitFor({ timeout: WAIT });
       const seen = await inSightInLayer(undo);
       must(seen.ok, `More's Undo is out of sight in full screen: ${seen.why}`);
       await press(page, undo);
       await until(async () => !(await itemsOf(ctx, sid)).some((i) => i.id === it.id), WAIT, "More's Undo in full screen to take the fruit tree away");
+    } finally {
+      await closeFull(page).catch(() => {});
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  await check(`full ${tag}: with the details of a thing just placed still open and the line's own Undo gone, More in the layer opens over them and its Undo, tapped at its middle, takes the step back`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      // on a phone the placed thing's details sheet stays open over the lower part of the layer; on a wide screen its
+      // details are in their own tab beside the map
+      const it = await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+      if (page.__phone) must(await detailSheet(page).isVisible(), "the details sheet of the tree just placed is not open");
+      // once the line's own Undo has gone, More is the way back: the moment a person needs it most
+      await until(async () => (await lineUndos(page)) === 0, WAIT, "the line's own Undo to go");
+      await s.evaluate((el) => el.scrollTo({ top: 0 }));
+      const more = s.getByRole("button", { name: MORE, exact: true });
+      // the sheet follows the layer's scroll on the next frame (measured: read at once after the scroll, it still lay over
+      // More), so it is given that, with the screen change's budget; a sheet that stays over More still fails below
+      await until(async () => (await tappableAtMiddle(more)).ok, WAIT, "More to come clear of the details sheet once the layer is scrolled to its top").catch(() => {});
+      const atMore = await tappableAtMiddle(more);
+      must(atMore.ok, `with the details open, More itself cannot be tapped: ${atMore.why}`);
+      await press(page, more);
+      const undo = (await moreMenu(page)).getByRole("button", { name: /^Undo: / }).first();
+      await undo.waitFor({ timeout: WAIT });
+      // every choice in it is in sight, the last one too (it opened under More and ran off the foot of a phone): the menu
+      // stands inside the screen, and each choice inside the menu's own box, so none is cut off by the menu either
+      const off = await (await moreMenu(page)).evaluate((m) => {
+        const b = m.getBoundingClientRect();
+        const out = [];
+        if (b.top < 0 || b.bottom > window.innerHeight) out.push(`the menu from ${Math.round(b.top)} to ${Math.round(b.bottom)} on a screen ${window.innerHeight} px tall`);
+        for (const el of m.querySelectorAll("button, a")) {
+          const r = el.getBoundingClientRect();
+          if (r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) out.push(`"${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30)}" from ${Math.round(r.top)} to ${Math.round(r.bottom)}, outside the menu's ${Math.round(b.top)} to ${Math.round(b.bottom)}`);
+        }
+        return out;
+      });
+      must(!off.length, `with the details open, More's menu is not all in sight: ${off.join("; ")}`);
+      const seen = await tappableAtMiddle(undo);
+      must(seen.ok, `with the details open, More's Undo cannot be tapped: ${seen.why}`);
+      await press(page, undo);
+      await until(async () => !(await itemsOf(ctx, sid)).some((i) => i.id === it.id), WAIT, "More's Undo, with the details open, to take the fruit tree away");
     } finally {
       await closeFull(page).catch(() => {});
       await putBack(ctx, sid, before);
@@ -2074,7 +2149,7 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       await openFull(page);
       const s = slot(page);
       await press(page, s.getByRole("button", { name: MORE, exact: true }));
-      await press(page, s.getByRole("button", { name: "Start this design over", exact: true }));
+      await press(page, (await moreMenu(page)).getByRole("button", { name: "Start this design over", exact: true }));
       const keep = s.getByRole("button", { name: "Keep the design", exact: true });
       await keep.waitFor({ timeout: WAIT }).catch(() => {});
       must((await keep.count()) === 1, "after Start this design over in full screen, no question came in the layer");
@@ -2211,15 +2286,80 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
     }
   });
 
+  await check(`full ${tag}: with nothing to undo yet, More opens with focus on its first choice that can be taken, and once focus moves on into the layer the menu closes, so Escape there closes full screen with no menu left open`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      await press(page, s.getByRole("button", { name: MORE, exact: true }));
+      const menu = await moreMenu(page);
+      await menu.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ timeout: WAIT });
+      const state = await menu.evaluate((m) => {
+        const undo = Array.from(m.querySelectorAll("button")).find((b) => /^(Undo|Nothing to undo yet|Nothing more to undo)/.test((b.getAttribute("aria-label") || b.textContent || "").trim()));
+        const a = document.activeElement;
+        return { undoOff: !!undo?.disabled, inMenu: m.contains(a), on: (a?.getAttribute("aria-label") || a?.textContent || a?.tagName || "").trim().slice(0, 40), onOff: !!(a && a.disabled) };
+      });
+      must(state.undoOff, "a design just opened has something to undo, so this check cannot see a menu whose Undo is off");
+      // on a phone in full screen the menu floats over everything and takes focus; elsewhere it opens in place under More
+      if (page.__phone) must(state.inMenu && !state.onOff, `with Undo off, focus after opening More is on "${state.on}", not on a choice in the menu that can be taken`);
+      // focus moved on into the layer closes the menu, so nothing is left open behind; Escape there then belongs to full
+      // screen, and closing it leaves no menu open on the page
+      await s.getByRole("button", { name: "Select a thing", exact: true }).focus();
+      await menu.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ state: "hidden", timeout: WAIT });
+      must(await s.isVisible(), "moving focus on into the layer closed full screen");
+      await page.keyboard.press("Escape");
+      await slot(page).waitFor({ state: "detached", timeout: WAIT });
+      must(!(await menu.isVisible()), "Escape closed full screen and left More's menu open on the page");
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  await check(`${tag}: More's menu, opened by keyboard, closes once focus moves on to a thing in the map, and Escape there leaves focus on that thing`, page, async () => {
+    await fresh(page, sid);
+    const more = page.getByRole("button", { name: MORE, exact: true }).first();
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.locator(`[id="${await more.getAttribute("aria-controls")}"]`);
+    const startOver = menu.getByRole("button", { name: "Start this design over", exact: true });
+    await startOver.waitFor({ timeout: WAIT });
+    // as Tab would take it on: focus to a thing on the map, with the menu still open behind
+    const spot = mapSvg(page).locator("[data-hit]").first();
+    const hit = await spot.getAttribute("data-hit");
+    await spot.focus();
+    await painted(page);
+    must(!(await startOver.isVisible()), "with focus moved on to a thing in the map, More's menu stays open behind it (a sheet opened next would need two Escapes)");
+    await page.keyboard.press("Escape");
+    await painted(page);
+    const now = await page.evaluate(() => document.activeElement?.getAttribute("data-hit") ?? document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName);
+    must(now === hit, `Escape on a thing in the map moved focus from it to "${now}"`);
+  });
+
+  await check(`${tag}: More's menu opened by a pointer, with focus left nowhere (as Safari leaves a clicked button), closes once focus arrives on a thing in the map`, page, async () => {
+    await fresh(page, sid);
+    const more = page.getByRole("button", { name: MORE, exact: true }).first();
+    await press(page, more);
+    const menu = page.locator(`[id="${await more.getAttribute("aria-controls")}"]`);
+    const startOver = menu.getByRole("button", { name: "Start this design over", exact: true });
+    await startOver.waitFor({ timeout: WAIT });
+    // Safari gives a clicked button no focus: focus is nowhere, so it never was in the menu to leave it
+    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    const spot = mapSvg(page).locator("[data-hit]").first();
+    await spot.focus();
+    await painted(page);
+    must(!(await startOver.isVisible()), "with More opened by a pointer and focus then on a thing in the map, More's menu stays open behind it");
+  });
+
   await check(`full ${tag}: Escape closes More first, then full screen, and focus goes back to the Full screen map button`, page, async () => {
     try {
       await fresh(page, sid);
       await openFull(page);
       const s = slot(page);
       await press(page, s.getByRole("button", { name: MORE, exact: true }));
-      await s.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ timeout: WAIT });
+      const menu = await moreMenu(page);
+      await menu.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ timeout: WAIT });
       await page.keyboard.press("Escape");
-      await s.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ state: "hidden", timeout: WAIT });
+      await menu.getByRole("button", { name: "Start this design over", exact: true }).waitFor({ state: "hidden", timeout: WAIT });
       must(await s.isVisible(), "the first Escape closed full screen, not More");
       await page.keyboard.press("Escape");
       await slot(page).waitFor({ state: "detached", timeout: WAIT });

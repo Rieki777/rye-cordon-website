@@ -59,6 +59,16 @@ export function sheetTop(anchorTop: number, viewH: number, floorBottom?: number)
   const t = halfTop(anchorTop, viewH);
   return floorBottom === undefined ? t : Math.round(Math.max(t, Math.min(floorBottom, viewH - 120)));
 }
+/** The least the sheet keeps at the foot of the screen while the map is full screen: its title and Close. */
+export const FULL_SHEET_ROOM = 72;
+/**
+ * lane 4: the half sheet's top while the map is full screen. The page behind does not scroll then, so tabs that sit low
+ * (the line with Done grown to three lines while placing) cannot be brought up above the sheet as on the page: the sheet
+ * starts under them instead, so More and the tabs can always be tapped, and keeps only room for its title and Close.
+ */
+export function fullSheetTop(anchorBottom: number, viewH: number, floorBottom?: number): number {
+  return Math.round(Math.min(viewH - FULL_SHEET_ROOM, Math.max(anchorBottom, floorBottom ?? 0)));
+}
 
 export default function DetailSheet({ open, title, height, onHeight, onClose, anchor, floor, children }: DetailSheetProps) {
   const [top, setTop] = useState<number | null>(null);
@@ -115,7 +125,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       const a = anchor.current?.getBoundingClientRect();
       const f = floor?.current?.getBoundingClientRect();
       // the half sheet starts under the tabs, so a tab can still be tapped (and the map's zoom buttons stay clear)
-      if (a) setTop(sheetTop(a.bottom, window.innerHeight, f && f.height > 0 ? f.bottom : undefined));
+      const floorAt = f && f.height > 0 ? f.bottom : undefined;
+      if (a) setTop(document.documentElement.hasAttribute("data-wr-map-full") ? fullSheetTop(a.bottom, window.innerHeight, floorAt) : sheetTop(a.bottom, window.innerHeight, floorAt));
     };
     const ask = () => {
       if (!frame) frame = requestAnimationFrame(read);
@@ -126,7 +137,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // (never while a map is full screen: the page behind it stays where it was)
     if (a0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
     read();
-    window.addEventListener("scroll", ask, { passive: true });
+    // capture: the full screen layer's own box scrolls too, and its tabs with it
+    window.addEventListener("scroll", ask, { passive: true, capture: true });
     window.addEventListener("resize", ask);
     // the pinned block above can grow (a question under the map, a tool's line): follow it
     const box = anchor.current?.parentElement;
@@ -135,7 +147,7 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     return () => {
       ro?.disconnect();
       if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", ask);
+      window.removeEventListener("scroll", ask, { capture: true });
       window.removeEventListener("resize", ask);
     };
   }, [open, anchor, floor]);

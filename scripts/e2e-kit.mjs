@@ -73,9 +73,88 @@ let shotN = 0;
 // so each lane carries its own name for the lines it prints
 export const scopes = new AsyncLocalStorage();
 
+/**
+ * Pages that stopped answering (a main thread that never yields: a goto, a screenshot or an evaluate on it only waits out
+ * its timeout), each with the check it stopped in. Every later check on such a page fails at once and says where it
+ * stopped, instead of costing a goto's 30 s and a screenshot's 30 s each (CI on PR 79: one a minute until the job's limit).
+ */
+const stoppedPages = new WeakMap();
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`no answer within ${ms / 1000} s`)), ms))]);
+
+/**
+ * The page's debugger, switched on while the page still answers: a pause reaches a main thread that is in the middle of a
+ * loop, but switching the debugger on waits for that thread, so it is done once, when the page is made.
+ */
+export async function keepPausable(page) {
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Debugger.enable");
+    page.__cdp = cdp;
+  } catch {
+    /* a browser without the DevTools protocol: a stuck page is then said without where */
+  }
+}
+
+/** Whether the page still runs a script within `ms`. */
+async function answers(page, ms = 5000) {
+  try {
+    await within(page.evaluate(() => 1), ms);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the page answers after a failure: a page that is only slow (mid-load on a busy runner) gets a second, longer
+ * chance before it is called stuck, so a page silent for 15 s in all is the only one every later check skips.
+ */
+async function answersAfterFailure(page) {
+  return (await answers(page, 5000)) || (await answers(page, 10000));
+}
+
+/**
+ * Where a page that stopped answering is stuck: its main thread paused through the DevTools protocol (a pause reaches a
+ * script in the middle of a loop), and the top frames said. A frame with no source address is code a check sent with
+ * page.evaluate, Playwright's own code that runs it, or the page's own inline code: the source of the top such frame is
+ * said too, so a loop in a check can be told from a loop in the app.
+ */
+async function whereStuck(page) {
+  const own = page.__cdp ?? null;
+  let cdp = own;
+  try {
+    if (!cdp) {
+      cdp = await within(page.context().newCDPSession(page), 5000);
+      await within(cdp.send("Debugger.enable"), 5000);
+    }
+    const paused = new Promise((yes) => cdp.once("Debugger.paused", yes));
+    await within(cdp.send("Debugger.pause"), 5000);
+    const ev = await within(paused, 5000);
+    const lines = ev.callFrames.slice(0, 8).map((f) => `${f.functionName || "(anonymous)"} at ${f.url || "(no source address)"}:${f.location.lineNumber + 1}:${f.location.columnNumber + 1}`);
+    const sent = ev.callFrames.find((f) => !f.url);
+    if (sent) {
+      const { scriptSource } = await within(cdp.send("Debugger.getScriptSource", { scriptId: sent.location.scriptId }), 5000);
+      lines.push(`the code of its top frame with no source address: ${scriptSource.replace(/\s+/g, " ").slice(0, 600)}`);
+    }
+    await within(cdp.send("Debugger.resume"), 5000).catch(() => {});
+    return lines;
+  } catch (e) {
+    return [`its main thread could not be paused to see where (${String(e?.message ?? e).split("\n")[0]})`];
+  } finally {
+    if (cdp && cdp !== own) cdp.detach().catch(() => {});
+  }
+}
+
 export async function check(name, page, fn) {
   const scope = scopes.getStore() ?? "";
   const started = Date.now();
+  const stoppedIn = page ? stoppedPages.get(page) : undefined;
+  if (stoppedIn !== undefined) {
+    const msg = `not run: this page stopped answering in "${stoppedIn}"`;
+    failed.push({ scope, name, url: "(page stopped)", msg });
+    console.log(`  FAIL  [${scope}] ${name}\n        ${msg}`);
+    return false;
+  }
   try {
     await fn();
     passed++;
@@ -93,12 +172,16 @@ export async function check(name, page, fn) {
     try { url = page ? page.url() : url; } catch { /* page gone */ }
     failed.push({ scope, name, url, msg });
     console.log(`  FAIL  [${scope}] ${name}\n        at ${url}\n        ${msg}`);
-    if (page) {
+    if (page && !page.isClosed() && !(await answersAfterFailure(page))) {
+      // a page that does not answer would take a screenshot's whole timeout and save nothing: say where it is stuck instead
+      stoppedPages.set(page, name);
+      console.log(`        the page stopped answering; where its main thread is:\n          ${(await whereStuck(page)).join("\n          ")}`);
+    } else if (page && !page.isClosed()) {
       try {
         mkdirSync(SHOTS, { recursive: true });
         // no colon in the file name: on Windows it would start an alternate data stream and cut the name short
         const file = `${String(++shotN).padStart(2, "0")}-${scope}-${name}`.replace(/[^A-Za-z0-9_.-]+/g, "-").slice(0, 120);
-        await page.screenshot({ path: `${SHOTS}${file}.png` });
+        await page.screenshot({ path: `${SHOTS}${file}.png`, timeout: 10000 });
       } catch { /* the page may be closed */ }
     }
     return false;
@@ -259,6 +342,7 @@ export async function person(opts, tag) {
   // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
+  await keepPausable(page);
   const errors = [];
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
