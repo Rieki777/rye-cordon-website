@@ -80,6 +80,9 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
   const openerHit = useRef<string | null>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // the height now, for what runs a moment later (a sheet grown just after it opens is not lifted as a half one)
+  const heightNow = useRef(height);
+  heightNow.current = height;
 
   // whether the map is full screen now: the sheet's own rules change when it closes (lane 4, the re-read of PR 84)
   const [full, setFull] = useState(() => typeof document !== "undefined" && document.documentElement.hasAttribute("data-wr-map-full"));
@@ -154,15 +157,21 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // (never while a map is full screen: the page behind it stays where it was)
     const lift = () => {
       const a0 = anchor.current?.getBoundingClientRect();
-      if (a0 && a0.height > 0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
+      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
     };
     lift();
     // and again while the page settles: full screen closing puts the tabs and the page's scroll back over the next moments
     // (lane 4, the re-read of PR 84: the half sheet then lay over the tabs). Only in these first 600 ms after it opens or
-    // full screen ends, so it never fights a person's own scrolling later
+    // full screen ends, and never once the person has moved the page or pressed a key themselves (the third read: a
+    // scroll of their own was undone)
+    let theirs = false;
+    const mine = () => {
+      theirs = true;
+    };
+    for (const t of ["wheel", "touchmove", "keydown"] as const) window.addEventListener(t, mine, { capture: true, passive: true });
     const settles = [50, 150, 300, 600].map((ms) =>
       window.setTimeout(() => {
-        lift();
+        if (!theirs) lift();
         ask();
       }, ms),
     );
@@ -178,6 +187,7 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       ro?.disconnect();
       if (frame) cancelAnimationFrame(frame);
       for (const t of settles) window.clearTimeout(t);
+      for (const t of ["wheel", "touchmove", "keydown"] as const) window.removeEventListener(t, mine, { capture: true });
       window.removeEventListener("scroll", ask, { capture: true });
       window.removeEventListener("resize", ask);
     };
@@ -198,61 +208,64 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
   // is inert all around it), and above a half sheet, never the map and the tabs. Not while the map is full screen, whose
   // layer keeps the page out of reach; when full screen closes with the sheet still open, it takes over. What the page
   // adds later (Undo on the line after Duplicate, a question) is taken in as it comes. Each part holds its own inert, so
-  // neither this nor full screen frees what the other holds. An SVG takes no `inert` in Chromium, so one held whole is
-  // hidden from a screen reader and its stops leave the Tab order instead, until it is freed.
+  // neither this nor full screen frees what the other holds. (Chromium gives an SVG element no `inert`: the walk never has
+  // to hold one whole, as the map sits inside an HTML frame that is held or spared whole.) A rebuild holds and frees only
+  // what changed.
   useEffect(() => {
     if (!open || full) return;
     const sheet = self.current;
     if (!sheet) return;
     const SPARE = "[data-site-bar], dialog, [role=dialog], [role=status], [role=alert], [aria-live]";
     const me = {};
-    let held: Element[] = [];
-    const svgStops: Array<[Element, string | null]> = [];
-    const svgHidden: Array<[Element, string | null]> = [];
+    let held = new Set<Element>();
     const whole = (el: Element) => {
       if (el.matches(SPARE) || /^(STYLE|SCRIPT|LINK|TEMPLATE)$/.test(el.tagName)) return true;
       const tabs = anchor.current;
       const map = floor?.current;
-      return height === "half" && ((!!tabs && el.contains(tabs)) || (!!map && el.contains(map)));
+      return heightNow.current === "half" && ((!!tabs && el.contains(tabs)) || (!!map && el.contains(map)));
     };
-    const holdSvg = (el: Element) => {
-      svgHidden.push([el, el.getAttribute("aria-hidden")]);
-      el.setAttribute("aria-hidden", "true");
-      for (const stop of Array.from(el.querySelectorAll("[tabindex]:not([tabindex='-1']), a[href]"))) {
-        svgStops.push([stop, stop.getAttribute("tabindex")]);
-        stop.setAttribute("tabindex", "-1");
-      }
-    };
-    const hold = (el: Element) => {
+    const want = (el: Element, into: Set<Element>) => {
       if (whole(el)) return;
       if (el.querySelector(SPARE)) {
-        for (const child of Array.from(el.children)) hold(child);
+        for (const child of Array.from(el.children)) want(child, into);
         return;
       }
-      if (el instanceof SVGElement) holdSvg(el);
-      else if (holdInert(el, me)) held.push(el);
-    };
-    const release = () => {
-      for (const el of held) releaseInert(el, me);
-      held = [];
-      for (const [el, was] of svgStops.splice(0)) was === null ? el.removeAttribute("tabindex") : el.setAttribute("tabindex", was);
-      for (const [el, was] of svgHidden.splice(0)) was === null ? el.removeAttribute("aria-hidden") : el.setAttribute("aria-hidden", was);
+      into.add(el);
     };
     const build = () => {
-      release();
+      const next = new Set<Element>();
       for (let el: Element | null = sheet; el && el !== document.body; el = el.parentElement) {
-        for (const sib of Array.from(el.parentElement?.children ?? [])) if (sib !== el) hold(sib);
+        for (const sib of Array.from(el.parentElement?.children ?? [])) if (sib !== el) want(sib, next);
       }
+      for (const el of Array.from(held)) if (!next.has(el)) releaseInert(el, me);
+      const kept = new Set<Element>();
+      for (const el of Array.from(next)) if (held.has(el) || holdInert(el, me)) kept.add(el);
+      held = kept;
+    };
+    const release = () => {
+      for (const el of Array.from(held)) releaseInert(el, me);
+      held = new Set();
     };
     build();
     // focus that comes to something the sheet lies over (the tabs pushed down as the keyboard goes up the page into the
     // map) brings it up above the sheet, so focus is never hidden under it
+    // Only for what moves with the page: never for something fixed over it (the site's menu, a dialog), which a scroll
+    // does not move (the third read: the page ran away by 2,000 px over 8 Tabs through the site's menu), and a scroll
+    // that did not move the thing is taken back
+    const fixedOver = (t: Element) => {
+      if (t.closest("dialog, [role=dialog], [data-site-bar]")) return true;
+      for (let a: Element | null = t; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === "fixed") return true;
+      return false;
+    };
     const reveal = (e: FocusEvent) => {
       const t = e.target instanceof Element ? e.target : null;
-      if (!t || sheet.contains(t) || t === document.body) return;
+      if (!t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
       const r = t.getBoundingClientRect();
       const top = sheet.getBoundingClientRect().top;
-      if (r.height > 0 && r.bottom > top - 4 && r.top < window.innerHeight) window.scrollBy({ top: r.bottom - top + 8, behavior: "auto" });
+      if (!(r.height > 0 && r.bottom > top - 4 && r.top < window.innerHeight)) return;
+      const by = r.bottom - top + 8;
+      window.scrollBy({ top: by, behavior: "auto" });
+      if (Math.abs(t.getBoundingClientRect().top - r.top) < 1) window.scrollBy({ top: -by, behavior: "auto" });
     };
     document.addEventListener("focusin", reveal);
     let frame = 0;
