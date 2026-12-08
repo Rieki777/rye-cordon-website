@@ -18,7 +18,7 @@
  * keep a screenshot of each step.
  */
 
-import { check, goStage, mapSvg, must, openLandPanel, press, tapMap, until, viewOf } from "./e2e-kit.mjs";
+import { FRESH, check, goStage, mapSvg, must, openLandPanel, press, tapMap, until, viewOf } from "./e2e-kit.mjs";
 
 const FENCE_M = 2.6;
 const GATE_M = 0.15;
@@ -242,7 +242,7 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
   };
   /** a partner elsewhere changes the design, as the server takes any step */
   const elsewhere = async (step) => {
-    const r = await other.ctx.request.post(`${new URL(page.url()).origin}/api/w/do`, { headers: { "X-Wedding": other.sid, "Content-Type": "application/json" }, data: step });
+    const r = await other.ctx.request.post(`${new URL(page.url()).origin}/api/w/do`, { headers: { ...FRESH, "X-Wedding": other.sid, "Content-Type": "application/json" }, data: step });
     must(r.ok(), `a change made elsewhere was refused: ${r.status()}`);
   };
   const promised = async () => {

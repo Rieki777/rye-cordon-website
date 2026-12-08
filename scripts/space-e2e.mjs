@@ -40,6 +40,7 @@
  */
 
 import {
+  FRESH,
   noCspRefusal, BASE, beginReady, closeShare, fromMapFit, KNOWN_FIT, keepLink, openShare, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
   refuseLiveWrites,
@@ -679,7 +680,7 @@ async function hectare() {
   const SEE_NOTE = "A line I wrote before anyone was asked in.";
   await check("call a planting day: What your people will see comes first, with a switch per note (Just for me); then five more parts open, and nothing in them says wedding", pg, async () => {
     // a note written before anyone is asked in, for the step to list (sent as the notes sheet sends it)
-    const wrote = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "journal.add", text: SEE_NOTE, private: false }, headers: { "X-Wedding": sid } });
+    const wrote = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "journal.add", text: SEE_NOTE, private: false }, headers: { ...FRESH, "X-Wedding": sid } });
     must(wrote.ok(), `the note could not be written (status ${wrote.status()})`);
     await showTabOf(pg, pg.locator("[data-planting-call]"));
     const card = pg.locator("[data-planting-call]");
@@ -738,7 +739,7 @@ async function hectare() {
   });
   await check("a land note written with no explicit choice is just the writer's: a household's view has no trace of it until the writer shares it", pg, async () => {
     const NOTE = "A note I wrote and made no choice about.";
-    const send = (data) => ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data });
+    const send = (data) => ctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": sid }, data });
     const wrote = await send({ step: "journal.add", text: NOTE });
     must(wrote.ok(), `the note could not be written (status ${wrote.status()})`);
     const mineNow = await until(async () => (await viewOf(ctx, sid)).after.journal.find((j) => j.text === NOTE), 6000, "the note to be kept");
@@ -779,7 +780,7 @@ async function hectare() {
     // the review's smaller point: the Planting day tab goes (the day called off) while it holds the keyboard, and the keyboard lands in Design details
     await pg.keyboard.press("ArrowRight");
     must(await tab.evaluate((el) => el === document.activeElement), "the Planting day tab did not take the keyboard");
-    const send = (on) => ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "plan.plantingDay", on } });
+    const send = (on) => ctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": sid }, data: { step: "plan.plantingDay", on } });
     must((await send(false)).ok(), "the planting day could not be called off");
     try {
       await until(async () => (await rail.getByRole("tablist", { name: /^About / }).count()) === 0, 20000, "the item's tabs to go once the day is called off");
@@ -856,7 +857,7 @@ async function hectare() {
     must(await sheet.getByRole("link", { name: "Open Walk the land", exact: true }).isVisible(), "no way to Walk the land from the switch");
     must(!(await land()).fit, "turning the switch toward on kept a fit that was never tied");
     // a fit tied in Walk the land would be kept by the button under the switch: the step it sends is sent directly, with a known fit
-    const kept = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "land.fit", fit: KNOWN_FIT }, headers: { "X-Wedding": sid } });
+    const kept = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "land.fit", fit: KNOWN_FIT }, headers: { ...FRESH, "X-Wedding": sid } });
     must(kept.ok(), `land.fit answered ${kept.status()}: ${(await kept.text()).slice(0, 120)}`);
     must((await land()).fit?.lat0 === KNOWN_FIT.lat0, "the design does not hold the fit that was sent");
     await closeShare(pg);
@@ -935,7 +936,7 @@ async function hectare() {
     await press(pg, dlg.getByRole("button", { name: "Done", exact: true }));
     const mine = JSON.stringify(await viewOf(ctx, sid));
     must(mine.includes('"remembrance":true') && mine.includes(REMEMBERED), "the designer's own view does not know the remembrance tree and its name");
-    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": hh.sid } })).text();
+    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": hh.sid } })).text();
     for (const secret of [REMEMBERED, "Fennimore", REMEMBERED_WORDS, '"remembrance":true']) must(!theirs.includes(secret), `the household's view carries "${secret}"`);
     const seen = JSON.parse(theirs);
     must(seen.plan.items.find((i) => i.id === tree.id), "the household's view lacks the tree altogether: it should be there as an ordinary tree");
@@ -1106,7 +1107,7 @@ async function hectare() {
     await press(pg, form.getByRole("button", { name: /^Keep a note, just for (me|the two of us)$/ }));
     const pinned = await until(async () => (await viewOf(ctx, sid)).after.journal.find((j) => j.text.includes(COT_NOTE) && j.at), 8000, "the note to be kept with its pin");
     must(pinned.private === true, "the cot's note is not kept private");
-    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": hh.sid } })).text();
+    const theirs = await (await hh.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": hh.sid } })).text();
     must(!theirs.includes(COT_NOTE) && !theirs.includes("Where the cot will stand"), "the household's view carries the cot's note");
     must(JSON.parse(theirs).after.journal.every((j) => !j.at), "a household is sent a pin's place on the map");
     await scan(pg, "hectare the cot's pin");
@@ -1140,7 +1141,7 @@ async function hectare() {
     must(note.private === true, "a note written alone and left as it started is not kept just for me");
     must(landPhoto.id && landPhoto.w > 0, `the photo is ${JSON.stringify(landPhoto)}`);
     must(landPhoto.w <= 1600 && landPhoto.h <= 1600, `the photo is ${landPhoto.w} by ${landPhoto.h}, not made small`);
-    const r = await ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { "X-Wedding": sid } });
+    const r = await ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { ...FRESH, "X-Wedding": sid } });
     must(r.status() === 200 && /^image\//.test(r.headers()["content-type"] ?? ""), `the photo answers ${r.status()}`);
     await press(pg, sheet.getByRole("button", { name: /^Close/ }).first());
     const years = pg.locator("[data-land-year]");
@@ -1182,30 +1183,30 @@ async function hectare() {
   });
   await check("photos are private by note: a household reads a shared note's photo and never a private note's (API)", pg, async () => {
     const jpeg = await makeJpeg(pg, 64, 48, 200);
-    const sent = await ctx.request.post(`${BASE}/api/w/photo?w=64&h=48`, { data: jpeg, headers: { "X-Wedding": sid, "Content-Type": "image/jpeg" } });
+    const sent = await ctx.request.post(`${BASE}/api/w/photo?w=64&h=48`, { data: jpeg, headers: { ...FRESH, "X-Wedding": sid, "Content-Type": "image/jpeg" } });
     must(sent.ok(), `sending a photo answered ${sent.status()}`);
     const { id } = await sent.json();
-    const add = await ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "journal.add", text: "A private picture, for us only.", private: true, photo: { id, w: 64, h: 48 } } });
+    const add = await ctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": sid }, data: { step: "journal.add", text: "A private picture, for us only.", private: true, photo: { id, w: 64, h: 48 } } });
     must(add.ok(), `adding the private note answered ${add.status()}: ${(await add.text()).slice(0, 120)}`);
-    const mine = await ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": sid } });
+    const mine = await ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { ...FRESH, "X-Wedding": sid } });
     must(mine.status() === 200, `the partner cannot read the private photo (${mine.status()})`);
-    const theirs = await hh.ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": hh.sid } });
+    const theirs = await hh.ctx.request.get(`${BASE}/api/w/photo/${id}`, { headers: { ...FRESH, "X-Wedding": hh.sid } });
     must(theirs.status() === 404, `a household reads a private note's photo (${theirs.status()})`);
-    const none = await (await browser.newContext({ bypassCSP: true })).request.get(`${BASE}/api/w/photo/${id}`, { headers: { "X-Wedding": sid } });
+    const none = await (await browser.newContext({ bypassCSP: true })).request.get(`${BASE}/api/w/photo/${id}`, { headers: { ...FRESH, "X-Wedding": sid } });
     must(none.status() >= 400, `no session reads the photo (${none.status()})`);
     const seen = JSON.stringify((await viewOf(hh.ctx, hh.sid)).after);
     must(!seen.includes(id) && !seen.includes("A private picture"), "the household's view carries the private note");
     // a note that is not private shows its photo to a household that can see the note
     const view = await viewOf(hh.ctx, hh.sid);
     const open = view.after.journal.find((j) => j.photo && j.photo.id === landPhoto.id);
-    const r = await hh.ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { "X-Wedding": hh.sid } });
+    const r = await hh.ctx.request.get(`${BASE}/api/w/photo/${landPhoto.id}`, { headers: { ...FRESH, "X-Wedding": hh.sid } });
     must(open ? r.status() === 200 : r.status() === 404, `a ${open ? "visible" : "hidden"} note's photo answers ${r.status()} to the household`);
   });
 
   /* ---- print: the plant list, the cards with names, and the keepsake book with a section ticked and unticked ---- */
   await check("print: the pack of a planting day has no wedding words, names the household, and the keepsake book ticks and unticks a section", pg, async () => {
     // notes written alone are just for me, and a private note stays out of the book: one note for the circle gives the book its journal
-    const shared = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "journal.add", text: "The pear flowered early this year.", private: false }, headers: { "X-Wedding": sid } });
+    const shared = await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "journal.add", text: "The pear flowered early this year.", private: false }, headers: { ...FRESH, "X-Wedding": sid } });
     must(shared.ok(), `a note for the circle could not be written (status ${shared.status()})`);
     await goStage(pg, "print");
     await pg.locator(".wp-part").first().waitFor();
@@ -1261,10 +1262,10 @@ async function hectare() {
     await p.getByRole("heading", { level: 1, name: "Willow Hectare food forest" }).waitFor({ timeout: 15000 });
     must((await lib.ctx.cookies()).length === 0, `a stranger holds cookies: ${(await lib.ctx.cookies()).map((c) => c.name)}`);
     const html = await p.content();
-    const apiRes = await lib.ctx.request.get(`${BASE}/api/space/designs/${pub.id}`);
+    const apiRes = await lib.ctx.request.get(`${BASE}/api/space/designs/${pub.id}`, { headers: FRESH });
     pub.cache = apiRes.headers()["cache-control"] ?? "(none)";
     const api = await apiRes.text();
-    const index = await (await lib.ctx.request.get(`${BASE}/api/space/designs`)).text();
+    const index = await (await lib.ctx.request.get(`${BASE}/api/space/designs`, { headers: FRESH })).text();
     for (const [where, body] of [["the page", html], ["the API answer", api], ["the library's answer", index]]) {
       for (const secret of ["Asha", "Mensah", "Rosa", "Okafor", "Nneka", "quince", "ribbon", "under the cedar", "children of our children", "Wren", "Linnea", "Odalys", "Fennimore", "first pear", "Isolde", "Ottilie", "Bram and", "south window", "lat0", "lon0", "\"fit\""]) must(!body.includes(secret), `"${secret}" is in ${where}`);
     }
@@ -1315,9 +1316,9 @@ async function hectare() {
     await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
     await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
     must(!(await viewOf(ctx, sid)).plan.shared, "the design is still marked shared");
-    const r = await lib.ctx.request.get(`${BASE}/api/space/designs/${pub.id}`);
+    const r = await lib.ctx.request.get(`${BASE}/api/space/designs/${pub.id}`, { headers: FRESH });
     must(r.status() === 404, `the public API still answers ${r.status()}`);
-    const list = await (await lib.ctx.request.get(`${BASE}/api/space/designs`)).text();
+    const list = await (await lib.ctx.request.get(`${BASE}/api/space/designs`, { headers: FRESH })).text();
     must(!list.includes(pub.id), "the library still lists it");
     // a visitor who has never been here finds it gone
     const fresh = await person(DESK, "stranger-fresh");
@@ -1452,7 +1453,7 @@ async function hectare() {
     const tree = view.plan.items.find((i) => i.plantId && (i.role === "layer-plant" || i.role === "orchard" || i.role === "fence-tree")) ?? view.plan.items.find((i) => i.plantId);
     must(tree, "the neighbor's design has no plant to change");
     const NEW = "A changed row of currants";
-    const upd = await neighbor.ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": second.sid }, data: { step: "item.update", id: tree.id, patch: { label: NEW } } });
+    const upd = await neighbor.ctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": second.sid }, data: { step: "item.update", id: tree.id, patch: { label: NEW } } });
     must(upd.ok(), `the change answered ${upd.status()}`);
     const p = neighbor.page;
     await p.reload();
@@ -1469,7 +1470,7 @@ async function hectare() {
   await check("a stranger with no link gets 404 from the settlement's API, and the settlement is not in the library until its keepers list it", pg, async () => {
     outsider = await person(DESK, "settlement-stranger");
     for (const path of [`/api/w/settle/${S.id}`, `/api/w/settle/${S.id}/links`]) {
-      const r = await outsider.ctx.request.get(`${BASE}${path}`);
+      const r = await outsider.ctx.request.get(`${BASE}${path}`, { headers: FRESH });
       must(r.status() === 404, `${path} answered ${r.status()} to someone with no link`);
     }
     await outsider.page.goto(`${BASE}/space/library?tab=settlements`);
@@ -1538,23 +1539,23 @@ async function hectare() {
     noCspRefusal(hh.page, "the household's pages");
   });
   await check("Download everything is a zip: the file starts with PK and is more than a few hundred bytes, a household cannot ask for it, and the Settings button gives a .zip", pg, async () => {
-    const r = await ctx.request.get(`${BASE}/api/w/download`, { headers: { "X-Wedding": sid } });
+    const r = await ctx.request.get(`${BASE}/api/w/download`, { headers: { ...FRESH, "X-Wedding": sid } });
     must(r.ok(), `GET /api/w/download answered ${r.status()}`);
     const body = await r.body();
     must(body.subarray(0, 2).toString("latin1") === "PK", `the download starts with "${body.subarray(0, 4).toString("latin1")}", not PK`);
     must(body.length > 600, `the download is only ${body.length} bytes`);
     must(/zip/i.test(r.headers()["content-type"] ?? "") || /\.zip/i.test(r.headers()["content-disposition"] ?? ""), `the download is typed "${r.headers()["content-type"]}"`);
-    const theirs = await hh.ctx.request.get(`${BASE}/api/w/download`, { headers: { "X-Wedding": hh.sid } });
+    const theirs = await hh.ctx.request.get(`${BASE}/api/w/download`, { headers: { ...FRESH, "X-Wedding": hh.sid } });
     must(theirs.status() >= 400 && theirs.status() < 500, `a household's download answered ${theirs.status()}`);
     await goStage(pg, "settings");
     const [file] = await Promise.all([pg.waitForEvent("download", { timeout: 15000 }), press(pg, pg.getByRole("button", { name: "Download everything", exact: true }))]);
     must(/\.zip$/i.test(file.suggestedFilename()), `the button gives "${file.suggestedFilename()}"`);
   });
   await check("privacy: a private line, a child note, the kin and a private photo are in no household's or elder's view, and no open link opens them", pg, async () => {
-    const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+    const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
     must(links.elder, "a land design has no elder link");
     const elder = await person(DESK, "hectare-elder");
-    const opened = await elder.ctx.request.post(`${BASE}/api/w/open`, { data: { key: links.elder } });
+    const opened = await elder.ctx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key: links.elder } });
     must(opened.ok(), `the elder link answered ${opened.status()}`);
     const esid = (await opened.json()).sid;
     const views = [
@@ -1562,13 +1563,13 @@ async function hectare() {
       ["the elder", await raw(elder.ctx, esid)],
     ];
     // an open guest link, switched on through the API as the settings screen would (a land design does not show that switch)
-    const on = await ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "guestLink.set", on: true } });
+    const on = await ctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": sid }, data: { step: "guestLink.set", on: true } });
     if (on.ok()) {
-      const key = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).guest;
+      const key = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json()).guest;
       if (key) {
         const guest = await browser.newContext({ bypassCSP: true });
         opened_(guest);
-        const o = await guest.request.post(`${BASE}/api/w/open`, { data: { key } });
+        const o = await guest.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key } });
         if (o.ok()) views.push(["a guest", await raw(guest, (await o.json()).sid)]);
       }
     }
@@ -1685,7 +1686,7 @@ async function pot() {
     await press(pg, form.getByRole("button", { name: "Share this design with everyone", exact: true }));
     await pg.getByRole("heading", { name: "Shared with everyone" }).waitFor({ timeout: 10000 });
     const id = (await viewOf(ctx, sid)).plan.shared.id;
-    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`)).text();
+    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`, { headers: FRESH })).text();
     for (const secret of ["balcony visit", "low and gold", "south balcony", "slept", "2026-11-01", "2026-11-08", "Ife"]) must(!body.toLowerCase().includes(secret.toLowerCase()), `"${secret}" is in the public copy`);
     await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
     await pg.getByText("Private again", { exact: true }).waitFor({ timeout: 8000 });
@@ -1877,7 +1878,7 @@ async function yard() {
     await pg.getByRole("heading", { name: "Shared with everyone" }).waitFor({ timeout: 10000 });
     const id = (await viewOf(ctx, sid)).plan.shared?.id;
     must(id, "the design could not be shared with a child named Rose");
-    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`)).text();
+    const body = await (await pg.context().request.get(`${BASE}/api/space/designs/${id}`, { headers: FRESH })).text();
     must(!/Rose['’]s/i.test(body), `the public copy says Rose's: ${body.match(/.{30}Rose['’]s.{20}/i)?.[0]}`);
     must(body.includes("a child"), "the public copy does not say \"a child\" where the child's own thing was named");
     await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
@@ -2000,7 +2001,7 @@ async function rowan() {
     });
     const shared = (await viewOf(ctx, sid)).plan.shared;
     must(shared?.id, "the design holds no shared copy");
-    const r = await ctx.request.get(`${BASE}/api/space/designs/${shared.id}`);
+    const r = await ctx.request.get(`${BASE}/api/space/designs/${shared.id}`, { headers: FRESH });
     must(r.ok(), `the public copy answered ${r.status()}`);
     must(/rowan/i.test(await r.text()), "the public copy has lost its rowans");
     await press(pg, pg.getByRole("button", { name: "Make it private again", exact: true }));
