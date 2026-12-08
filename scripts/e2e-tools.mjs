@@ -2335,6 +2335,21 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
     must(now === hit, `Escape on a thing in the map moved focus from it to "${now}"`);
   });
 
+  await check(`${tag}: More's menu opened by a pointer, with focus left nowhere (as Safari leaves a clicked button), closes once focus arrives on a thing in the map`, page, async () => {
+    await fresh(page, sid);
+    const more = page.getByRole("button", { name: MORE, exact: true }).first();
+    await press(page, more);
+    const menu = page.locator(`[id="${await more.getAttribute("aria-controls")}"]`);
+    const startOver = menu.getByRole("button", { name: "Start this design over", exact: true });
+    await startOver.waitFor({ timeout: WAIT });
+    // Safari gives a clicked button no focus: focus is nowhere, so it never was in the menu to leave it
+    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+    const spot = mapSvg(page).locator("[data-hit]").first();
+    await spot.focus();
+    await painted(page);
+    must(!(await startOver.isVisible()), "with More opened by a pointer and focus then on a thing in the map, More's menu stays open behind it");
+  });
+
   await check(`full ${tag}: Escape closes More first, then full screen, and focus goes back to the Full screen map button`, page, async () => {
     try {
       await fresh(page, sid);

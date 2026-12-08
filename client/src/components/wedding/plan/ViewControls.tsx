@@ -142,9 +142,10 @@ export default function ViewControls(p: ViewControlsProps) {
  * Floating, it takes focus when it opens (on its first choice that can be taken), and Tab past either end of it closes it
  * and gives focus back to the button. It opens under its button, or above it when the screen has more room there, and is
  * never taller than that room.
- * Any panel closes once focus moves on to something outside it and its button (a thing on the map, a sheet that opens), so
- * no panel is left open behind what a person is now in. Escape closes it while focus is in it, on its button or nowhere
- * (a tap may leave focus nowhere), before anything under it (a sheet, the map's full screen) closes on the same press.
+ * Any panel closes once focus arrives on something outside it and its button (a thing on the map, a sheet that opens),
+ * whether or not focus was ever in it, so no panel is left open behind what a person is now in. Escape closes it while
+ * focus is in it, on its button or nowhere (a tap may leave focus nowhere), before anything under it (a sheet, the map's
+ * full screen) closes on the same press.
  */
 export function Popover({ label, ariaLabel, children, align = "end", up = false, icon = true, className, float = false }: { label: string; ariaLabel?: string; children: React.ReactNode; align?: "start" | "end"; up?: boolean; icon?: boolean; className?: string; float?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -176,10 +177,19 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       e.stopPropagation();
       shutRef.current();
     };
+    // focus arriving anywhere outside the panel and its button closes it, whether or not focus was ever in it (a button
+    // clicked in Safari never takes focus, so a menu opened by a pointer and left by the keyboard has none to lose)
+    const moved = (e: FocusEvent) => {
+      const t = e.target as Node | null;
+      if (!t || t === document.body || box.current?.contains(t) || panel.current?.contains(t)) return;
+      setOpen(false);
+    };
     document.addEventListener("pointerdown", away);
+    document.addEventListener("focusin", moved);
     window.addEventListener("keydown", esc, true);
     return () => {
       document.removeEventListener("pointerdown", away);
+      document.removeEventListener("focusin", moved);
       window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
@@ -244,13 +254,6 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
     <div
       ref={box}
       className={`relative ${align === "end" ? "ml-auto" : ""} ${className ?? ""}`}
-      // focus moved on to something outside the panel and its button: the panel closes (a press inside it that gives focus
-      // to nothing, or a tap elsewhere, is left to the tap's own rule)
-      onBlur={(e) => {
-        const to = e.relatedTarget as Node | null;
-        if (!open || !to || box.current?.contains(to) || panel.current?.contains(to)) return;
-        setOpen(false);
-      }}
     >
       <Button ref={btn} variant="quiet" className="!min-h-11 whitespace-nowrap" aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         {icon ? <Layers aria-hidden size={16} /> : null}
