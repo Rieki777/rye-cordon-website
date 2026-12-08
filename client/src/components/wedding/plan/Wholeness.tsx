@@ -38,7 +38,7 @@ function Dial({ g }: { g: Gauge }) {
   );
 }
 
-// lane 4 (QA4-04): the arrow turns at the button's right edge, and a 20 px arrow half turned is 28 px across: it keeps 6 px
+// lane 4 (QA4-04): the arrow turns at the button's right edge, and a 20 px arrow half turned is about 28.3 px across: it keeps 6 px
 // of room so it never sticks out of the button as it turns, and does not turn at all for those who ask for less motion
 function Fold({ id, open, onToggle, title, line }: { id: string; open: boolean; onToggle: () => void; title: string; line?: string }) {
   return (

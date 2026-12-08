@@ -417,9 +417,11 @@ async function hectare() {
 
   /* ---- how whole is it, and the order to design in ---- */
   const whole = () => pg.locator('section[aria-label="How whole is it?"]');
-  // QA4-04: on CI the clipping check once found this fold's button 2 px wider than its box. It was the arrow, caught as it
-  // turned: a 20 px arrow half turned is 28 px across, at the button's right edge. Every frame of opening and closing is looked at
-  await check("How whole is it?'s fold keeps its turning arrow inside its button, opening and closing", pg, async () => {
+  // QA4-04: on CI the clipping check once found this fold's button 2 px wider than its box (4 px measured here). It was the
+  // arrow, caught as it turned: a 20 px arrow half turned is about 28.3 px across, at the button's right edge. Every frame of
+  // opening and closing is looked at, with motion on (the tests ask for reduced motion, under which the arrow does not turn
+  // at all, and the room kept for it would go untested)
+  await check("How whole is it?'s fold keeps its turning arrow inside its button, opening and closing, with motion on", pg, async () => {
     await unfold(pg, /^How whole is it\?/);
     const btn = pg.getByRole("button", { name: /^How whole is it\?/ }).first();
     const widest = () =>
@@ -436,11 +438,16 @@ async function hectare() {
             requestAnimationFrame(look);
           }),
       );
-    for (const way of ["closing", "opening"]) {
-      const seen = widest();
-      await press(pg, btn);
-      const over = await seen;
-      must(over <= 1, `${way}, the fold's button was ${over} px wider than its box at one frame (its arrow, turning, stuck out)`);
+    await pg.emulateMedia({ reducedMotion: "no-preference" });
+    try {
+      for (const way of ["closing", "opening"]) {
+        const seen = widest();
+        await press(pg, btn);
+        const over = await seen;
+        must(over <= 1, `${way}, with motion on, the fold's button was ${over} px wider than its box at one frame (its arrow, turning, stuck out)`);
+      }
+    } finally {
+      await pg.emulateMedia({ reducedMotion: "reduce" });
     }
   });
   await check("How whole is it? opens to its gauges, each with a small next step, and a next step works", pg, async () => {
