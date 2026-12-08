@@ -666,7 +666,9 @@ export type SkipBox = { x: number; y: number; u: number };
 export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { size: number; onSkip: () => void; origin?: Point; onShown?: (box: SkipBox | null) => void }) {
   const [el, setEl] = useState<SVGAElement | null>(null);
   const [at, setAt] = useState<{ x: number; y: number; u: number } | null>(null);
-  const place = (a: SVGAElement) => {
+  // `reveal`: on focus and when the screen changes size, a map with no room for the link on the screen is brought into
+  // sight; never on a scroll, which is the person moving the page (PR 89's read: it trapped the page at the map)
+  const place = (a: SVGAElement, reveal = false) => {
     const svg = a.ownerSVGElement;
     const m = svg?.getScreenCTM();
     if (!svg || !m) return;
@@ -677,7 +679,7 @@ export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { s
     const barBottom = bar ? bar.getBoundingClientRect().bottom : 0;
     // no room for it in what the map shows on the screen (a phone turned with the map below the fold): the map is brought
     // into sight first, and the scroll that makes places it again
-    if (Math.min(win.bottom, window.innerHeight) - Math.max(win.top, barBottom) < SKIP_PX.h + 16) view.scrollIntoView({ block: "nearest" });
+    if (reveal && Math.min(win.bottom, window.innerHeight) - Math.max(win.top, barBottom) < SKIP_PX.h + 16) view.scrollIntoView({ block: "nearest" });
     const top = Math.max(win.top, 0, barBottom) + 8;
     const left = Math.max(win.left, 0) + 8;
     const x = Math.max(0, Math.min(left, window.innerWidth - SKIP_PX.w - 8));
@@ -688,12 +690,21 @@ export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { s
   // while it has focus, a screen that turns or changes size, or a page that scrolls, places it again
   useEffect(() => {
     if (!at || !el) return;
-    const again = () => place(el);
-    window.addEventListener("resize", again);
-    window.addEventListener("scroll", again, true);
+    const turned = () => place(el, true);
+    // a scroll places it again once a frame at most, and never moves the page itself
+    let frame = 0;
+    const scrolled = () => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        place(el);
+      });
+    };
+    window.addEventListener("resize", turned);
+    window.addEventListener("scroll", scrolled, true);
     return () => {
-      window.removeEventListener("resize", again);
-      window.removeEventListener("scroll", again, true);
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("resize", turned);
+      window.removeEventListener("scroll", scrolled, true);
     };
   }, [!!at, el]); // eslint-disable-line react-hooks/exhaustive-deps
   // at rest it is drawn at the land's name size (unseen); focused, at its screen size
@@ -707,7 +718,7 @@ export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { s
       className="wr-skip"
       href="#after-the-map"
       aria-label="Skip the map"
-      onFocus={(e) => place(e.currentTarget as unknown as SVGAElement)}
+      onFocus={(e) => place(e.currentTarget as unknown as SVGAElement, true)}
       onBlur={() => setAt(null)}
       onClick={(e) => {
         e.preventDefault();
