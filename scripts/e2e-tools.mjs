@@ -2606,6 +2606,53 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       await closeDetails(page);
     });
 
+    // the site's own menu lies over a sheet and does not move when the page scrolls: walking its links must not move the page
+    await check(`keys ${tag}: with a thing's sheet open, half or full, Tab through the site's menu leaves the page and the sheet where they are`, page, async () => {
+      for (const grow of [false, true]) {
+        const sheet = await halfSheet();
+        if (grow) await press(page, sheet.getByRole("button", { name: "Show more of the details", exact: true }));
+        await page.waitForTimeout(700);
+        const at0 = await page.evaluate(() => ({ y: Math.round(scrollY), top: Math.round(document.querySelector('section[role="region"].fixed').getBoundingClientRect().top) }));
+        await press(page, page.getByRole("button", { name: "Toggle menu", exact: true }));
+        const seen = [];
+        for (let i = 0; i < 8; i++) {
+          await page.keyboard.press("Tab");
+          await painted(page);
+          seen.push(await page.evaluate(() => ({ y: Math.round(scrollY), top: Math.round(document.querySelector('section[role="region"].fixed')?.getBoundingClientRect().top ?? -1) })));
+        }
+        const far = Math.max(...seen.map((v) => Math.abs(v.y - at0.y)));
+        const moved = Math.max(...seen.map((v) => Math.abs(v.top - at0.top)));
+        must(far <= 4 && moved <= 4, `${grow ? "full" : "half"} sheet: Tab through the site's menu moved the page by up to ${far} px and the sheet by up to ${moved} px (page ${at0.y} then ${seen.map((v) => v.y).join(", ")})`);
+        await page.keyboard.press("Escape");
+        if (grow) await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true })).catch(() => {});
+        await closeDetails(page).catch(() => {});
+      }
+    });
+
+    // the sheet lifts the tabs above itself in its first moments, but never against a person's own scroll
+    await check(`keys ${tag}: a scroll made just after a thing's sheet opens stays where the person put it, and a sheet grown at once is not lifted as a half one`, page, async () => {
+      for (const way of ["a scroll", "the sheet grown"]) {
+        await fresh(page, sid);
+        const it = (await itemsOf(ctx, sid)).find((i) => i.at && !i.row && !i.area);
+        await tapAt(page, it.at);
+        const sheet = detailSheet(page);
+        await sheet.waitFor({ timeout: WAIT });
+        if (way === "a scroll") await page.mouse.wheel(0, -300);
+        else {
+          const grow = sheet.getByRole("button", { name: "Show more of the details", exact: true });
+          if (await grow.count()) await press(page, grow);
+        }
+        await painted(page);
+        const y1 = await page.evaluate(() => Math.round(scrollY));
+        await page.waitForTimeout(800);
+        const y2 = await page.evaluate(() => Math.round(scrollY));
+        must(Math.abs(y2 - y1) <= 2, `after ${way} in the sheet's first moments the page moved on its own from ${y1} to ${y2}`);
+        const lower = sheet.getByRole("button", { name: "Show the map again", exact: true });
+        if (await lower.count()) await press(page, lower);
+        await closeDetails(page).catch(() => {});
+      }
+    });
+
     await check(`keys ${tag}: Start this design over with a thing's half sheet open brings its question into sight, not under the sheet`, page, async () => {
       await halfSheet();
       await press(page, page.getByRole("button", { name: MORE, exact: true }).first());
