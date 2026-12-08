@@ -81,6 +81,16 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
   const close = useRef(onClose);
   close.current = onClose;
 
+  // whether the map is full screen now: the sheet's own rules change when it closes (lane 4, the re-read of PR 84)
+  const [full, setFull] = useState(() => typeof document !== "undefined" && document.documentElement.hasAttribute("data-wr-map-full"));
+  useEffect(() => {
+    const html = document.documentElement;
+    const mo = new MutationObserver(() => setFull(html.hasAttribute("data-wr-map-full")));
+    mo.observe(html, { attributes: true, attributeFilter: ["data-wr-map-full"] });
+    setFull(html.hasAttribute("data-wr-map-full"));
+    return () => mo.disconnect();
+  }, []);
+
   // remember what opened the sheet (a map spot, or a list row's Edit button), and what it moves to while open
   useEffect(() => {
     if (!open) return;
@@ -113,7 +123,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       if (t.closest("dialog[open], [role=dialog]")) return;
       // in the map's full screen the sheet lies over the layer: Escape there closes the sheet before full screen (lane 4)
       // anywhere in the layer: its tools, the map's own buttons (Zoom in, Close full screen), what is drawn over it
-      const inLayer = document.documentElement.hasAttribute("data-wr-map-full") && !!t.closest(".wr-frame-full, aside[data-wr-full-slot], [data-wr-over-map]");
+      // (focus on the page itself counts too: a tap can leave it there, and full screen must not close over the sheet)
+      const inLayer = document.documentElement.hasAttribute("data-wr-map-full") && (t === document.body || !!t.closest(".wr-frame-full, aside[data-wr-full-slot], [data-wr-over-map]"));
       if (t === opener.current || t.closest("[data-hit]") || inLayer) {
         e.preventDefault();
         close.current();
@@ -140,9 +151,21 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     };
     // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
     // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
-    const a0 = anchor.current?.getBoundingClientRect();
     // (never while a map is full screen: the page behind it stays where it was)
-    if (a0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
+    const lift = () => {
+      const a0 = anchor.current?.getBoundingClientRect();
+      if (a0 && a0.height > 0 && height === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
+    };
+    lift();
+    // and again while the page settles: full screen closing puts the tabs and the page's scroll back over the next moments
+    // (lane 4, the re-read of PR 84: the half sheet then lay over the tabs). Only in these first 600 ms after it opens or
+    // full screen ends, so it never fights a person's own scrolling later
+    const settles = [50, 150, 300, 600].map((ms) =>
+      window.setTimeout(() => {
+        lift();
+        ask();
+      }, ms),
+    );
     read();
     // capture: the full screen layer's own box scrolls too, and its tabs with it
     window.addEventListener("scroll", ask, { passive: true, capture: true });
@@ -154,10 +177,12 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     return () => {
       ro?.disconnect();
       if (frame) cancelAnimationFrame(frame);
+      for (const t of settles) window.clearTimeout(t);
       window.removeEventListener("scroll", ask, { capture: true });
       window.removeEventListener("resize", ask);
     };
-  }, [open, anchor, floor]);
+    // (again when full screen opens or closes: the tabs move between the layer and the page, so their box is another's)
+  }, [open, anchor, floor, full]);
 
   // lane 4 (QA3-01): the sheet covers what is under it, so the keyboard and a screen reader go into it and not behind it.
   // When it opens, focus moves to its title, unless it came from a spot on the map (the map stays above a half sheet, and
@@ -170,20 +195,33 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
 
   // While it is open, what it covers is inert, both ways from it: everything around it, but never the site's own bar, a
   // dialog, or a live region where the page says what happened (taken apart down to them, so a panel that holds a dialog
-  // is inert all around it), and above a half sheet, never the map and the tabs. Not when it opens in the map's full
-  // screen, whose layer already keeps the page out of reach; each holds its own, so neither frees what the other holds.
+  // is inert all around it), and above a half sheet, never the map and the tabs. Not while the map is full screen, whose
+  // layer keeps the page out of reach; when full screen closes with the sheet still open, it takes over. What the page
+  // adds later (Undo on the line after Duplicate, a question) is taken in as it comes. Each part holds its own inert, so
+  // neither this nor full screen frees what the other holds. An SVG takes no `inert` in Chromium, so one held whole is
+  // hidden from a screen reader and its stops leave the Tab order instead, until it is freed.
   useEffect(() => {
-    if (!open) return;
+    if (!open || full) return;
     const sheet = self.current;
-    if (!sheet || document.documentElement.hasAttribute("data-wr-map-full")) return;
+    if (!sheet) return;
     const SPARE = "[data-site-bar], dialog, [role=dialog], [role=status], [role=alert], [aria-live]";
     const me = {};
-    const held: Element[] = [];
+    let held: Element[] = [];
+    const svgStops: Array<[Element, string | null]> = [];
+    const svgHidden: Array<[Element, string | null]> = [];
     const whole = (el: Element) => {
       if (el.matches(SPARE) || /^(STYLE|SCRIPT|LINK|TEMPLATE)$/.test(el.tagName)) return true;
       const tabs = anchor.current;
       const map = floor?.current;
       return height === "half" && ((!!tabs && el.contains(tabs)) || (!!map && el.contains(map)));
+    };
+    const holdSvg = (el: Element) => {
+      svgHidden.push([el, el.getAttribute("aria-hidden")]);
+      el.setAttribute("aria-hidden", "true");
+      for (const stop of Array.from(el.querySelectorAll("[tabindex]:not([tabindex='-1']), a[href]"))) {
+        svgStops.push([stop, stop.getAttribute("tabindex")]);
+        stop.setAttribute("tabindex", "-1");
+      }
     };
     const hold = (el: Element) => {
       if (whole(el)) return;
@@ -191,15 +229,48 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
         for (const child of Array.from(el.children)) hold(child);
         return;
       }
-      if (holdInert(el, me)) held.push(el);
+      if (el instanceof SVGElement) holdSvg(el);
+      else if (holdInert(el, me)) held.push(el);
     };
-    for (let el: Element | null = sheet; el && el !== document.body; el = el.parentElement) {
-      for (const sib of Array.from(el.parentElement?.children ?? [])) if (sib !== el) hold(sib);
-    }
-    return () => {
+    const release = () => {
       for (const el of held) releaseInert(el, me);
+      held = [];
+      for (const [el, was] of svgStops.splice(0)) was === null ? el.removeAttribute("tabindex") : el.setAttribute("tabindex", was);
+      for (const [el, was] of svgHidden.splice(0)) was === null ? el.removeAttribute("aria-hidden") : el.setAttribute("aria-hidden", was);
     };
-  }, [open, height, anchor, floor]);
+    const build = () => {
+      release();
+      for (let el: Element | null = sheet; el && el !== document.body; el = el.parentElement) {
+        for (const sib of Array.from(el.parentElement?.children ?? [])) if (sib !== el) hold(sib);
+      }
+    };
+    build();
+    // focus that comes to something the sheet lies over (the tabs pushed down as the keyboard goes up the page into the
+    // map) brings it up above the sheet, so focus is never hidden under it
+    const reveal = (e: FocusEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t || sheet.contains(t) || t === document.body) return;
+      const r = t.getBoundingClientRect();
+      const top = sheet.getBoundingClientRect().top;
+      if (r.height > 0 && r.bottom > top - 4 && r.top < window.innerHeight) window.scrollBy({ top: r.bottom - top + 8, behavior: "auto" });
+    };
+    document.addEventListener("focusin", reveal);
+    let frame = 0;
+    const mo = new MutationObserver((records) => {
+      if (records.every((r) => sheet.contains(r.target))) return;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        build();
+      });
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      mo.disconnect();
+      document.removeEventListener("focusin", reveal);
+      if (frame) cancelAnimationFrame(frame);
+      release();
+    };
+  }, [open, full, height, anchor, floor]);
 
   // a new thing starts at the top of its sheet
   useEffect(() => {

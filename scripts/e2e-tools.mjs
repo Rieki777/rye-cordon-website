@@ -2480,6 +2480,25 @@ async function coveredWalk(page, key, n) {
   const covered = [];
   for (let i = 0; i < n; i++) {
     await page.keyboard.press(key);
+    // a stop the browser scrolls into sight moves the page, and the sheet follows the tabs a frame or two later: look at
+    // what a person sees, once the sheet's top has stood still for three frames (2 s at most)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const sh = document.querySelector('section[role="region"].fixed');
+          const end = performance.now() + 2000;
+          let was = null;
+          let still = 0;
+          const look = () => {
+            const top = sh ? Math.round(sh.getBoundingClientRect().top) : 0;
+            still = top === was ? still + 1 : 0;
+            was = top;
+            if (still >= 3 || performance.now() > end) done();
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
     const at = await page.evaluate(() => {
       const a = document.activeElement;
       const sh = document.querySelector('section[role="region"].fixed');
@@ -2634,6 +2653,13 @@ async function keyboardWay({ ctx, page, sid, tag }) {
           await slot(page).waitFor({ state: "detached", timeout: WAIT });
           await painted(page);
           must(await sheet.isVisible(), `full screen closed by ${way} and took the sheet with it, so this order cannot be looked at`);
+          // the page settles back: the tabs come up above the half sheet again, as when it opens on the page
+          const tabsClear = () => page.evaluate(() => {
+            const tabs = document.querySelector('[role="tablist"][aria-label="The design"]');
+            const sh = document.querySelector('section[role="region"].fixed');
+            return !!tabs && !!sh && tabs.getBoundingClientRect().bottom <= sh.getBoundingClientRect().top + 1;
+          });
+          await until(tabsClear, WAIT, `the tabs to come up above the sheet once full screen closed by ${way}`);
           await sheet.locator("h2").focus();
           const ahead = await coveredWalk(page, "Tab", 40);
           await sheet.locator("h2").focus();
