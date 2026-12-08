@@ -2617,6 +2617,78 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       }
     });
 
+    await check(`full ${tag}: a thing's sheet opened in full screen keeps the keyboard off what it covers once full screen closes, by its button, by Back, and after its height changed`, page, async () => {
+      const before = await ids();
+      try {
+        for (const way of ["its button", "Back", "its button, the sheet's height changed in full screen"]) {
+          await fresh(page, sid);
+          await openFull(page);
+          await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+          const sheet = detailSheet(page);
+          if (way.includes("height")) {
+            await press(page, sheet.getByRole("button", { name: "Show more of the details", exact: true }));
+            await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
+          }
+          if (way === "Back") await page.goBack();
+          else await press(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
+          await slot(page).waitFor({ state: "detached", timeout: WAIT });
+          await painted(page);
+          must(await sheet.isVisible(), `full screen closed by ${way} and took the sheet with it, so this order cannot be looked at`);
+          await sheet.locator("h2").focus();
+          const ahead = await coveredWalk(page, "Tab", 40);
+          await sheet.locator("h2").focus();
+          const back = await coveredWalk(page, "Shift+Tab", 40);
+          must(!ahead.length && !back.length, `full screen closed by ${way}, the sheet still open: the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+          await closeDetails(page);
+          await putBack(ctx, sid, before);
+        }
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`keys ${tag}: with a thing's sheet grown to full height, what comes under it after Duplicate (Undo on the line) stays out of the keyboard's way`, page, async () => {
+      const before = await ids();
+      try {
+        const sheet = await halfSheet();
+        await press(page, sheet.getByRole("button", { name: "Show more of the details", exact: true }));
+        await sheet.getByRole("button", { name: "Show the map again", exact: true }).waitFor({ timeout: WAIT });
+        const n0 = (await itemsOf(ctx, sid)).length;
+        await press(page, sheet.getByRole("button", { name: "Duplicate", exact: true }));
+        await until(async () => (await itemsOf(ctx, sid)).length === n0 + 1, WAIT, "the duplicate to be stored");
+        await painted(page);
+        await painted(page);
+        await sheet.locator("h2").focus();
+        const ahead = await coveredWalk(page, "Tab", 40);
+        await sheet.locator("h2").focus();
+        const back = await coveredWalk(page, "Shift+Tab", 40);
+        must(!ahead.length && !back.length, `after Duplicate, the keyboard landed on things the full sheet covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+        await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
+        await closeDetails(page);
+      } finally {
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`full ${tag}: with a thing's details open and focus nowhere, Escape closes the details first`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+        const sheet = detailSheet(page);
+        await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+        await page.keyboard.press("Escape");
+        await painted(page);
+        const left = { sheet: await sheet.isVisible(), full: (await slot(page).count()) === 1 };
+        must(!left.sheet && left.full, `with focus nowhere, Escape left the details ${left.sheet ? "open" : "closed"} and full screen ${left.full ? "open" : "closed"}`);
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+
     await check(`full ${tag}: a sheet open before full screen and closed in it leaves the page behind full screen out of reach`, page, async () => {
       try {
         await halfSheet();
