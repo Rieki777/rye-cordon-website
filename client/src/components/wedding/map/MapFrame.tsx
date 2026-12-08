@@ -103,6 +103,13 @@ export function claimMapFull(root: Pick<Element, "setAttribute" | "removeAttribu
 
 /** How many times a map on this page went full screen: each opening marks its own step in the history (no dice in map code). */
 let fullOpenings = 0;
+/**
+ * lane 4 (QA4-05): the step in the history left by a full screen whose frame went away while still open, for one moment.
+ * The page draws the editor again in another layout when the window crosses the phone width, and the map's full screen
+ * there is a new frame: it takes this step over instead of adding its own, and the old one does not take it back (it used
+ * to, and its Back closed the new full screen). If no frame takes it in that moment, the old one takes it back as before.
+ */
+let leftStep: string | null = null;
 
 /** How far a press may wander and still be a tap, in px. The width of a thumb's slip on glass, and of an unsteady click. */
 export const TAP_SLOP = 10;
@@ -367,9 +374,12 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     window.addEventListener("keydown", onKey);
     // Back closes full screen, the way out a phone offers first: opening adds one step to the history and Back takes it;
     // closing any other way (Close, Escape, the parent) takes that step back too, so none is left behind
-    const mark = `full-${Date.now()}-${++fullOpenings}`;
+    // (a step another frame left a moment ago, still the one the history stands on, is taken over, not added to)
+    const handed = leftStep && (window.history.state as { wrMapFull?: string } | null)?.wrMapFull === leftStep ? leftStep : null;
+    leftStep = null;
+    const mark = handed ?? `full-${Date.now()}-${++fullOpenings}`;
     const ours = () => (window.history.state as { wrMapFull?: string } | null)?.wrMapFull === mark;
-    window.history.pushState({ ...((window.history.state as object | null) ?? {}), wrMapFull: mark }, "");
+    if (!handed) window.history.pushState({ ...((window.history.state as object | null) ?? {}), wrMapFull: mark }, "");
     let popped = false;
     // lane 4: a link followed from inside the layer (Settings, in More) leaves full screen by its own step back first, then
     // goes where it points; followed at once, the step full screen added would stay behind the new page, and Back from
@@ -404,7 +414,15 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("popstate", onPop);
       document.removeEventListener("click", onLink, true);
-      if (!popped && ours()) window.history.back();
+      if (!popped && ours()) {
+        // left for a moment for a frame that opens full screen in this same moment to take over; else taken back
+        leftStep = mark;
+        window.setTimeout(() => {
+          if (leftStep !== mark) return;
+          leftStep = null;
+          if (ours()) window.history.back();
+        }, 0);
+      }
       html.style.overflow = kept.html;
       body.style.overflow = kept.body;
       html.style.overscrollBehavior = kept.over;
