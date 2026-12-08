@@ -650,8 +650,8 @@ export const PrintFurniture = memo(function PrintFurniture({ w, d, u, bar, north
 /** The skip link's size on the screen, in pixels: as tall as any tap target of the app (44), its words 18 px. */
 const SKIP_PX = { h: 44, w: 132, text: 18, pad: 12 };
 
-/** Where the focused skip link's box is drawn: its corner in the map's own units, and the map's units per screen pixel. */
-export type SkipBox = { x: number; y: number; w: number; h: number; text: number; pad: number; line: number };
+/** Where the skip link's box is drawn: its corner in the map's own units, and the map's units per screen pixel. */
+export type SkipBox = { x: number; y: number; u: number };
 
 /**
  * "Skip the map": the first stop in the map for a keyboard, unseen until it has focus.
@@ -670,26 +670,34 @@ export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { s
     const svg = a.ownerSVGElement;
     const m = svg?.getScreenCTM();
     if (!svg || !m) return;
-    const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
+    const view = svg.closest(".wr-frame-view") ?? svg;
+    const win = view.getBoundingClientRect();
     // below the site's own bar (not while the map is full screen, which lies over it), and the whole box on the screen
     const bar = document.documentElement.hasAttribute("data-wr-map-full") ? null : document.querySelector("[data-site-bar], body header.fixed");
-    const top = Math.max(win.top, 0, bar ? bar.getBoundingClientRect().bottom : 0) + 8;
+    const barBottom = bar ? bar.getBoundingClientRect().bottom : 0;
+    // no room for it in what the map shows on the screen (a phone turned with the map below the fold): the map is brought
+    // into sight first, and the scroll that makes places it again
+    if (Math.min(win.bottom, window.innerHeight) - Math.max(win.top, barBottom) < SKIP_PX.h + 16) view.scrollIntoView({ block: "nearest" });
+    const top = Math.max(win.top, 0, barBottom) + 8;
     const left = Math.max(win.left, 0) + 8;
     const x = Math.max(0, Math.min(left, window.innerWidth - SKIP_PX.w - 8));
     const y = Math.max(0, Math.min(top, window.innerHeight - SKIP_PX.h - 8));
     const corner = new DOMPoint(x, y).matrixTransform(m.inverse());
     setAt({ x: corner.x, y: corner.y, u: 1 / Math.hypot(m.a, m.b) });
   };
-  // while it has focus, a screen that turns or changes size places it again
+  // while it has focus, a screen that turns or changes size, or a page that scrolls, places it again
   useEffect(() => {
     if (!at || !el) return;
     const again = () => place(el);
     window.addEventListener("resize", again);
-    return () => window.removeEventListener("resize", again);
+    window.addEventListener("scroll", again, true);
+    return () => {
+      window.removeEventListener("resize", again);
+      window.removeEventListener("scroll", again, true);
+    };
   }, [!!at, el]); // eslint-disable-line react-hooks/exhaustive-deps
-  const box: SkipBox = at
-    ? { x: at.x, y: at.y, w: SKIP_PX.w * at.u, h: SKIP_PX.h * at.u, text: SKIP_PX.text * at.u, pad: SKIP_PX.pad * at.u, line: 1.5 * at.u }
-    : { x: origin.x + size * 0.4, y: origin.y + size * 0.4, w: size * 7.6, h: size * 1.9, text: size, pad: size * 0.55, line: size * 0.1 };
+  // at rest it is drawn at the land's name size (unseen); focused, at its screen size
+  const box: SkipBox = at ?? { x: origin.x + size * 0.4, y: origin.y + size * 0.4, u: (size * 1.9) / SKIP_PX.h };
   useEffect(() => {
     onShown?.(at ? box : null);
   }, [at?.x, at?.y, at?.u]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -712,14 +720,18 @@ export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { s
   );
 }
 
+/**
+ * The link's box and words, drawn in screen pixels and scaled to the map: words set in the map's own tiny units take
+ * Chrome's glyph widths at that tiny size, about 30% wider than at 18 px, and ran past the box (lane 4, PR 86's re-read).
+ */
 function SkipPicture({ box }: { box: SkipBox }) {
   return (
-    <>
-      <rect x={n2(box.x)} y={n2(box.y)} width={n2(box.w)} height={n2(box.h)} rx={n2(box.h * 0.2)} fill={CREAM} stroke={INK} strokeWidth={n2(box.line)} />
-      <text x={n2(box.x + box.pad)} y={n2(box.y + box.h / 2)} dominantBaseline="central" fontFamily="Newsreader, Georgia, serif" fontSize={n2(box.text)} fontWeight={600} fill={INK}>
+    <g transform={`translate(${n2(box.x)} ${n2(box.y)}) scale(${box.u})`}>
+      <rect x={0} y={0} width={SKIP_PX.w} height={SKIP_PX.h} rx={SKIP_PX.h * 0.2} fill={CREAM} stroke={INK} strokeWidth={1.5} />
+      <text x={SKIP_PX.pad} y={SKIP_PX.h / 2} dominantBaseline="central" fontFamily="Newsreader, Georgia, serif" fontSize={SKIP_PX.text} fontWeight={600} fill={INK}>
         Skip the map
       </text>
-    </>
+    </g>
   );
 }
 

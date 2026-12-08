@@ -102,10 +102,12 @@ describe("LandMap drawing", () => {
 describe("LandMap accessibility", () => {
   // lane 4 (QA3-02): the skip link stood at the land's own corner, outside a map that shows only part of the land
   it("draws Skip the map inside what the picture shows, a box or a spot, not at the land's corner", () => {
+    // the box is drawn in screen pixels inside a group that places and scales it: translate(x y) scale(u), then a rect at 0,0
     const rectOf = (html: string) => {
-      const m = html.match(/<a class="wr-skip"[^>]*>\s*<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/);
+      const m = html.match(/<a class="wr-skip"[^>]*>\s*<g transform="translate\(([\d.-]+) ([\d.-]+)\) scale\(([\d.e-]+)\)">\s*<rect x="0" y="0" width="([\d.]+)" height="([\d.]+)"/);
       expect(m, "no skip link drawn").toBeTruthy();
-      return { x: Number(m![1]), y: Number(m![2]), w: Number(m![3]), h: Number(m![4]) };
+      const u = Number(m![3]);
+      return { x: Number(m![1]), y: Number(m![2]), w: Number(m![4]) * u, h: Number(m![5]) * u };
     };
     const box = { x: 40, y: 30, w: 50, h: 40 };
     const r = rectOf(render({ onItem: () => {}, spots, box }));
