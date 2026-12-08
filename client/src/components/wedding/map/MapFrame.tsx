@@ -22,6 +22,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
+import { holdInert, releaseInert } from "@/components/wedding/inert";
 import type { Compass, Point } from "@shared/wedding/types";
 import { MapViewContext, zoomByButton, zoomFocus, zoomStep } from "./view";
 
@@ -340,13 +341,14 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     const release = claimMapFull(html);
     // nothing else on the page can be reached while the map fills the screen: each branch of the page that is not on the way to the map goes inert
     // (what is already inert stays so, and what the page's sheets and live announcements need is left alone)
+    // held through the shared register: a thing's sheet may hold some of these too, and neither frees what the other holds
+    const inertBy = {};
     const inerted: HTMLElement[] = [];
     for (let a: HTMLElement | null = frame.current; a && a !== body && a.parentElement; a = a.parentElement) {
       for (const sib of Array.from(a.parentElement.children)) {
         if (sib === a || !(sib instanceof HTMLElement) || /^(STYLE|SCRIPT|LINK|TEMPLATE)$/.test(sib.tagName)) continue;
-        if (sib.matches(OVER_MAP) || sib.hasAttribute("inert")) continue;
-        sib.setAttribute("inert", "");
-        inerted.push(sib);
+        if (sib.matches(OVER_MAP)) continue;
+        if (holdInert(sib, inertBy)) inerted.push(sib);
       }
     }
     closer.current?.focus({ preventScroll: true });
@@ -387,7 +389,8 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
-      if (!(frame.current?.contains(a) || a.closest("[data-wr-over-map]"))) return;
+      // in the layer, or in what is drawn over it (a thing's details sheet included)
+      if (!(frame.current?.contains(a) || a.closest(OVER_MAP))) return;
       const url = new URL(a.href, window.location.href);
       if (url.origin !== window.location.origin || !ours()) return;
       e.preventDefault();
@@ -406,7 +409,7 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
       body.style.overflow = kept.body;
       html.style.overscrollBehavior = kept.over;
       release();
-      for (const el of inerted) el.removeAttribute("inert");
+      for (const el of inerted) releaseInert(el, inertBy);
       for (const [el, z] of lifted) el.style.zIndex = z;
       window.scrollTo(at.x, at.y);
     };

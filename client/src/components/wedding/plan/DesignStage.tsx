@@ -459,6 +459,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const ask = (from: Element) => {
     const panel = from.closest("[id]");
     askFrom.current = (panel && document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(panel.id)}"]`)) || (from instanceof HTMLElement ? from : null);
+    // a thing's sheet would lie over the question: starting over is about the whole design, so its details close
+    setDetails(false);
     setAsking(true);
   };
   const endAsk = () => {
@@ -468,7 +470,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (back?.isConnected) window.requestAnimationFrame(() => back.focus({ preventScroll: true }));
   };
   useEffect(() => {
-    if (asking) askKeep.current?.focus({ preventScroll: true });
+    const keep = askKeep.current;
+    if (!asking || !keep) return;
+    keep.focus({ preventScroll: true });
+    // brought into sight; in the map's full screen only its layer moves, never the page behind it
+    const y = window.scrollY;
+    keep.scrollIntoView({ block: "center" });
+    if (document.documentElement.hasAttribute("data-wr-map-full")) window.scrollTo(window.scrollX, y);
   }, [asking]);
   const [refusedReset, setRefusedReset] = useState(false);
   const [said, setSaid] = useState("");
@@ -2147,9 +2155,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   );
 
   const startOverAsk = asking ? (
+    // a named group, not a dialog: nothing else is locked while it asks, so it does not promise the trap a dialog would;
+    // focus comes to its safe choice, and a screen reader says the group's name and words with it
     <div
-      role="alertdialog"
-      aria-modal="false"
+      role="group"
       aria-label="Start this design over?"
       aria-describedby="start-over-says"
       onKeyDown={(e) => {
