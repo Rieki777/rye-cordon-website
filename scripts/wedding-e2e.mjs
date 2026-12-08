@@ -39,6 +39,7 @@
  */
 
 import {
+  FRESH,
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, slideOnMap, frameState, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
   viewOf, waitNoText, waitText, pickApple,
@@ -53,7 +54,7 @@ refuseLiveWrites();
 
 async function headers() {
   const { ctx } = await person(DESK, "headers");
-  const get = (p) => ctx.request.get(BASE + p, { maxRedirects: 0 });
+  const get = (p) => ctx.request.get(BASE + p, { headers: FRESH, maxRedirects: 0 });
   await check("GET /w answers noindex and no-referrer", null, async () => {
     const r = await get("/w");
     must(r.status() === 200, `status ${r.status()}`);
@@ -89,11 +90,11 @@ async function headers() {
   // The page no longer lets a person send that early (its Begin button rests for 6 seconds, which createWedding in e2e-kit.mjs and the land begin below both check), so the server's rule is checked by the call.
   const quick = await person(DESK, "headers-bot");
   await check("a new wedding sent within 5 seconds of the form appearing answers kindly but saves nothing", quick.page, async () => {
-    const made = await quick.ctx.request.post(`${BASE}/api/w`, { data: { a: { word: "Goddess" }, b: { word: "God" }, company: "", startedAt: Date.now() - 100 } });
+    const made = await quick.ctx.request.post(`${BASE}/api/w`, { headers: FRESH, data: { a: { word: "Goddess" }, b: { word: "God" }, company: "", startedAt: Date.now() - 100 } });
     must(made.ok(), `the too-quick wedding was answered ${made.status()}, not kindly`);
     const body = await made.json();
     const key = body.links.me.split("#")[1];
-    const r = await quick.ctx.request.post(`${BASE}/api/w/open`, { data: { key } });
+    const r = await quick.ctx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key } });
     must(!r.ok(), `the link of a too-quick wedding opened (status ${r.status()})`);
   });
   await quick.ctx.close();
@@ -423,11 +424,11 @@ async function weddingX() {
     must(!t.includes("@"), "an at sign (an email address?) is on the page");
     must(!/rosa\.lindqvist/i.test(await h2.content()), "the email is in the page source");
     // the whole API view as household two sees it
-    const view = await (await H2.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(h2) } })).text();
+    const view = await (await H2.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sidOf(h2) } })).text();
     must(!/rosa\.lindqvist|@example\.org/i.test(view), "household two's view carries the email");
   });
   await check("claims: the elder's view carries no household names, praise or emails", pe, async () => {
-    const view = await (await E.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(pe) } })).text();
+    const view = await (await E.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sidOf(pe) } })).text();
     must(!/Lindqvist|Marta|walnut|warm bread|rosa\./i.test(view), "the elder's view carries circle data");
   });
 
@@ -450,7 +451,7 @@ async function weddingX() {
       await until(
         async () => {
           // each partner's link has its own session id
-          const v = await (await seatCtx[seat].request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(pg) } })).json();
+          const v = await (await seatCtx[seat].request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sidOf(pg) } })).json();
           const kept = v.plan.couple.seats[seat].vows ?? {};
           return Object.entries(OUR[seat]).every(([p, w]) => kept[p] === w);
         },
@@ -487,7 +488,7 @@ async function weddingX() {
       const shown = await text(pg);
       must(!hit(shown), `${who} /${stage}: the page shows "${hit(shown)}"`);
       for (const p of ["/api/w/me", "/api/w/export", "/api/w/links"]) {
-        const body = await (await c.request.get(`${BASE}${p}`, { headers: { "X-Wedding": sidOf(pg) } })).text();
+        const body = await (await c.request.get(`${BASE}${p}`, { headers: { ...FRESH, "X-Wedding": sidOf(pg) } })).text();
         must(!hit(body), `${who}: ${p} carries "${hit(body)}"`);
       }
     }
@@ -660,13 +661,13 @@ async function weddingX() {
       await open.click();
       await until(() => open.isChecked(), 8000, "the guest link to be on");
     }
-    const links = await (await A.ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+    const links = await (await A.ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
     must(links.guest, "no guest link after switching it on");
     const G = await person(DESK, "X-guest");
-    const opened_ = await G.ctx.request.post(`${BASE}/api/w/open`, { data: { key: links.guest } });
+    const opened_ = await G.ctx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key: links.guest } });
     must(opened_.ok(), `the guest link answered ${opened_.status()}`);
     const gsid = (await opened_.json()).sid;
-    const theirs = async (c, s) => (await c.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": s } })).text();
+    const theirs = async (c, s) => (await c.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": s } })).text();
     const bodies = [
       ["household one", await theirs(H1.ctx, sidOf(h1))],
       ["household two", await theirs(H2.ctx, sidOf(h2))],
@@ -679,7 +680,7 @@ async function weddingX() {
       must(!body.includes('"emails"'), `${who}'s view carries emails`);
     }
     // the other partner sees what is kept for the two of them
-    const theirOwn = await (await B.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sidOf(pb) } })).text();
+    const theirOwn = await (await B.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sidOf(pb) } })).text();
     for (const secret of [MET, KIN_NAME, LINE, CHILD_LINE]) must(theirOwn.includes(secret), `the other partner does not see "${secret}"`);
     // the pages a household and a guest can open say none of it either
     for (const [who, pg] of [["household one", h1], ["the elder", pe]]) {
@@ -693,7 +694,7 @@ async function weddingX() {
   });
 
   await check("a delete that is waiting shows its banner on a stage other than Settings for the other partner, and cancelling takes it away", pb, async () => {
-    const step = (s) => A.ctx.request.post(`${BASE}/api/w/do`, { data: s, headers: { "X-Wedding": sid } });
+    const step = (s) => A.ctx.request.post(`${BASE}/api/w/do`, { data: s, headers: { ...FRESH, "X-Wedding": sid } });
     const ask = await step({ step: "delete.ask" });
     must(ask.ok(), `delete.ask answered ${ask.status()}`);
     try {
@@ -731,7 +732,7 @@ async function weddingX() {
   let G = null;
   const GUEST_NAME = "Ama Openlink";
   await check("an open-link guest chooses a thing, and their own day page shows only that: Where your things go, nobody else's", pa, async () => {
-    const links = await (await A.ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+    const links = await (await A.ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
     must(links.guest, "no guest link: the earlier check switches it on");
     G = await person(DESK, "X-guest-page");
     await G.page.goto(`${BASE}/w#${links.guest}`);
@@ -741,14 +742,14 @@ async function weddingX() {
     const v = await viewOf(G.ctx, guestSid);
     const free = v.plan.items.find((i) => i.gift.open && i.when === "day" && i.at && !i.row && !v.circle.claims.some((c) => c.itemId === i.id));
     must(free, "no open gift is left for the guest to choose");
-    const r = await G.ctx.request.post(`${BASE}/api/w/do`, { data: { step: "claim.add", itemId: free.id, qty: 1, name: GUEST_NAME }, headers: { "X-Wedding": guestSid } });
+    const r = await G.ctx.request.post(`${BASE}/api/w/do`, { data: { step: "claim.add", itemId: free.id, qty: 1, name: GUEST_NAME }, headers: { ...FRESH, "X-Wedding": guestSid } });
     must(r.ok(), `the guest's claim answered ${r.status()}`);
     await goStage(G.page, "day");
     await G.page.getByRole("heading", { name: "Where your things go", level: 1 }).waitFor();
     must((await G.page.locator("[data-where-row]").count()) === 1, `the guest's page lists ${await G.page.locator("[data-where-row]").count()} things, not their one`);
     const shown = await text(G.page);
     must(!/Lindqvist|Rosa|Marta/.test(shown), "the guest's page names a household");
-    const view = await (await G.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": guestSid } })).text();
+    const view = await (await G.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": guestSid } })).text();
     must(!/rosa\.lindqvist|@example\.org/i.test(view), "the guest's view carries a household's email");
   });
   await check("Share locations: the hosts see each person once, with how many things, a page to send and a link to copy, and the choice to let people see their own dot", pa, async () => {
@@ -1022,8 +1023,8 @@ async function weddingY() {
 
   // setup for isolation, through the API: not what these steps test
   const api = (ctx) => ({
-    get: (p, sid) => ctx.request.get(BASE + p, { headers: sid ? { "X-Wedding": sid } : {} }),
-    post: (p, data, sid) => ctx.request.post(BASE + p, { data, headers: sid ? { "X-Wedding": sid } : {} }),
+    get: (p, sid) => ctx.request.get(BASE + p, { headers: { ...FRESH, ...(sid ? { "X-Wedding": sid } : {}) } }),
+    post: (p, data, sid) => ctx.request.post(BASE + p, { data, headers: { ...FRESH, ...(sid ? { "X-Wedding": sid } : {}) } }),
   });
   const ya = api(A.ctx);
   let hhKey = null;
@@ -1045,7 +1046,7 @@ async function weddingY() {
 
 async function isolation(X, Y) {
   const xa = X.A;
-  const x = { get: (p, sid) => xa.ctx.request.get(BASE + p, { headers: { "X-Wedding": sid } }), post: (p, data, sid) => xa.ctx.request.post(BASE + p, { data, headers: { "X-Wedding": sid } }) };
+  const x = { get: (p, sid) => xa.ctx.request.get(BASE + p, { headers: { ...FRESH, "X-Wedding": sid } }), post: (p, data, sid) => xa.ctx.request.post(BASE + p, { data, headers: { ...FRESH, "X-Wedding": sid } }) };
   const ySid = Y.made.sid;
   const xSid = X.sid;
   const yViewBefore = JSON.stringify(await (await Y.ya.get("/api/w/me", ySid)).json());
@@ -1070,13 +1071,13 @@ async function isolation(X, Y) {
     must(after === yViewBefore, "Y's view is different after X's attempts");
   });
   await check("a changing request with no X-Wedding header is refused", xa.page, async () => {
-    const r = await xa.ctx.request.post(`${BASE}/api/w/do`, { data: { step: "item.remove", id: xItem } });
+    const r = await xa.ctx.request.post(`${BASE}/api/w/do`, { headers: FRESH, data: { step: "item.remove", id: xItem } });
     must(r.status() >= 400 && r.status() < 500, `answered ${r.status()}`);
     const still = (await (await x.get("/api/w/me", xSid)).json()).plan.items.some((i) => i.id === xItem);
     must(still, "the item was removed without the header");
   });
   await check("Y's household key opens only Y's household, and does not turn X's session into anything else", xa.page, async () => {
-    const r = await xa.ctx.request.post(`${BASE}/api/w/open`, { data: { key: Y.hhKey } });
+    const r = await xa.ctx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key: Y.hhKey } });
     must(r.ok(), `open answered ${r.status()}`);
     const j = await r.json();
     must(j.sid && j.sid !== xSid, "the key gave X's sid");
@@ -1089,7 +1090,7 @@ async function isolation(X, Y) {
       const q = await x.get(p, xSid);
       must(q.ok(), `X's own ${p} stopped working: ${q.status()}`);
     }
-    const intoX = await xa.ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": j.sid } });
+    const intoX = await xa.ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": j.sid } });
     must(intoX.ok() && !/Asha|Lindqvist/.test(await intoX.text()), "the household session of Y shows X");
   });
   await check("X's item ids and claim ids do nothing in Y (as Y's partner and as Y's household)", Y.A.page, async () => {
@@ -1107,9 +1108,9 @@ async function isolation(X, Y) {
     }
     const guestCtx = await browser.newContext({ bypassCSP: true });
     opened.push(guestCtx);
-    const o = await guestCtx.request.post(`${BASE}/api/w/open`, { data: { key: Y.hhKey } });
+    const o = await guestCtx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key: Y.hhKey } });
     const gs = (await o.json()).sid;
-    const r = await guestCtx.request.post(`${BASE}/api/w/do`, { data: { step: "claim.release", id: xClaim }, headers: { "X-Wedding": gs } });
+    const r = await guestCtx.request.post(`${BASE}/api/w/do`, { data: { step: "claim.release", id: xClaim }, headers: { ...FRESH, "X-Wedding": gs } });
     must(r.status() >= 400 && r.status() < 500, `a Y household releasing X's claim answered ${r.status()}`);
     const after = JSON.stringify(await (await Y.ya.get("/api/w/me", ySid)).json());
     must(before === after, "Y changed");
@@ -1380,7 +1381,7 @@ async function landDesigner(opts, label) {
   /* ---- a land design with no planting day has no circle: its household links open nothing ---- */
   if (!phone) {
     await check("no planting day: a household link and a made-up key open the kind closed page; calling a planting day opens the household link", pg, async () => {
-      const act = (data) => ctx.request.post(`${BASE}/api/w/do`, { data, headers: { "X-Wedding": sid } });
+      const act = (data) => ctx.request.post(`${BASE}/api/w/do`, { data, headers: { ...FRESH, "X-Wedding": sid } });
       const stranger = await person(DESK, "land-household");
       // open a key in a fresh page load (a change of the # alone would not start the page over): it either lands inside a design or stays on a refusal
       const tryLink = async (key) => {
@@ -1399,7 +1400,7 @@ async function landDesigner(opts, label) {
       // call the day, add a household, then call it off: the link made earlier must open nothing
       must((await act({ step: "plan.plantingDay", on: true })).ok(), "the planting day could not be called");
       must((await act({ step: "household.add", name: "The Early family", praise: "We admire the beans you start in March." })).ok(), "a household could not be added once the day was called");
-      const key = Object.values((await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).households ?? {})[0];
+      const key = Object.values((await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json()).households ?? {})[0];
       must(key, "no household link came back");
       const open = await tryLink(key);
       must(open.opened, `the household link did not open once the day was called: ${open.page.slice(0, 160)}`);
@@ -1762,7 +1763,7 @@ async function landDesigner(opts, label) {
       const other = await LAND.phone.promise.catch(() => null);
       must(other, "the phone's land design was not made, so there is no other design's session to try");
       const url = (id) => `${BASE}/api/w/image/${id}`;
-      const mine = await ctx.request.get(url(replaced.id), { headers: { "X-Wedding": sid } });
+      const mine = await ctx.request.get(url(replaced.id), { headers: { ...FRESH, "X-Wedding": sid } });
       must(mine.status() === 200, `the designer's own session gets ${mine.status()}`);
       must(/^image\/(jpeg|png|webp)/.test(mine.headers()["content-type"] ?? ""), `content type ${mine.headers()["content-type"]}`);
       must((mine.headers()["x-content-type-options"] ?? "") === "nosniff", "no nosniff on the picture");
@@ -1770,23 +1771,23 @@ async function landDesigner(opts, label) {
       const noCookie = await browser.newContext({ bypassCSP: true });
       opened.push(noCookie);
       const tries = [
-        ["another design's session", await other.ctx.request.get(url(replaced.id), { headers: { "X-Wedding": other.sid } })],
-        ["another design's session naming this design's id in the header", await other.ctx.request.get(url(replaced.id), { headers: { "X-Wedding": sid } })],
-        ["no session at all", await noCookie.request.get(url(replaced.id))],
-        ["this design's sid without its cookie", await noCookie.request.get(url(replaced.id), { headers: { "X-Wedding": sid } })],
-        ["an old id (the first picture, replaced)", await ctx.request.get(url(img1.id), { headers: { "X-Wedding": sid } })],
-        ["a made-up id", await ctx.request.get(url(replaced.id.slice(0, -1) + (replaced.id.endsWith("a") ? "b" : "a")), { headers: { "X-Wedding": sid } })],
-        ["a nonsense id", await ctx.request.get(url("not-a-picture"), { headers: { "X-Wedding": sid } })],
+        ["another design's session", await other.ctx.request.get(url(replaced.id), { headers: { ...FRESH, "X-Wedding": other.sid } })],
+        ["another design's session naming this design's id in the header", await other.ctx.request.get(url(replaced.id), { headers: { ...FRESH, "X-Wedding": sid } })],
+        ["no session at all", await noCookie.request.get(url(replaced.id), { headers: FRESH })],
+        ["this design's sid without its cookie", await noCookie.request.get(url(replaced.id), { headers: { ...FRESH, "X-Wedding": sid } })],
+        ["an old id (the first picture, replaced)", await ctx.request.get(url(img1.id), { headers: { ...FRESH, "X-Wedding": sid } })],
+        ["a made-up id", await ctx.request.get(url(replaced.id.slice(0, -1) + (replaced.id.endsWith("a") ? "b" : "a")), { headers: { ...FRESH, "X-Wedding": sid } })],
+        ["a nonsense id", await ctx.request.get(url("not-a-picture"), { headers: { ...FRESH, "X-Wedding": sid } })],
       ];
       for (const [what, r] of tries) {
         must(r.status() >= 400 && r.status() < 500, `${what}: answered ${r.status()}`);
         must(!/^image\//.test(r.headers()["content-type"] ?? ""), `${what}: answered with a picture`);
       }
       // the picture is not an open link: the page of this design is not needed, and the id alone opens nothing
-      must((await noCookie.request.get(url(replaced.id))).status() !== 200, "the id alone opens the picture");
+      must((await noCookie.request.get(url(replaced.id), { headers: FRESH })).status() !== 200, "the id alone opens the picture");
     });
     await check("a co-designer who joined through the invitation link sees the picture", pg, async () => {
-      const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+      const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
       must(links.invite, "a land design has no invitation link in its settings");
       const co = await person(DESK, "land-co");
       await co.page.goto(`${BASE}/w#${links.invite}`);
@@ -1794,7 +1795,7 @@ async function landDesigner(opts, label) {
       await ready(co.page);
       const coSid = sidOf(co.page); // each link has its own session id, so a co-designer's is not the first designer's
       must(coSid && coSid !== sid, "the invitation gave the co-designer the first designer's session");
-      const r = await co.ctx.request.get(`${BASE}/api/w/image/${replaced.id}`, { headers: { "X-Wedding": coSid } });
+      const r = await co.ctx.request.get(`${BASE}/api/w/image/${replaced.id}`, { headers: { ...FRESH, "X-Wedding": coSid } });
       must(r.status() === 200 && /^image\//.test(r.headers()["content-type"] ?? ""), `the co-designer gets ${r.status()} for the picture`);
       await until(async () => (await co.page.locator("svg image[href^='blob:']").count()) > 0, 10000, "the picture on the co-designer's map");
       must(co.page.__images.includes(`${replaced.id} 200`), "the co-designer's page never fetched the picture");
@@ -1890,7 +1891,7 @@ async function landDesigner(opts, label) {
   if (phone) {
     await LAND.privacyDone.promise.catch(() => {}); // the desktop's checks need this design's session until they are done
     await check("delete the design from settings: it says it is gone, and the session and the private link stop working", pg, async () => {
-      const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json();
+      const links = await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
       linkKey = links.me;
       must(linkKey, "no private link to try afterward");
       await goStage(pg, "settings");
@@ -1899,9 +1900,9 @@ async function landDesigner(opts, label) {
       await pg.getByRole("heading", { name: /is gone$|^Goodbye/ }).waitFor({ timeout: 8000 }).catch(async () => {
         throw new Error(`no goodbye after deleting. The page says: ${(await mainText(pg)).replace(/\s+/g, " ").slice(-400)} | calls: ${pg.__net.slice(-4).join(" ; ")}`);
       });
-      const open = await ctx.request.post(`${BASE}/api/w/open`, { data: { key: linkKey } });
+      const open = await ctx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key: linkKey } });
       must(!open.ok(), `the private link still opens (status ${open.status()})`);
-      const me = await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } });
+      const me = await ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sid } });
       must(!me.ok(), `the session still works after the delete (status ${me.status()})`);
     });
     // the next poll of the deleted design answers 401: the page should go on saying it is gone, not offer a sign-in link
@@ -1927,14 +1928,14 @@ async function landDesigner(opts, label) {
       must((await mine.count()) === 1, `the list holds ${await mine.count()} entries for Willow Bend`);
       must((await mine.getByRole("link", { name: /^Open Willow Bend/ }).count()) === 1, "the entry has no Open");
       await axeScan(pg, "/space with a design on this device", width);
-      const keyBefore = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { "X-Wedding": sid } })).json()).me;
+      const keyBefore = (await (await ctx.request.get(`${BASE}/api/w/links`, { headers: { ...FRESH, "X-Wedding": sid } })).json()).me;
       must(keyBefore, "no private link to try after forgetting");
       await press(pg, mine.getByRole("button", { name: /^Forget in this browser/ }));
       await waitText(pg, "Forgotten in this browser, and it is signed out of it", 4000);
       must((await sec.locator("[data-device-design]").filter({ hasText: "Willow Bend" }).count()) === 0, "the design is still listed after it was forgotten");
       // this browser is signed out of it (going back in its history no longer opens it); the design itself is untouched: its private link still opens it
-      must(!(await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).ok(), "this browser is still signed in to the design it forgot");
-      const again = await ctx.request.post(`${BASE}/api/w/open`, { data: { key: keyBefore } });
+      must(!(await ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sid } })).ok(), "this browser is still signed in to the design it forgot");
+      const again = await ctx.request.post(`${BASE}/api/w/open`, { headers: FRESH, data: { key: keyBefore } });
       must(again.ok(), `the design's private link no longer opens it after forgetting (status ${again.status()})`);
     });
   }
@@ -2002,7 +2003,7 @@ async function lane5Guild(page, ctx, sid) {
   // setup through the API: a tall tree with no plant chosen yet, as Rye's was. The palette that places it is another lane's.
   const r = await ctx.request.post(`${BASE}/api/w/do`, {
     data: { step: "item.add", item: { role: "layer-plant", layer: 1, label: "a tall tree", at: { x: Math.round(land.widthM * 0.3), y: Math.round(land.depthM * 0.4) }, qty: 1, when: "day", gift: { open: true } } },
-    headers: { "X-Wedding": sid },
+    headers: { ...FRESH, "X-Wedding": sid },
   });
   must(r.ok(), `item.add answered ${r.status()}`);
   const id = (await r.json()).id;

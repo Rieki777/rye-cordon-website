@@ -28,6 +28,7 @@
 import { mkdirSync } from "fs";
 import path from "path";
 import {
+  FRESH,
   BASE, DESK, PHONE, axeScan, check, createWedding, finish, goStage, keepLink, must, noSideways, person, press, ready, refuseLiveWrites, sidOf, until, viewOf, beginReady,
 } from "./e2e-kit.mjs";
 
@@ -302,8 +303,8 @@ async function walkPractice(page, charts, tag, them) {
 /* ================================================== the written reading (lane 6b) */
 
 const api = (ctx, page) => ({
-  post: (url, data) => ctx.request.post(`${BASE}/api/w${url}`, { headers: { "X-Wedding": sidOf(page), "Content-Type": "application/json" }, data }),
-  get: (url) => ctx.request.get(`${BASE}/api/w${url}`, { headers: { "X-Wedding": sidOf(page) } }),
+  post: (url, data) => ctx.request.post(`${BASE}/api/w${url}`, { headers: { ...FRESH, "X-Wedding": sidOf(page), "Content-Type": "application/json" }, data }),
+  get: (url) => ctx.request.get(`${BASE}/api/w${url}`, { headers: { ...FRESH, "X-Wedding": sidOf(page) } }),
 });
 const BIRTH_WORDS = ["1988-04-09", "1991-11-23", "10:15", "21:40", "Denver", "Lisbon", "Boulder", "America/", "Europe/"];
 
@@ -385,7 +386,7 @@ async function walkReading() {
     const shared = await api(A.ctx, pa).post("/share", { title: "A small orchard by the river" });
     must(shared.ok(), `sharing answered ${shared.status()}`);
     const id = (await shared.json()).view.plan.shared.id;
-    const pub = await A.ctx.request.get(`${BASE}/api/space/designs/${id}`);
+    const pub = await A.ctx.request.get(`${BASE}/api/space/designs/${id}`, { headers: FRESH });
     must(pub.ok(), `the public copy answered ${pub.status()}`);
     const body = await pub.text();
     must(!body.includes(para.slice(0, 40)), "the public copy holds the reading");

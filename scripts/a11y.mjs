@@ -21,6 +21,10 @@ import { createRequire } from "module";
 import { readFileSync } from "fs";
 import { checkPainting } from "./painting-check.mjs";
 
+// A new connection for each call this scan makes to the API itself: Node closes a connection left idle 5 s, and a call sent
+// on it just then is reset (ECONNRESET). The same as e2e-kit's FRESH; this scan does not load the kit.
+const FRESH = { Connection: "close" };
+
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const AXE = readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
@@ -145,7 +149,7 @@ async function hectare(width) {
     await scan(page, at("/design, the Today card resting"));
     await card.getByRole("button", { name: "Show it anyway", exact: true }).click();
     await card.locator("[data-today-nudge]").waitFor({ timeout: 5000 });
-    const clock = (await (await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).json()).clock;
+    const clock = (await (await ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sid } })).json()).clock;
     const now = new Date();
     const day = clock && Number.isFinite(clock.offsetMin) ? new Date(now.getTime() + clock.offsetMin * 60000).getUTCDay() : now.getDay();
     await page.goto(`${BASE}/w/${sid}/settings`, { waitUntil: "load", timeout: 60000 });
@@ -199,12 +203,12 @@ async function hectare(width) {
       await scan(hp, at("a household's /day, Where your things go (nothing chosen yet)"));
       // the household then chooses one plant (the partners open it as a gift; the claim is sent as the page sends it)
       const hsid = sidOf(hp);
-      const view = await (await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).json();
+      const view = await (await ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
       const plant = view.plan.items.find((i) => i.plantId && i.at) ?? view.plan.items.find((i) => i.at);
       if (!plant) throw new Error("the hectare has no plant to choose");
-      const opened = await ctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": sid }, data: { step: "item.update", id: plant.id, patch: { gift: { open: true } } } });
+      const opened = await ctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": sid }, data: { step: "item.update", id: plant.id, patch: { gift: { open: true } } } });
       if (!opened.ok()) throw new Error(`the gift could not be opened (status ${opened.status()})`);
-      const took = await hctx.request.post(`${BASE}/api/w/do`, { headers: { "X-Wedding": hsid }, data: { step: "claim.add", itemId: plant.id, qty: 1, name: "The Okoro family" } });
+      const took = await hctx.request.post(`${BASE}/api/w/do`, { headers: { ...FRESH, "X-Wedding": hsid }, data: { step: "claim.add", itemId: plant.id, qty: 1, name: "The Okoro family" } });
       if (!took.ok()) throw new Error(`the household's choice answered ${took.status()}`);
       await hp.reload({ waitUntil: "load" });
       await hp.locator("[data-where-row]").first().waitFor({ timeout: 20000 });
@@ -245,7 +249,7 @@ async function hectare(width) {
     await page.locator("[data-grove-link]").waitFor({ timeout: 20000 });
     await page.waitForTimeout(1000);
     await scan(page, at("/living, the family grove card"));
-    const view = await (await ctx.request.get(`${BASE}/api/w/me`, { headers: { "X-Wedding": sid } })).json();
+    const view = await (await ctx.request.get(`${BASE}/api/w/me`, { headers: { ...FRESH, "X-Wedding": sid } })).json();
     const grove = view.plan.items.find((i) => i.role === "zone" && i.grove);
     if (!grove) throw new Error("the hectare starter has no family grove");
     await page.getByRole("link", { name: "Open the family grove", exact: true }).click();

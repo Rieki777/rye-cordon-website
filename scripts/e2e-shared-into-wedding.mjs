@@ -14,7 +14,7 @@
  */
 
 import { pathToFileURL } from "node:url";
-import { BASE, DESK, PHONE, beginReady, check, createWedding, finish, keepLink, must, person, press, ready, refuseLiveWrites, until, viewOf } from "./e2e-kit.mjs";
+import { FRESH, BASE, DESK, PHONE, beginReady, check, createWedding, finish, keepLink, must, person, press, ready, refuseLiveWrites, until, viewOf } from "./e2e-kit.mjs";
 
 const TITLE = "Orchard to share";
 const deviceList = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("wr-designs") || "[]"));
@@ -37,11 +37,11 @@ async function sharedLand() {
     await press(page, page.getByRole("button", { name: "Or start from the layout in the books", exact: true }));
     await until(async () => (await viewOf(ctx, sid)).plan.items.length > 5, 15000, "the books' layout on the land design");
   }
-  const r = await ctx.request.post(`${BASE}/api/w/share`, { headers: { "X-Wedding": sid }, data: { title: TITLE, picture: false } });
+  const r = await ctx.request.post(`${BASE}/api/w/share`, { headers: { ...FRESH, "X-Wedding": sid }, data: { title: TITLE, picture: false } });
   must(r.ok(), `sharing the land design answered ${r.status()}`);
   const shared = (await viewOf(ctx, sid)).plan.shared;
   must(shared?.id, "the land design holds no shared copy");
-  const pub = await (await ctx.request.get(`${BASE}/api/space/designs/${shared.id}`)).json();
+  const pub = await (await ctx.request.get(`${BASE}/api/space/designs/${shared.id}`, { headers: FRESH })).json();
   return { id: shared.id, items: pub.items.length };
 }
 
