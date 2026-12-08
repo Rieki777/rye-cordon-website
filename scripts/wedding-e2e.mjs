@@ -321,9 +321,20 @@ async function weddingX() {
     must((await h1.content()).indexOf("warm bread") < 0, "the other praise is somewhere in the page source");
   });
   await check("invitations: household one's pages never fetch the design stage's code", h1, async () => {
-    // invitation, then circle, then invitation again: by now the circle and the festivities have been fetched ahead
-    await codeSettled(h1, ["CircleStage", "FestivitiesStage"]);
-    must(!h1.__code.asked.includes("DesignStage"), `household one's page fetched the design stage's code (asked: ${[...new Set(h1.__code.asked)].join(", ")})`);
+    // a page fetches ahead only the stages next to its own, once, at its first idle moment: from the invitation, the circle
+    // (and, before this change, the design stage with it). A page left before that moment fetches nothing ahead (measured
+    // on CI: the circle page was left before it fetched the festivities), and code fetched once comes from the browser's
+    // cache after, unseen. So household one's own link is opened in a new browser, on the invitation alone: the circle's
+    // code can only come from that page's look ahead, and once it has come, and nothing is on the way, everything this
+    // page fetched ahead is in the list
+    const fresh = await person(DESK, "X-h1-fresh");
+    try {
+      await open(fresh.page, links.h1);
+      await until(() => fresh.page.__code.asked.includes("CircleStage") && fresh.page.__code.open.size === 0, 30000, `the invitation page to fetch the circle ahead (asked: ${[...new Set(fresh.page.__code.asked)].join(", ")})`);
+      must(!fresh.page.__code.asked.includes("DesignStage"), `household one's page fetched the design stage's code (asked: ${[...new Set(fresh.page.__code.asked)].join(", ")})`);
+    } finally {
+      await fresh.ctx.close().catch(() => {});
+    }
   });
   await check("invitations: household two sees its own praise and never the other's", h2, async () => {
     await open(h2, links.h2);
