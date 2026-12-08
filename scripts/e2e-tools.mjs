@@ -2371,6 +2371,67 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
   });
 }
 
+
+/* ------------------------------------------------------------ skip the map */
+
+/**
+ * The map's "Skip the map" link, as a keyboard meets it: focused, it is in sight inside what the map shows, as big as a tap
+ * target, and Enter takes focus past the map (lane 4, QA3-02 and QA3-07).
+ */
+async function skipInSight(page, map, where) {
+  const link = map.locator("a.wr-skip");
+  await link.focus();
+  await painted(page);
+  const g = await link.evaluate((a) => {
+    const svg = a.ownerSVGElement;
+    const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
+    const v = { left: Math.max(win.left, 0), top: Math.max(win.top, 0), right: Math.min(win.right, innerWidth), bottom: Math.min(win.bottom, innerHeight) };
+    const r = a.getBoundingClientRect();
+    return { r: [r.left, r.top, r.width, r.height].map(Math.round), v: [v.left, v.top, v.right, v.bottom].map(Math.round), focused: document.activeElement === a };
+  });
+  must(g.focused, `${where}: Skip the map did not take focus`);
+  const [x, y, w, h] = g.r;
+  const [l, t, rr, b] = g.v;
+  must(x >= l - 1 && y >= t - 1 && x + w <= rr + 1 && y + h <= b + 1, `${where}: Skip the map, focused, is at ${x},${y} (${w} by ${h} px), outside what the map shows (${l},${t} to ${rr},${b})`);
+  must(h >= 44 && w >= 24, `${where}: Skip the map, focused, is ${w} by ${h} px, smaller than a tap target`);
+  await page.keyboard.press("Enter");
+  await painted(page);
+  const past = await page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a !== document.body && !a.closest("svg");
+  });
+  must(past, `${where}: Enter on Skip the map left focus on "${await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName)}"`);
+}
+
+async function skipTheMap({ page, sid, tag }) {
+  await check(`skip ${tag}: on the sample household's day, Skip the map is in sight when focused, as big as a tap target, and Enter goes past the map`, page, async () => {
+    try {
+      await page.goto(`${BASE}/games/wedding/sample/day?as=household`);
+      await ready(page);
+      const map = page.locator("svg.wr-map").filter({ has: page.locator("a.wr-skip") }).first();
+      await map.waitFor({ timeout: WAIT });
+      await skipInSight(page, map, "the household's day");
+    } finally {
+      await fresh(page, sid);
+    }
+  });
+
+  await check(`skip ${tag}: on the design's map zoomed in and moved, Skip the map is in sight when focused`, page, async () => {
+    await fresh(page, sid);
+    await mapInSight(page);
+    for (let i = 0; i < 3; i++) await press(page, page.getByRole("button", { name: "Zoom in", exact: true }).first());
+    const view = await page.locator(".wr-frame-view").first().boundingBox();
+    const c = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
+    try {
+      await dragOn(page, c, { x: c.x + view.width / 4, y: c.y + view.height / 4 });
+      await skipInSight(page, mapSvg(page), "the design's map, zoomed in and moved");
+    } finally {
+      // the whole land again, so no later check meets a zoomed map
+      await press(page, page.getByRole("button", { name: "See the whole land", exact: true }).first()).catch(() => {});
+    }
+  });
+}
+
 /* -------------------------------------------------------------------- run */
 
 /**
@@ -2394,6 +2455,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await shapes({ ctx: p.ctx, page: p.page, sid, tag });
       await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+      await skipTheMap({ page: p.page, sid, tag });
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });

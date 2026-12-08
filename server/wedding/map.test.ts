@@ -100,6 +100,25 @@ describe("LandMap drawing", () => {
 });
 
 describe("LandMap accessibility", () => {
+  // lane 4 (QA3-02): the skip link stood at the land's own corner, outside a map that shows only part of the land
+  it("draws Skip the map inside what the picture shows, a box or a spot, not at the land's corner", () => {
+    const rectOf = (html: string) => {
+      const m = html.match(/<a class="wr-skip"[^>]*>\s*<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/);
+      expect(m, "no skip link drawn").toBeTruthy();
+      return { x: Number(m![1]), y: Number(m![2]), w: Number(m![3]), h: Number(m![4]) };
+    };
+    const box = { x: 40, y: 30, w: 50, h: 40 };
+    const r = rectOf(render({ onItem: () => {}, spots, box }));
+    expect(r.x).toBeGreaterThanOrEqual(box.x);
+    expect(r.y).toBeGreaterThanOrEqual(box.y);
+    expect(r.x + r.w).toBeLessThanOrEqual(box.x + box.w);
+    expect(r.y + r.h).toBeLessThanOrEqual(box.y + box.h);
+    const focus = { at: { x: 60, y: 50 }, radiusM: 20 };
+    const f = rectOf(render({ onItem: () => {}, spots, focus }));
+    expect(f.x).toBeGreaterThanOrEqual(40);
+    expect(f.y).toBeGreaterThanOrEqual(30);
+  });
+
   it("is an image with a label when nothing is tappable", () => {
     const html = render({ label: "Our hectare" });
     expect(html).toContain('role="img"');
