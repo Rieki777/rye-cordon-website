@@ -416,6 +416,32 @@ async function hectare() {
 
   /* ---- how whole is it, and the order to design in ---- */
   const whole = () => pg.locator('section[aria-label="How whole is it?"]');
+  // QA4-04: on CI the clipping check once found this fold's button 2 px wider than its box. It was the arrow, caught as it
+  // turned: a 20 px arrow half turned is 28 px across, at the button's right edge. Every frame of opening and closing is looked at
+  await check("How whole is it?'s fold keeps its turning arrow inside its button, opening and closing", pg, async () => {
+    await unfold(pg, /^How whole is it\?/);
+    const btn = pg.getByRole("button", { name: /^How whole is it\?/ }).first();
+    const widest = () =>
+      btn.evaluate(
+        (b) =>
+          new Promise((done) => {
+            let most = 0;
+            const t0 = performance.now();
+            const look = () => {
+              most = Math.max(most, b.scrollWidth - b.clientWidth);
+              if (performance.now() - t0 < 600) requestAnimationFrame(look);
+              else done(most);
+            };
+            requestAnimationFrame(look);
+          }),
+      );
+    for (const way of ["closing", "opening"]) {
+      const seen = widest();
+      await press(pg, btn);
+      const over = await seen;
+      must(over <= 1, `${way}, the fold's button was ${over} px wider than its box at one frame (its arrow, turning, stuck out)`);
+    }
+  });
   await check("How whole is it? opens to its gauges, each with a small next step, and a next step works", pg, async () => {
     await unfold(pg, /^How whole is it\?/);
     const gauges = whole().locator("ul > li").filter({ has: pg.locator("h3") });
