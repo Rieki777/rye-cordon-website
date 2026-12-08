@@ -691,7 +691,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           : undefined
       }
     >
-      {interactive && <SkipLink size={nameSize} onSkip={skip} />}
+      {interactive && <SkipLink size={nameSize} onSkip={skip} origin={props.focus ? { x: props.focus.at.x - props.focus.radiusM, y: props.focus.at.y - props.focus.radiusM } : props.box ? { x: props.box.x, y: props.box.y } : undefined} />}
       <Ground {...env} pic={pic} fade={!corners} paved={paved} />
       {props.under ? <g className="wr-map-under">{props.under}</g> : null}
       {dusk && <DuskShadows feet={model.feet} u={u} />}

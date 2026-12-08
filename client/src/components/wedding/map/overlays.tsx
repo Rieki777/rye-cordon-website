@@ -5,7 +5,7 @@
  * is memoized on its own, so tapping an item redraws only the ring.
  */
 
-import { memo, useId, type ReactNode, type Ref, type SVGAttributes } from "react";
+import { memo, useId, useState, type ReactNode, type Ref, type SVGAttributes } from "react";
 import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
 import { BARK, rng } from "./palette";
@@ -647,20 +647,44 @@ export const PrintFurniture = memo(function PrintFurniture({ w, d, u, bar, north
  * The way past the map for someone using a keyboard: the first thing the Tab
  * key reaches, hidden until it has the focus.
  */
-export function SkipLink({ size, onSkip }: { size: number; onSkip: () => void }) {
+/** The skip link's size on the screen, in pixels: as tall as any tap target of the app (44), its words 18 px. */
+const SKIP_PX = { h: 44, w: 132, text: 18, pad: 12 };
+
+/**
+ * "Skip the map": the first stop in the map for a keyboard, unseen until it has focus.
+ * Lane 4 (QA3-02, QA3-07): it stands at the top-left of what the picture shows (`origin`: the view's own corner when the map
+ * shows only part of the land, a box or a spot), and once it has focus, at the top-left of what is on the screen now (the
+ * frame's window when the map is zoomed or moved, else the map itself, within the screen), sized in screen pixels, so it is
+ * always in sight and as big as a tap target, whatever the land's size or the zoom.
+ */
+export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 } }: { size: number; onSkip: () => void; origin?: Point }) {
+  const [at, setAt] = useState<{ x: number; y: number; u: number } | null>(null);
+  const place = (el: SVGAElement) => {
+    const svg = el.ownerSVGElement;
+    const m = svg?.getScreenCTM();
+    if (!svg || !m) return;
+    const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
+    const corner = new DOMPoint(Math.max(win.left, 0) + 8, Math.max(win.top, 0) + 8).matrixTransform(m.inverse());
+    setAt({ x: corner.x, y: corner.y, u: 1 / Math.hypot(m.a, m.b) });
+  };
+  const box = at
+    ? { x: at.x, y: at.y, w: SKIP_PX.w * at.u, h: SKIP_PX.h * at.u, text: SKIP_PX.text * at.u, pad: SKIP_PX.pad * at.u, line: 1.5 * at.u }
+    : { x: origin.x + size * 0.4, y: origin.y + size * 0.4, w: size * 7.6, h: size * 1.9, text: size, pad: size * 0.55, line: size * 0.1 };
   return (
     <a
       className="wr-skip"
       href="#after-the-map"
       aria-label="Skip the map"
+      onFocus={(e) => place(e.currentTarget as unknown as SVGAElement)}
+      onBlur={() => setAt(null)}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
         onSkip();
       }}
     >
-      <rect x={n2(size * 0.4)} y={n2(size * 0.4)} width={n2(size * 7.6)} height={n2(size * 1.9)} rx={n2(size * 0.4)} fill={CREAM} stroke={INK} strokeWidth={n2(size * 0.1)} />
-      <text x={n2(size * 0.95)} y={n2(size * 1.72)} fontFamily="Newsreader, Georgia, serif" fontSize={n2(size)} fontWeight={600} fill={INK}>
+      <rect x={n2(box.x)} y={n2(box.y)} width={n2(box.w)} height={n2(box.h)} rx={n2(box.h * 0.2)} fill={CREAM} stroke={INK} strokeWidth={n2(box.line)} />
+      <text x={n2(box.x + box.pad)} y={n2(box.y + box.h / 2)} dominantBaseline="central" fontFamily="Newsreader, Georgia, serif" fontSize={n2(box.text)} fontWeight={600} fill={INK}>
         Skip the map
       </text>
     </a>
