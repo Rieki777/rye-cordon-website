@@ -2371,6 +2371,99 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
   });
 }
 
+
+/* ------------------------------------------------------------ skip the map */
+
+/**
+ * The map's "Skip the map" link, as a keyboard meets it: focused, it is in sight inside what the map shows, as big as a tap
+ * target, and Enter takes focus past the map (lane 4, QA3-02 and QA3-07).
+ */
+/** Where the focused Skip the map is, what it may stand in (the map's window within the screen, below the site's bar), and what is painted at its middle. */
+async function skipGeometry(link) {
+  return link.evaluate((a) => {
+    const svg = a.ownerSVGElement;
+    const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
+    const bar = document.querySelector("[data-site-bar], body header.fixed");
+    const barBottom = bar && !document.documentElement.hasAttribute("data-wr-map-full") ? bar.getBoundingClientRect().bottom : 0;
+    const v = { left: Math.max(win.left, 0), top: Math.max(win.top, 0, barBottom), right: Math.min(win.right, innerWidth), bottom: Math.min(win.bottom, innerHeight) };
+    const r = a.getBoundingClientRect();
+    // what a person sees at its middle: the link (or its own picture drawn over the map), not the map painted over it;
+    // the link takes no pointer while it rests, so it is let take one for this look only
+    const was = a.style.pointerEvents;
+    a.style.pointerEvents = "auto";
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    a.style.pointerEvents = was;
+    const shown = !!hit && (a.contains(hit) || !!hit.closest("[data-wr-skip-shown]"));
+    const name = hit ? `${hit.tagName.toLowerCase()}${hit.getAttribute("class") ? "." + String(hit.getAttribute("class")).split(" ")[0] : ""}` : "nothing";
+    return { r: [r.left, r.top, r.width, r.height].map(Math.round), v: [v.left, v.top, v.right, v.bottom].map(Math.round), focused: document.activeElement === a, shown, hit: name, barBottom: Math.round(barBottom) };
+  });
+}
+
+function skipPlacedWell(g, where) {
+  must(g.focused, `${where}: Skip the map did not take focus`);
+  const [x, y, w, h] = g.r;
+  const [l, t, rr, b] = g.v;
+  must(x >= l - 1 && y >= t - 1 && x + w <= rr + 1 && y + h <= b + 1, `${where}: Skip the map, focused, is at ${x},${y} (${w} by ${h} px), outside what the map shows on the screen below the site's bar (${l},${t} to ${rr},${b}; the bar ends at ${g.barBottom})`);
+  must(h >= 44 && w >= 24, `${where}: Skip the map, focused, is ${w} by ${h} px, smaller than a tap target`);
+  must(g.shown, `${where}: Skip the map has focus, but what is painted at its middle is ${g.hit}, not the link`);
+}
+
+async function skipInSight(page, map, where, { turn = false } = {}) {
+  const link = map.locator("a.wr-skip");
+  await link.focus();
+  await painted(page);
+  skipPlacedWell(await skipGeometry(link), where);
+  if (turn) {
+    // the phone turned while the link has focus: it is placed again on the new screen
+    const was = page.viewportSize();
+    try {
+      await page.setViewportSize({ width: was.height, height: was.width });
+      await painted(page);
+      await painted(page);
+      skipPlacedWell(await skipGeometry(link), `${where}, the phone turned`);
+    } finally {
+      await page.setViewportSize(was);
+      await painted(page);
+    }
+  }
+  await page.keyboard.press("Enter");
+  await painted(page);
+  const past = await page.evaluate(() => {
+    const a = document.activeElement;
+    return !!a && a !== document.body && !a.closest("svg");
+  });
+  must(past, `${where}: Enter on Skip the map left focus on "${await page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName)}"`);
+}
+
+async function skipTheMap({ page, sid, tag }) {
+  // (the next check opens the design again itself, so a failure here keeps the household's page for its screenshot)
+  await check(`skip ${tag}: on the sample household's day, Skip the map is painted in sight below the site's bar when focused, as big as a tap target, placed again when the phone turns, and Enter goes past the map`, page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/day?as=household`);
+    await ready(page);
+    const map = page.locator("svg.wr-map").filter({ has: page.locator("a.wr-skip") }).first();
+    await map.waitFor({ timeout: WAIT });
+    // scrolled until the map's top is under the site's bar, as a person reading down the page leaves it
+    await map.evaluate((svg) => window.scrollBy({ top: svg.getBoundingClientRect().top - 20, behavior: "instant" }));
+    await painted(page);
+    await skipInSight(page, map, "the household's day, scrolled under the site's bar", { turn: !!page.__phone });
+  });
+
+  await check(`skip ${tag}: on the design's map zoomed in and moved, Skip the map is painted in sight when focused`, page, async () => {
+    await fresh(page, sid);
+    await mapInSight(page);
+    for (let i = 0; i < 3; i++) await press(page, page.getByRole("button", { name: "Zoom in", exact: true }).first());
+    const view = await page.locator(".wr-frame-view").first().boundingBox();
+    const c = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
+    try {
+      await dragOn(page, c, { x: c.x + view.width / 4, y: c.y + view.height / 4 });
+      await skipInSight(page, mapSvg(page), "the design's map, zoomed in and moved");
+    } finally {
+      // the whole land again, so no later check meets a zoomed map
+      await press(page, page.getByRole("button", { name: "See the whole land", exact: true }).first()).catch(() => {});
+    }
+  });
+}
+
 /* -------------------------------------------------------------------- run */
 
 /**
@@ -2394,6 +2487,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await shapes({ ctx: p.ctx, page: p.page, sid, tag });
       await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
+      await skipTheMap({ page: p.page, sid, tag });
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });

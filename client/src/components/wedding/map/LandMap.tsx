@@ -12,7 +12,7 @@ import { namingKind } from "@shared/wedding/terms";
 import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
-import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
+import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, SkipShown, type SkipBox, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
 import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole, ShapeClip, ShapedPatch, ShapedPond } from "./shapes";
@@ -518,6 +518,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     }
   };
   /** Leave the map for whatever comes after it on the page. */
+  const [skipShown, setSkipShown] = useState<SkipBox | null>(null);
   const skip = () => {
     const svg = inner.current;
     if (!svg) return;
@@ -691,7 +692,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
           : undefined
       }
     >
-      {interactive && <SkipLink size={nameSize} onSkip={skip} />}
+      {interactive && <SkipLink size={nameSize} onSkip={skip} onShown={setSkipShown} origin={props.focus ? { x: props.focus.at.x - props.focus.radiusM, y: props.focus.at.y - props.focus.radiusM } : props.box ? { x: props.box.x, y: props.box.y } : undefined} />}
       <Ground {...env} pic={pic} fade={!corners} paved={paved} />
       {props.under ? <g className="wr-map-under">{props.under}</g> : null}
       {dusk && <DuskShadows feet={model.feet} u={u} />}
@@ -854,6 +855,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
         />
       )}
       {children && <g className="wr-map-children">{children}</g>}
+      {/* the focused skip link's picture, drawn last so nothing on the map lies over it */}
+      {interactive && <SkipShown box={skipShown} onSkip={skip} />}
     </svg>
   );
 });
