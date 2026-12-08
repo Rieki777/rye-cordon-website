@@ -2464,6 +2464,152 @@ async function skipTheMap({ page, sid, tag }) {
   });
 }
 
+/* ------------------------------------------------------- the keyboard's way */
+
+/** What has focus now, said in a few words. */
+async function focusName(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return "the page itself (nothing)";
+    return (a.getAttribute("aria-label") || a.textContent || a.tagName).trim().replace(/\s+/g, " ").slice(0, 50);
+  });
+}
+
+/**
+ * Focus and Escape, as a keyboard and a screen reader meet them: each sheet and question takes focus when it comes and
+ * gives it back when it goes, and each Escape closes the one thing on top.
+ */
+async function keyboardWay({ ctx, page, sid, tag }) {
+  const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
+  const land = async () => (await viewOf(ctx, sid)).plan.land;
+
+  await check(`keys ${tag}: "What is it?" closes on one Escape`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await choose(page, "forest", "Low tree");
+      const [spot] = await bareSpots(page, await land(), 1);
+      await tapAt(page, spot);
+      const head = page.getByRole("heading", { name: "What is it?" });
+      await head.waitFor({ timeout: WAIT });
+      await page.keyboard.press("Escape");
+      const gone = await head.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
+      must(gone, `one Escape left "What is it?" open (focus was on "${await focusName(page)}")`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  if (page.__phone) {
+    await check(`keys ${tag}: a thing's sheet opened from the List view takes focus, Tab never lands on what it covers, and Escape gives focus back to Edit`, page, async () => {
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      const edit = page.getByRole("button", { name: /^Edit / }).first();
+      await edit.waitFor({ timeout: WAIT });
+      const editName = await edit.getAttribute("aria-label") ?? (await edit.innerText()).trim();
+      await edit.focus();
+      await page.keyboard.press("Enter");
+      const sheet = detailSheet(page);
+      await sheet.waitFor({ timeout: WAIT });
+      await painted(page);
+      must(await sheet.evaluate((el) => el.contains(document.activeElement)), `the sheet opened and focus stayed on "${await focusName(page)}"`);
+      const covered = [];
+      for (let i = 0; i < 8; i++) {
+        await page.keyboard.press("Tab");
+        const at = await page.evaluate(() => {
+          const a = document.activeElement;
+          const sh = document.querySelector('section[role="region"].fixed');
+          if (!a || a === document.body || sh?.contains(a)) return null;
+          const r = a.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit && sh?.contains(hit) ? (a.getAttribute("aria-label") || a.textContent || a.tagName).trim().slice(0, 30) : null;
+        });
+        if (at) covered.push(at);
+      }
+      must(!covered.length, `with the sheet open, Tab landed on things the sheet covers: ${covered.join("; ")}`);
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden", timeout: WAIT });
+      const back = await focusName(page);
+      must(back === editName, `after Escape, focus is on "${back}", not on "${editName}"`);
+    });
+  }
+
+  await check(`full ${tag}: Start this design over, chosen from More, takes focus to its question, and Keep the design gives it back to More`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      const more = s.getByRole("button", { name: MORE, exact: true });
+      await press(page, more);
+      await press(page, (await moreMenu(page)).getByRole("button", { name: "Start this design over", exact: true }));
+      const keep = s.getByRole("button", { name: "Keep the design", exact: true });
+      await keep.waitFor({ timeout: WAIT });
+      await painted(page);
+      const inQuestion = await page.evaluate(() => {
+        const a = document.activeElement;
+        const q = Array.from(document.querySelectorAll("[role=alertdialog], [role=note], [role=dialog]")).find((el) => /Start this design over\?/.test(el.textContent || ""));
+        return !!(q && a && q.contains(a));
+      });
+      must(inQuestion, `the question "Start this design over?" came, and focus is on "${await focusName(page)}"`);
+      await press(page, keep);
+      await keep.waitFor({ state: "hidden", timeout: WAIT });
+      const back = await focusName(page);
+      must(back === MORE, `after Keep the design, focus is on "${back}"`);
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  if (page.__phone) {
+    await check(`full ${tag}: with a thing's details open, Escape closes More, then the details, then full screen, one each`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        const s = slot(page);
+        await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+        const sheet = detailSheet(page);
+        must(await sheet.isVisible(), "the details sheet of the tree just placed is not open");
+        await s.evaluate((el) => el.scrollTo({ top: 0 }));
+        await press(page, s.getByRole("button", { name: MORE, exact: true }));
+        const startOver = (await moreMenu(page)).getByRole("button", { name: "Start this design over", exact: true });
+        await startOver.waitFor({ timeout: WAIT });
+        await page.keyboard.press("Escape");
+        await startOver.waitFor({ state: "hidden", timeout: WAIT });
+        must(await sheet.isVisible() && (await s.count()) === 1, "the Escape that closed More closed more than More");
+        await page.keyboard.press("Escape");
+        await painted(page);
+        const after2 = { sheet: await sheet.isVisible(), full: (await s.count()) === 1 };
+        must(!after2.sheet && after2.full, `the second Escape left the details ${after2.sheet ? "open" : "closed"} and full screen ${after2.full ? "open" : "closed"} (focus on "${await focusName(page)}")`);
+        await page.keyboard.press("Escape");
+        await s.waitFor({ state: "detached", timeout: WAIT }).catch(() => {});
+        must(!(await s.count()), "the third Escape did not close full screen");
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+  }
+
+  if ((await viewOf(ctx, sid)).role === "partner") {
+    await check(`full ${tag}: leaving full screen by the Settings link in More leaves no step of full screen in the history`, page, async () => {
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await press(page, slot(page).getByRole("button", { name: MORE, exact: true }));
+        await press(page, (await moreMenu(page)).getByRole("link", { name: "Settings, links and your privacy", exact: true }));
+        await page.waitForURL(/\/settings/, { timeout: WAIT });
+        await page.goBack({ timeout: WAIT });
+        await page.waitForURL(/\/design/, { timeout: WAIT });
+        const left = await page.evaluate(() => (window.history.state ?? {}).wrMapFull ?? null);
+        must(!left, `Back from Settings lands on a step full screen left in the history (${left}), so the next Back does nothing a person can see`);
+      } finally {
+        await closeFull(page).catch(() => {});
+      }
+    });
+  }
+}
+
 /* -------------------------------------------------------------------- run */
 
 /**
@@ -2488,6 +2634,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       await shapes({ ctx: p.ctx, page: p.page, sid, tag });
       await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await skipTheMap({ page: p.page, sid, tag });
+      await keyboardWay({ ctx: p.ctx, page: p.page, sid, tag });
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
