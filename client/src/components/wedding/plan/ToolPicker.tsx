@@ -66,7 +66,7 @@ export default function ToolPicker({ tool, onTool, planId, onList }: ToolPickerP
       </div>
       <Button variant="quiet" className="w-full !justify-between" aria-expanded={open} aria-controls={`more-tools-${planId}`} onClick={() => setMore(!open)}>
         <span>More tools{moreOn ? <span className="font-normal">: {moreOn.label.toLowerCase()}</span> : null}</span>
-        <ChevronDown aria-hidden size={18} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden size={18} className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </Button>
       <div id={`more-tools-${planId}`} hidden={!open}>
         <div role="group" aria-label="More tools" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-1">

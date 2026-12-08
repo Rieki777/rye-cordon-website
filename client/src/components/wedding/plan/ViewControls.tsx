@@ -258,7 +258,7 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       <Button ref={btn} variant="quiet" className="!min-h-11 whitespace-nowrap" aria-label={ariaLabel} aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>
         {icon ? <Layers aria-hidden size={16} /> : null}
         {label}
-        <ChevronDown aria-hidden size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden size={16} className={`transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </Button>
       {float && typeof document !== "undefined" ? createPortal(panelEl, document.body) : panelEl}
     </div>
