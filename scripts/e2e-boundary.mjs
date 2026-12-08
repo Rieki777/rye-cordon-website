@@ -102,18 +102,50 @@ async function shot(page, name) {
   await page.screenshot({ path: `${dir}/${name}-${page.__phone ? "phone" : "desktop"}.png` });
 }
 
-/** Wait until the map has stopped moving on the screen (starting a tool scrolls it smoothly), then answer its box. */
+/**
+ * Wait until the page's own scroll has ended. Starting a tool or the line editor brings the map up with the app's smooth
+ * scroll (behavior "smooth" in the app, which the tests' reduced motion does not stop); a scroll the test makes while that
+ * one runs is lost, and the page ends where the app's scroll was going (the map 51 to 90 px higher than meant was measured,
+ * and on a slow runner its top corner under the site's bar). Ended: the page has not moved for 250 ms, within 30 s.
+ */
+async function scrollEnded(page) {
+  const ok = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const until = performance.now() + 30000;
+        let y = scrollY;
+        let since = performance.now();
+        const tick = () => {
+          const now = performance.now();
+          if (scrollY !== y) {
+            y = scrollY;
+            since = now;
+          }
+          if (now - since >= 250) return done(true);
+          if (now > until) return done(false);
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  );
+  must(ok, "the page was still scrolling after 30 s");
+}
+
+/** Wait until the map has stopped moving on the screen, the app's own scroll ended first, then answer its box. */
 async function stillMap(page) {
   const frame = mapSvg(page);
+  await scrollEnded(page);
   await frame.evaluate((e) => e.scrollIntoView({ block: "center" }));
   let was = null;
+  let still = 0;
   await page.waitForTimeout(300);
-  for (let still = 0, i = 0; still < 3 && i < 40; i++) {
+  for (let i = 0; still < 3 && i < 40; i++) {
     await page.waitForTimeout(150);
     const r = await frame.boundingBox();
     still = r && was && Math.abs(r.x - was.x) < 0.5 && Math.abs(r.y - was.y) < 0.5 ? still + 1 : 0;
     was = r;
   }
+  must(still >= 3, "the map was still moving on the screen after 6 s of looking");
   return frame.boundingBox();
 }
 
@@ -423,40 +455,72 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       await press(page, rowTool);
       const before = await plan();
       for (const t of [0.35, 0.65]) {
-        const q = await toScreen(page, at(t));
+        // read once the map stands still, with no scroll of its own between the read and the tap
+        await stillMap(page);
+        const [q] = await onScreen(page, [at(t)]);
         await page.mouse.click(q.x, q.y);
         await page.waitForTimeout(200);
       }
       const drawn = await until(async () => (await plan()).items.find((i) => !before.items.some((x) => x.id === i.id) && i.row), 8000, "the drawn row to be kept");
+      // the row runs where the two taps were meant to go (a tap read off a moving map lands somewhere else)
+      const off = (u, v) => Math.hypot(u.x - v.x, u.y - v.y);
+      must(off(drawn.at, at(0.35)) < 1 && off(drawn.row, at(0.65)) < 1, `the drawn row runs from ${JSON.stringify(drawn.at)} to ${JSON.stringify(drawn.row)}, not from ${JSON.stringify(at(0.35))} to ${JSON.stringify(at(0.65))}`);
       must(isFenceRole(drawn), `the drawn row is a ${drawn.role}, not a row of fence plants`);
       must(!EDGE_NAME.test(drawn.label), `the drawn row is named "${drawn.label}", a name the rules read as the living fence`);
       await press(page, page.getByRole("button", { name: "Select a thing" }).first());
       // a corner away from the drawn row moves in: the line changes, the fence is laid again
       await openLandPanel(page);
       await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
+      // the editor is up (its own line with Done), so the app's scroll toward it has begun before stillMap waits it out
+      await page.getByRole("button", { name: "Done", exact: true }).first().waitFor();
       const far = line.map((c, i) => ({ c, i })).filter(({ i }) => i !== k && i !== (k + 1) % line.length).sort((u, v) => Math.hypot(v.c.x - m.x, v.c.y - m.y) - Math.hypot(u.c.x - m.x, u.c.y - m.y))[0];
       const mid = { x: line.reduce((s, c) => s + c.x, 0) / line.length, y: line.reduce((s, c) => s + c.y, 0) / line.length };
-      // starting the line editor scrolls the map up to the top of the page, smoothly, and then draws the editor's own line
-      // (The property line. Undo Done) above it, which pushes the map down; toScreen scrolls the map to the middle again.
-      // A place on the screen read while any of that moves is not where the corner ends up (61 px off was measured, and the
-      // drag then only selected that line's text). So the way toward the middle is measured first (only its difference is
-      // used, which no scroll changes), and the corner is taken by its own handle after that, once the map stands still
-      const c = await toScreen(page, far.c);
-      const m2 = await toScreen(page, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 });
+      // starting the line editor brings the map up with the app's smooth scroll, and then draws the editor's own line (The
+      // property line. Undo Done) above it, which pushes the map down. A place on the screen read while any of that moves is
+      // not where the corner ends up (61 px off was measured, and the drag then only selected that line's text), and two
+      // reads with movement between them give a wrong way to the middle (up to 57 px too long was measured, and the corner
+      // kept up to 19 m from where it was meant to go). So once the map stands still (stillMap waits out the app's scroll
+      // first), the corner and the way to the middle are read together, with no scroll, and the mouse takes the corner by
+      // its own handle
       const handle = page.getByRole("button", { name: new RegExp(`^Corner ${far.i + 1} of ${line.length} of the property line`) });
       await handle.waitFor();
       await stillMap(page);
-      const hb = await handle.boundingBox();
-      const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
-      const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
+      // the corner is read only when its handle is in sight: what is at its middle is the handle itself, not the site's bar
+      // over the top of the page (on a slow runner the page has moved after the map first stood still, and the mouse then
+      // went down on the bar). If it is not in sight, it is brought to the middle of the screen and read again, once the map
+      // stands still; the corner and the way to the middle are read at that same moment
+      const name = `Corner ${far.i + 1} of ${line.length} of the property line`;
+      const meantTo = { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 };
+      const underMiddle = async () => {
+        const hb = await handle.boundingBox();
+        if (!hb) return { on: "nothing (the handle has no box)" };
+        const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
+        const on = await page.evaluate(({ x, y }) => {
+          const el = document.elementFromPoint(x, y);
+          return el?.closest('[role="button"]')?.getAttribute("aria-label") ?? el?.textContent?.trim().slice(0, 40) ?? "nothing";
+        }, from);
+        const [c, m2] = await onScreen(page, [far.c, meantTo]);
+        return { from, on, c, m2 };
+      };
+      let read = await underMiddle();
+      await until(async () => {
+        if (read.on.startsWith(name)) return true;
+        await handle.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+        await stillMap(page);
+        read = await underMiddle();
+        return read.on.startsWith(name);
+      }, 30000, `corner ${far.i + 1}'s handle to be in sight, not under the site's bar`).catch(() => {});
       // what the mouse goes down on, said if it is not this corner's handle (a drag begun beside it only selects text)
-      const on = await page.evaluate(({ x, y }) => {
-        const el = document.elementFromPoint(x, y);
-        return el?.closest('[role="button"]')?.getAttribute("aria-label") ?? el?.textContent?.trim().slice(0, 40) ?? "nothing";
-      }, from);
-      must(on.startsWith(`Corner ${far.i + 1} of ${line.length} of the property line`), `the mouse would go down on "${on}", not on corner ${far.i + 1} of the line`);
+      must(read.on.startsWith(name), `the mouse would go down on "${read.on}", not on corner ${far.i + 1} of the line`);
+      const { from, c, m2 } = read;
+      const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
       await drag(page, from, to);
       await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(p0.land.boundary), 8000, "the moved corner to be kept");
+      // the corner is kept where the drag meant it to go, a quarter of the way to the middle (a drag read off a moving map
+      // goes further or not as far)
+      const meant = { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 };
+      const kept = corners((await plan()).land)[far.i];
+      must(kept && Math.hypot(kept.x - meant.x, kept.y - meant.y) < 1, `the moved corner is kept at ${JSON.stringify(kept)}, not at ${JSON.stringify(meant)} where the drag meant it to go`);
       await page.waitForTimeout(700);
       const p = await edge("after a new line, with a row drawn by the fence", { onMap: false });
       const now = p.items.find((i) => i.id === drawn.id);
@@ -474,16 +538,17 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
   }
 }
 
-/** Where a place on the land (in meters) is on the screen. */
-async function toScreen(page, pt) {
-  const svg = mapSvg(page);
-  await svg.evaluate((e) => e.scrollIntoView({ block: "center" }));
-  return svg.evaluate((e, q) => {
+/** Where places on the land (in meters) are on the screen now, all read at once and with no scroll first. */
+async function onScreen(page, pts) {
+  return mapSvg(page).evaluate((e, q) => {
     const m = e.getScreenCTM();
-    const p = e.createSVGPoint();
-    p.x = q.x;
-    p.y = q.y;
-    const s = p.matrixTransform(m);
-    return { x: s.x, y: s.y };
-  }, pt);
+    return q.map((pt) => {
+      const p = e.createSVGPoint();
+      p.x = pt.x;
+      p.y = pt.y;
+      const s = p.matrixTransform(m);
+      return { x: s.x, y: s.y };
+    });
+  }, pts);
 }
+
