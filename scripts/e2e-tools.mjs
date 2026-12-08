@@ -2383,9 +2383,14 @@ async function skipGeometry(link) {
   return link.evaluate((a) => {
     const svg = a.ownerSVGElement;
     const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
-    const bar = document.querySelector("[data-site-bar], body header.fixed");
-    const barBottom = bar && !document.documentElement.hasAttribute("data-wr-map-full") ? bar.getBoundingClientRect().bottom : 0;
-    const v = { left: Math.max(win.left, 0), top: Math.max(win.top, 0, barBottom), right: Math.min(win.right, innerWidth), bottom: Math.min(win.bottom, innerHeight) };
+    // the site's bar, measured on its own (not by the app's own way of finding it): the topmost fixed thing at the
+    // screen's top-left; none while the map's full screen layer lies over everything. (An open dialog's backdrop or a fixed
+    // background on a page with no bar would be taken for the bar: that can only make this check fail, never pass wrongly)
+    const fixed = document.querySelector("aside[data-wr-full-slot]") ? null : document.elementsFromPoint(10, 1).find((e) => getComputedStyle(e).position === "fixed");
+    const barBottom = fixed ? fixed.getBoundingClientRect().bottom : 0;
+    let v = { left: Math.max(win.left, 0), top: Math.max(win.top, 0, barBottom), right: Math.min(win.right, innerWidth), bottom: Math.min(win.bottom, innerHeight) };
+    // the map wholly off the screen (a phone turned, the map below the fold): then the screen below the bar is the room
+    if (v.top >= v.bottom || v.left >= v.right) v = { left: 0, top: barBottom, right: innerWidth, bottom: innerHeight };
     const r = a.getBoundingClientRect();
     // what a person sees at its middle: the link (or its own picture drawn over the map), not the map painted over it;
     // the link takes no pointer while it rests, so it is let take one for this look only
@@ -2395,7 +2400,12 @@ async function skipGeometry(link) {
     a.style.pointerEvents = was;
     const shown = !!hit && (a.contains(hit) || !!hit.closest("[data-wr-skip-shown]"));
     const name = hit ? `${hit.tagName.toLowerCase()}${hit.getAttribute("class") ? "." + String(hit.getAttribute("class")).split(" ")[0] : ""}` : "nothing";
-    return { r: [r.left, r.top, r.width, r.height].map(Math.round), v: [v.left, v.top, v.right, v.bottom].map(Math.round), focused: document.activeElement === a, shown, hit: name, barBottom: Math.round(barBottom) };
+    // its words inside its box, in the picture a person sees (drawn over the map), else in the link itself
+    const pic = svg.querySelector("[data-wr-skip-shown]") ?? a;
+    const box = pic.querySelector("rect")?.getBoundingClientRect();
+    const words = pic.querySelector("text")?.getBoundingClientRect();
+    const spill = box && words ? Math.max(box.left - words.left, words.right - box.right, box.top - words.top, words.bottom - box.bottom) : 0;
+    return { r: [r.left, r.top, r.width, r.height].map(Math.round), v: [v.left, v.top, v.right, v.bottom].map(Math.round), focused: document.activeElement === a, shown, hit: name, barBottom: Math.round(barBottom), spill: Math.round(spill * 10) / 10, words: words ? [words.left, words.right].map(Math.round) : null, boxLR: box ? [box.left, box.right].map(Math.round) : null };
   });
 }
 
@@ -2406,13 +2416,40 @@ function skipPlacedWell(g, where) {
   must(x >= l - 1 && y >= t - 1 && x + w <= rr + 1 && y + h <= b + 1, `${where}: Skip the map, focused, is at ${x},${y} (${w} by ${h} px), outside what the map shows on the screen below the site's bar (${l},${t} to ${rr},${b}; the bar ends at ${g.barBottom})`);
   must(h >= 44 && w >= 24, `${where}: Skip the map, focused, is ${w} by ${h} px, smaller than a tap target`);
   must(g.shown, `${where}: Skip the map has focus, but what is painted at its middle is ${g.hit}, not the link`);
+  must(g.spill <= 0.5, `${where}: the words "Skip the map" run ${g.spill} px past their box (words ${g.words?.join(" to ")}, box ${g.boxLR?.join(" to ")})`);
 }
 
-async function skipInSight(page, map, where, { turn = false } = {}) {
+async function skipInSight(page, map, where, { turn = false, keepScroll = false } = {}) {
   const link = map.locator("a.wr-skip");
-  await link.focus();
+  // keepScroll: focus as a script can, with the page left where it is (a browser's own focus would scroll it into view,
+  // past the bar), so the link has to hold itself below the bar
+  if (keepScroll) await link.evaluate((a) => a.focus({ preventScroll: true }));
+  else await link.focus();
   await painted(page);
   skipPlacedWell(await skipGeometry(link), where);
+  // the page scrolled while the link has focus: it is placed again where it can be seen
+  await page.evaluate(() => window.scrollBy({ top: 120, behavior: "instant" }));
+  await painted(page);
+  await painted(page);
+  skipPlacedWell(await skipGeometry(link), `${where}, the page scrolled 120 px`);
+  await page.evaluate(() => window.scrollBy({ top: -120, behavior: "instant" }));
+  await painted(page);
+  // and the page can still be scrolled all the way down while the link has focus: placing it again never pulls the page
+  // back to the map (PR 89's read: the page could not be scrolled past the map)
+  const bottom = await page.evaluate(async () => {
+    const most = document.scrollingElement.scrollHeight - innerHeight;
+    const was = scrollY;
+    for (let i = 0; i < 6; i++) {
+      window.scrollBy({ top: Math.ceil(most / 5), behavior: "instant" });
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }
+    await new Promise((r) => setTimeout(r, 300));
+    const reached = Math.round(scrollY);
+    window.scrollTo({ top: was, behavior: "instant" });
+    return { most: Math.round(most), reached };
+  });
+  await painted(page);
+  must(bottom.reached >= bottom.most - 2, `${where}: with the link focused, the page could not be scrolled to its foot (it reached ${bottom.reached} of ${bottom.most})`);
   if (turn) {
     // the phone turned while the link has focus: it is placed again on the new screen
     const was = page.viewportSize();
@@ -2437,25 +2474,39 @@ async function skipInSight(page, map, where, { turn = false } = {}) {
 
 async function skipTheMap({ page, sid, tag }) {
   // (the next check opens the design again itself, so a failure here keeps the household's page for its screenshot)
-  await check(`skip ${tag}: on the sample household's day, Skip the map is painted in sight below the site's bar when focused, as big as a tap target, placed again when the phone turns, and Enter goes past the map`, page, async () => {
+  await check(`skip ${tag}: on the sample household's day, Skip the map is painted in sight when focused, its words inside its box, as big as a tap target, placed again when the page scrolls and the phone turns, and Enter goes past the map`, page, async () => {
     await page.goto(`${BASE}/games/wedding/sample/day?as=household`);
     await ready(page);
     const map = page.locator("svg.wr-map").filter({ has: page.locator("a.wr-skip") }).first();
     await map.waitFor({ timeout: WAIT });
-    // scrolled until the map's top is under the site's bar, as a person reading down the page leaves it
-    await map.evaluate((svg) => window.scrollBy({ top: svg.getBoundingClientRect().top - 20, behavior: "instant" }));
-    await painted(page);
-    await skipInSight(page, map, "the household's day, scrolled under the site's bar", { turn: !!page.__phone });
+    await skipInSight(page, map, "the household's day", { turn: !!page.__phone });
   });
 
-  await check(`skip ${tag}: on the design's map zoomed in and moved, Skip the map is painted in sight when focused`, page, async () => {
+  if (!page.__phone) {
+    // a wide screen: the design's map scrolls with the page, so it can go up under the site's bar
+    await check(`skip ${tag}: with the design's map scrolled up under the site's bar, Skip the map, focused where it is, stands below the bar`, page, async () => {
+      await fresh(page, sid);
+      const svg = mapSvg(page);
+      await svg.evaluate((e) => window.scrollBy({ top: e.getBoundingClientRect().top - 30, behavior: "instant" }));
+      await painted(page);
+      const under = await svg.evaluate((e) => {
+        const fixed = document.elementsFromPoint(10, 1).find((x) => getComputedStyle(x).position === "fixed");
+        return { top: Math.round(e.getBoundingClientRect().top), bar: fixed ? Math.round(fixed.getBoundingClientRect().bottom) : 0 };
+      });
+      must(under.top < under.bar, `the design's map could not be scrolled up under the site's bar (its top at ${under.top}, the bar ends at ${under.bar}), so this check proves nothing`);
+      await skipInSight(page, svg, "the design's map under the site's bar", { keepScroll: true });
+    });
+  }
+
+  await check(`skip ${tag}: on the design's map zoomed in and moved so the land's corner is out of the window, Skip the map is painted in sight when focused`, page, async () => {
     await fresh(page, sid);
     await mapInSight(page);
     for (let i = 0; i < 3; i++) await press(page, page.getByRole("button", { name: "Zoom in", exact: true }).first());
     const view = await page.locator(".wr-frame-view").first().boundingBox();
     const c = { x: view.x + view.width / 2, y: view.y + view.height / 2 };
     try {
-      await dragOn(page, c, { x: c.x + view.width / 4, y: c.y + view.height / 4 });
+      // moved toward the top-left, so the land's own top-left corner (where the link stood before it was placed) leaves the window
+      await dragOn(page, c, { x: c.x - view.width / 3, y: c.y - view.height / 3 });
       await skipInSight(page, mapSvg(page), "the design's map, zoomed in and moved");
     } finally {
       // the whole land again, so no later check meets a zoomed map
