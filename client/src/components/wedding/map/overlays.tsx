@@ -5,7 +5,7 @@
  * is memoized on its own, so tapping an item redraws only the ring.
  */
 
-import { memo, useId, useState, type ReactNode, type Ref, type SVGAttributes } from "react";
+import { memo, useEffect, useId, useState, type ReactNode, type Ref, type SVGAttributes } from "react";
 import type { Point } from "@shared/wedding/types";
 import type { ClaimInfo, Foot, LabelSpot } from "./model";
 import { BARK, rng } from "./palette";
@@ -650,28 +650,52 @@ export const PrintFurniture = memo(function PrintFurniture({ w, d, u, bar, north
 /** The skip link's size on the screen, in pixels: as tall as any tap target of the app (44), its words 18 px. */
 const SKIP_PX = { h: 44, w: 132, text: 18, pad: 12 };
 
+/** Where the focused skip link's box is drawn: its corner in the map's own units, and the map's units per screen pixel. */
+export type SkipBox = { x: number; y: number; w: number; h: number; text: number; pad: number; line: number };
+
 /**
  * "Skip the map": the first stop in the map for a keyboard, unseen until it has focus.
- * Lane 4 (QA3-02, QA3-07): it stands at the top-left of what the picture shows (`origin`: the view's own corner when the map
- * shows only part of the land, a box or a spot), and once it has focus, at the top-left of what is on the screen now (the
- * frame's window when the map is zoomed or moved, else the map itself, within the screen), sized in screen pixels, so it is
- * always in sight and as big as a tap target, whatever the land's size or the zoom.
+ * Lane 4 (QA3-02, QA3-07): it rests at the top-left of what the picture shows (`origin`: the view's own corner when the map
+ * shows only part of the land, a box or a spot). Once it has focus it moves to the top-left of what is on the screen now:
+ * the frame's window when the map is zoomed or moved, else the map itself, held below the site's own bar and inside the
+ * screen, and placed again when the screen turns or changes size. It is sized in screen pixels, as big as a tap target,
+ * whatever the land's size or the zoom. The link stays first in the map, for the keyboard; the picture of it a person sees
+ * is drawn last, over the map (`onShown` hands its box to <SkipShown> at the map's end), since an SVG paints in order.
+ * (Safari's getScreenCTM inside transformed boxes has not been tried.)
  */
-export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 } }: { size: number; onSkip: () => void; origin?: Point }) {
+export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 }, onShown }: { size: number; onSkip: () => void; origin?: Point; onShown?: (box: SkipBox | null) => void }) {
+  const [el, setEl] = useState<SVGAElement | null>(null);
   const [at, setAt] = useState<{ x: number; y: number; u: number } | null>(null);
-  const place = (el: SVGAElement) => {
-    const svg = el.ownerSVGElement;
+  const place = (a: SVGAElement) => {
+    const svg = a.ownerSVGElement;
     const m = svg?.getScreenCTM();
     if (!svg || !m) return;
     const win = (svg.closest(".wr-frame-view") ?? svg).getBoundingClientRect();
-    const corner = new DOMPoint(Math.max(win.left, 0) + 8, Math.max(win.top, 0) + 8).matrixTransform(m.inverse());
+    // below the site's own bar (not while the map is full screen, which lies over it), and the whole box on the screen
+    const bar = document.documentElement.hasAttribute("data-wr-map-full") ? null : document.querySelector("[data-site-bar], body header.fixed");
+    const top = Math.max(win.top, 0, bar ? bar.getBoundingClientRect().bottom : 0) + 8;
+    const left = Math.max(win.left, 0) + 8;
+    const x = Math.max(0, Math.min(left, window.innerWidth - SKIP_PX.w - 8));
+    const y = Math.max(0, Math.min(top, window.innerHeight - SKIP_PX.h - 8));
+    const corner = new DOMPoint(x, y).matrixTransform(m.inverse());
     setAt({ x: corner.x, y: corner.y, u: 1 / Math.hypot(m.a, m.b) });
   };
-  const box = at
+  // while it has focus, a screen that turns or changes size places it again
+  useEffect(() => {
+    if (!at || !el) return;
+    const again = () => place(el);
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, [!!at, el]); // eslint-disable-line react-hooks/exhaustive-deps
+  const box: SkipBox = at
     ? { x: at.x, y: at.y, w: SKIP_PX.w * at.u, h: SKIP_PX.h * at.u, text: SKIP_PX.text * at.u, pad: SKIP_PX.pad * at.u, line: 1.5 * at.u }
     : { x: origin.x + size * 0.4, y: origin.y + size * 0.4, w: size * 7.6, h: size * 1.9, text: size, pad: size * 0.55, line: size * 0.1 };
+  useEffect(() => {
+    onShown?.(at ? box : null);
+  }, [at?.x, at?.y, at?.u]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <a
+      ref={(a) => setEl(a as unknown as SVGAElement | null)}
       className="wr-skip"
       href="#after-the-map"
       aria-label="Skip the map"
@@ -683,10 +707,31 @@ export function SkipLink({ size, onSkip, origin = { x: 0, y: 0 } }: { size: numb
         onSkip();
       }}
     >
+      <SkipPicture box={box} />
+    </a>
+  );
+}
+
+function SkipPicture({ box }: { box: SkipBox }) {
+  return (
+    <>
       <rect x={n2(box.x)} y={n2(box.y)} width={n2(box.w)} height={n2(box.h)} rx={n2(box.h * 0.2)} fill={CREAM} stroke={INK} strokeWidth={n2(box.line)} />
       <text x={n2(box.x + box.pad)} y={n2(box.y + box.h / 2)} dominantBaseline="central" fontFamily="Newsreader, Georgia, serif" fontSize={n2(box.text)} fontWeight={600} fill={INK}>
         Skip the map
       </text>
-    </a>
+    </>
+  );
+}
+
+/** The focused skip link as a person sees it: drawn last, over the map, where the link is; a click on it skips too. */
+export function SkipShown({ box, onSkip }: { box: SkipBox | null; onSkip: () => void }) {
+  if (!box) return null;
+  return (
+    <g data-wr-skip-shown="" aria-hidden="true" style={{ cursor: "pointer" }} onPointerDown={(e) => e.preventDefault()} onClick={(e) => {
+        e.stopPropagation();
+        onSkip();
+      }}>
+      <SkipPicture box={box} />
+    </g>
   );
 }
