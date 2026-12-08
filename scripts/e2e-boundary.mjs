@@ -106,22 +106,25 @@ async function shot(page, name) {
  * Wait until the page's own scroll has ended. Starting a tool or the line editor brings the map up with the app's smooth
  * scroll (behavior "smooth" in the app, which the tests' reduced motion does not stop); a scroll the test makes while that
  * one runs is lost, and the page ends where the app's scroll was going (the map 51 to 90 px higher than meant was measured,
- * and on a slow runner its top corner under the site's bar). Ended: the page has not moved for 250 ms, within 30 s.
+ * and on a slow runner its top corner under the site's bar). Ended: the page has not moved for 250 ms and three frames,
+ * counted from the first frame (a stall before it would otherwise pass for stillness), within 30 s.
  */
 async function scrollEnded(page) {
   const ok = await page.evaluate(
     () =>
       new Promise((done) => {
         const until = performance.now() + 30000;
-        let y = scrollY;
-        let since = performance.now();
+        let y = null;
+        let since = 0;
+        let frames = 0;
         const tick = () => {
           const now = performance.now();
-          if (scrollY !== y) {
+          if (y === null || scrollY !== y) {
             y = scrollY;
             since = now;
-          }
-          if (now - since >= 250) return done(true);
+            frames = 0;
+          } else frames += 1;
+          if (frames >= 3 && now - since >= 250) return done(true);
           if (now > until) return done(false);
           requestAnimationFrame(tick);
         };
@@ -131,11 +134,16 @@ async function scrollEnded(page) {
   must(ok, "the page was still scrolling after 30 s");
 }
 
-/** Wait until the map has stopped moving on the screen, the app's own scroll ended first, then answer its box. */
+/** Wait until the map has stopped moving on the screen, the app's own scroll ended first and the map put in the middle. */
 async function stillMap(page) {
-  const frame = mapSvg(page);
   await scrollEnded(page);
-  await frame.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await mapSvg(page).evaluate((e) => e.scrollIntoView({ block: "center" }));
+  return mapStill(page);
+}
+
+/** Wait until the map has stopped moving on the screen, where it is now, then answer its box. */
+async function mapStill(page) {
+  const frame = mapSvg(page);
   let was = null;
   let still = 0;
   await page.waitForTimeout(300);
@@ -471,7 +479,8 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       // a corner away from the drawn row moves in: the line changes, the fence is laid again
       await openLandPanel(page);
       await press(page, page.getByRole("button", { name: "Edit the line", exact: true }));
-      // the editor is up (its own line with Done), so the app's scroll toward it has begun before stillMap waits it out
+      // the editor is up (its own line with Done), so the app's scroll toward it has been asked for (its first move can come
+      // a little after Done) before stillMap waits it out
       await page.getByRole("button", { name: "Done", exact: true }).first().waitFor();
       const far = line.map((c, i) => ({ c, i })).filter(({ i }) => i !== k && i !== (k + 1) % line.length).sort((u, v) => Math.hypot(v.c.x - m.x, v.c.y - m.y) - Math.hypot(u.c.x - m.x, u.c.y - m.y))[0];
       const mid = { x: line.reduce((s, c) => s + c.x, 0) / line.length, y: line.reduce((s, c) => s + c.y, 0) / line.length };
@@ -487,8 +496,9 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       await stillMap(page);
       // the corner is read only when its handle is in sight: what is at its middle is the handle itself, not the site's bar
       // over the top of the page (on a slow runner the page has moved after the map first stood still, and the mouse then
-      // went down on the bar). If it is not in sight, it is brought to the middle of the screen and read again, once the map
-      // stands still; the corner and the way to the middle are read at that same moment
+      // went down on the bar). If it is not in sight, the handle itself is brought to the middle of the screen (not the
+      // map: on a short screen the map in the middle can still leave its top corner under the bar) and read again once the
+      // map stands still there; the corner and the way to the middle are read at that same moment
       const name = `Corner ${far.i + 1} of ${line.length} of the property line`;
       const meantTo = { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 };
       const underMiddle = async () => {
@@ -503,15 +513,16 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
         return { from, on, c, m2 };
       };
       let read = await underMiddle();
+      // what the mouse would go down on is said if it never comes to be this corner's handle (a drag begun beside it only
+      // selects text), and so is anything that went wrong on the way (the page still scrolling, the map still moving)
       await until(async () => {
         if (read.on.startsWith(name)) return true;
         await handle.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
-        await stillMap(page);
+        await scrollEnded(page);
+        await mapStill(page);
         read = await underMiddle();
         return read.on.startsWith(name);
-      }, 30000, `corner ${far.i + 1}'s handle to be in sight, not under the site's bar`).catch(() => {});
-      // what the mouse goes down on, said if it is not this corner's handle (a drag begun beside it only selects text)
-      must(read.on.startsWith(name), `the mouse would go down on "${read.on}", not on corner ${far.i + 1} of the line`);
+      }, 30000, () => `corner ${far.i + 1}'s handle to be in sight, not under the site's bar (the mouse would go down on "${read.on}")`);
       const { from, c, m2 } = read;
       const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
       await drag(page, from, to);

@@ -192,7 +192,10 @@ export function must(cond, msg) {
   if (!cond) throw new Error(msg);
 }
 
-/** Poll `fn` until it returns something truthy, or fail with `what`. */
+/**
+ * Poll `fn` until it returns something truthy, or fail with `what`: a string, or a function that builds it when the wait
+ * gives up, so what it reports is what was there at the end, not at the start.
+ */
 export async function until(fn, ms, what) {
   const end = Date.now() + ms;
   let last;
@@ -203,7 +206,7 @@ export async function until(fn, ms, what) {
     } catch (e) {
       last = e;
     }
-    if (Date.now() > end) throw new Error(`gave up after ${ms}ms waiting for ${what}${last instanceof Error ? ` (${last.message.split("\n")[0]})` : ""}`);
+    if (Date.now() > end) throw new Error(`gave up after ${ms}ms waiting for ${typeof what === "function" ? what() : what}${last instanceof Error ? ` (${last.message.split("\n")[0]})` : ""}`);
     await new Promise((r) => setTimeout(r, 150));
   }
 }
@@ -384,7 +387,7 @@ export async function person(opts, tag) {
  * on the way, so what it asked for alongside them has been asked for too.
  */
 export async function codeSettled(page, names, ms = 30000) {
-  await until(() => names.every((n) => page.__code.asked.includes(n)) && page.__code.open.size === 0, ms, `the code of ${names.join(" and ")} (asked so far: ${[...new Set(page.__code.asked)].join(", ")})`);
+  await until(() => names.every((n) => page.__code.asked.includes(n)) && page.__code.open.size === 0, ms, () => `the code of ${names.join(" and ")} (asked by then: ${[...new Set(page.__code.asked)].join(", ")}; still on the way: ${[...page.__code.open].map((r) => r.url().split("/").pop()).join(", ") || "nothing"})`);
 }
 
 /** click on a desktop, tap on a phone */

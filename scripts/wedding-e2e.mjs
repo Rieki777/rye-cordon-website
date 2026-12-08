@@ -127,21 +127,51 @@ async function sample(opts, label) {
     ["day?as=household", "household", ["FestivitiesStage", "LivingStage"]],
     ["elders?as=elder", "elder", []],
   ]) {
-    await check(`sample ${who}: the page never fetches the design stage's code`, page, async () => {
-      const { page: hh } = await person(opts, `sample-${label}-${who}-code`);
-      await hh.goto(`${BASE}/games/wedding/sample/${path}`);
-      await ready(hh);
-      if (ahead.length) {
-        // a household's day sits between the festivities and the living map: once both are fetched ahead, the fetching ahead is over
-        await codeSettled(hh, ahead);
-      } else {
-        // an elder has one stage and nothing next to fetch: an idle moment asked for after the page's own has passed
-        await hh.evaluate(() => new Promise((r) => (window.requestIdleCallback ?? setTimeout)(() => r())));
-        await codeSettled(hh, ["EldersStage"]);
-      }
-      must(!hh.__code.asked.includes("DesignStage"), `the ${who}'s page fetched the design stage's code (asked: ${[...new Set(hh.__code.asked)].join(", ")})`);
-      await hh.context().close();
-    });
+    // the page the check is about is its own, so a failure's screenshot is of that page
+    const { page: hh } = await person(opts, `sample-${label}-${who}-code`);
+    try {
+      await check(`sample ${who}: the page never fetches the design stage's code`, hh, async () => {
+        await hh.goto(`${BASE}/games/wedding/sample/${path}`);
+        await ready(hh);
+        if (ahead.length) {
+          // a household's day sits between the festivities and the living map: once both are fetched ahead, the fetching ahead is over
+          await codeSettled(hh, ahead);
+        } else {
+          // an elder has one stage and nothing next to fetch, so nothing fetched can prove that the look ahead ran. The next
+          // best: an idle moment asked for after the page's own has come (the app asked for its idle moment first, when the
+          // page was up, and idle moments come in the order asked), then nothing on the way. Bounded, and loud if never idle
+          const idle = await hh.evaluate(
+            () =>
+              new Promise((done) => {
+                const t = setTimeout(() => done(false), 30000);
+                (window.requestIdleCallback ?? setTimeout)(() => {
+                  clearTimeout(t);
+                  done(true);
+                });
+              }),
+          );
+          must(idle, "the elder's page had no idle moment in 30 s, so its look ahead never ran");
+          await codeSettled(hh, ["EldersStage"]);
+        }
+        must(!hh.__code.asked.includes("DesignStage"), `the ${who}'s page fetched the design stage's code (asked: ${[...new Set(hh.__code.asked)].join(", ")})`);
+      });
+    } finally {
+      await hh.context().close().catch(() => {});
+    }
+  }
+  // and a partner's page still fetches it ahead from any stage, so the design opens at once: from the story, which is not
+  // next to the design, only the host's own choice of the design fetches it
+  {
+    const { page: pp } = await person(opts, `sample-${label}-partner-code`);
+    try {
+      await check("sample partner: a page not next to the design still fetches the design stage's code ahead", pp, async () => {
+        await pp.goto(`${BASE}/games/wedding/sample/story`);
+        await ready(pp);
+        await codeSettled(pp, ["DesignStage"]);
+      });
+    } finally {
+      await pp.context().close().catch(() => {});
+    }
   }
   if (page.__phone) {
     await check("a tap on the crowded map shows a name callout", page, async () => {
@@ -320,22 +350,22 @@ async function weddingX() {
     must(!/warm bread|Grandma Marta/.test(inv), "the invitation shows the other household");
     must((await h1.content()).indexOf("warm bread") < 0, "the other praise is somewhere in the page source");
   });
-  await check("invitations: household one's pages never fetch the design stage's code", h1, async () => {
-    // a page fetches ahead only the stages next to its own, once, at its first idle moment: from the invitation, the circle
-    // (and, before this change, the design stage with it). A page left before that moment fetches nothing ahead (measured
-    // on CI: the circle page was left before it fetched the festivities), and code fetched once comes from the browser's
-    // cache after, unseen. So household one's own link is opened in a new browser, on the invitation alone: the circle's
-    // code can only come from that page's look ahead, and once it has come, and nothing is on the way, everything this
-    // page fetched ahead is in the list
+  {
+    // household one's own link in a new browser, on the invitation alone: the circle's code can only come from that page's
+    // look ahead (which runs once, at the page's first idle moment), so once it has come, and nothing is on the way,
+    // everything the page fetched ahead is in the list. A page loaded again in the same browser is no good for this: its
+    // code comes from the browser's cache, and Playwright reported those loads in only 1 of 3 runs measured
     const fresh = await person(DESK, "X-h1-fresh");
     try {
-      await open(fresh.page, links.h1);
-      await until(() => fresh.page.__code.asked.includes("CircleStage") && fresh.page.__code.open.size === 0, 30000, `the invitation page to fetch the circle ahead (asked: ${[...new Set(fresh.page.__code.asked)].join(", ")})`);
-      must(!fresh.page.__code.asked.includes("DesignStage"), `household one's page fetched the design stage's code (asked: ${[...new Set(fresh.page.__code.asked)].join(", ")})`);
+      await check("invitations: household one's invitation page never fetches the design stage's code", fresh.page, async () => {
+        await open(fresh.page, links.h1);
+        await until(() => fresh.page.__code.asked.includes("CircleStage") && fresh.page.__code.open.size === 0, 30000, () => `the invitation page to fetch the circle ahead (asked by then: ${[...new Set(fresh.page.__code.asked)].join(", ")})`);
+        must(!fresh.page.__code.asked.includes("DesignStage"), `household one's page fetched the design stage's code (asked: ${[...new Set(fresh.page.__code.asked)].join(", ")})`);
+      });
     } finally {
       await fresh.ctx.close().catch(() => {});
     }
-  });
+  }
   await check("invitations: household two sees its own praise and never the other's", h2, async () => {
     await open(h2, links.h2);
     await waitText(h2, "warm bread you carry to every neighbour", 8000);
