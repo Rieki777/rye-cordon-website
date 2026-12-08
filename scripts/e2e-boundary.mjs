@@ -451,16 +451,35 @@ export async function boundaryChecks(page, ctx, sid, tag, other = { ctx, sid }) 
       const handle = page.getByRole("button", { name: new RegExp(`^Corner ${far.i + 1} of ${line.length} of the property line`) });
       await handle.waitFor();
       await stillMap(page);
-      const [c, m2] = await onScreen(page, [far.c, { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 }]);
-      const hb = await handle.boundingBox();
-      const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
-      const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
+      // the corner is read only when its handle is in sight: what is at its middle is the handle itself, not the site's bar
+      // over the top of the page (on a slow runner the page has moved after the map first stood still, and the mouse then
+      // went down on the bar). If it is not in sight, it is brought to the middle of the screen and read again, once the map
+      // stands still; the corner and the way to the middle are read at that same moment
+      const name = `Corner ${far.i + 1} of ${line.length} of the property line`;
+      const meantTo = { x: far.c.x + (mid.x - far.c.x) * 0.25, y: far.c.y + (mid.y - far.c.y) * 0.25 };
+      const underMiddle = async () => {
+        const hb = await handle.boundingBox();
+        if (!hb) return { on: "nothing (the handle has no box)" };
+        const from = { x: hb.x + hb.width / 2, y: hb.y + hb.height / 2 };
+        const on = await page.evaluate(({ x, y }) => {
+          const el = document.elementFromPoint(x, y);
+          return el?.closest('[role="button"]')?.getAttribute("aria-label") ?? el?.textContent?.trim().slice(0, 40) ?? "nothing";
+        }, from);
+        const [c, m2] = await onScreen(page, [far.c, meantTo]);
+        return { from, on, c, m2 };
+      };
+      let read = await underMiddle();
+      await until(async () => {
+        if (read.on.startsWith(name)) return true;
+        await handle.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+        await stillMap(page);
+        read = await underMiddle();
+        return read.on.startsWith(name);
+      }, 30000, `corner ${far.i + 1}'s handle to be in sight, not under the site's bar`).catch(() => {});
       // what the mouse goes down on, said if it is not this corner's handle (a drag begun beside it only selects text)
-      const on = await page.evaluate(({ x, y }) => {
-        const el = document.elementFromPoint(x, y);
-        return el?.closest('[role="button"]')?.getAttribute("aria-label") ?? el?.textContent?.trim().slice(0, 40) ?? "nothing";
-      }, from);
-      must(on.startsWith(`Corner ${far.i + 1} of ${line.length} of the property line`), `the mouse would go down on "${on}", not on corner ${far.i + 1} of the line`);
+      must(read.on.startsWith(name), `the mouse would go down on "${read.on}", not on corner ${far.i + 1} of the line`);
+      const { from, c, m2 } = read;
+      const to = { x: from.x + (m2.x - c.x), y: from.y + (m2.y - c.y) };
       await drag(page, from, to);
       await until(async () => JSON.stringify((await plan()).land.boundary) !== JSON.stringify(p0.land.boundary), 8000, "the moved corner to be kept");
       // the corner is kept where the drag meant it to go, a quarter of the way to the middle (a drag read off a moving map
