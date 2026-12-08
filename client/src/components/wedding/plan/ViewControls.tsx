@@ -231,8 +231,20 @@ export function Popover({ label, ariaLabel, children, align = "end", up = false,
       data-wr-over-map={float ? "" : undefined}
       className={`${float ? "fixed z-[70] overflow-y-auto" : `absolute z-30 ${up ? "bottom-full mb-1" : "top-full mt-1"} ${align === "end" ? "right-0" : "left-0"}`} w-[min(22rem,calc(100vw-2rem))] rounded-xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] p-3 shadow-lg`}
       style={float && at ? { top: at.top, bottom: at.bottom, maxHeight: at.room, ...(align === "end" ? { right: at.right } : { left: at.left }) } : undefined}
-      /* floating over everything, a choice made in it closes it, so what the choice brings (a question, a sheet) is not under it */
-      onClick={float ? (e) => void ((e.target as Element).closest("button, a") && setOpen(false)) : undefined}
+      /* floating over everything, a choice made in it closes it, so what the choice brings (a question, a sheet) is not under it;
+         focus then goes where the choice took it (a question takes it), or back to the button, never to the page itself */
+      onClick={
+        float
+          ? (e) => {
+              if (!(e.target as Element).closest("button, a")) return;
+              setOpen(false);
+              window.requestAnimationFrame(() => {
+                const a = document.activeElement;
+                if ((!a || a === document.body || panel.current?.contains(a)) && btn.current?.isConnected) btn.current.focus({ preventScroll: true });
+              });
+            }
+          : undefined
+      }
       onKeyDown={
         float
           ? (e) => {

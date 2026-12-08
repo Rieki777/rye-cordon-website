@@ -84,7 +84,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
   useEffect(() => {
     if (!open) return;
     const a = document.activeElement;
-    if (a && a !== document.body && !self.current?.contains(a) && "focus" in a) {
+    // a sheet over this one (a dialog such as "What is it?") is never what opened it
+    if (a && a !== document.body && !self.current?.contains(a) && !a.closest("dialog[open], [role=dialog]") && "focus" in a) {
       opener.current = a as Focusable;
       openerHit.current = a.getAttribute("data-hit");
     }
@@ -107,7 +108,11 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target instanceof Element ? e.target : null;
       if (!t || self.current?.contains(t)) return;
-      if (t === opener.current || t.closest("[data-hit]")) {
+      // a dialog open over the page takes its own Escape (lane 4: with this sheet open on a phone, "What is it?" needed two)
+      if (t.closest("dialog[open], [role=dialog]")) return;
+      // in the map's full screen the sheet lies over the layer: Escape there closes the sheet before full screen (lane 4)
+      const inLayer = document.documentElement.hasAttribute("data-wr-map-full") && !!t.closest("aside[data-wr-full-slot], [data-wr-over-map]");
+      if (t === opener.current || t.closest("[data-hit]") || inLayer) {
         e.preventDefault();
         close.current();
       }
@@ -151,6 +156,36 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       window.removeEventListener("resize", ask);
     };
   }, [open, anchor, floor]);
+
+  // lane 4 (QA3-01): the sheet covers what is under it, so the keyboard and a screen reader go into it and not behind it.
+  // Focus moves to its title, unless it came from a spot on the map (the map stays above a half sheet, and the arrow keys
+  // there move the thing). Everything it covers is inert while it is open: the page around it, but never the map, the
+  // tabs above it, the site's own bar, or a dialog. Not in the map's full screen, whose layer already keeps the page inert.
+  useEffect(() => {
+    if (!open) return;
+    const sheet = self.current;
+    if (!sheet || document.documentElement.hasAttribute("data-wr-map-full")) return;
+    const a = document.activeElement;
+    if (!(a instanceof Element && a.closest("[data-hit]"))) sheet.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    const keep = (el: Element) => {
+      const tabs = anchor.current;
+      const map = floor?.current;
+      if (el.matches("header, dialog") || el.querySelector("dialog")) return true;
+      if (height === "half" && ((tabs && el.contains(tabs)) || (map && el.contains(map)))) return true;
+      return false;
+    };
+    const made: Element[] = [];
+    for (let el: Element | null = sheet; el && el !== document.body; el = el.parentElement) {
+      for (const sib of Array.from(el.parentElement?.children ?? [])) {
+        if (sib === el || sib.hasAttribute("inert") || keep(sib)) continue;
+        sib.setAttribute("inert", "");
+        made.push(sib);
+      }
+    }
+    return () => {
+      for (const el of made) el.removeAttribute("inert");
+    };
+  }, [open, height, anchor, floor]);
 
   // a new thing starts at the top of its sheet
   useEffect(() => {
@@ -209,7 +244,7 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
         >
           {grow ? <ChevronUp aria-hidden size={20} /> : <ChevronDown aria-hidden size={20} />}
         </button>
-        <h2 className="m-0 line-clamp-2 min-w-0 flex-1 text-lg font-semibold leading-tight">{title}</h2>
+        <h2 tabIndex={-1} className="m-0 line-clamp-2 min-w-0 flex-1 text-lg font-semibold leading-tight outline-none focus-visible:underline">{title}</h2>
         <Button variant="quiet" onClick={onClose}>
           <X aria-hidden size={16} />
           Close

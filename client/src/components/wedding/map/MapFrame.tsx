@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { navigate } from "wouter/use-browser-location";
 import type { Compass, Point } from "@shared/wedding/types";
 import { MapViewContext, zoomByButton, zoomFocus, zoomStep } from "./view";
 
@@ -368,15 +369,38 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     const ours = () => (window.history.state as { wrMapFull?: string } | null)?.wrMapFull === mark;
     window.history.pushState({ ...((window.history.state as object | null) ?? {}), wrMapFull: mark }, "");
     let popped = false;
+    // lane 4: a link followed from inside the layer (Settings, in More) leaves full screen by its own step back first, then
+    // goes where it points; followed at once, the step full screen added would stay behind the new page, and Back from
+    // there would land on it and then do nothing a person can see
+    let leaveTo: string | null = null;
     const onPop = () => {
       if (ours()) return;
       popped = true;
       close();
+      if (leaveTo) {
+        const to = leaveTo;
+        leaveTo = null;
+        navigate(to);
+      }
+    };
+    const onLink = (e: globalThis.MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      if (!(frame.current?.contains(a) || a.closest("[data-wr-over-map]"))) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || !ours()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      leaveTo = url.pathname + url.search + url.hash;
+      window.history.back();
     };
     window.addEventListener("popstate", onPop);
+    document.addEventListener("click", onLink, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("popstate", onPop);
+      document.removeEventListener("click", onLink, true);
       if (!popped && ours()) window.history.back();
       html.style.overflow = kept.html;
       body.style.overflow = kept.body;
