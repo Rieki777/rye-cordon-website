@@ -2270,6 +2270,35 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
     }
   });
 
+  // QA4-05: a wide screen narrowed past the phone width draws the editor in its phone layout, and the map's full screen
+  // there is another frame; widened again, the wide one comes back. Full screen stays open across both, and Back afterwards
+  // is still one step, back to the very place it was opened from, with nothing of full screen left
+  if (!page.__phone) {
+    await check(`full ${tag}: full screen stays open when the window is narrowed past the phone width and widened again, and Back then closes it in one step, back to where it was opened`, page, async () => {
+      const was = page.viewportSize();
+      try {
+        await fresh(page, sid);
+        await page.evaluate(() => window.history.replaceState({ ...(window.history.state ?? {}), wrProbe: "before full screen" }, ""));
+        await openFull(page);
+        for (const size of [{ width: 800, height: 1280 }, was]) {
+          await page.setViewportSize(size);
+          await painted(page);
+          await page.waitForTimeout(0);
+          await painted(page);
+          must((await slot(page).count()) === 1, `full screen closed when the window became ${size.width} by ${size.height}`);
+        }
+        await page.goBack();
+        await slot(page).waitFor({ state: "detached", timeout: WAIT });
+        const left = await page.evaluate(() => ({ probe: window.history.state?.wrProbe ?? null, mark: window.history.state?.wrMapFull ?? null, layer: document.documentElement.hasAttribute("data-wr-map-full") }));
+        must(left.probe === "before full screen", `one Back after the window changed size landed on another step of the history, not where full screen was opened (${JSON.stringify(left)})`);
+        must(!left.mark && !left.layer, `after Back, full screen is gone but some of it is left (${JSON.stringify(left)})`);
+      } finally {
+        await page.setViewportSize(was);
+        await closeFull(page).catch(() => {});
+      }
+    });
+  }
+
   await check(`full ${tag}: the List view link in full screen leaves the map for the List, with focus on List`, page, async () => {
     try {
       await fresh(page, sid);
