@@ -177,6 +177,7 @@ export default function Layout({ children }: LayoutProps) {
 
       {/* Navigation */}
       <header
+        data-site-bar=""
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
           night
             ? scrolled

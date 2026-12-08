@@ -21,6 +21,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { navigate } from "wouter/use-browser-location";
+import { holdInert, releaseInert } from "@/components/wedding/inert";
 import type { Compass, Point } from "@shared/wedding/types";
 import { MapViewContext, zoomByButton, zoomFocus, zoomStep } from "./view";
 
@@ -339,13 +341,14 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     const release = claimMapFull(html);
     // nothing else on the page can be reached while the map fills the screen: each branch of the page that is not on the way to the map goes inert
     // (what is already inert stays so, and what the page's sheets and live announcements need is left alone)
+    // held through the shared register: a thing's sheet may hold some of these too, and neither frees what the other holds
+    const inertBy = {};
     const inerted: HTMLElement[] = [];
     for (let a: HTMLElement | null = frame.current; a && a !== body && a.parentElement; a = a.parentElement) {
       for (const sib of Array.from(a.parentElement.children)) {
         if (sib === a || !(sib instanceof HTMLElement) || /^(STYLE|SCRIPT|LINK|TEMPLATE)$/.test(sib.tagName)) continue;
-        if (sib.matches(OVER_MAP) || sib.hasAttribute("inert")) continue;
-        sib.setAttribute("inert", "");
-        inerted.push(sib);
+        if (sib.matches(OVER_MAP)) continue;
+        if (holdInert(sib, inertBy)) inerted.push(sib);
       }
     }
     closer.current?.focus({ preventScroll: true });
@@ -368,21 +371,45 @@ export default function MapFrame({ land, plan, maxZoom = 6, wheelZoom = true, cl
     const ours = () => (window.history.state as { wrMapFull?: string } | null)?.wrMapFull === mark;
     window.history.pushState({ ...((window.history.state as object | null) ?? {}), wrMapFull: mark }, "");
     let popped = false;
+    // lane 4: a link followed from inside the layer (Settings, in More) leaves full screen by its own step back first, then
+    // goes where it points; followed at once, the step full screen added would stay behind the new page, and Back from
+    // there would land on it and then do nothing a person can see
+    let leaveTo: string | null = null;
     const onPop = () => {
       if (ours()) return;
       popped = true;
       close();
+      if (leaveTo) {
+        const to = leaveTo;
+        leaveTo = null;
+        navigate(to);
+      }
+    };
+    const onLink = (e: globalThis.MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      // in the layer, or in what is drawn over it (a thing's details sheet included)
+      if (!(frame.current?.contains(a) || a.closest(OVER_MAP))) return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin || !ours()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      leaveTo = url.pathname + url.search + url.hash;
+      window.history.back();
     };
     window.addEventListener("popstate", onPop);
+    document.addEventListener("click", onLink, true);
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("popstate", onPop);
+      document.removeEventListener("click", onLink, true);
       if (!popped && ours()) window.history.back();
       html.style.overflow = kept.html;
       body.style.overflow = kept.body;
       html.style.overscrollBehavior = kept.over;
       release();
-      for (const el of inerted) el.removeAttribute("inert");
+      for (const el of inerted) releaseInert(el, inertBy);
       for (const [el, z] of lifted) el.style.zIndex = z;
       window.scrollTo(at.x, at.y);
     };

@@ -452,6 +452,32 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [draft, setDraft] = useState<{ at: Point; itemId?: string } | null>(null);
   const [details, setDetails] = useState(false);
   const [asking, setAsking] = useState(false);
+  // lane 4: the question "Start this design over?" takes focus when it comes (on its safe choice, so a screen reader says
+  // it), and gives it back when it goes to the button whose menu it came from (More), never to the page itself
+  const askFrom = useRef<HTMLElement | null>(null);
+  const askKeep = useRef<HTMLButtonElement>(null);
+  const ask = (from: Element) => {
+    const panel = from.closest("[id]");
+    askFrom.current = (panel && document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(panel.id)}"]`)) || (from instanceof HTMLElement ? from : null);
+    // a thing's sheet would lie over the question: starting over is about the whole design, so its details close
+    setDetails(false);
+    setAsking(true);
+  };
+  const endAsk = () => {
+    setAsking(false);
+    const back = askFrom.current;
+    askFrom.current = null;
+    if (back?.isConnected) window.requestAnimationFrame(() => back.focus({ preventScroll: true }));
+  };
+  useEffect(() => {
+    const keep = askKeep.current;
+    if (!asking || !keep) return;
+    keep.focus({ preventScroll: true });
+    // brought into sight; in the map's full screen only its layer moves, never the page behind it
+    const y = window.scrollY;
+    keep.scrollIntoView({ block: "center" });
+    if (document.documentElement.hasAttribute("data-wr-map-full")) window.scrollTo(window.scrollX, y);
+  }, [asking]);
   const [refusedReset, setRefusedReset] = useState(false);
   const [said, setSaid] = useState("");
   // the land tools: pins that measure the picture, a line being drawn, the selected corner
@@ -1567,7 +1593,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const startOver = async () => {
     const r = await designAct({ step: "items.replace", items: [] }, "Started the design over. Undo brings everything back.");
-    setAsking(false);
+    endAsk();
     if (r) {
       setRefusedReset(false);
       setSelectedId(null);
@@ -2090,7 +2116,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           <Undo2 aria-hidden size={16} />
           {undo ? `Undo: ${undo.said.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase())}` : (undoneOnce ? "Nothing more to undo" : "Nothing to undo yet")}
         </Button>
-        <Button variant="quiet" className="w-full !justify-start" onClick={() => setAsking(true)}>
+        <Button variant="quiet" className="w-full !justify-start" onClick={(e) => ask(e.currentTarget)}>
           Start this design over
         </Button>
         {view.role === "partner" ? (
@@ -2129,15 +2155,32 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   );
 
   const startOverAsk = asking ? (
-    <Notice tone="care" title="Start this design over?">
-      <p className="m-0">This clears every plant and place from the design so you can begin again. Your notes stay.</p>
-      <div className="wr-btnrow mt-3">
-        <Button onClick={() => void startOver()}>Yes, start over</Button>
-        <Button variant="quiet" onClick={() => setAsking(false)}>
-          Keep the design
-        </Button>
-      </div>
-    </Notice>
+    // a named group, not a dialog: nothing else is locked while it asks, so it does not promise the trap a dialog would;
+    // focus comes to its safe choice, and a screen reader says the group's name and words with it
+    <div
+      role="group"
+      aria-label="Start this design over?"
+      aria-describedby="start-over-says"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          e.preventDefault();
+          endAsk();
+        }
+      }}
+    >
+      <Notice tone="care" title="Start this design over?">
+        <p id="start-over-says" className="m-0">
+          This clears every plant and place from the design so you can begin again. Your notes stay.
+        </p>
+        <div className="wr-btnrow mt-3">
+          <Button onClick={() => void startOver()}>Yes, start over</Button>
+          <Button ref={askKeep} variant="quiet" onClick={endAsk}>
+            Keep the design
+          </Button>
+        </div>
+      </Notice>
+    </div>
   ) : refusedReset && error === "has-claims" ? (
     <Notice tone="care" title={false}>
       {TROUBLE["has-claims"]} Starting over waits until no one is bringing anything.

@@ -2464,6 +2464,394 @@ async function skipTheMap({ page, sid, tag }) {
   });
 }
 
+/* ------------------------------------------------------- the keyboard's way */
+
+/** What has focus now, said in a few words. */
+async function focusName(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) return "the page itself (nothing)";
+    return (a.getAttribute("aria-label") || a.textContent || a.tagName).trim().replace(/\s+/g, " ").slice(0, 50);
+  });
+}
+
+/** Walk `n` stops with `key` (Tab or Shift+Tab) from where focus is, and name each stop outside the sheet whose middle the sheet covers. */
+async function coveredWalk(page, key, n) {
+  const covered = [];
+  for (let i = 0; i < n; i++) {
+    await page.keyboard.press(key);
+    // a stop the browser scrolls into sight moves the page, and the sheet follows the tabs a frame or two later: look at
+    // what a person sees, once the sheet's top has stood still for three frames (2 s at most)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const sh = document.querySelector('section[role="region"].fixed');
+          const end = performance.now() + 2000;
+          let was = null;
+          let still = 0;
+          const look = () => {
+            const top = sh ? Math.round(sh.getBoundingClientRect().top) : 0;
+            still = top === was ? still + 1 : 0;
+            was = top;
+            if (still >= 3 || performance.now() > end) done();
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }),
+    );
+    const at = await page.evaluate(() => {
+      const a = document.activeElement;
+      const sh = document.querySelector('section[role="region"].fixed');
+      if (!a || a === document.body || sh?.contains(a)) return null;
+      const r = a.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      // a stop under the sheet, or one the browser could not bring into sight (its middle off the screen)
+      const hit = x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight ? document.elementFromPoint(x, y) : null;
+      return !hit || sh?.contains(hit) ? (a.getAttribute("aria-label") || a.textContent || a.tagName).trim().replace(/\s+/g, " ").slice(0, 30) : null;
+    });
+    if (at && !covered.includes(at)) covered.push(at);
+  }
+  return covered;
+}
+/** The page's live regions (where it says what happened) that a screen reader can no longer hear because they are inert. */
+const silencedRegions = (page) =>
+  page.evaluate(() => Array.from(document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')).filter((el) => el.closest("[inert]")).length);
+
+/**
+ * Focus and Escape, as a keyboard and a screen reader meet them: each sheet and question takes focus when it comes and
+ * gives it back when it goes, and each Escape closes the one thing on top.
+ */
+async function keyboardWay({ ctx, page, sid, tag }) {
+  const ids = async () => new Set((await itemsOf(ctx, sid)).map((i) => i.id));
+  const land = async () => (await viewOf(ctx, sid)).plan.land;
+
+  await check(`keys ${tag}: "What is it?" closes on one Escape`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await choose(page, "forest", "Low tree");
+      const [spot] = await bareSpots(page, await land(), 1);
+      await tapAt(page, spot);
+      const head = page.getByRole("heading", { name: "What is it?" });
+      await head.waitFor({ timeout: WAIT });
+      await page.keyboard.press("Escape");
+      const gone = await head.waitFor({ state: "hidden", timeout: 3000 }).then(() => true, () => false);
+      must(gone, `one Escape left "What is it?" open (focus was on "${await focusName(page)}")`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
+  if (page.__phone) {
+    await check(`keys ${tag}: a thing's sheet opened from the List view takes focus, neither Tab nor Shift+Tab lands on what it covers, its live regions still speak, and Escape gives focus back to Edit`, page, async () => {
+      await fresh(page, sid);
+      await press(page, page.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+      const edit = page.getByRole("button", { name: /^Edit / }).first();
+      await edit.waitFor({ timeout: WAIT });
+      const editName = await edit.getAttribute("aria-label") ?? (await edit.innerText()).trim();
+      await edit.focus();
+      await page.keyboard.press("Enter");
+      const sheet = detailSheet(page);
+      await sheet.waitFor({ timeout: WAIT });
+      await painted(page);
+      must(await sheet.evaluate((el) => el.contains(document.activeElement)), `the sheet opened and focus stayed on "${await focusName(page)}"`);
+      const ahead = await coveredWalk(page, "Tab", 40);
+      await sheet.locator("h2").focus();
+      const back = await coveredWalk(page, "Shift+Tab", 40);
+      must(!ahead.length && !back.length, `with the sheet open, the keyboard landed on things the sheet covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+      const silenced = await silencedRegions(page);
+      must(!silenced, `with the sheet open, ${silenced} of the page's live regions are inert, so what is done from the sheet is not said`);
+      await sheet.locator("h2").focus();
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "hidden", timeout: WAIT });
+      const backTo = await focusName(page);
+      must(backTo === editName, `after Escape, focus is on "${backTo}", not on "${editName}"`);
+    });
+  }
+
+  if (page.__phone) {
+    // a thing's half sheet, opened on the map: the map and the tabs stay above it; what it covers is out of the keyboard's way
+    const halfSheet = async () => {
+      await fresh(page, sid);
+      const it = (await itemsOf(ctx, sid)).find((i) => i.at && !i.row && !i.area);
+      await tapAt(page, it.at);
+      const sheet = detailSheet(page);
+      await sheet.waitFor({ timeout: WAIT });
+      // the sheet opens at the height it last had: half, here
+      const lower = sheet.getByRole("button", { name: "Show the map again", exact: true });
+      if (await lower.count()) await press(page, lower);
+      await sheet.getByRole("button", { name: "Show more of the details", exact: true }).waitFor({ timeout: WAIT });
+      await painted(page);
+      return sheet;
+    };
+    await check(`keys ${tag}: a thing's half sheet keeps the keyboard off what it covers both ways, its live regions still speak, and its height toggle keeps focus`, page, async () => {
+      const sheet = await halfSheet();
+      await sheet.locator("h2").focus();
+      const ahead = await coveredWalk(page, "Tab", 40);
+      await sheet.locator("h2").focus();
+      const back = await coveredWalk(page, "Shift+Tab", 40);
+      must(!ahead.length && !back.length, `with the half sheet open, the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+      const silenced = await silencedRegions(page);
+      must(!silenced, `with the half sheet open, ${silenced} of the page's live regions are inert`);
+      const grow = sheet.getByRole("button", { name: "Show more of the details", exact: true });
+      await grow.focus();
+      await page.keyboard.press("Enter");
+      await sheet.getByRole("button", { name: "Show the map again", exact: true }).waitFor({ timeout: WAIT });
+      await painted(page);
+      const on = await focusName(page);
+      must(on === "Show the map again", `after the sheet grew, focus is on "${on}", not on its toggle`);
+      // back to half, as the sheet keeps its height for the next one
+      await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
+      await closeDetails(page);
+    });
+
+    // the site's own menu lies over a sheet and does not move when the page scrolls: walking its links must not move the page
+    await check(`keys ${tag}: with a thing's sheet open, half or full, Tab through the site's menu leaves the page and the sheet where they are`, page, async () => {
+      for (const grow of [false, true]) {
+        const sheet = await halfSheet();
+        if (grow) await press(page, sheet.getByRole("button", { name: "Show more of the details", exact: true }));
+        await page.waitForTimeout(700);
+        const at0 = await page.evaluate(() => ({ y: Math.round(scrollY), top: Math.round(document.querySelector('section[role="region"].fixed').getBoundingClientRect().top) }));
+        await press(page, page.getByRole("button", { name: "Toggle menu", exact: true }));
+        const seen = [];
+        for (let i = 0; i < 8; i++) {
+          await page.keyboard.press("Tab");
+          await painted(page);
+          seen.push(await page.evaluate(() => ({ y: Math.round(scrollY), top: Math.round(document.querySelector('section[role="region"].fixed')?.getBoundingClientRect().top ?? -1) })));
+        }
+        const far = Math.max(...seen.map((v) => Math.abs(v.y - at0.y)));
+        const moved = Math.max(...seen.map((v) => Math.abs(v.top - at0.top)));
+        must(far <= 4 && moved <= 4, `${grow ? "full" : "half"} sheet: Tab through the site's menu moved the page by up to ${far} px and the sheet by up to ${moved} px (page ${at0.y} then ${seen.map((v) => v.y).join(", ")})`);
+        await page.keyboard.press("Escape");
+        if (grow) await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true })).catch(() => {});
+        await closeDetails(page).catch(() => {});
+      }
+    });
+
+    // the sheet lifts the tabs above itself in its first moments, but never against a person's own scroll
+    await check(`keys ${tag}: a scroll made just after a thing's sheet opens stays where the person put it, and a sheet grown at once is not lifted as a half one`, page, async () => {
+      for (const way of ["a scroll", "the sheet grown"]) {
+        await fresh(page, sid);
+        const it = (await itemsOf(ctx, sid)).find((i) => i.at && !i.row && !i.area);
+        await tapAt(page, it.at);
+        const sheet = detailSheet(page);
+        await sheet.waitFor({ timeout: WAIT });
+        if (way === "a scroll") await page.mouse.wheel(0, -300);
+        else {
+          const grow = sheet.getByRole("button", { name: "Show more of the details", exact: true });
+          if (await grow.count()) await press(page, grow);
+        }
+        await painted(page);
+        const y1 = await page.evaluate(() => Math.round(scrollY));
+        await page.waitForTimeout(800);
+        const y2 = await page.evaluate(() => Math.round(scrollY));
+        must(Math.abs(y2 - y1) <= 2, `after ${way} in the sheet's first moments the page moved on its own from ${y1} to ${y2}`);
+        const lower = sheet.getByRole("button", { name: "Show the map again", exact: true });
+        if (await lower.count()) await press(page, lower);
+        await closeDetails(page).catch(() => {});
+      }
+    });
+
+    await check(`keys ${tag}: Start this design over with a thing's half sheet open brings its question into sight, not under the sheet`, page, async () => {
+      await halfSheet();
+      await press(page, page.getByRole("button", { name: MORE, exact: true }).first());
+      await press(page, page.getByRole("button", { name: "Start this design over", exact: true }).first());
+      const keep = page.getByRole("button", { name: "Keep the design", exact: true }).first();
+      await keep.waitFor({ timeout: WAIT });
+      await painted(page);
+      const seen = await tappableAtMiddle(keep);
+      must(seen.ok, `the question came, and Keep the design is out of sight: ${seen.why}`);
+      await press(page, keep);
+    });
+
+    await check(`full ${tag}: with a thing's details open, Escape from the layer's own buttons (Close full screen) closes the details first`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+        const sheet = detailSheet(page);
+        await page.getByRole("button", { name: "Close full screen map", exact: true }).focus();
+        await page.keyboard.press("Escape");
+        await painted(page);
+        const left = { sheet: await sheet.isVisible(), full: (await slot(page).count()) === 1 };
+        must(!left.sheet && left.full, `Escape on Close full screen left the details ${left.sheet ? "open" : "closed"} and full screen ${left.full ? "open" : "closed"}`);
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`full ${tag}: a thing's sheet opened in full screen keeps the keyboard off what it covers once full screen closes, by its button, by Back, and after its height changed`, page, async () => {
+      const before = await ids();
+      try {
+        for (const way of ["its button", "Back", "its button, the sheet's height changed in full screen"]) {
+          await fresh(page, sid);
+          await openFull(page);
+          await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+          const sheet = detailSheet(page);
+          if (way.includes("height")) {
+            await press(page, sheet.getByRole("button", { name: "Show more of the details", exact: true }));
+            await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
+          }
+          if (way === "Back") await page.goBack();
+          else await press(page, page.getByRole("button", { name: "Close full screen map", exact: true }));
+          await slot(page).waitFor({ state: "detached", timeout: WAIT });
+          await painted(page);
+          must(await sheet.isVisible(), `full screen closed by ${way} and took the sheet with it, so this order cannot be looked at`);
+          // the page settles back: the tabs come up above the half sheet again, as when it opens on the page
+          const tabsClear = () => page.evaluate(() => {
+            const tabs = document.querySelector('[role="tablist"][aria-label="The design"]');
+            const sh = document.querySelector('section[role="region"].fixed');
+            return !!tabs && !!sh && tabs.getBoundingClientRect().bottom <= sh.getBoundingClientRect().top + 1;
+          });
+          await until(tabsClear, WAIT, `the tabs to come up above the sheet once full screen closed by ${way}`);
+          await sheet.locator("h2").focus();
+          const ahead = await coveredWalk(page, "Tab", 40);
+          await sheet.locator("h2").focus();
+          const back = await coveredWalk(page, "Shift+Tab", 40);
+          must(!ahead.length && !back.length, `full screen closed by ${way}, the sheet still open: the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+          await closeDetails(page);
+          await putBack(ctx, sid, before);
+        }
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`keys ${tag}: with a thing's sheet grown to full height, what comes under it after Duplicate (Undo on the line) stays out of the keyboard's way`, page, async () => {
+      const before = await ids();
+      try {
+        const sheet = await halfSheet();
+        await press(page, sheet.getByRole("button", { name: "Show more of the details", exact: true }));
+        await sheet.getByRole("button", { name: "Show the map again", exact: true }).waitFor({ timeout: WAIT });
+        const n0 = (await itemsOf(ctx, sid)).length;
+        await press(page, sheet.getByRole("button", { name: "Duplicate", exact: true }));
+        await until(async () => (await itemsOf(ctx, sid)).length === n0 + 1, WAIT, "the duplicate to be stored");
+        await painted(page);
+        await painted(page);
+        await sheet.locator("h2").focus();
+        const ahead = await coveredWalk(page, "Tab", 40);
+        await sheet.locator("h2").focus();
+        const back = await coveredWalk(page, "Shift+Tab", 40);
+        must(!ahead.length && !back.length, `after Duplicate, the keyboard landed on things the full sheet covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+        await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
+        await closeDetails(page);
+      } finally {
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`full ${tag}: with a thing's details open and focus nowhere, Escape closes the details first`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+        const sheet = detailSheet(page);
+        await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
+        await page.keyboard.press("Escape");
+        await painted(page);
+        const left = { sheet: await sheet.isVisible(), full: (await slot(page).count()) === 1 };
+        must(!left.sheet && left.full, `with focus nowhere, Escape left the details ${left.sheet ? "open" : "closed"} and full screen ${left.full ? "open" : "closed"}`);
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+
+    await check(`full ${tag}: a sheet open before full screen and closed in it leaves the page behind full screen out of reach`, page, async () => {
+      try {
+        await halfSheet();
+        await openFull(page);
+        await press(page, detailSheet(page).getByRole("button", { name: "Close", exact: true }));
+        await detailSheet(page).waitFor({ state: "hidden", timeout: WAIT });
+        const open = await page.evaluate(() => ["footer", ".skip-to-content"].filter((q) => { const el = document.querySelector(q); return el && !el.closest("[inert]"); }));
+        must(!open.length, `with full screen open, ${open.join(" and ")} behind it can be reached again`);
+      } finally {
+        await closeFull(page).catch(() => {});
+      }
+    });
+  }
+
+  await check(`full ${tag}: Start this design over, chosen from More, takes focus to its question, and Keep the design gives it back to More`, page, async () => {
+    try {
+      await fresh(page, sid);
+      await openFull(page);
+      const s = slot(page);
+      const more = s.getByRole("button", { name: MORE, exact: true });
+      await press(page, more);
+      await press(page, (await moreMenu(page)).getByRole("button", { name: "Start this design over", exact: true }));
+      const keep = s.getByRole("button", { name: "Keep the design", exact: true });
+      await keep.waitFor({ timeout: WAIT });
+      await painted(page);
+      const inQuestion = await page.evaluate(() => {
+        const a = document.activeElement;
+        const q = Array.from(document.querySelectorAll("[role=alertdialog], [role=note], [role=dialog]")).find((el) => /Start this design over\?/.test(el.textContent || ""));
+        return !!(q && a && q.contains(a));
+      });
+      must(inQuestion, `the question "Start this design over?" came, and focus is on "${await focusName(page)}"`);
+      await press(page, keep);
+      await keep.waitFor({ state: "hidden", timeout: WAIT });
+      const back = await focusName(page);
+      must(back === MORE, `after Keep the design, focus is on "${back}"`);
+    } finally {
+      await closeFull(page).catch(() => {});
+    }
+  });
+
+  if (page.__phone) {
+    await check(`full ${tag}: with a thing's details open, Escape closes More, then the details, then full screen, one each`, page, async () => {
+      const before = await ids();
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        const s = slot(page);
+        await fruitInFull(page, ctx, sid, before, await land(), { keepSheet: true });
+        const sheet = detailSheet(page);
+        must(await sheet.isVisible(), "the details sheet of the tree just placed is not open");
+        await s.evaluate((el) => el.scrollTo({ top: 0 }));
+        await press(page, s.getByRole("button", { name: MORE, exact: true }));
+        const startOver = (await moreMenu(page)).getByRole("button", { name: "Start this design over", exact: true });
+        await startOver.waitFor({ timeout: WAIT });
+        await page.keyboard.press("Escape");
+        await startOver.waitFor({ state: "hidden", timeout: WAIT });
+        must(await sheet.isVisible() && (await s.count()) === 1, "the Escape that closed More closed more than More");
+        await page.keyboard.press("Escape");
+        await painted(page);
+        const after2 = { sheet: await sheet.isVisible(), full: (await s.count()) === 1 };
+        must(!after2.sheet && after2.full, `the second Escape left the details ${after2.sheet ? "open" : "closed"} and full screen ${after2.full ? "open" : "closed"} (focus on "${await focusName(page)}")`);
+        await page.keyboard.press("Escape");
+        await s.waitFor({ state: "detached", timeout: WAIT }).catch(() => {});
+        must(!(await s.count()), "the third Escape did not close full screen");
+      } finally {
+        await closeFull(page).catch(() => {});
+        await putBack(ctx, sid, before);
+      }
+    });
+  }
+
+  if ((await viewOf(ctx, sid)).role === "partner") {
+    await check(`full ${tag}: leaving full screen by the Settings link in More leaves no step of full screen in the history`, page, async () => {
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await press(page, slot(page).getByRole("button", { name: MORE, exact: true }));
+        await press(page, (await moreMenu(page)).getByRole("link", { name: "Settings, links and your privacy", exact: true }));
+        await page.waitForURL(/\/settings/, { timeout: WAIT });
+        await page.goBack({ timeout: WAIT });
+        await page.waitForURL(/\/design/, { timeout: WAIT });
+        const left = await page.evaluate(() => (window.history.state ?? {}).wrMapFull ?? null);
+        must(!left, `Back from Settings lands on a step full screen left in the history (${left}), so the next Back does nothing a person can see`);
+      } finally {
+        await closeFull(page).catch(() => {});
+      }
+    });
+  }
+}
+
 /* -------------------------------------------------------------------- run */
 
 /**
@@ -2488,6 +2876,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       await shapes({ ctx: p.ctx, page: p.page, sid, tag });
       await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await skipTheMap({ page: p.page, sid, tag });
+      await keyboardWay({ ctx: p.ctx, page: p.page, sid, tag });
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });

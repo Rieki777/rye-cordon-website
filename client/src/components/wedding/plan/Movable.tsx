@@ -7,6 +7,10 @@
  * moves the box into it; only one spot for a box is drawn at a time. The box is `display: contents`, so the piece lays out
  * as if it stood where the spot is. Where there is no page to make a box in (a server render, the tests), the spot on the
  * page is given the piece itself and draws it in place.
+ *
+ * One thing to know before giving the editor's outer wrappers a handler of their own (none has one today): while a piece
+ * sits in the map's full screen layer, the second read of PR 74 measured its events reaching handlers on those wrappers
+ * twice under React 19.2.1.
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
