@@ -2111,6 +2111,9 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
       await until(async () => (await lineUndos(page)) === 0, WAIT, "the line's own Undo to go");
       await s.evaluate((el) => el.scrollTo({ top: 0 }));
       const more = s.getByRole("button", { name: MORE, exact: true });
+      // the sheet follows the layer's scroll on the next frame (measured: read at once after the scroll, it still lay over
+      // More), so it is given that, with the screen change's budget; a sheet that stays over More still fails below
+      await until(async () => (await tappableAtMiddle(more)).ok, WAIT, "More to come clear of the details sheet once the layer is scrolled to its top").catch(() => {});
       const atMore = await tappableAtMiddle(more);
       must(atMore.ok, `with the details open, More itself cannot be tapped: ${atMore.why}`);
       await press(page, more);
