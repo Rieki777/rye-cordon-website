@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[
+  {"id":"items","type":"string","label":"Items","description":"JSON array of layout items (stations/14-render/graphics/vars.ts LayoutItem), seconds relative to this window","default":"[]"}
+]'>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width={{WIDTH}}, height={{HEIGHT}}" />
+<title>Studio overlay</title>
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/engine.js"></script>
+<style>
+{{FONTS}}
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #root { position: relative; width: {{WIDTH}}px; height: {{HEIGHT}}px; overflow: hidden; background: transparent; }
+  .item { position: absolute; box-sizing: border-box; overflow: hidden; visibility: hidden; opacity: 0; display: flex; flex-direction: column; text-align: center; line-height: 1.2; }
+  .card { position: absolute; left: 0; top: 0; width: {{WIDTH}}px; height: {{HEIGHT}}px; visibility: hidden; opacity: 0; }
+  .card .item { visibility: inherit; opacity: 1; }
+  .k-caption { justify-content: flex-end; z-index: 9; }
+  .k-onscreen, .k-title, .k-ending { justify-content: flex-start; z-index: 5; }
+  .k-hook_card, .k-chapter_card, .k-end_card, .k-signature { justify-content: center; z-index: 5; }
+  .k-lower_third { justify-content: flex-start; text-align: left; z-index: 5; }
+  .k-disclosure { justify-content: flex-end; z-index: 6; }
+  .text, .sub { margin: 0; text-wrap: balance; }
+  em { font-style: italic; }
+{{STYLE}}
+</style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="{{DURATION}}" data-width="{{WIDTH}}" data-height="{{HEIGHT}}" data-fps="{{FPS}}"></div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    window.__timelines["main"] = window.StudioOverlay.mount(window.__hyperframes.getVariables(), window.gsap, document);
+  </script>
+</body>
+</html>

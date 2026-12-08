@@ -2,11 +2,11 @@
 
 Weekly. Inputs: per-post metrics for the last 7 days (hook, hold, share,
 convert), each post's brief (laugh_type, hook_line, arc, risk_flags),
-`docs/what-works.md` current contents.
+`docs/lanes/divine-union/what-works.md` current contents.
 
 Do two things.
 
-1. Append a dated section to `docs/what-works.md`:
+1. Append a dated section to `docs/lanes/divine-union/what-works.md`:
    - Top 3 clips by share rate with laugh_type and hook_line
    - Bottom 3 with a one-line honest guess at why
    - One pattern to try next week

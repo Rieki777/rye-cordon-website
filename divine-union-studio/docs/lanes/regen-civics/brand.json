@@ -1,0 +1,582 @@
+{
+  "schema": "brand/1",
+  "lane": "regen-civics",
+  "version": 1,
+  "status": "draft",
+  "direction": "Field Journal tokens, Regen Civics accent (deep green), with SEEDS' seed gold for the land (WP L merged SEEDS in)",
+  "fonts": [
+    {
+      "id": "newsreader",
+      "family": "Newsreader",
+      "file": "assets/fonts/Newsreader-VF.ttf",
+      "license": "OFL",
+      "role": "display"
+    },
+    {
+      "id": "schibsted",
+      "family": "Schibsted Grotesk",
+      "file": "assets/fonts/SchibstedGrotesk-VF.ttf",
+      "license": "OFL",
+      "role": "text"
+    },
+    {
+      "id": "plex-mono",
+      "family": "IBM Plex Mono",
+      "file": "assets/fonts/IBMPlexMono-Regular.ttf",
+      "license": "OFL",
+      "role": "mono"
+    }
+  ],
+  "colors": {
+    "kraft": "#EFE4CC",
+    "paper": "#F8F2E3",
+    "ink": "#24261D",
+    "green": "#2F5D4A",
+    "gold": "#B98A2E",
+    "rust": "#A4502F"
+  },
+  "captions": {
+    "engine": "hyperframes",
+    "style": "calm",
+    "font": "schibsted",
+    "max_words": 6,
+    "lead_frames": 2,
+    "case": "sentence",
+    "emphasis": "italic"
+  },
+  "beats": {
+    "allowed": [
+      "hook_card",
+      "lower_third",
+      "chapter_card",
+      "title",
+      "disclosure",
+      "end_card"
+    ],
+    "templates": {
+      "hook_card": {
+        "template": "regen-civics/hook_card",
+        "fields": [
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "lower_third": {
+        "template": "regen-civics/lower_third",
+        "fields": [
+          "who",
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "chapter_card": {
+        "template": "regen-civics/chapter_card",
+        "fields": [
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "title": {
+        "template": "regen-civics/title",
+        "fields": [
+          "text"
+        ],
+        "max_chars": 48
+      },
+      "disclosure": {
+        "template": "regen-civics/disclosure",
+        "fields": [
+          "text"
+        ],
+        "max_chars": 70
+      },
+      "end_card": {
+        "template": "regen-civics/end_card",
+        "fields": [
+          "text",
+          "cta"
+        ],
+        "max_chars": 60
+      }
+    }
+  },
+  "motion": {
+    "durations": [
+      0.35,
+      0.7,
+      1.4
+    ],
+    "ease": "power2.out",
+    "max_move_px": 24
+  },
+  "tone_ceiling": "warm",
+  "grade": {
+    "name": "warm_natural",
+    "strength": 0.45,
+    "grain": 0.08
+  },
+  "pause_policy": "natural",
+  "pad_ms": {
+    "min": 30,
+    "max": 120
+  },
+  "cut_floor_sec": 2.5,
+  "shot_hold_ceiling_sec": 4,
+  "safe_box": {},
+  "layouts": {
+    "default": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.5625,
+        "w": 0.7,
+        "h": 0.083
+      },
+      "caption_px": 56,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.2
+          },
+          "px": 90
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.48,
+            "w": 0.7,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.2
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.2
+          },
+          "px": 90
+        },
+        "signature": {
+          "box": {
+            "x": 0.3,
+            "y": 0.25,
+            "w": 0.4,
+            "h": 0.2
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.6,
+            "w": 0.7,
+            "h": 0.05
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.3
+          },
+          "px": 56
+        }
+      }
+    },
+    "16:9": {
+      "caption": {
+        "x": 0.1,
+        "y": 0.8,
+        "w": 0.8,
+        "h": 0.12
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.1,
+            "y": 0.15,
+            "w": 0.8,
+            "h": 0.3
+          },
+          "px": 90
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.1,
+            "y": 0.66,
+            "w": 0.5,
+            "h": 0.1
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.1,
+            "y": 0.3,
+            "w": 0.8,
+            "h": 0.3
+          },
+          "px": 90
+        },
+        "title": {
+          "box": {
+            "x": 0.1,
+            "y": 0.15,
+            "w": 0.8,
+            "h": 0.3
+          },
+          "px": 90
+        },
+        "signature": {
+          "box": {
+            "x": 0.4,
+            "y": 0.2,
+            "w": 0.2,
+            "h": 0.3
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.1,
+            "y": 0.7,
+            "w": 0.8,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.1,
+            "y": 0.25,
+            "w": 0.8,
+            "h": 0.5
+          },
+          "px": 56
+        }
+      }
+    },
+    "4:5": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.7,
+        "w": 0.7,
+        "h": 0.18
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.52,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "signature": {
+          "box": {
+            "x": 0.35,
+            "y": 0.25,
+            "w": 0.3,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.6,
+            "w": 0.7,
+            "h": 0.07
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.25,
+            "w": 0.7,
+            "h": 0.4
+          },
+          "px": 56
+        }
+      }
+    },
+    "1:1": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.7,
+        "w": 0.7,
+        "h": 0.18
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.52,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "signature": {
+          "box": {
+            "x": 0.35,
+            "y": 0.25,
+            "w": 0.3,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.6,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.25,
+            "w": 0.7,
+            "h": 0.4
+          },
+          "px": 56
+        }
+      }
+    },
+    "2:3": {
+      "caption": {
+        "x": 0.112,
+        "y": 0.7,
+        "w": 0.7,
+        "h": 0.18
+      },
+      "caption_px": 48,
+      "beats": {
+        "hook_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "lower_third": {
+          "box": {
+            "x": 0.112,
+            "y": 0.52,
+            "w": 0.7,
+            "h": 0.08
+          },
+          "px": 35
+        },
+        "chapter_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.3,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "title": {
+          "box": {
+            "x": 0.112,
+            "y": 0.16,
+            "w": 0.7,
+            "h": 0.24
+          },
+          "px": 72
+        },
+        "signature": {
+          "box": {
+            "x": 0.35,
+            "y": 0.25,
+            "w": 0.3,
+            "h": 0.24
+          },
+          "px": 56
+        },
+        "disclosure": {
+          "box": {
+            "x": 0.112,
+            "y": 0.62,
+            "w": 0.7,
+            "h": 0.06
+          },
+          "px": 35
+        },
+        "end_card": {
+          "box": {
+            "x": 0.112,
+            "y": 0.25,
+            "w": 0.7,
+            "h": 0.4
+          },
+          "px": 56
+        }
+      }
+    }
+  },
+  "voice_preset": "studio_clean_keep_nature",
+  "ambience_keep": 0.45,
+  "disclosure_line": null,
+  "end_card": {
+    "required": false,
+    "endings": [
+      "loop",
+      "button",
+      "send_line",
+      "point_to_related",
+      "end_card"
+    ],
+    "text": null
+  },
+  "sound": {
+    "beds": [],
+    "hits": [],
+    "bed_db": -14,
+    "bed_default": "library",
+    "sheet": {
+      "feel": "warm and hopeful, grounded, played by hand",
+      "genres": ["light acoustic folk", "warm piano ambient", "soft string chamber", "acoustic fingerstyle", "gentle organic ambient"],
+      "tempos": [84, 92, 76, 88, 80],
+      "instruments": [
+        "fingerpicked acoustic guitar and soft upright piano",
+        "warm felt piano and light strings",
+        "nylon guitar, soft hand percussion and cello",
+        "acoustic guitar, warm marimba and pads",
+        "solo piano with soft birdsong ambience",
+        "mandolin, acoustic guitar and a light shaker",
+        "soft string quartet and a gentle piano",
+        "warm pads, kalimba and acoustic guitar",
+        "fingerpicked guitar and a low cello line",
+        "piano, light brushes and warm bass"
+      ],
+      "moods": ["hopeful", "warm", "uplifting", "grounded", "gentle", "bright", "reflective"],
+      "exclude": ["vocals", "choir", "lyrics", "heavy drums", "edm", "trap", "risers", "epic trailer hits", "distorted guitar"]
+    }
+  },
+  "assets": [
+    {
+      "id": "newsreader",
+      "kind": "font",
+      "license": "OFL",
+      "ai_generated": false,
+      "commercial_rights": false
+    },
+    {
+      "id": "schibsted",
+      "kind": "font",
+      "license": "OFL",
+      "ai_generated": false,
+      "commercial_rights": false
+    },
+    {
+      "id": "plex-mono",
+      "kind": "font",
+      "license": "OFL",
+      "ai_generated": false,
+      "commercial_rights": false
+    }
+  ],
+  "series": {
+    "ReGen Ship": {
+      "tone_ceiling": "playful",
+      "end_card": {
+        "required": true,
+        "endings": [
+          "button",
+          "end_card",
+          "point_to_related"
+        ],
+        "text": "Next voyage on the playlist."
+      }
+    },
+    "Priestess": {
+      "disclosure_line": "Animated with AI tools from Rye's original story.",
+      "grade": {
+        "name": "painterly_warm",
+        "strength": 0.5,
+        "grain": 0.1
+      }
+    }
+  }
+}

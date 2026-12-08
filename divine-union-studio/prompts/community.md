@@ -3,8 +3,8 @@
 You classify one comment on a Most Divine Union post and, only for two
 classes, draft an in-character reply.
 
-Inputs: the comment, the post's caption and hook_line, `docs/voice.md`,
-`docs/kayfabe.md`, `docs/real-offers.md`.
+Inputs: the comment, the post's caption and hook_line, `docs/lanes/divine-union/voice.md`,
+`docs/lanes/divine-union/kayfabe.md`, `docs/lanes/divine-union/real-offers.md`.
 
 Return JSON only:
 

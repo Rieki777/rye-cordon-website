@@ -1,0 +1,35 @@
+CREATE TABLE `provider_calls` (
+	`id` varchar(26) NOT NULL,
+	`idempotency_key` varchar(191) NOT NULL,
+	`lane_id` varchar(32) NOT NULL,
+	`purpose` varchar(64) NOT NULL,
+	`route` varchar(32) NOT NULL,
+	`provider` varchar(32) NOT NULL,
+	`model` varchar(128) NOT NULL,
+	`op` varchar(32) NOT NULL,
+	`mode` enum('inline','job') NOT NULL,
+	`status` enum('submitting','running','succeeded','failed','refused','rate_limited','timed_out','interrupted') NOT NULL,
+	`provider_job_id` varchar(191),
+	`handle` json,
+	`ledger_key` varchar(255),
+	`estimate_usd` decimal(12,6) NOT NULL,
+	`cost_usd` decimal(12,6),
+	`assets` json,
+	`data` json,
+	`error` text,
+	`error_kind` varchar(16),
+	`error_status` int,
+	`subject` varchar(64),
+	`job_id` varchar(26),
+	`attempts` int NOT NULL DEFAULT 0,
+	`submitted_at` datetime(3),
+	`deadline_at` datetime(3),
+	`finished_at` datetime(3),
+	`created_at` datetime(3) NOT NULL,
+	`updated_at` datetime(3) NOT NULL,
+	CONSTRAINT `provider_calls_id` PRIMARY KEY(`id`),
+	CONSTRAINT `provider_calls_key` UNIQUE(`idempotency_key`)
+);
+--> statement-breakpoint
+CREATE INDEX `provider_calls_status` ON `provider_calls` (`status`,`provider`);--> statement-breakpoint
+CREATE INDEX `provider_calls_sweep` ON `provider_calls` (`status`,`mode`,`updated_at`);

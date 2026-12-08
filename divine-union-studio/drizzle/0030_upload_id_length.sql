@@ -1,0 +1,1 @@
+ALTER TABLE `order_files` MODIFY COLUMN `upload_id` varchar(1024);

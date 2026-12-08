@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "about": "Open decisions for Rye, shown on Telegram by /decide. The coordinator edits this file; the api upserts it by key at boot. An answered decision is never changed again: to ask again, use a new key. \"withdrawn\": true closes an open one unanswered. Answers: pnpm decisions. Schema: shared/decisions.ts.",
+  "decisions": [
+    {
+      "key": "seeds-handle-route",
+      "lane": "regen-civics",
+      "kind": "destructive",
+      "question": "Free up @RegenCivics by changing the empty channel's handle first, before any delete?",
+      "context": "Then the SEEDS channel takes @RegenCivics. Deleting a channel can't be undone, so that still waits for its own yes.",
+      "options": [
+        {
+          "key": "rename-first",
+          "label": "Yes, change the handle first"
+        },
+        {
+          "key": "keep-seeds",
+          "label": "Keep the SEEDS handle"
+        },
+        {
+          "key": "later",
+          "label": "Decide later"
+        }
+      ],
+      "recommended": "rename-first"
+    },
+    {
+      "key": "du-look-round-2",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "Divine Union look, round 2: which direction becomes style frames?",
+      "context": "Want more than one? Tap Something else and name them.",
+      "options": [
+        {
+          "key": "c",
+          "label": "C: The Registry",
+          "detail": "Everything arrives as an official document: notices, certificates, Registered Union No. 11,111."
+        },
+        {
+          "key": "d",
+          "label": "D: The Monument",
+          "detail": "Huge carved words and numerals behind the couple. Almost nothing moves."
+        },
+        {
+          "key": "e",
+          "label": "E: The Documentary",
+          "detail": "A reverent award-season documentary: title cards, chapter cards, documentary subtitles."
+        },
+        {
+          "key": "again",
+          "label": "Show me again"
+        }
+      ]
+    },
+    {
+      "key": "du-facebook",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "Should Divine Union go on Facebook?",
+      "context": "The social plan says no: that audience is the likeliest to take a deadpan guru clip at face value.",
+      "options": [
+        {
+          "key": "no",
+          "label": "No, not now"
+        },
+        {
+          "key": "yes",
+          "label": "Yes"
+        }
+      ],
+      "recommended": "no"
+    },
+    {
+      "key": "kayfabe-money-line",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "When someone asks how to pay, what should the out-of-character reply in kayfabe.md say?",
+      "options": [
+        {
+          "key": "nothing-for-sale",
+          "label": "Nothing is for sale",
+          "detail": "Change it to: \"Nothing in our videos is for sale.\""
+        },
+        {
+          "key": "keep-offer",
+          "label": "Keep the offer line",
+          "detail": "Keep \"Here is what we actually offer\" in it."
+        }
+      ],
+      "recommended": "nothing-for-sale"
+    },
+    {
+      "key": "test-fixture-clips",
+      "kind": "normal",
+      "question": "Keep 3 clips from your first order as test fixtures?",
+      "context": "The Studio's tests would run on your real footage. They are never posted.",
+      "options": [
+        {
+          "key": "yes",
+          "label": "Yes"
+        },
+        {
+          "key": "no",
+          "label": "No"
+        }
+      ],
+      "recommended": "yes"
+    },
+    {
+      "key": "month-1-platform-map",
+      "kind": "normal",
+      "question": "Month-1 platform map: where does each lane post first?",
+      "context": "From the social plan, days 8 to 30. Facebook and LinkedIn come later.",
+      "options": [
+        {
+          "key": "plan-map",
+          "label": "The social plan's map",
+          "detail": "Regen Civics on YouTube, TikTok and Instagram. Divine Union on TikTok, Instagram Reels and YouTube Shorts."
+        },
+        {
+          "key": "du-no-instagram",
+          "label": "Same, but DU skips Instagram",
+          "detail": "Regen Civics on YouTube, TikTok and Instagram. Divine Union on YouTube and TikTok."
+        },
+        {
+          "key": "hold",
+          "label": "Hold for now"
+        }
+      ],
+      "recommended": "plan-map"
+    },
+    {
+      "key": "suno-plan-tier",
+      "kind": "billing",
+      "question": "Which Suno plan are you on?",
+      "context": "It decides whether music made there can go in posts.",
+      "options": [
+        {
+          "key": "pro",
+          "label": "Pro"
+        },
+        {
+          "key": "premier",
+          "label": "Premier"
+        },
+        {
+          "key": "free",
+          "label": "Free",
+          "detail": "Free can't be used commercially, so its music stays out of posts."
+        },
+        {
+          "key": "not-sure",
+          "label": "Not sure"
+        }
+      ]
+    },
+    {
+      "key": "bed-ai-label",
+      "kind": "normal",
+      "question": "Should a Suno music bed alone put the AI label on a post?",
+      "context": "Right now any AI-made part, a background bed included, turns the platform AI label on. TikTok and YouTube ask for labels on realistic AI scenes and people; a music bed under your own footage is a gray area.",
+      "options": [
+        {
+          "key": "label",
+          "label": "Yes, label it (safest)"
+        },
+        {
+          "key": "no-label",
+          "label": "No, beds alone need none"
+        }
+      ],
+      "recommended": "label"
+    },
+    {
+      "key": "civics-threads-x",
+      "lane": "regen-civics",
+      "kind": "normal",
+      "question": "The old Rye lane listed Threads and X. Should Regen Civics post there too?",
+      "context": "Both would be posted by hand for now; neither is in the month-1 map.",
+      "options": [
+        {
+          "key": "not-now",
+          "label": "Not now"
+        },
+        {
+          "key": "both",
+          "label": "Yes, both"
+        },
+        {
+          "key": "threads",
+          "label": "Just Threads"
+        }
+      ],
+      "recommended": "not-now"
+    },
+    {
+      "key": "music-video-singer",
+      "lane": "regen-civics",
+      "kind": "normal",
+      "question": "Hymn music videos: who is on screen?",
+      "context": "From the music video plan (docs/plans/2026-11-19-music-videos.md, section 12). An AI character carries the AI label and is piloted on one hymn first.",
+      "options": [
+        {
+          "key": "you",
+          "label": "You"
+        },
+        {
+          "key": "ai-character",
+          "label": "AI character, disclosed"
+        },
+        {
+          "key": "none",
+          "label": "No singer: lyrics over footage"
+        }
+      ],
+      "recommended": "ai-character"
+    },
+    {
+      "key": "du-world-merge",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "Your partner's bible: the couple is enlightened but broke and building a media business. Merge that with the Studio's world (the Ministry, Field Adjacency from $111,111, \"The Field is at capacity\")?",
+      "context": "Merged, the joke stacks: Field Adjacency costs $111,111, the Field is at capacity, and the bank account is empty. Any Venmo joke never shows a real handle.",
+      "options": [
+        {
+          "key": "merge",
+          "label": "Merge both worlds",
+          "detail": "Broke, and the Field is at capacity. Both stay."
+        },
+        {
+          "key": "bible-wins",
+          "label": "Bible world replaces it",
+          "detail": "Drop the Ministry and Field Adjacency. Broke couple, media business."
+        },
+        {
+          "key": "ministry-only",
+          "label": "Keep the Ministry only",
+          "detail": "Leave out enlightened but broke."
+        }
+      ],
+      "recommended": "merge"
+    },
+    {
+      "key": "du-cast",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "Your partner's bible names her character Stacy Gardens. Is that the name? It also adds a Social Media Manager (the first recruit, on a special rate). Who plays her?",
+      "context": "Nothing uses Stacy's name until this is answered. Anyone else on camera needs to agree in writing first (kayfabe.md, partner_consent).",
+      "options": [
+        {
+          "key": "stacy-smm-later",
+          "label": "Stacy. SMM later",
+          "detail": "Your partner is Stacy Gardens. The Social Media Manager waits until someone is cast."
+        },
+        {
+          "key": "stacy-smm-cast",
+          "label": "Stacy. SMM is cast",
+          "detail": "Tap this, then tell me in chat who plays her. I don't need her real name."
+        },
+        {
+          "key": "other-name",
+          "label": "A different name",
+          "detail": "Tap Something else and name her."
+        }
+      ],
+      "recommended": "stacy-smm-later"
+    },
+    {
+      "key": "du-names-on-camera",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "On camera, do Brad and Stacy use names? The bible's dialogue runs on them (\"Right. Sorry.\" \"Convenient.\"). The Studio's voice rule 7 says they use titles, never names, when they speak to the audience.",
+      "options": [
+        {
+          "key": "names",
+          "label": "Names, everywhere",
+          "detail": "Brad and Stacy, to each other and to the audience. Rule 7 goes."
+        },
+        {
+          "key": "names-to-each",
+          "label": "Names to each other",
+          "detail": "Names when they talk to each other, titles when they address the audience."
+        },
+        {
+          "key": "titles",
+          "label": "Titles only",
+          "detail": "Keep rule 7 as it is."
+        }
+      ],
+      "recommended": "names-to-each"
+    },
+    {
+      "key": "du-course-prices",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible's course is $7,777 and the Social Media Manager rate is $3,333. Both are under your $11,111 floor, so every card would flag price_too_plausible. Which?",
+      "options": [
+        {
+          "key": "raise",
+          "label": "$77,777 and $33,333",
+          "detail": "Still angel numbers, and over the floor."
+        },
+        {
+          "key": "per-lifetime",
+          "label": "Per lifetime",
+          "detail": "$7,777 per lifetime and $3,333 per lifetime. An absurd unit clears the floor."
+        },
+        {
+          "key": "keep-flag",
+          "label": "Keep, accept the flag",
+          "detail": "Every card shows the flag, and you approve each one."
+        }
+      ],
+      "recommended": "raise"
+    },
+    {
+      "key": "du-products-line",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "\"REAL PRODUCTS AT 11,111 SUBSCRIBERS\": a follower goal suits the lane, but \"real products\" promises a sale, and right now nothing is for sale. Change it?",
+      "options": [
+        {
+          "key": "manifest",
+          "label": "In-world goal, no sale",
+          "detail": "For example: \"The Yogurt will be manifested at 11,111 souls.\" The goal stays, with no promise to sell."
+        },
+        {
+          "key": "keep",
+          "label": "Keep it word for word",
+          "detail": "The line promises real products later. Selling them would still need real-offers.md and your yes."
+        },
+        {
+          "key": "drop",
+          "label": "Drop the milestone",
+          "detail": "Leave the line out."
+        }
+      ],
+      "recommended": "manifest"
+    },
+    {
+      "key": "du-sacred-figures",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible has Brad channel Jesus, Stacy channel Mary Magdalene, and frames the yogurt as communion. Your rules say no real religion's practice is the subject. A sacrament plus the yogurt's implied origin is the mix most likely to get reported. Which way?",
+      "options": [
+        {
+          "key": "angels-only",
+          "label": "Angels and Source only",
+          "detail": "Keep guides, angels, Source and archangels. Drop Jesus, Magdalene and the communion framing."
+        },
+        {
+          "key": "figures-no-communion",
+          "label": "Figures, no communion",
+          "detail": "Keep the Jesus and Magdalene channeling. The yogurt is never communion."
+        },
+        {
+          "key": "as-written",
+          "label": "Keep it all",
+          "detail": "As the bible has it. The religious_target flag shows on every card."
+        }
+      ],
+      "recommended": "angels-only"
+    },
+    {
+      "key": "du-look-mystery-school",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible's look is a mystery school: gold, lavender, cream, lotus, mountains, sacred geometry, halos and handwritten accents. Add it to look round 2?",
+      "context": "Today's kit is ivory, ink, gold and greige: institutional. The new Blender station can render the sacred geometry, halos and product shots for this look.",
+      "options": [
+        {
+          "key": "add-f",
+          "label": "Add as direction F",
+          "detail": "Make F style frames next to C, D and E."
+        },
+        {
+          "key": "f-only",
+          "label": "F replaces C, D, E",
+          "detail": "Only the mystery school."
+        },
+        {
+          "key": "blend",
+          "label": "Blend F into the kit",
+          "detail": "Keep the institutional base. Add lavender, lotus and sacred geometry as accents."
+        }
+      ],
+      "recommended": "add-f"
+    },
+    {
+      "key": "du-bio-tagline",
+      "lane": "divine-union",
+      "kind": "normal",
+      "question": "The bible's bios say \"comedy\" and \"may or may not be completely made up\". Both break your never-comedy rule. Use its tagline in the Studio bios instead: \"11,111 lifetimes. Two weeks together. We've figured everything out.\"?",
+      "options": [
+        {
+          "key": "tagline-plus-tell",
+          "label": "Tagline above the tell",
+          "detail": "Add the tagline. The tell line stays word for word."
+        },
+        {
+          "key": "tagline-is-tell",
+          "label": "Tagline becomes the tell",
+          "detail": "Replace KAYFABE_BIO_TELL with the tagline. That's your Railway step."
+        },
+        {
+          "key": "keep",
+          "label": "Keep the bios as they are"
+        }
+      ],
+      "recommended": "tagline-plus-tell"
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+/* The Studio's pages: a paper sheet on kraft, phone first. */
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--kraft); color: var(--ink); font-family: var(--font-body); -webkit-text-size-adjust: 100%; }
+body { min-height: 100dvh; }
+button, input, textarea { font: inherit; color: inherit; }
+
+.page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.display { font-family: var(--font-display); font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; font-size: 2.2rem; margin: 8px 0 0; text-wrap: balance; }
+.mono { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.06em; }
+.label { text-transform: uppercase; letter-spacing: 0.12em; margin: 0; }
+.faint { color: var(--ink-faint); }
+.center { text-align: center; align-self: center; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.plain { list-style: none; margin: 0; padding: 0; }
+
+.card {
+  background: var(--card);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  margin: 0;
+}
+.problem { border-color: var(--coral); color: var(--coral); }
+.banner {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--blue-ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+}
+
+/* The lane, big and first (QA M10). */
+.lane-pick { gap: 8px; }
+.lane-now { font-family: var(--font-display); font-weight: 500; font-size: 1.9rem; line-height: 1.1; margin: 0; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 1.5px solid var(--ink);
+  background: rgba(248, 242, 227, 0.92);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  min-height: 40px;
+}
+.chip-on { background: var(--ink); color: var(--paper); }
+.chip:disabled { opacity: 0.55; }
+
+.btn {
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 500;
+  padding: 14px 18px;
+  border: 1.5px solid var(--ink);
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+  min-height: 48px;
+}
+.btn:focus-visible, .chip:focus-visible, .link:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 3px; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-big { background: var(--paper); color: var(--ink); box-shadow: var(--shadow); font-size: 1rem; padding: 20px; }
+.btn-ghost { background: rgba(248, 242, 227, 0.9); color: var(--ink); align-self: flex-start; }
+.btn-send { background: var(--ink); color: var(--paper); box-shadow: 4px 5px 0 var(--tan); font-size: 1rem; padding: 18px; }
+.btn-record {
+  background: var(--paper);
+  color: var(--rust);
+  border-color: var(--rust);
+  padding: 22px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.btn-record.on { background: var(--rust); color: var(--paper); }
+.link { background: none; border: 0; padding: 4px 0; color: var(--blue-ink); text-decoration: underline; cursor: pointer; font-family: var(--font-mono); font-size: 0.78rem; align-self: flex-start; min-height: 44px; min-width: 44px; }
+
+.files { display: flex; flex-direction: column; gap: 10px; }
+.file {
+  display: grid;
+  grid-template-columns: 56px 1fr 40px auto;
+  align-items: center;
+  gap: 12px;
+  background: var(--card);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+.file-failed { border-color: var(--coral); }
+.thumb { width: 56px; height: 56px; border-radius: 4px; object-fit: cover; background: var(--kraft-2); border: 1px solid var(--line); }
+.file-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.x { background: none; border: 0; font-size: 1.4rem; line-height: 1; padding: 6px; cursor: pointer; color: var(--ink-faint); }
+
+.ring-track { fill: none; stroke: var(--line); stroke-width: 3.5; }
+.ring-fill { fill: none; stroke: var(--rust); stroke-width: 3.5; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 50% 50%; transition: stroke-dashoffset 0.3s ease-out; }
+.ring-safe .ring-fill, .ring-reused .ring-fill { stroke: var(--sap); }
+.ring-paused .ring-fill { stroke: var(--tan); }
+.ring-failed .ring-fill { stroke: var(--coral); }
+.ring-check { fill: none; stroke: var(--sap); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+
+.brief {
+  width: 100%;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  padding: 12px 14px;
+  font-size: 1rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+.voice { display: flex; flex-direction: column; gap: 8px; }
+.voice audio { width: 100%; }
+
+/* Inside Telegram's in-app browser (QA M5): open it in Safari. Plain on every page. */
+.inapp { margin: 0; padding: 12px 16px; background: #1e3a8a; color: #fff; font-family: system-ui, -apple-system, sans-serif; font-size: 0.95rem; display: flex; flex-direction: column; gap: 8px; }
+.inapp p { margin: 0; }
+.inapp-copy { align-self: flex-start; min-height: 44px; padding: 8px 14px; border-radius: 8px; border: 0; background: #fff; color: #1e3a8a; font-weight: 600; cursor: pointer; }
+.inapp-faint { font-size: 0.85rem; opacity: 0.9; display: flex; flex-direction: column; gap: 4px; }
+.inapp input { width: 100%; padding: 8px; border-radius: 6px; border: 0; color: #111; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-fill { transition: none; }
+}

@@ -1,0 +1,45 @@
+/* Field Journal tokens, copied (not imported) from the site's client/src/index.css
+ * (the .mpe block): kraft, paper, ink, rust, sap green, blue ink;
+ * Newsreader for display, IBM Plex Mono for labels. Fonts are vendored here. */
+@font-face {
+  font-family: "Newsreader";
+  src: url("./fonts/Newsreader-VF.ttf") format("truetype");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/IBMPlexMono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/IBMPlexMono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --kraft: #efe4cc;
+  --kraft-2: #e9dcbf;
+  --paper: #f8f2e3;
+  --card: #fbf7ec;
+  --ink: #24261d;
+  --ink-soft: rgba(36, 38, 29, 0.8);
+  --ink-faint: rgba(36, 38, 29, 0.64);
+  --line: rgba(36, 38, 29, 0.2);
+  --rust: #9a4a26;
+  --sap: #4b6b3a;
+  --coral: #a3462a;
+  --blue-ink: #2b5672;
+  --tan: #c9b88f;
+  --font-display: "Newsreader", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius: 8px;
+  --shadow: 5px 7px 0 var(--tan);
+}

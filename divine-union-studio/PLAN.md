@@ -6,8 +6,9 @@
 > bite-sized TDD tasks, then `executing-plans` in a fresh session. Gate the
 > plan with `/plan-ceo-review` before executing.
 
-**Goal:** Rye records raw material on his phone and sends it through one of
-two doors (Telegram bot or Google Drive folder). Everything after that is
+**Goal:** Rye records raw material on a phone and sends it to the Telegram
+bot, and so can Rye's partner. A Google Drive folder is an optional second
+door. Everything after that is
 automated: transcription, storyline extraction, packaging, cuts, a weekly
 review card on Telegram, scheduled publishing, in-character community
 replies, and an analytics loop that makes the system funnier over time.
@@ -22,8 +23,9 @@ Routines or GitHub Actions cron.
 
 **Tech stack:** TypeScript, Node 22, Railway (service + MySQL), Drizzle ORM,
 Cloudflare R2, grammY (Telegram), Google Drive API, Deepgram (transcription,
-word-level timestamps), Claude Agent SDK (story brain, community, analytics),
-Upload-Post API (publishing, v2), OpusClip API (cuts, v2), ffmpeg (fallback).
+word-level timestamps), Claude Agent SDK (story brain, lessons, community,
+analytics), ffmpeg (cuts, v2), and a posting path being re-planned for v2.2
+(see `docs/research/2026-09-28-social-pipeline.md`).
 
 **Not this repo:** ReGen Civics. Separate repo, separate Railway project,
 separate Telegram bot token, separate R2 bucket, separate platform accounts.
@@ -39,7 +41,7 @@ shoot, the shoot feeds cuts, cuts feed data.
 | When | What | Who |
 |------|------|-----|
 | Sunday 8am | **Shoot sheet** lands on Telegram: what to record this week, driven by arcs, gaps, and `what-works.md` | System |
-| Any day | **Capture**: Rye sends video, voice memo, or text via Telegram or Drive | Rye |
+| Any day | **Capture**: Rye or Rye's partner sends video, voice memo, or text via Telegram (or the optional Drive folder) | Rye, partner |
 | On upload | **Transcribe, story brain, cut, package** run automatically | System |
 | Saturday 9am | **Review reel**: one Telegram message per cut with Approve / Redo / Kill | Rye, 15 min |
 | All week | **Publish, reply, measure** on schedule, unattended | System |
@@ -53,7 +55,9 @@ batch and sends the review card immediately.
 
 ### Station 1: Capture (two ears, one mouth)
 
-**Drive ear.** Poll the folder `DIVINE_UNION_DRIVE_FOLDER_ID` every 15
+**Drive ear (optional).** Runs only when `GOOGLE_SERVICE_ACCOUNT_JSON` and
+`DIVINE_UNION_DRIVE_FOLDER_ID` are both set. Poll the folder
+`DIVINE_UNION_DRIVE_FOLDER_ID` every 15
 minutes (Drive `changes.list` with a stored page token; push notifications
 are a v2 nicety). Any new file with `video/*`, `audio/*`, or `text/*` mime
 type is copied to R2 at `inbox/{source_id}/{original_filename}`.
@@ -66,9 +70,22 @@ type is copied to R2 at `inbox/{source_id}/{original_filename}`.
 - commands: `/rush`, `/status`, `/canon <text>` (appends to canon inbox),
   `/kill <source_id>`
 
-Files over Telegram's bot download limit (20 MB via getFile) trigger a reply
-telling Rye to use the Drive folder for that one. Do not try to work around
-this; Drive is the big-file door.
+**Big files (big-file mode).** Telegram's cloud Bot API lets a bot fetch
+only 20 MB. With `DU_TELEGRAM_API_ID` and `DU_TELEGRAM_API_HASH` set, the
+app runs Telegram's own Bot API server next to itself in `--local` mode, so
+the bot takes anything Telegram does (2 GB a file). With a Railway volume
+attached, that server keeps its login and message queue on the volume, so
+deploys and restarts lose nothing. Without big-file mode, a file over 20 MB
+gets a reply pointing at the Drive folder, or at big-file mode when there is
+no folder. (Changed 2026-09-28: Drive used to be the only big-file door; see
+`docs/plans/2026-09-28-telegram-inbox-and-railway.md`.)
+
+**Who can send.** Rye's chat, plus the numeric Telegram user IDs in
+`DU_TELEGRAM_SENDER_IDS` (Rye's partner). A partner's material gets a
+one-line receipt in their chat, and a partner's plain text is always a
+standalone idea. Rye gets every ack and card, and only Rye runs commands.
+Anyone else is ignored, and Rye is told their name and ID so they can be
+added: once a day per person, at most five people a day.
 
 **One mouth.** Both ears write a row to `uploads`:
 
@@ -110,11 +127,11 @@ extraction. Log which engine ran.
 A Claude Agent SDK run with the prompt in `prompts/story-brain.md`. Inputs:
 
 - the transcript
-- `docs/canon.md`
-- `docs/what-works.md`
-- `docs/voice.md`
-- `docs/kayfabe.md`
-- `docs/real-offers.md` (so `cta: real_offer` only points at real things)
+- `docs/lanes/divine-union/canon.md`
+- `docs/lanes/divine-union/what-works.md`
+- `docs/lanes/divine-union/voice.md`
+- `docs/lanes/divine-union/kayfabe.md`
+- `docs/lanes/divine-union/real-offers.md` (so `cta: real_offer` only points at real things)
 - the last 20 `brief.json` files (for arc continuity)
 - Rye's note, if any
 
@@ -128,48 +145,77 @@ default, Opus if `duration_sec > 1800`. Model IDs come from env
 
 The story brain also writes `canon_updates[]` and `shoot_gaps[]`. Canon
 updates land in the canon inbox (a database table, listed by `/canon`),
-never directly in `docs/canon.md`. `/canon approve 3` makes an item live on
-the next run; `pnpm canon:merge` folds approved items into `docs/canon.md`
+never directly in `docs/lanes/divine-union/canon.md`. `/canon approve 3` makes an item live on
+the next run; `pnpm canon:merge` folds approved items into `docs/lanes/divine-union/canon.md`
 for a normal commit (decision B35).
 
 ### Station 4: Cut
 
 **v1:** no automated cutting. The brief's `clips[]` with in/out points is
 rendered as an edit list in the review card, and Rye or an editor cuts by
-hand. Long-form always stays human-edited.
+hand.
 
-**v2:** OpusClip API. Send the source video plus the story brain's clip
-windows as the requested segments. Do not let OpusClip pick moments on its
-own; its virality model does not understand deadpan. Apply the brand
-template (captions style, safe margins, end card). Store outputs at
-`cuts/{source_id}/{clip_id}.mp4`.
+**v2 (built 2026-09-28; `docs/plans/2026-09-28-v2-cut-and-learn.md`):**
+in-house ffmpeg, which the image already has. Changed at Rye's call: the
+OpusClip API needs a Business plan through its sales team, and its virality
+model does not understand deadpan, so it stays an option for later.
 
-**Fallback:** ffmpeg trim + 9:16 center crop + burned-in captions from the
-transcript (ASS format for word-level highlight). Ugly but shippable.
+- Every clip of a video upload becomes one 1080x1920 master for TikTok,
+  Instagram Reels and YouTube Shorts: H.264 + AAC, 30 fps, -14 LUFS.
+- The story brain decides each clip's `edit` (pace, the pauses that are the
+  joke and must never be cut, framing, captions, caption position); the
+  renderer carries it out exactly. Cuts land on the frame, with a short fade
+  at every jump cut.
+- Captions are burned in from the word timings (the spoken word highlighted,
+  or plain), kept clear of the apps' buttons. An overlay hook shows as a
+  title for the first 3 seconds.
+- HDR phone video is tone-mapped to normal color.
+- The long-form gets a 1920x1080 rough cut assembled from the story brain's
+  `segments`, with an SRT caption file. It still never goes anywhere without
+  Rye's Approve on that cut (CLAUDE.md rule 3).
+- Outputs live at `cuts/{source_id}/...` in R2, and `render` in the brief
+  points at them.
+
+Voice notes and audio files have no picture, so they are not cut.
 
 ### Station 5: Review
 
 Saturday 9am (or immediately if `rush`), send one Telegram message per clip:
 
-- the cut (or, in v1, the edit list with timestamps and the hook line)
-- title option 1, caption for each target platform
+- the cut itself as a video (v2), or in v1 and for audio-only uploads, the
+  edit list with timestamps and the hook line
+- title option 1; in v1 cards, the caption for each target platform (v2
+  cards leave those to Approve, since a video's caption is capped at 1024
+  characters)
 - `risk_flags[]` shown in plain language
 - inline buttons: **Approve**, **Redo**, **Kill**
 
-Approve in v1 (no publishing) marks the clip `approved` and replies with
+Approve (no publishing yet) marks the clip `approved` and replies with
 copy-ready text for Rye to post by hand: a header naming the fields, then
-one bare message per field, so a long-press copies only the text. In v2,
-Approve also schedules the clip into the next open slot per platform
-(Station 6). Redo prompts for a one-line note and re-runs the story brain
-on that clip window only with the note appended. Kill sets `killed`.
+one bare message per field, so a long-press copies only the text. The video
+is already in the chat to save. A long-form's Approve also sends its SRT.
+Once posting lands (v2.2), Approve also schedules the clip into the next
+open slot per platform (Station 6). Redo prompts for a one-line note,
+re-runs the story brain on that clip window with the note appended, renders
+the new version, and sends a new card. Kill sets `killed` and asks why in
+one line; the answer is optional.
 
-Flags from `docs/kayfabe.md` show in plain language with their timestamps,
+Every review is saved and teaches the system (section 4): Approve, the Redo
+note, the Kill reason, and any reply to a card.
+
+Flags from `docs/lanes/divine-union/kayfabe.md` show in plain language with their timestamps,
 red flags first. No flag removes the Approve button (Rye, 2026-09-25: it's
 all parody).
 
-### Station 6: Publish (v2)
+### Station 6: Publish (v2.2)
 
 Moved to v2 on 2026-09-25: v1 ends at the review card and Rye posts by hand.
+Moved again on 2026-09-28: Rye posts by hand until the cuts are proven.
+Being re-planned: research on 2026-09-28 found Instagram and YouTube can be
+automated free with our own apps (YouTube after its API audit), while TikTok
+won't let an app we build post publicly and needs an approved service. See
+`docs/research/2026-09-28-social-pipeline.md` section 3; the design below is
+the original one.
 
 Upload-Post API. Platforms: YouTube (long-form + Shorts), TikTok,
 Instagram Reels. X and Threads are config flags, off by default.
@@ -181,8 +227,10 @@ per week on YouTube (default Thursday 3pm). Scheduled posts write to
 `platform_post_id`, `url`).
 
 **Bio guard.** Before any publish, fetch the account bio and refuse if it
-does not contain the string in `KAYFABE_BIO_TELL` (default: "a comedy
-ministry", as in `docs/kayfabe.md`). Bios are read live on all three
+does not contain the string in `KAYFABE_BIO_TELL`, the account's in-world
+absurd bio line (default: "11,111 lifetimes together. Field Adjacency from
+$111,111."; Rye, 2026-11-17, as in `docs/lanes/divine-union/kayfabe.md`;
+never "comedy"). Bios are read live on all three
 platforms: TikTok through Upload-Post's audience endpoint, YouTube through
 the YouTube Data API with an API key, Instagram through a Meta developer
 app. A failed read counts as a missing tell. Post to Telegram: "Refused to
@@ -210,7 +258,7 @@ Weekly Routine, Sunday 7am:
 1. Pull per-post metrics: hook rate (3s retention), hold (avg view % of
    length), share rate, follow rate. Vanity metrics are stored but never
    reported.
-2. Rank the week's clips. Write findings to `docs/what-works.md` under a
+2. Rank the week's clips. Write findings to `docs/lanes/divine-union/what-works.md` under a
    dated heading (append, then prune to the last 8 weeks).
 3. Generate the shoot sheet from open `shoot_gaps[]`, arcs with momentum,
    and top patterns. Send to Telegram at 8am.
@@ -235,14 +283,26 @@ The code should rarely change. These five files are what change:
 
 | File | What it is | Who edits |
 |------|-----------|-----------|
-| `docs/canon.md` | Characters, lore, running bits, callbacks | Rye, via the canon inbox |
-| `docs/voice.md` | How the characters write, per platform | Rye + Claude (chat project) |
-| `docs/what-works.md` | Ranked patterns from analytics, dated | Station 8, pruned by Rye |
-| `docs/kayfabe.md` | Hard rules and flag definitions | Rye only |
-| `docs/real-offers.md` | The only things actually sold, honest prices | Rye only |
+| `docs/lanes/divine-union/canon.md` | Characters, lore, running bits, callbacks | Rye, via the canon inbox |
+| `docs/lanes/divine-union/voice.md` | How the characters write, per platform | Rye + Claude (chat project) |
+| `docs/lanes/divine-union/what-works.md` | Ranked patterns from analytics, dated | Station 8, pruned by Rye |
+| `docs/lanes/divine-union/kayfabe.md` | Hard rules and flag definitions | Rye only |
+| `docs/lanes/divine-union/real-offers.md` | The only things actually sold, honest prices | Rye only |
 
 The story brain, community, and shoot-sheet prompts all read these files at
 runtime. Do not bake their contents into code or prompts.
+
+**Learning from Rye's reviews (v2).** Next to the five files, the database
+keeps what Rye's reviews teach. Every Approve, Redo note, Kill reason and
+reply to a card is saved with a snapshot of the card. The last reviews and a
+few approved and killed examples go into every story-brain prompt at once.
+Every five reviews, a capped Claude run turns them into lessons by small
+operations (add, edit, confirm, contradict, retire) with counts for and
+against each, never by rewriting the list; Rye's own rules are stored word
+for word. The story brain reads the best 12 at runtime. `/lessons` shows
+them and `/lessons drop 3` removes one. Each clip also carries the story
+brain's hidden guess that Rye approves it, and `/stats` shows how often that
+guess is right: the first measure of whether the system knows Rye's taste.
 
 ---
 
@@ -258,11 +318,16 @@ runtime. Do not bake their contents into code or prompts.
   output and the review card
 - `/status`, `/rush`, `/canon`, `/kill` commands
 
-**v2**
-- Station 6 Upload-Post for YouTube, TikTok, Instagram with the bio guard
-  (live bio reads on all three)
-- Station 4 OpusClip integration driven by `clips[]`
-- ffmpeg fallback
+**v2 (built 2026-09-28 to 2026-10-01)**
+- Station 4 in-house ffmpeg cuts driven by `clips[]` and their `edit`, and
+  the long-form rough cut from `longform.segments`
+- Station 5 video review cards; Redo re-renders; Kill asks why
+- Learning from Rye's reviews: feedback, lessons, `/lessons`, `/stats`
+
+**v2.1 to v2.2** (from `docs/research/2026-09-28-social-pipeline.md`)
+- Multi-pass clip mining for dozens of clips per recording, the studio audio
+  chain, face-tracked reframing
+- Station 6 posting with the bio guard (live bio reads on all three)
 - Sunday shoot sheet
 
 **v3**
@@ -273,7 +338,9 @@ runtime. Do not bake their contents into code or prompts.
 
 ---
 
-## 6. Acceptance tests (v1)
+## 6. Acceptance tests
+
+**v1**
 
 1. Send a 30-second video via Telegram. Within 5 seconds: ack with
    `source_id`. Within 5 minutes: `uploads.status = 'briefed'` and a valid
@@ -290,13 +357,36 @@ runtime. Do not bake their contents into code or prompts.
    language above an Approve button (flags never block).
 6. `/rush` on an upload sends the review card immediately.
 7. Approve on a review card marks the clip `approved` and replies with
-   copy-ready text for each of the clip's platforms. (v2: Approve also
+   copy-ready text for each of the clip's platforms. (v2.2: Approve also
    creates a `posts` row in the next open slot and confirms the date.)
-8. (v2, moved with publishing) With the bio tell removed from a test
+8. (v2.2, moved with publishing) With the bio tell removed from a test
    account, publishing is refused and Telegram receives the refusal
    message.
 9. Kill a story-brain run mid-flight: the budget cap stops it under $2 and
    Telegram receives a failure notice with the `source_id`.
+10. In big-file mode, send a 400 MB video to the bot as a file. Within 5
+    seconds: ack. Within 20 minutes: briefed, and the server's local copy
+    is deleted once the video is in R2.
+11. Rye's partner (in `DU_TELEGRAM_SENDER_IDS`) sends a video: the partner
+    gets a receipt, Rye's ack names them, and it is briefed. The partner's
+    plain text becomes an idea, never a note on Rye's upload; the partner
+    can't run commands. A message from anyone else stores nothing and tells
+    Rye the sender's ID once.
+
+**v2**
+
+12. A landscape video is briefed, then cut: one 1080x1920 file per clip in
+    R2, the upload is `cut`, and `/rush` sends one video card per clip with
+    Approve, Redo and Kill.
+13. Redo with a note re-renders that clip and sends a new video card.
+14. Kill asks why and saves the reason; five reviews trigger a lessons run;
+    the next story-brain prompt carries the lessons and the recent reviews.
+15. A worthwhile long-form with segments gets a 1920x1080 rough cut; its
+    card is a video; Approve sends the copy-ready text and the SRT file.
+16. A voice note gets text cards and no render.
+17. The whole pipeline on a real generated video with real ffmpeg (fakes for
+    Telegram, Deepgram and Claude): real MP4s at the right size and length,
+    with audio and video in sync.
 
 ---
 
@@ -306,7 +396,10 @@ runtime. Do not bake their contents into code or prompts.
 DATABASE_URL
 R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET=divine-union
 DU_TELEGRAM_BOT_TOKEN, DU_TELEGRAM_OWNER_CHAT_ID
-GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID
+DU_TELEGRAM_API_ID, DU_TELEGRAM_API_HASH   (big-file mode; from my.telegram.org)
+DU_TELEGRAM_SENDER_IDS   (optional: the partner's numeric Telegram ID)
+RAILWAY_VOLUME_MOUNT_PATH   (set by Railway when a volume is attached; big-file mode keeps the server's login there)
+GOOGLE_SERVICE_ACCOUNT_JSON (base64), DIVINE_UNION_DRIVE_FOLDER_ID   (optional pair)
 DEEPGRAM_API_KEY
 ANTHROPIC_API_KEY
 STORY_BRAIN_MODEL, STORY_BRAIN_MODEL_LONG   (current Sonnet / current Opus)
@@ -317,11 +410,14 @@ DRIVE_POLL_MINUTES=5
 TZ=America/Los_Angeles
 WHISPER_BIN, WHISPER_MODEL   (set by the Dockerfile)
 
-v2:
-UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE
-KAYFABE_BIO_TELL="a comedy ministry"
+v2 adds none: the renderer uses the ffmpeg and the Inter font in the image.
+
+v2.2 (posting; the set depends on the path chosen, see the research doc):
+KAYFABE_BIO_TELL="11,111 lifetimes together. Field Adjacency from $111,111."   (optional, this is the default; Rye, 2026-11-17)
+DU_PRICE_FLOOR_USD=11111   (optional, the default absurdity floor)
+UPLOAD_POST_API_KEY, UPLOAD_POST_PROFILE   (the original design)
 YOUTUBE_API_KEY, META_APP_ID, META_APP_SECRET, INSTAGRAM_ACCESS_TOKEN
-OPUSCLIP_API_KEY
+OPUSCLIP_API_KEY   (optional, later)
 ```
 
 ---
@@ -335,35 +431,42 @@ OPUSCLIP_API_KEY
 | H1 | Create new Telegram bot via BotFather, save token, and note your numeric Telegram chat ID for `DU_TELEGRAM_OWNER_CHAT_ID` | Needs your Telegram account | BotFather → `/newbot` |
 | H2 | Create the Railway project `divine-union-studio` with MySQL, deploying from the `rye-cordon-website` repo with Root Directory `/divine-union-studio` | Railway login | Railway dashboard |
 | H3 | Create R2 bucket `divine-union` and API token | Cloudflare login | Cloudflare → R2 |
-| H4 | Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
-| H5 | Create platform accounts (YouTube channel, TikTok, Instagram Business/Creator), put "a comedy ministry" in every bio (the guard that checks it arrives in v2) | Platform logins, identity | Each platform |
-| H6 | (v2) Sign up for Upload-Post on the Basic plan or higher (the free plan excludes TikTok), connect the three accounts (grant TikTok profile analytics, which the bio guard reads), copy API key and profile name | Platform OAuth flows, billing | upload-post.com |
+| H4 | (Optional, only for the Drive door) Create a Google Cloud service account, enable Drive API, share the Drive folder with the service account email | Google login | console.cloud.google.com |
+| H12 | Create a Telegram API app for big-file mode and copy its api_id and api_hash | Needs your Telegram account | my.telegram.org → API development tools |
+| H15 | Have your partner message the bot once; add the ID the bot reports to `DU_TELEGRAM_SENDER_IDS` | Needs your partner's Telegram | Telegram, then Railway → Variables |
+| H5 | Create platform accounts (YouTube channel, TikTok, Instagram Creator), put the `KAYFABE_BIO_TELL` line ("11,111 lifetimes together. Field Adjacency from $111,111.") in every Divine Union bio, never "comedy" (Rye, 2026-11-17) (the guard that checks it arrives with posting, v2.2) | Platform logins, identity | Each platform |
+| H6 | (v2.2, being re-planned) Connect the accounts to the posting path Rye picks from the research doc's decisions (own Instagram and YouTube apps; Zernio or Upload-Post for TikTok) | Platform OAuth flows, billing | See `docs/research/2026-09-28-social-pipeline.md` |
 | H7 | Sign up for Deepgram, copy API key | Billing | deepgram.com |
 | H8 | Set all env vars in Railway | Dashboard | Railway → Variables |
 | H9 | Approve first deploy, send the first test video | Browser + phone | Railway, Telegram |
-| H10 | Fill in `docs/canon.md` character names and the partner's character | Only you know the characters | `docs/canon.md` |
+| H10 | Fill in `docs/lanes/divine-union/canon.md` character names and the partner's character | Only you know the characters | `docs/lanes/divine-union/canon.md` |
 | H11 | Create an Anthropic API key for this project only, and set a monthly spend limit on it | Billing | console.anthropic.com → API Keys, then Limits |
-| H13 | (v2) Create a YouTube Data API key in the same Google Cloud project as H4 | Google login | console.cloud.google.com → APIs & Services → Credentials |
-| H14 | (v2) Create a Meta developer app with your Instagram professional account, for the Instagram bio read | Meta login | developers.facebook.com |
+| H13 | (v2.2) Create a Google Cloud project for the channel, set its OAuth consent screen to "In production", and file the YouTube API audit form early (until it passes, API uploads stay private) | Google login | console.cloud.google.com |
+| H14 | (v2.2) Create a Meta developer app with your Instagram Creator account, for posting and the Instagram bio read | Meta login | developers.facebook.com |
+
+H1 to H4, H7, H8, H11 and H12 are done (Railway is live and `/check` passed
+on 2026-09-28).
 
 ### CLAUDE CODE: can be done without you
 
 | # | Task | Status |
 |---|------|--------|
-| C1 | Repo scaffold, TypeScript config, Drizzle schema, migrations written | TODO |
-| C2 | Station 1 both ears, idempotency, Telegram ack | TODO |
-| C3 | Station 2 Deepgram client, fallback, transcript storage | TODO |
-| C4 | Station 3 Agent SDK runner, validation, retry, budget caps | TODO |
-| C5 | Kayfabe checker (deterministic flags + story-brain flags, notes only) | TODO |
-| C6 | Station 5 review card, inline buttons, state transitions | TODO |
-| C7 | (v2) Station 6 Upload-Post client, slot scheduler, bio guard | TODO |
-| C8 | Bot commands `/status /rush /canon /kill /retry /idea` | TODO |
-| C9 | Tests for every v1 acceptance test in section 6 | TODO |
-| C10 | `docs/plans/` implementation plan via writing-plans | In progress |
+| C1 | Repo scaffold, TypeScript config, Drizzle schema, migrations written | Done (v1) |
+| C2 | Station 1 both ears, idempotency, Telegram ack | Done (v1) |
+| C3 | Station 2 Deepgram client, fallback, transcript storage | Done (v1) |
+| C4 | Station 3 Agent SDK runner, validation, retry, budget caps | Done (v1) |
+| C5 | Kayfabe checker (deterministic flags + story-brain flags, notes only) | Done (v1) |
+| C6 | Station 5 review card, inline buttons, state transitions | Done (v1) |
+| C7 | (v2.2) Station 6 posting client, slot scheduler, bio guard | TODO |
+| C8 | Bot commands `/status /rush /canon /kill /retry /idea /check` | Done (v1) |
+| C9 | Tests for every acceptance test in section 6 | Done for 1 to 7 and 9 to 17 |
+| C10 | `docs/plans/` implementation plans | Done for v1, big-file mode, and v2 |
+| C11 | Station 4 ffmpeg cuts, video cards, long-form rough cut | Done (v2) |
+| C12 | Learning from reviews: feedback, lessons, `/lessons`, `/stats` | Done (v2) |
 
-### WAITING ON YOU before Claude Code can proceed
+### WAITING ON YOU
 
-- H1 to H4, H7, H8, and H11 (all v1 env vars). Claude Code can scaffold and
-  write tests against mocks, but nothing runs end to end until the keys
-  exist.
-- H10 for the story brain to produce useful output rather than placeholders.
+- H10: fill in `docs/lanes/divine-union/canon.md`, `docs/lanes/divine-union/voice.md` and `docs/lanes/divine-union/real-offers.md`, so
+  the story brain writes in the characters' real voice.
+- The decisions at the end of `docs/research/2026-09-28-social-pipeline.md`
+  before posting (v2.2) starts.
