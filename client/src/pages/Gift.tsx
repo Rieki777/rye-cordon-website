@@ -37,9 +37,9 @@ const DEFAULT_GIFT: GiftConfig = {
     "3 do this muggle thing tickets",
     "72 bananas",
     "Hair glow up",
-    "A private island (Lego edition)",
-    "A pet rock with a full backstory",
-    "Naming rights to a pothole",
+    "One slightly used rubber duck",
+    "A dramatic reading of your horoscope",
+    "A lifetime supply of compliments",
   ],
   rig: 4,
 };
