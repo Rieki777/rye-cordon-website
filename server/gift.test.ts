@@ -86,3 +86,31 @@ describe("personal touches travel in the link", () => {
     for (const n of g.notes ?? []) expect(n.length).toBeGreaterThan(10);
   });
 });
+
+import { beeSeeds, GUILD_PLANTS, guildScore, guildSeeds } from "../client/src/components/gift/MiniGames";
+
+describe("the mini games", () => {
+  const plant = (n: string) => GUILD_PLANTS.find((p) => p.name === n)!;
+
+  it("a perfect guild covers all seven jobs with four plants, and earns three seeds", () => {
+    const { score } = guildScore(["White clover", "Comfrey", "Chives", "Lupine"].map(plant));
+    expect(score).toBe(7);
+    expect(guildSeeds(score)).toBe(3);
+  });
+
+  it("harmful plants cost jobs, and nobody leaves with fewer than one seed", () => {
+    const { covered, score } = guildScore(["White clover", "Comfrey", "Lawn grass"].map(plant));
+    expect(covered.size).toBe(4);
+    expect(score).toBe(3);
+    expect(guildSeeds(guildScore(["Black walnut", "Lawn grass", "Daffodil", "Strawberry"].map(plant)).score)).toBe(1);
+  });
+
+  it("the bee earns one to three seeds", () => {
+    expect([0, 11, 12, 21, 22, 40].map(beeSeeds)).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+
+  it("a link can turn the mini game off, and leaves it on by default", () => {
+    expect(decodeGift(encodeGift({ ...gift, play: false }))?.play).toBe(false);
+    expect(decodeGift(encodeGift(gift))?.play).toBeUndefined();
+  });
+});

@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import ScrollPainting from "@/components/ScrollPainting";
+import { GameChooser, GuildBuilder, MAX_SEEDS, MINI_GAME_CSS, PollinatorFlight, SeedPouch, type GameId } from "@/components/gift/MiniGames";
 
 type GiftConfig = {
   /** names the one-spin lock, so each gift link gets its own spin */
@@ -28,6 +29,8 @@ type GiftConfig = {
   notes?: string[];
   /** the last line of the result card */
   closing?: string;
+  /** start with a mini game that earns one to three spins (on unless turned off) */
+  play?: boolean;
 };
 
 const DEFAULT_CLOSING = "Take a screenshot of your winnings and send it to me.";
@@ -135,7 +138,7 @@ function scramble(data: Uint8Array, salt: Uint8Array) {
 }
 
 export function encodeGift(c: GiftConfig): string {
-  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig, n: c.name || undefined, d: c.notes?.some((x) => x) ? c.notes : undefined, c: c.closing || undefined }));
+  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig, p: c.play === false ? 0 : undefined, n: c.name || undefined, d: c.notes?.some((x) => x) ? c.notes : undefined, c: c.closing || undefined }));
   const salt = crypto.getRandomValues(new Uint8Array(4));
   const out = new Uint8Array(4 + plain.length);
   out.set(salt);
@@ -162,6 +165,7 @@ export function decodeGift(s: string): GiftConfig | null {
       name: typeof raw.n === "string" && raw.n.trim() ? raw.n.trim().slice(0, 40) : undefined,
       notes: Array.isArray(raw.d) ? options.map((_: string, k: number) => (typeof raw.d[k] === "string" ? raw.d[k].slice(0, MAX_NOTE) : "")) : undefined,
       closing: typeof raw.c === "string" && raw.c.trim() ? raw.c.trim().slice(0, 160) : undefined,
+      play: raw.p === 0 ? false : undefined,
     };
   } catch {
     return null;
@@ -174,6 +178,18 @@ function giftFromLocation(): GiftConfig {
 }
 
 const lockKey = (id: string) => `gift-spin:${id}`;
+/** the seeds a mini game earned, and the spins taken so far (before one is kept) */
+const seedsKey = (id: string) => `gift-seeds:${id}`;
+const progressKey = (id: string) => `gift-progress:${id}`;
+type SeedRecord = { seeds: number; line: string };
+
+function readJson<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
 
 function readSpin(id: string): SpinRecord | null {
   try {
@@ -533,72 +549,144 @@ function useReducedMotion() {
   return r;
 }
 
-function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
+/** what the card says over each spin: plain the first time, and more certain each time a rigged wheel lands the same */
+function spokenLine(results: SpinRecord[], k: number, spins: number): string {
+  const same = results.slice(0, k + 1).filter((r) => r.index === results[k].index).length;
+  if (same === 2) return "The wheel insists";
+  if (same >= 3) return "The wheel will not be argued with";
+  return spins > 1 ? `Spin ${k + 1} of ${spins}` : "The wheel has spoken";
+}
+
+function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: boolean; spins?: number }) {
   const reduced = useReducedMotion();
   const duration = reduced ? 1200 : 6200;
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [result, setResult] = useState<SpinRecord | null>(null);
+  const [results, setResults] = useState<SpinRecord[]>([]);
+  const [kept, setKept] = useState<SpinRecord | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const revealRef = useRef<HTMLDivElement>(null);
+  const n = gift.options.length;
 
-  // a gift already spun in this browser shows what was won, and the wheel sits on it
+  // a gift already spun in this browser picks up where it was: the kept prize, or the spins taken so far
   useEffect(() => {
-    setResult(null);
+    setResults([]);
+    setKept(null);
     setRotation(0);
     if (test) return;
     const done = readSpin(gift.id);
-    if (done && done.index < gift.options.length) {
-      setResult(done);
-      setRotation(landingRotation(0, done.index, gift.options.length) % 360);
+    if (done && done.index < n) {
+      setKept(done);
+      setResults([done]);
+      setRotation(landingRotation(0, done.index, n) % 360);
+      return;
     }
-  }, [gift, test]);
+    const so = readJson<{ results: SpinRecord[] }>(progressKey(gift.id))?.results?.filter((r) => r.index < n) ?? [];
+    if (so.length) {
+      setResults(so);
+      setRotation(landingRotation(0, so[so.length - 1].index, n) % 360);
+    }
+  }, [gift, test, n]);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  const keep = (r: SpinRecord) => {
+    if (!test) localStorage.setItem(lockKey(gift.id), JSON.stringify(r));
+    setKept(r);
+    requestAnimationFrame(() => revealRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
+  };
+
   const spin = () => {
-    if (spinning || (result && !test)) return;
-    const n = gift.options.length;
+    if (spinning || (kept && !test) || (!test && results.length >= spins)) return;
     const index = gift.rig ?? fairPick(n);
     const record: SpinRecord = { index, label: gift.options[index], at: Date.now() };
-    // lock first, so a reload mid-spin cannot buy a second try
-    if (!test) localStorage.setItem(lockKey(gift.id), JSON.stringify(record));
-    setResult(null);
+    const next = test ? [record] : [...results, record];
+    const last = next.length >= spins;
+    // one distinct prize across every spin: nothing to choose between, so it is kept
+    const settled = last && new Set(next.map((r) => r.index)).size === 1;
+    // write before the wheel turns, so a reload mid-spin cannot buy another try
+    if (!test) {
+      localStorage.setItem(progressKey(gift.id), JSON.stringify({ results: next }));
+      if (settled) localStorage.setItem(lockKey(gift.id), JSON.stringify(record));
+    }
+    setKept(null);
     setSpinning(true);
     setRotation((r) => landingRotation(r, index, n));
     timer.current = window.setTimeout(() => {
       setSpinning(false);
-      setResult(record);
+      setResults(next);
+      if (settled && !test) setKept(record);
       // the reveal sits under the button: bring it into view, gently
       requestAnimationFrame(() => revealRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
     }, duration + 150);
   };
 
-  const used = !!result && !test;
+  const latest = results[results.length - 1];
+  const shown = kept ?? latest;
+  const left = spins - results.length;
+  const choosing = !test && !kept && !spinning && left <= 0;
+  const choices = choosing ? results.filter((r, k) => results.findIndex((x) => x.index === r.index) === k) : [];
+  const used = !test && (!!kept || left <= 0);
 
   return (
     <div className="flex flex-col items-center">
-      <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} landed={result && !spinning && !reduced ? result.at : 0} />
+      {!test && !kept && spins > 1 && (
+        <div className="flex gap-2 mb-6" aria-label={`${left > 0 ? left : 0} of ${spins} spins left`}>
+          {Array.from({ length: spins }, (_, i) => (
+            <span key={i} className={`gift-seed${i >= results.length ? " is-won" : " is-spent"}`} />
+          ))}
+        </div>
+      )}
+      <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} landed={shown && !spinning && !reduced ? shown.at : 0} />
       <button type="button" className="mpe-btn mpe-btn-gold mt-14 !text-base px-10 py-4" onClick={spin} disabled={spinning || used}>
-        {spinning ? "Spinning..." : used ? "Spin used" : test ? "Test spin" : "Spin the wheel"}
+        {spinning ? "Spinning..." : test ? "Test spin" : used ? (kept ? "Spin used" : "Choose your prize") : results.length === 0 ? "Spin the wheel" : `Spin again · ${left} left`}
       </button>
       <div aria-live="polite" ref={revealRef} className="mt-10 min-h-[9rem] text-center scroll-mb-8">
-        {result && !spinning && (
-          <div className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6 max-w-[40rem]">
+        {shown && !spinning && (
+          <div key={kept ? `k${kept.at}` : shown.at} className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6 max-w-[40rem]">
             <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-              {test ? "Test result" : "The wheel has spoken"}
+              {test ? "Test result" : kept && results.length > 1 && new Set(results.map((r) => r.index)).size > 1 ? "Yours to keep" : spokenLine(results, results.length - 1, spins)}
             </p>
             <p className="gift-elven text-3xl sm:text-5xl mt-3">
-              <span className="gift-iris">{result.label}</span>
+              <span className="gift-iris">{shown.label}</span>
             </p>
-            {gift.notes?.[result.index] && <p className="mpe-serif-italic text-xl sm:text-2xl leading-snug mt-4 max-w-[34rem] mx-auto" style={{ color: "var(--sea)" }}>{gift.notes[result.index]}</p>}
-            <p className="mpe-soft mt-4">{gift.closing || DEFAULT_CLOSING}</p>
+            {gift.notes?.[shown.index] && <p className="mpe-serif-italic text-xl sm:text-2xl leading-snug mt-4 max-w-[34rem] mx-auto" style={{ color: "var(--sea)" }}>{gift.notes[shown.index]}</p>}
+            {(kept || test) && <p className="mpe-soft mt-4">{gift.closing || DEFAULT_CLOSING}</p>}
+            {!kept && !test && left > 0 && <p className="mpe-soft mt-4">{left === 1 ? "One spin left." : `${left} spins left.`} Spin again, and keep your favorite at the end.</p>}
+            {choosing && choices.length > 1 && (
+              <div className="mt-6">
+                <p className="gift-elven text-xl">Which one is yours?</p>
+                <div className="flex flex-wrap justify-center gap-3 mt-3">
+                  {choices.map((r) => (
+                    <button key={r.at} type="button" className="mpe-btn mpe-btn-ghost px-5 py-3" onClick={() => keep(r)}>
+                      Keep {r.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
-      {result && !spinning && !reduced && <Celebration key={result.at} />}
+      {shown && !spinning && !reduced && <Celebration key={kept ? `k${kept.at}` : shown.at} />}
     </div>
   );
+}
+
+/** the warm-up: choose a game, play it once, and carry its seeds to the wheel */
+function Gate({ gift, onSeeds }: { gift: GiftConfig; onSeeds: (s: number) => void }) {
+  const [game, setGame] = useState<GameId | null>(null);
+  const [won, setWon] = useState<SeedRecord | null>(null);
+  const done = (seeds: number, line: string) => {
+    const rec = { seeds: Math.max(1, Math.min(MAX_SEEDS, seeds)), line };
+    localStorage.setItem(seedsKey(gift.id), JSON.stringify(rec));
+    setWon(rec);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  if (won) return <SeedPouch seeds={won.seeds} line={won.line} onGo={() => onSeeds(won.seeds)} />;
+  if (game === "guild") return <GuildBuilder onDone={done} />;
+  if (game === "bees") return <PollinatorFlight onDone={done} />;
+  return <GameChooser onPick={setGame} />;
 }
 
 function Admin() {
@@ -641,8 +729,8 @@ function Admin() {
   };
 
   const resetHere = () => {
-    localStorage.removeItem(lockKey(draft.id));
-    setCopied(`Spin lock cleared on this browser for "${draft.id}".`);
+    [lockKey, seedsKey, progressKey].forEach((k) => localStorage.removeItem(k(draft.id)));
+    setCopied(`Spins, seeds and game cleared on this browser for "${draft.id}".`);
   };
 
   return (
@@ -686,6 +774,11 @@ function Admin() {
               New id
             </button>
           </div>
+        </label>
+
+        <label className="flex items-center gap-2 mt-5 text-sm">
+          <input type="checkbox" className="gift-radio" checked={draft.play !== false} onChange={(e) => setDraft({ ...draft, play: e.target.checked ? undefined : false })} />
+          Start with a mini game that earns 1 to 3 spins (they keep their favorite)
         </label>
 
         <fieldset className="mt-6">
@@ -775,6 +868,13 @@ function Admin() {
 export default function Gift() {
   const admin = useMemo(() => new URLSearchParams(window.location.search).has("admin"), []);
   const [gift, setGift] = useState<GiftConfig>(() => giftFromLocation());
+  // how many spins this browser has: from the game already played, or one when there is no game; null while the game is still to play
+  const [spins, setSpins] = useState<number | null>(null);
+  useEffect(() => {
+    if (gift.play === false || readSpin(gift.id)) return setSpins(gift.play === false ? 1 : Math.max(1, readJson<SeedRecord>(seedsKey(gift.id))?.seeds ?? 1));
+    const s = readJson<SeedRecord>(seedsKey(gift.id));
+    setSpins(s ? Math.max(1, Math.min(MAX_SEEDS, s.seeds)) : null);
+  }, [gift]);
 
   useEffect(() => {
     document.title = "A gift for you | multiplayer.earth";
@@ -787,7 +887,7 @@ export default function Gift() {
     <>
       <ScrollPainting painting="golden" garden={false} />
       <div className="mpe">
-        <style>{GIFT_CSS}</style>
+        <style>{GIFT_CSS + MINI_GAME_CSS}</style>
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           {admin ? (
             <Admin />
@@ -796,7 +896,7 @@ export default function Gift() {
               <header className="ex-card fj-ruled md:max-w-[780px] !pt-8">
                 <span className="fj-tape -top-3 left-8 -rotate-3" aria-hidden="true" />
                 <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-                  A gift for you · one spin
+                  A gift for you
                 </p>
                 <h1
                   className={`gift-elven leading-[1.1] mt-3 ${
@@ -817,8 +917,8 @@ export default function Gift() {
                   The wheel knows. Whatever it lands on is yours.
                 </p>
               </header>
-              <div className="mt-12">
-                <Spinner gift={gift} />
+              <div className="mt-12 w-full">
+                {spins === null ? <Gate gift={gift} onSeeds={setSpins} /> : <Spinner gift={gift} spins={spins} />}
               </div>
             </div>
           )}
