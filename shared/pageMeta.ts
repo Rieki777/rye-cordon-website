@@ -9,7 +9,7 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404 (served in the night style). */
 export const KNOWN_ROUTES =
-  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources|anastasia)?\/?$/;
+  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources|anastasia|gift)?\/?$/;
 
 /** A private wedding page: /w and everything under it. Never indexed. */
 /** A private settlement (lane SETTLE): one opened by its link, and the page that begins one. Never indexed, like a wedding. */
@@ -54,6 +54,7 @@ export const isNightRoute = (pathname: string) =>
   pathname === "/roles" ||
   pathname === "/sources" ||
   pathname === "/anastasia" ||
+  pathname === "/gift" ||
   pathname === "/work-with-me" ||
   !KNOWN_ROUTES.test(pathname);
 export const OG_IMAGE = `${SITE}/images/og-village.jpg?v=2`;
@@ -74,6 +75,10 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/roles": {
     title: "Explore open roles across the games | multiplayer.earth",
     description: "Open roles across every game Rye is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Characters fill roles. Find yours.",
+  },
+  "/gift": {
+    title: "A gift for you | multiplayer.earth",
+    description: "Someone made you a gift wheel. One spin. Make it count.",
   },
   "/anastasia": {
     title: "Anastasia and the story behind the games | multiplayer.earth",
