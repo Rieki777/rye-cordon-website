@@ -22,7 +22,16 @@ type GiftConfig = {
   options: string[];
   /** the slice the wheel always lands on, or null for a fair spin */
   rig: number | null;
+  /** who the gift is for: added to the heading */
+  name?: string;
+  /** a few words under each prize when it is won, matched to options by position ("" for none) */
+  notes?: string[];
+  /** the last line of the result card */
+  closing?: string;
 };
+
+const DEFAULT_CLOSING = "Take a screenshot of your winnings and send it to me.";
+const MAX_NOTE = 280;
 
 type SpinRecord = { index: number; label: string; at: number };
 
@@ -45,22 +54,26 @@ const DEFAULT_GIFT: GiftConfig = {
   rig: 4,
 };
 
-/* the board game wheel at /gift1: a fair spin, with its own one-spin lock */
+/* the board game wheel at /gift1: a fair spin over games at about $20 to $30, with Daybreak as the jackpot */
+const GAMES: Array<[string, string]> = [
+  ["Daybreak", "The jackpot. Work together to draw down carbon and build a fairer world before the planet tips."],
+  ["Forbidden Island", "Work together to rescue four treasures before the island sinks beneath you."],
+  ["Forest Shuffle", "Grow a forest and fill it with the creatures that call it home."],
+  ["Sky Team", "Two pilots, no talking. Land the plane together."],
+  ["Herbaceous", "Plant and pot a gorgeous herb garden, one card at a time."],
+  ["Forbidden Desert", "Crash-landed in a sandstorm. Dig out the flying machine together before the water runs out."],
+  ["Arboretum", "Plant paths of trees through a garden you are all quietly competing for."],
+  ["The Crew: Deep Sea", "A co-op card game of silent signals and shared missions under the sea."],
+  ["Cascadia: Rolling Hills", "Roll and write your way to thriving wildlife habitats."],
+  ["Pandemic: Hot Zone", "The rush of Pandemic in half the time: cure three diseases as a team."],
+  ["Magic Maze", "Real-time silent teamwork: grab your gear and escape the mall before time runs out."],
+];
+
 const GAMES_GIFT: GiftConfig = {
   id: "board-games-2026",
   title: "Spin for your next game",
-  options: [
-    "Daybreak",
-    "Spirit Island",
-    "Endangered",
-    "CO2: Second Chance",
-    "Pandemic",
-    "Sky Team",
-    "Mysterium",
-    "Wingspan",
-    "Cascadia",
-    "Photosynthesis",
-  ],
+  options: GAMES.map(([g]) => g),
+  notes: GAMES.map(([, n]) => n),
   rig: null,
 };
 
@@ -122,7 +135,7 @@ function scramble(data: Uint8Array, salt: Uint8Array) {
 }
 
 export function encodeGift(c: GiftConfig): string {
-  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig }));
+  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig, n: c.name || undefined, d: c.notes?.some((x) => x) ? c.notes : undefined, c: c.closing || undefined }));
   const salt = crypto.getRandomValues(new Uint8Array(4));
   const out = new Uint8Array(4 + plain.length);
   out.set(salt);
@@ -146,6 +159,9 @@ export function decodeGift(s: string): GiftConfig | null {
       title: typeof raw.t === "string" && raw.t.trim() ? raw.t.slice(0, 80) : DEFAULT_GIFT.title,
       options: options.map((o: string) => o.slice(0, 60)),
       rig,
+      name: typeof raw.n === "string" && raw.n.trim() ? raw.n.trim().slice(0, 40) : undefined,
+      notes: Array.isArray(raw.d) ? options.map((_: string, k: number) => (typeof raw.d[k] === "string" ? raw.d[k].slice(0, MAX_NOTE) : "")) : undefined,
+      closing: typeof raw.c === "string" && raw.c.trim() ? raw.c.trim().slice(0, 160) : undefined,
     };
   } catch {
     return null;
@@ -568,14 +584,15 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
       </button>
       <div aria-live="polite" ref={revealRef} className="mt-10 min-h-[9rem] text-center scroll-mb-8">
         {result && !spinning && (
-          <div className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6">
+          <div className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6 max-w-[40rem]">
             <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
               {test ? "Test result" : "The wheel has spoken"}
             </p>
             <p className="gift-elven text-3xl sm:text-5xl mt-3">
               <span className="gift-iris">{result.label}</span>
             </p>
-            {!test && <p className="mpe-soft mt-3">One spin per gift. This one is yours.</p>}
+            {gift.notes?.[result.index] && <p className="mpe-serif-italic text-xl sm:text-2xl leading-snug mt-4 max-w-[34rem] mx-auto" style={{ color: "var(--sea)" }}>{gift.notes[result.index]}</p>}
+            <p className="mpe-soft mt-4">{gift.closing || DEFAULT_CLOSING}</p>
           </div>
         )}
       </div>
@@ -587,21 +604,30 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
 function Admin() {
   const [draft, setDraft] = useState<GiftConfig>(() => {
     const g = giftFromLocation();
-    return { ...g, options: [...g.options] };
+    return { ...g, options: [...g.options], notes: g.options.map((_, k) => g.notes?.[k] ?? "") };
   });
   const [copied, setCopied] = useState("");
   const [preview, setPreview] = useState<GiftConfig>(draft);
 
   const valid = draft.options.filter((o) => o.trim()).length === draft.options.length && draft.options.length >= MIN_OPTIONS;
-  const clean = (): GiftConfig => ({ ...draft, title: draft.title.trim() || presetHere().title, options: draft.options.map((o) => o.trim()) });
+  const clean = (): GiftConfig => ({
+    ...draft,
+    title: draft.title.trim() || presetHere().title,
+    options: draft.options.map((o) => o.trim()),
+    notes: draft.notes?.map((n) => n.trim()),
+    name: draft.name?.trim() || undefined,
+    closing: draft.closing?.trim() || undefined,
+  });
   // one scrambled link per version of the settings, so the box and the copy button agree
   const link = useMemo(() => `${window.location.origin}${window.location.pathname}#g=${encodeGift(clean())}`, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOption = (i: number, v: string) => setDraft((d) => ({ ...d, options: d.options.map((o, k) => (k === i ? v : o)) }));
+  const setNote = (i: number, v: string) => setDraft((d) => ({ ...d, notes: d.options.map((_, k) => (k === i ? v : d.notes?.[k] ?? "")) }));
   const removeOption = (i: number) =>
     setDraft((d) => ({
       ...d,
       options: d.options.filter((_, k) => k !== i),
+      notes: d.notes?.filter((_, k) => k !== i),
       rig: d.rig === null ? null : d.rig === i ? null : d.rig > i ? d.rig - 1 : d.rig,
     }));
 
@@ -638,6 +664,16 @@ function Admin() {
         </label>
 
         <label className="block mt-4">
+          <span className="mpe-mono text-[0.7rem] mpe-faint">Their name (added to the heading, optional)</span>
+          <input className="gift-input mt-1" value={draft.name ?? ""} maxLength={40} placeholder="Sam" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </label>
+
+        <label className="block mt-4">
+          <span className="mpe-mono text-[0.7rem] mpe-faint">Last line of the result card</span>
+          <input className="gift-input mt-1" value={draft.closing ?? ""} maxLength={160} placeholder={DEFAULT_CLOSING} onChange={(e) => setDraft({ ...draft, closing: e.target.value })} />
+        </label>
+
+        <label className="block mt-4">
           <span className="mpe-mono text-[0.7rem] mpe-faint">Gift id (one spin per browser, per id)</span>
           <div className="flex gap-2 mt-1">
             <input
@@ -656,9 +692,10 @@ function Admin() {
           <legend className="mpe-mono text-[0.7rem] mpe-faint">
             Options ({draft.options.length} of {MIN_OPTIONS} to {MAX_OPTIONS}). The filled dot is the rigged winner.
           </legend>
-          <ol className="mt-2 space-y-2">
+          <ol className="mt-2 space-y-3">
             {draft.options.map((o, i) => (
-              <li key={i} className="flex items-center gap-2">
+              <li key={i} className="space-y-1.5">
+                <div className="flex items-center gap-2">
                 <input
                   type="radio"
                   name="rig"
@@ -678,6 +715,16 @@ function Admin() {
                 >
                   ✕
                 </button>
+                </div>
+                <textarea
+                  className="gift-input text-sm !py-1.5 ml-[2.6rem] !w-[calc(100%-2.6rem)] resize-y"
+                  rows={1}
+                  maxLength={MAX_NOTE}
+                  value={draft.notes?.[i] ?? ""}
+                  placeholder="Message if this one wins (optional)"
+                  aria-label={`Message if option ${i + 1} wins`}
+                  onChange={(e) => setNote(i, e.target.value)}
+                />
               </li>
             ))}
           </ol>
@@ -686,7 +733,7 @@ function Admin() {
               type="button"
               className="mpe-btn mpe-btn-ghost px-4 py-2 text-sm"
               disabled={draft.options.length >= MAX_OPTIONS}
-              onClick={() => setDraft({ ...draft, options: [...draft.options, ""] })}
+              onClick={() => setDraft({ ...draft, options: [...draft.options, ""], notes: [...(draft.notes ?? draft.options.map(() => "")), ""] })}
             >
               Add option
             </button>
@@ -751,8 +798,20 @@ export default function Gift() {
                 <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
                   A gift for you · one spin
                 </p>
-                <h1 className="gift-elven text-[2.1rem] sm:text-[3.4rem] leading-[1.1] mt-3">
-                  {gift.title.replace(/\s*\S+$/, "")} <span className="gift-iris">{gift.title.match(/\S+$/)?.[0]}</span>
+                <h1
+                  className={`gift-elven leading-[1.1] mt-3 ${
+                    (gift.title + (gift.name ?? "")).length > 30 ? "text-[1.8rem] sm:text-[2.7rem]" : "text-[2.1rem] sm:text-[3.4rem]"
+                  }`}
+                >
+                  {gift.name ? (
+                    <>
+                      {gift.title}, <span className="gift-iris">{gift.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      {gift.title.replace(/\s*\S+$/, "")} <span className="gift-iris">{gift.title.match(/\S+$/)?.[0]}</span>
+                    </>
+                  )}
                 </h1>
                 <p className="mpe-serif-italic text-xl sm:text-2xl mt-4" style={{ color: "var(--sea)" }}>
                   The wheel knows. Whatever it lands on is yours.

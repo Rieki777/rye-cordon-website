@@ -62,3 +62,27 @@ describe("gift pages", () => {
     for (const c of counts) expect(Math.abs(c - draws / n)).toBeLessThan(draws / n * 0.1);
   });
 });
+
+describe("personal touches travel in the link", () => {
+  it("round-trips a name, a message per prize and a closing line", () => {
+    const g = {
+      ...gift,
+      name: "Sam",
+      notes: ["", "", "You won a day out.", ""],
+      closing: "Send me a screenshot.",
+    };
+    expect(decodeGift(encodeGift(g))).toEqual(g);
+  });
+
+  it("keeps them out of a plain decode", () => {
+    const link = encodeGift({ ...gift, name: "Sam", notes: ["", "", "secret plan", ""] });
+    const decoded = Buffer.from(link, "base64url").toString("latin1");
+    for (const word of ["Sam", "secret"]) expect(decoded).not.toContain(word);
+  });
+
+  it("every game on /gift1 has its few words", () => {
+    const g = GIFT_PRESETS["/gift1"];
+    expect(g.notes?.length).toBe(g.options.length);
+    for (const n of g.notes ?? []) expect(n.length).toBeGreaterThan(10);
+  });
+});
