@@ -601,9 +601,8 @@ function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: b
     const index = gift.rig ?? fairPick(n);
     const record: SpinRecord = { index, label: gift.options[index], at: Date.now() };
     const next = test ? [record] : [...results, record];
-    const last = next.length >= spins;
-    // one distinct prize across every spin: nothing to choose between, so it is kept
-    const settled = last && new Set(next.map((r) => r.index)).size === 1;
+    // keep it or spin again: spinning again gives up what is showing, and the last spin is final
+    const settled = next.length >= spins;
     // write before the wheel turns, so a reload mid-spin cannot buy another try
     if (!test) {
       localStorage.setItem(progressKey(gift.id), JSON.stringify({ results: next }));
@@ -624,8 +623,8 @@ function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: b
   const latest = results[results.length - 1];
   const shown = kept ?? latest;
   const left = spins - results.length;
-  const choosing = !test && !kept && !spinning && left <= 0;
-  const choices = choosing ? results.filter((r, k) => results.findIndex((x) => x.index === r.index) === k) : [];
+  // a prize is on the table, with spins still in hand: keep it, or give it up for the next spin
+  const deciding = !test && !kept && !spinning && !!latest && left > 0;
   const used = !test && (!!kept || left <= 0);
 
   return (
@@ -639,36 +638,36 @@ function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: b
       )}
       <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} landed={shown && !spinning && !reduced ? shown.at : 0} />
       <button type="button" className="mpe-btn mpe-btn-gold mt-14 !text-base px-10 py-4" onClick={spin} disabled={spinning || used}>
-        {spinning ? "Spinning..." : test ? "Test spin" : used ? (kept ? "Spin used" : "Choose your prize") : results.length === 0 ? "Spin the wheel" : `Spin again · ${left} left`}
+        {spinning ? "Spinning..." : test ? "Test spin" : used ? "Spin used" : results.length === 0 ? "Spin the wheel" : left === 1 ? "Final spin · give this up" : "Spin again · give this up"}
       </button>
       <div aria-live="polite" ref={revealRef} className="mt-10 min-h-[9rem] text-center scroll-mb-8">
         {shown && !spinning && (
           <div key={kept ? `k${kept.at}` : shown.at} className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6 max-w-[40rem]">
             <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-              {test ? "Test result" : kept && results.length > 1 && new Set(results.map((r) => r.index)).size > 1 ? "Yours to keep" : spokenLine(results, results.length - 1, spins)}
+              {test ? "Test result" : kept && results.length < spins ? "Yours to keep" : spokenLine(results, results.length - 1, spins)}
             </p>
             <p className="gift-elven text-3xl sm:text-5xl mt-3">
               <span className="gift-iris">{shown.label}</span>
             </p>
             {gift.notes?.[shown.index] && <p className="mpe-serif-italic text-xl sm:text-2xl leading-snug mt-4 max-w-[34rem] mx-auto" style={{ color: "var(--sea)" }}>{gift.notes[shown.index]}</p>}
             {(kept || test) && <p className="mpe-soft mt-4">{gift.closing || DEFAULT_CLOSING}</p>}
-            {!kept && !test && left > 0 && <p className="mpe-soft mt-4">{left === 1 ? "One spin left." : `${left} spins left.`} Spin again, and keep your favorite at the end.</p>}
-            {choosing && choices.length > 1 && (
+            {deciding && (
               <div className="mt-6">
-                <p className="gift-elven text-xl">Which one is yours?</p>
-                <div className="flex flex-wrap justify-center gap-3 mt-3">
-                  {choices.map((r) => (
-                    <button key={r.at} type="button" className="mpe-btn mpe-btn-ghost px-5 py-3" onClick={() => keep(r)}>
-                      Keep {r.label}
-                    </button>
-                  ))}
-                </div>
+                <button type="button" className="mpe-btn mpe-btn-gold px-7 py-3.5 !text-base" onClick={() => keep(latest)}>
+                  Keep {latest.label}
+                </button>
+                <p className="mpe-soft text-sm mt-4 max-w-[28rem] mx-auto">
+                  {left === 1
+                    ? "Or take your final spin: you give this up, and whatever the last spin lands on is yours."
+                    : `Or spin again: you give this up for the next spin. ${left} spins left, and the last one is final.`}
+                </p>
               </div>
             )}
           </div>
         )}
       </div>
-      {shown && !spinning && !reduced && <Celebration key={kept ? `k${kept.at}` : shown.at} />}
+      {kept && !spinning && !reduced && <Celebration key={`k${kept.at}`} />}
+      {test && shown && !spinning && !reduced && <Celebration key={shown.at} />}
     </div>
   );
 }
@@ -778,7 +777,7 @@ function Admin() {
 
         <label className="flex items-center gap-2 mt-5 text-sm">
           <input type="checkbox" className="gift-radio" checked={draft.play !== false} onChange={(e) => setDraft({ ...draft, play: e.target.checked ? undefined : false })} />
-          Start with a mini game that earns 1 to 3 spins (they keep their favorite)
+          Start with a mini game that earns 1 to 3 spins (keep each prize, or give it up to spin again)
         </label>
 
         <fieldset className="mt-6">
@@ -938,7 +937,7 @@ const GIFT_CSS = `
   background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), rgba(255,255,255,0.18) 45%, rgba(190,210,255,0.22) 100%);
   -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%);
   box-shadow: 0 30px 60px -20px rgba(60,40,120,0.45), 0 0 0 1px rgba(255,255,255,0.7), inset 0 0 40px rgba(255,255,255,0.45), inset 0 -18px 40px rgba(150,120,255,0.18); }
-.gift-wheel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+.gift-wheel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none; }
 .gift-rim { position: absolute; inset: 3%; border-radius: 50%; z-index: 2; pointer-events: none;
   background: conic-gradient(from 200deg, #ffffff, #c8b6ff, #8fd8ff, #a8f0d0, #fff0a8, #ffc2dc, #ffffff, #c8b6ff, #ffffff);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));

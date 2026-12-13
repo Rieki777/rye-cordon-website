@@ -22,7 +22,7 @@ export function GameChooser({ onPick }: { onPick: (g: GameId) => void }) {
         Earn your <span className="gift-iris">spins</span>
       </h2>
       <p className="mpe-soft mt-3 max-w-[34rem] mx-auto">
-        Play one short game to gather seeds. Each seed is one spin of the wheel, up to three. Spin them all, then keep your favorite. You cannot lose: everyone leaves with at least one.
+        Play one short game to gather seeds. Each seed is a spin of the wheel, up to three. After each spin, keep the prize or give it up to spin again. Your last spin is final. Everyone leaves with at least one spin.
       </p>
       <div className="grid sm:grid-cols-2 gap-5 mt-7 text-left">
         <GameCard
@@ -81,7 +81,7 @@ export function SeedPouch({ seeds, line, onGo }: { seeds: number; line: string; 
         {line}
       </p>
       <p className="mpe-soft mt-2">
-        {seeds === 1 ? "One spin, and it is yours." : `That is ${seeds === 2 ? "two" : "three"} spins. Spin them all, then keep your favorite.`}
+        {seeds === 1 ? "One spin, and it is yours." : `That is ${seeds === 2 ? "two" : "three"} spins. After each one, keep it or give it up to spin again. The last spin is final.`}
       </p>
       <button type="button" className="mpe-btn mpe-btn-gold mt-6 px-8 py-3.5 !text-base" onClick={onGo}>
         To the wheel
