@@ -48,8 +48,7 @@ const COLORS = ["#e8c27a", "#5fe3c0", "#f2a07b", "#7cc4ff", "#d9a3ff", "#9be37a"
 
 /* ---------- the link ---------- */
 
-function toBase64Url(s: string) {
-  const bytes = new TextEncoder().encode(s);
+function toBase64Url(bytes: Uint8Array) {
   let bin = "";
   bytes.forEach((b) => (bin += String.fromCharCode(b)));
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -57,16 +56,52 @@ function toBase64Url(s: string) {
 
 function fromBase64Url(s: string) {
   const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
-  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/*
+ * The link is scrambled so the recipient cannot read their gift (or the rig) out of it.
+ * A random 4-byte salt seeds a keystream that is XORed over the settings, so the same
+ * wheel gives a different-looking link every time, and a base64 decoder shows only noise.
+ * It is a costume, not a lock: the key ships with the page. Plenty for a surprise.
+ */
+const SCRAMBLE_KEY = 0x9e3779b9;
+
+function keystream(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    // mulberry32
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) & 0xff;
+  };
+}
+
+function scramble(data: Uint8Array, salt: Uint8Array) {
+  const seed = (((salt[0] << 24) | (salt[1] << 16) | (salt[2] << 8) | salt[3]) ^ SCRAMBLE_KEY) >>> 0;
+  const next = keystream(seed);
+  return data.map((b) => b ^ next());
 }
 
 export function encodeGift(c: GiftConfig): string {
-  return toBase64Url(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig }));
+  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig }));
+  const salt = crypto.getRandomValues(new Uint8Array(4));
+  const out = new Uint8Array(4 + plain.length);
+  out.set(salt);
+  out.set(scramble(plain, salt), 4);
+  return toBase64Url(out);
+}
+
+function unscramble(s: string): string {
+  const bytes = fromBase64Url(s);
+  return new TextDecoder().decode(scramble(bytes.slice(4), bytes.slice(0, 4)));
 }
 
 export function decodeGift(s: string): GiftConfig | null {
   try {
-    const raw = JSON.parse(fromBase64Url(s));
+    const raw = JSON.parse(unscramble(s));
     const options = Array.isArray(raw.o) ? raw.o.filter((x: unknown) => typeof x === "string" && x.trim()).slice(0, MAX_OPTIONS) : [];
     if (options.length < MIN_OPTIONS) return null;
     const rig = Number.isInteger(raw.r) && raw.r >= 0 && raw.r < options.length ? raw.r : null;
@@ -317,7 +352,8 @@ function Admin() {
 
   const valid = draft.options.filter((o) => o.trim()).length === draft.options.length && draft.options.length >= MIN_OPTIONS;
   const clean = (): GiftConfig => ({ ...draft, title: draft.title.trim() || DEFAULT_GIFT.title, options: draft.options.map((o) => o.trim()) });
-  const link = `${window.location.origin}/gift#g=${encodeGift(clean())}`;
+  // one scrambled link per version of the settings, so the box and the copy button agree
+  const link = useMemo(() => `${window.location.origin}/gift#g=${encodeGift(clean())}`, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOption = (i: number, v: string) => setDraft((d) => ({ ...d, options: d.options.map((o, k) => (k === i ? v : o)) }));
   const removeOption = (i: number) =>
