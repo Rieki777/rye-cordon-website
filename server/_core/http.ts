@@ -95,7 +95,7 @@ export { isWeddingPage };
  * away from it, but a link to it would still be followed, and it answered with a canonical).
  */
 export function isPrivatePage(pathname: string): boolean {
-  return isWeddingPage(pathname) || pathname === "/inbox";
+  return isWeddingPage(pathname) || pathname === "/inbox" || pathname === "/gift";
 }
 
 /** The apex URL a www host should be sent to, or null when no redirect is needed. */
@@ -171,7 +171,7 @@ export function notFoundHead(html: string): string {
  * settlement or wedding id, and everything after a wedding's id stay exactly as
  * written: those are case-sensitive keys, and a redirect must never touch them.
  */
-const FIXED_FIRST = new Set(["space", "games", "journey", "blog", "book", "resources", "work-with-me", "contact", "speaking", "inbox", "reel", "roles", "sources", "anastasia", "w"]);
+const FIXED_FIRST = new Set(["space", "games", "journey", "blog", "book", "resources", "work-with-me", "contact", "speaking", "inbox", "reel", "roles", "sources", "anastasia", "gift", "w"]);
 
 export function caseRedirectTarget(pathname: string, lookups: MetaLookups): string | null {
   const parts = pathname.split("/");

@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /inbox
+Disallow: /gift
 Disallow: /api/
 Disallow: /w/
 Disallow: /w$
