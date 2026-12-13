@@ -93,6 +93,7 @@ function Router() {
         <Route path="/sources" component={Sources} />
         <Route path="/anastasia" component={Anastasia} />
         <Route path="/gift" component={Gift} />
+        <Route path="/gift1" component={Gift} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />

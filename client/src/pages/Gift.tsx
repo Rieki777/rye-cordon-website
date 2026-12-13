@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import ScrollPainting from "@/components/ScrollPainting";
+import { GameChooser, GuildBuilder, MAX_SEEDS, MINI_GAME_CSS, PollinatorFlight, SeedPouch, type GameId } from "@/components/gift/MiniGames";
 
 type GiftConfig = {
   /** names the one-spin lock, so each gift link gets its own spin */
@@ -22,7 +23,18 @@ type GiftConfig = {
   options: string[];
   /** the slice the wheel always lands on, or null for a fair spin */
   rig: number | null;
+  /** who the gift is for: added to the heading */
+  name?: string;
+  /** a few words under each prize when it is won, matched to options by position ("" for none) */
+  notes?: string[];
+  /** the last line of the result card */
+  closing?: string;
+  /** start with a mini game that earns one to three spins (on unless turned off) */
+  play?: boolean;
 };
+
+const DEFAULT_CLOSING = "Take a screenshot of your winnings and send it to me.";
+const MAX_NOTE = 280;
 
 type SpinRecord = { index: number; label: string; at: number };
 
@@ -44,6 +56,40 @@ const DEFAULT_GIFT: GiftConfig = {
   ],
   rig: 4,
 };
+
+/* the board game wheel at /gift1: a fair spin over games at about $20 to $30, with Daybreak as the jackpot */
+const GAMES: Array<[string, string]> = [
+  ["Daybreak", "The jackpot. Work together to draw down carbon and build a fairer world before the planet tips."],
+  ["Forbidden Island", "Work together to rescue four treasures before the island sinks beneath you."],
+  ["Forest Shuffle", "Grow a forest and fill it with the creatures that call it home."],
+  ["Sky Team", "Two pilots, no talking. Land the plane together."],
+  ["Herbaceous", "Plant and pot a gorgeous herb garden, one card at a time."],
+  ["Forbidden Desert", "Crash-landed in a sandstorm. Dig out the flying machine together before the water runs out."],
+  ["Arboretum", "Plant paths of trees through a garden you are all quietly competing for."],
+  ["The Crew: Deep Sea", "A co-op card game of silent signals and shared missions under the sea."],
+  ["Cascadia: Rolling Hills", "Roll and write your way to thriving wildlife habitats."],
+  ["Pandemic: Hot Zone", "The rush of Pandemic in half the time: cure three diseases as a team."],
+  ["Magic Maze", "Real-time silent teamwork: grab your gear and escape the mall before time runs out."],
+];
+
+const GAMES_GIFT: GiftConfig = {
+  id: "board-games-2026",
+  title: "Spin for your next game",
+  options: GAMES.map(([g]) => g),
+  notes: GAMES.map(([, n]) => n),
+  rig: null,
+};
+
+/**
+ * Each gift page and the wheel it starts with. A new one is a line here, plus its
+ * path in shared/pageMeta.ts (KNOWN_ROUTES, ROUTES) and server/_core/http.ts (FIXED_FIRST).
+ */
+export const GIFT_PRESETS: Record<string, GiftConfig> = {
+  "/gift": DEFAULT_GIFT,
+  "/gift1": GAMES_GIFT,
+};
+
+const presetHere = () => GIFT_PRESETS[window.location.pathname.replace(/\/+$/, "").toLowerCase()] ?? DEFAULT_GIFT;
 
 // the painting's dawn: lavender, peach, sky, mint, butter, rose, sage, opal
 const COLORS = ["#b9a4ff", "#ffb48a", "#8cc8ff", "#86e8c4", "#ffe07a", "#ff9ec0", "#c3e67f", "#9be9f2", "#dba6ff", "#ffc994", "#a6c8ff", "#a8eda0"];
@@ -92,7 +138,7 @@ function scramble(data: Uint8Array, salt: Uint8Array) {
 }
 
 export function encodeGift(c: GiftConfig): string {
-  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig }));
+  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig, p: c.play === false ? 0 : undefined, n: c.name || undefined, d: c.notes?.some((x) => x) ? c.notes : undefined, c: c.closing || undefined }));
   const salt = crypto.getRandomValues(new Uint8Array(4));
   const out = new Uint8Array(4 + plain.length);
   out.set(salt);
@@ -116,6 +162,10 @@ export function decodeGift(s: string): GiftConfig | null {
       title: typeof raw.t === "string" && raw.t.trim() ? raw.t.slice(0, 80) : DEFAULT_GIFT.title,
       options: options.map((o: string) => o.slice(0, 60)),
       rig,
+      name: typeof raw.n === "string" && raw.n.trim() ? raw.n.trim().slice(0, 40) : undefined,
+      notes: Array.isArray(raw.d) ? options.map((_: string, k: number) => (typeof raw.d[k] === "string" ? raw.d[k].slice(0, MAX_NOTE) : "")) : undefined,
+      closing: typeof raw.c === "string" && raw.c.trim() ? raw.c.trim().slice(0, 160) : undefined,
+      play: raw.p === 0 ? false : undefined,
     };
   } catch {
     return null;
@@ -124,10 +174,22 @@ export function decodeGift(s: string): GiftConfig | null {
 
 function giftFromLocation(): GiftConfig {
   const m = window.location.hash.match(/[#&]g=([A-Za-z0-9_-]+)/);
-  return (m && decodeGift(m[1])) || DEFAULT_GIFT;
+  return (m && decodeGift(m[1])) || presetHere();
 }
 
 const lockKey = (id: string) => `gift-spin:${id}`;
+/** the seeds a mini game earned, and the spins taken so far (before one is kept) */
+const seedsKey = (id: string) => `gift-seeds:${id}`;
+const progressKey = (id: string) => `gift-progress:${id}`;
+type SeedRecord = { seeds: number; line: string };
+
+function readJson<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
 
 function readSpin(id: string): SpinRecord | null {
   try {
@@ -365,6 +427,15 @@ function Wheel({ options, rotation, spinning, duration, landed = 0 }: { options:
   );
 }
 
+/** a fair pick from 0 to n-1: crypto randomness, rejecting the top sliver so every slice has the same odds */
+export function fairPick(n: number): number {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf);
+  while (buf[0] >= limit);
+  return buf[0] % n;
+}
+
 /** the rotation that lands the pointer inside slice `index`, after a few full turns */
 function landingRotation(current: number, index: number, n: number): number {
   const slice = 360 / n;
@@ -417,10 +488,10 @@ function Celebration() {
   );
   const flies = useMemo(
     () =>
-      Array.from({ length: 30 }, () => ({
-        left: 15 + Math.random() * 70,
-        bottom: Math.random() * 35,
-        size: 5 + Math.random() * 4,
+      Array.from({ length: 44 }, () => ({
+        left: 8 + Math.random() * 84,
+        bottom: Math.random() * 45,
+        size: 7 + Math.random() * 6,
         delay: Math.random() * 3,
         dur: 4.5 + Math.random() * 3.5,
         rise: 25 + Math.random() * 40,
@@ -478,91 +549,172 @@ function useReducedMotion() {
   return r;
 }
 
-function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
+/** what the card says over each spin: plain the first time, and more certain each time a rigged wheel lands the same */
+function spokenLine(results: SpinRecord[], k: number, spins: number): string {
+  const same = results.slice(0, k + 1).filter((r) => r.index === results[k].index).length;
+  if (same === 2) return "The wheel insists";
+  if (same >= 3) return "The wheel will not be argued with";
+  return spins > 1 ? `Spin ${k + 1} of ${spins}` : "The wheel has spoken";
+}
+
+function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: boolean; spins?: number }) {
   const reduced = useReducedMotion();
   const duration = reduced ? 1200 : 6200;
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [result, setResult] = useState<SpinRecord | null>(null);
+  const [results, setResults] = useState<SpinRecord[]>([]);
+  const [kept, setKept] = useState<SpinRecord | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const revealRef = useRef<HTMLDivElement>(null);
+  const n = gift.options.length;
 
-  // a gift already spun in this browser shows what was won, and the wheel sits on it
+  // a gift already spun in this browser picks up where it was: the kept prize, or the spins taken so far
   useEffect(() => {
-    setResult(null);
+    setResults([]);
+    setKept(null);
     setRotation(0);
     if (test) return;
     const done = readSpin(gift.id);
-    if (done && done.index < gift.options.length) {
-      setResult(done);
-      setRotation(landingRotation(0, done.index, gift.options.length) % 360);
+    if (done && done.index < n) {
+      setKept(done);
+      setResults([done]);
+      setRotation(landingRotation(0, done.index, n) % 360);
+      return;
     }
-  }, [gift, test]);
+    const so = readJson<{ results: SpinRecord[] }>(progressKey(gift.id))?.results?.filter((r) => r.index < n) ?? [];
+    if (so.length) {
+      setResults(so);
+      setRotation(landingRotation(0, so[so.length - 1].index, n) % 360);
+    }
+  }, [gift, test, n]);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  const keep = (r: SpinRecord) => {
+    if (!test) localStorage.setItem(lockKey(gift.id), JSON.stringify(r));
+    setKept(r);
+    requestAnimationFrame(() => revealRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
+  };
+
   const spin = () => {
-    if (spinning || (result && !test)) return;
-    const n = gift.options.length;
-    const index = gift.rig ?? Math.floor(Math.random() * n);
+    if (spinning || (kept && !test) || (!test && results.length >= spins)) return;
+    const index = gift.rig ?? fairPick(n);
     const record: SpinRecord = { index, label: gift.options[index], at: Date.now() };
-    // lock first, so a reload mid-spin cannot buy a second try
-    if (!test) localStorage.setItem(lockKey(gift.id), JSON.stringify(record));
-    setResult(null);
+    const next = test ? [record] : [...results, record];
+    // keep it or spin again: spinning again gives up what is showing, and the last spin is final
+    const settled = next.length >= spins;
+    // write before the wheel turns, so a reload mid-spin cannot buy another try
+    if (!test) {
+      localStorage.setItem(progressKey(gift.id), JSON.stringify({ results: next }));
+      if (settled) localStorage.setItem(lockKey(gift.id), JSON.stringify(record));
+    }
+    setKept(null);
     setSpinning(true);
     setRotation((r) => landingRotation(r, index, n));
     timer.current = window.setTimeout(() => {
       setSpinning(false);
-      setResult(record);
+      setResults(next);
+      if (settled && !test) setKept(record);
       // the reveal sits under the button: bring it into view, gently
       requestAnimationFrame(() => revealRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
     }, duration + 150);
   };
 
-  const used = !!result && !test;
+  const latest = results[results.length - 1];
+  const shown = kept ?? latest;
+  const left = spins - results.length;
+  // a prize is on the table, with spins still in hand: keep it, or give it up for the next spin
+  const deciding = !test && !kept && !spinning && !!latest && left > 0;
+  const used = !test && (!!kept || left <= 0);
 
   return (
     <div className="flex flex-col items-center">
-      <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} landed={result && !spinning && !reduced ? result.at : 0} />
+      {!test && !kept && spins > 1 && (
+        <div className="flex gap-2 mb-6" aria-label={`${left > 0 ? left : 0} of ${spins} spins left`}>
+          {Array.from({ length: spins }, (_, i) => (
+            <span key={i} className={`gift-seed${i >= results.length ? " is-won" : " is-spent"}`} />
+          ))}
+        </div>
+      )}
+      <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} landed={shown && !spinning && !reduced ? shown.at : 0} />
       <button type="button" className="mpe-btn mpe-btn-gold mt-14 !text-base px-10 py-4" onClick={spin} disabled={spinning || used}>
-        {spinning ? "Spinning..." : used ? "Spin used" : test ? "Test spin" : "Spin the wheel"}
+        {spinning ? "Spinning..." : test ? "Test spin" : used ? "Spin used" : results.length === 0 ? "Spin the wheel" : left === 1 ? "Final spin · give this up" : "Spin again · give this up"}
       </button>
       <div aria-live="polite" ref={revealRef} className="mt-10 min-h-[9rem] text-center scroll-mb-8">
-        {result && !spinning && (
-          <div className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6">
+        {shown && !spinning && (
+          <div key={kept ? `k${kept.at}` : shown.at} className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6 max-w-[40rem]">
             <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-              {test ? "Test result" : "The wheel has spoken"}
+              {test ? "Test result" : kept && results.length < spins ? "Yours to keep" : spokenLine(results, results.length - 1, spins)}
             </p>
             <p className="gift-elven text-3xl sm:text-5xl mt-3">
-              <span className="gift-iris">{result.label}</span>
+              <span className="gift-iris">{shown.label}</span>
             </p>
-            {!test && <p className="mpe-soft mt-3">One spin per gift. This one is yours.</p>}
+            {gift.notes?.[shown.index] && <p className="mpe-serif-italic text-xl sm:text-2xl leading-snug mt-4 max-w-[34rem] mx-auto" style={{ color: "var(--sea)" }}>{gift.notes[shown.index]}</p>}
+            {(kept || test) && <p className="mpe-soft mt-4">{gift.closing || DEFAULT_CLOSING}</p>}
+            {deciding && (
+              <div className="mt-6">
+                <button type="button" className="mpe-btn mpe-btn-gold px-7 py-3.5 !text-base" onClick={() => keep(latest)}>
+                  Keep {latest.label}
+                </button>
+                <p className="mpe-soft text-sm mt-4 max-w-[28rem] mx-auto">
+                  {left === 1
+                    ? "Or take your final spin: you give this up, and whatever the last spin lands on is yours."
+                    : `Or spin again: you give this up for the next spin. ${left} spins left, and the last one is final.`}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>
-      {result && !spinning && !reduced && <Celebration key={result.at} />}
+      {kept && !spinning && !reduced && <Celebration key={`k${kept.at}`} />}
+      {test && shown && !spinning && !reduced && <Celebration key={shown.at} />}
     </div>
   );
+}
+
+/** the warm-up: choose a game, play it once, and carry its seeds to the wheel */
+function Gate({ gift, onSeeds }: { gift: GiftConfig; onSeeds: (s: number) => void }) {
+  const [game, setGame] = useState<GameId | null>(null);
+  const [won, setWon] = useState<SeedRecord | null>(null);
+  const done = (seeds: number, line: string) => {
+    const rec = { seeds: Math.max(1, Math.min(MAX_SEEDS, seeds)), line };
+    localStorage.setItem(seedsKey(gift.id), JSON.stringify(rec));
+    setWon(rec);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  if (won) return <SeedPouch seeds={won.seeds} line={won.line} onGo={() => onSeeds(won.seeds)} />;
+  if (game === "guild") return <GuildBuilder onDone={done} />;
+  if (game === "bees") return <PollinatorFlight onDone={done} />;
+  return <GameChooser onPick={setGame} />;
 }
 
 function Admin() {
   const [draft, setDraft] = useState<GiftConfig>(() => {
     const g = giftFromLocation();
-    return { ...g, options: [...g.options] };
+    return { ...g, options: [...g.options], notes: g.options.map((_, k) => g.notes?.[k] ?? "") };
   });
   const [copied, setCopied] = useState("");
   const [preview, setPreview] = useState<GiftConfig>(draft);
 
   const valid = draft.options.filter((o) => o.trim()).length === draft.options.length && draft.options.length >= MIN_OPTIONS;
-  const clean = (): GiftConfig => ({ ...draft, title: draft.title.trim() || DEFAULT_GIFT.title, options: draft.options.map((o) => o.trim()) });
+  const clean = (): GiftConfig => ({
+    ...draft,
+    title: draft.title.trim() || presetHere().title,
+    options: draft.options.map((o) => o.trim()),
+    notes: draft.notes?.map((n) => n.trim()),
+    name: draft.name?.trim() || undefined,
+    closing: draft.closing?.trim() || undefined,
+  });
   // one scrambled link per version of the settings, so the box and the copy button agree
-  const link = useMemo(() => `${window.location.origin}/gift#g=${encodeGift(clean())}`, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  const link = useMemo(() => `${window.location.origin}${window.location.pathname}#g=${encodeGift(clean())}`, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOption = (i: number, v: string) => setDraft((d) => ({ ...d, options: d.options.map((o, k) => (k === i ? v : o)) }));
+  const setNote = (i: number, v: string) => setDraft((d) => ({ ...d, notes: d.options.map((_, k) => (k === i ? v : d.notes?.[k] ?? "")) }));
   const removeOption = (i: number) =>
     setDraft((d) => ({
       ...d,
       options: d.options.filter((_, k) => k !== i),
+      notes: d.notes?.filter((_, k) => k !== i),
       rig: d.rig === null ? null : d.rig === i ? null : d.rig > i ? d.rig - 1 : d.rig,
     }));
 
@@ -576,8 +728,8 @@ function Admin() {
   };
 
   const resetHere = () => {
-    localStorage.removeItem(lockKey(draft.id));
-    setCopied(`Spin lock cleared on this browser for "${draft.id}".`);
+    [lockKey, seedsKey, progressKey].forEach((k) => localStorage.removeItem(k(draft.id)));
+    setCopied(`Spins, seeds and game cleared on this browser for "${draft.id}".`);
   };
 
   return (
@@ -590,12 +742,22 @@ function Admin() {
           Build a gift wheel
         </h1>
         <p className="mpe-soft mt-3">
-          Settings live in the link you send. Change anything, then copy the link. Plain <code>/gift</code> always uses the built-in defaults.
+          Settings live in the link you send. Change anything, then copy the link. Plain <code>{window.location.pathname}</code> always uses this page's built-in wheel.
         </p>
 
         <label className="block mt-6">
           <span className="mpe-mono text-[0.7rem] mpe-faint">Heading</span>
           <input className="gift-input mt-1" value={draft.title} maxLength={80} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+        </label>
+
+        <label className="block mt-4">
+          <span className="mpe-mono text-[0.7rem] mpe-faint">Their name (added to the heading, optional)</span>
+          <input className="gift-input mt-1" value={draft.name ?? ""} maxLength={40} placeholder="Sam" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+        </label>
+
+        <label className="block mt-4">
+          <span className="mpe-mono text-[0.7rem] mpe-faint">Last line of the result card</span>
+          <input className="gift-input mt-1" value={draft.closing ?? ""} maxLength={160} placeholder={DEFAULT_CLOSING} onChange={(e) => setDraft({ ...draft, closing: e.target.value })} />
         </label>
 
         <label className="block mt-4">
@@ -613,13 +775,19 @@ function Admin() {
           </div>
         </label>
 
+        <label className="flex items-center gap-2 mt-5 text-sm">
+          <input type="checkbox" className="gift-radio" checked={draft.play !== false} onChange={(e) => setDraft({ ...draft, play: e.target.checked ? undefined : false })} />
+          Start with a mini game that earns 1 to 3 spins (keep each prize, or give it up to spin again)
+        </label>
+
         <fieldset className="mt-6">
           <legend className="mpe-mono text-[0.7rem] mpe-faint">
             Options ({draft.options.length} of {MIN_OPTIONS} to {MAX_OPTIONS}). The filled dot is the rigged winner.
           </legend>
-          <ol className="mt-2 space-y-2">
+          <ol className="mt-2 space-y-3">
             {draft.options.map((o, i) => (
-              <li key={i} className="flex items-center gap-2">
+              <li key={i} className="space-y-1.5">
+                <div className="flex items-center gap-2">
                 <input
                   type="radio"
                   name="rig"
@@ -639,6 +807,16 @@ function Admin() {
                 >
                   ✕
                 </button>
+                </div>
+                <textarea
+                  className="gift-input text-sm !py-1.5 ml-[2.6rem] !w-[calc(100%-2.6rem)] resize-y"
+                  rows={1}
+                  maxLength={MAX_NOTE}
+                  value={draft.notes?.[i] ?? ""}
+                  placeholder="Message if this one wins (optional)"
+                  aria-label={`Message if option ${i + 1} wins`}
+                  onChange={(e) => setNote(i, e.target.value)}
+                />
               </li>
             ))}
           </ol>
@@ -647,7 +825,7 @@ function Admin() {
               type="button"
               className="mpe-btn mpe-btn-ghost px-4 py-2 text-sm"
               disabled={draft.options.length >= MAX_OPTIONS}
-              onClick={() => setDraft({ ...draft, options: [...draft.options, ""] })}
+              onClick={() => setDraft({ ...draft, options: [...draft.options, ""], notes: [...(draft.notes ?? draft.options.map(() => "")), ""] })}
             >
               Add option
             </button>
@@ -689,6 +867,13 @@ function Admin() {
 export default function Gift() {
   const admin = useMemo(() => new URLSearchParams(window.location.search).has("admin"), []);
   const [gift, setGift] = useState<GiftConfig>(() => giftFromLocation());
+  // how many spins this browser has: from the game already played, or one when there is no game; null while the game is still to play
+  const [spins, setSpins] = useState<number | null>(null);
+  useEffect(() => {
+    if (gift.play === false || readSpin(gift.id)) return setSpins(gift.play === false ? 1 : Math.max(1, readJson<SeedRecord>(seedsKey(gift.id))?.seeds ?? 1));
+    const s = readJson<SeedRecord>(seedsKey(gift.id));
+    setSpins(s ? Math.max(1, Math.min(MAX_SEEDS, s.seeds)) : null);
+  }, [gift]);
 
   useEffect(() => {
     document.title = "A gift for you | multiplayer.earth";
@@ -701,7 +886,7 @@ export default function Gift() {
     <>
       <ScrollPainting painting="golden" garden={false} />
       <div className="mpe">
-        <style>{GIFT_CSS}</style>
+        <style>{GIFT_CSS + MINI_GAME_CSS}</style>
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           {admin ? (
             <Admin />
@@ -710,17 +895,29 @@ export default function Gift() {
               <header className="ex-card fj-ruled md:max-w-[780px] !pt-8">
                 <span className="fj-tape -top-3 left-8 -rotate-3" aria-hidden="true" />
                 <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-                  A gift for you · one spin
+                  A gift for you
                 </p>
-                <h1 className="gift-elven text-[2.1rem] sm:text-[3.4rem] leading-[1.1] mt-3">
-                  {gift.title.replace(/\s*\S+$/, "")} <span className="gift-iris">{gift.title.match(/\S+$/)?.[0]}</span>
+                <h1
+                  className={`gift-elven leading-[1.1] mt-3 ${
+                    (gift.title + (gift.name ?? "")).length > 30 ? "text-[1.8rem] sm:text-[2.7rem]" : "text-[2.1rem] sm:text-[3.4rem]"
+                  }`}
+                >
+                  {gift.name ? (
+                    <>
+                      {gift.title}, <span className="gift-iris">{gift.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      {gift.title.replace(/\s*\S+$/, "")} <span className="gift-iris">{gift.title.match(/\S+$/)?.[0]}</span>
+                    </>
+                  )}
                 </h1>
                 <p className="mpe-serif-italic text-xl sm:text-2xl mt-4" style={{ color: "var(--sea)" }}>
                   The wheel knows. Whatever it lands on is yours.
                 </p>
               </header>
-              <div className="mt-12">
-                <Spinner gift={gift} />
+              <div className="mt-12 w-full">
+                {spins === null ? <Gate gift={gift} onSeeds={setSpins} /> : <Spinner gift={gift} spins={spins} />}
               </div>
             </div>
           )}
@@ -740,7 +937,7 @@ const GIFT_CSS = `
   background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), rgba(255,255,255,0.18) 45%, rgba(190,210,255,0.22) 100%);
   -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%);
   box-shadow: 0 30px 60px -20px rgba(60,40,120,0.45), 0 0 0 1px rgba(255,255,255,0.7), inset 0 0 40px rgba(255,255,255,0.45), inset 0 -18px 40px rgba(150,120,255,0.18); }
-.gift-wheel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+.gift-wheel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; pointer-events: none; }
 .gift-rim { position: absolute; inset: 3%; border-radius: 50%; z-index: 2; pointer-events: none;
   background: conic-gradient(from 200deg, #ffffff, #c8b6ff, #8fd8ff, #a8f0d0, #fff0a8, #ffc2dc, #ffffff, #c8b6ff, #ffffff);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
@@ -776,8 +973,8 @@ const GIFT_CSS = `
 @keyframes gift-petal-tumble { from { transform: rotate3d(1, 0.6, 0.2, 0deg); } to { transform: rotate3d(1, 0.6, 0.2, 360deg); } }
 .gift-firefly { position: absolute; opacity: 0; animation: gift-firefly-rise ease-out forwards; }
 .gift-firefly::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0%, #fff3a8 35%, rgba(255, 226, 110, 0) 72%);
-  box-shadow: 0 0 12px 5px rgba(255, 236, 140, 0.75), 0 0 28px 10px rgba(255, 220, 120, 0.35);
+  background: radial-gradient(circle, #ffffff 0%, #fffbd0 30%, #ffe45c 55%, rgba(255, 214, 60, 0) 75%);
+  box-shadow: 0 0 10px 4px rgba(255, 250, 200, 0.95), 0 0 26px 10px rgba(255, 226, 90, 0.8), 0 0 60px 22px rgba(255, 200, 60, 0.4);
   animation: gift-firefly-blink var(--blink) ease-in-out infinite; }
 @keyframes gift-firefly-rise {
   0% { transform: translate(0, 0); opacity: 0; }
@@ -786,7 +983,7 @@ const GIFT_CSS = `
   80% { opacity: 0.9; }
   100% { transform: translate(var(--drift), var(--rise)); opacity: 0; }
 }
-@keyframes gift-firefly-blink { 50% { opacity: 0.35; } }
+@keyframes gift-firefly-blink { 50% { opacity: 0.55; transform: scale(0.8); } }
 .gift-bloom { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .gift-bloom span { position: absolute; inset: 4%; border-radius: 50%; border: 3px solid rgba(255, 244, 196, 0.95);
   box-shadow: 0 0 36px 10px rgba(255, 226, 140, 0.7), inset 0 0 36px 8px rgba(214, 196, 255, 0.65);
