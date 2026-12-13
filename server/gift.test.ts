@@ -30,3 +30,35 @@ describe("gift wheel share link", () => {
     expect(decodeGift("")).toBeNull();
   });
 });
+
+import { fairPick, GIFT_PRESETS } from "../client/src/pages/Gift";
+import { KNOWN_ROUTES } from "../shared/pageMeta";
+import { isPrivatePage } from "./_core/http";
+
+describe("gift pages", () => {
+  it("each page has its own wheel and its own one-spin lock", () => {
+    const ids = Object.values(GIFT_PRESETS).map((g) => g.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("/gift is rigged and /gift1 is a fair spin", () => {
+    expect(GIFT_PRESETS["/gift"].rig).not.toBeNull();
+    expect(GIFT_PRESETS["/gift1"].rig).toBeNull();
+  });
+
+  it("every gift page is served, and kept out of search", () => {
+    for (const path of Object.keys(GIFT_PRESETS)) {
+      expect(KNOWN_ROUTES.test(path)).toBe(true);
+      expect(isPrivatePage(path)).toBe(true);
+    }
+    expect(KNOWN_ROUTES.test("/gift2")).toBe(false);
+  });
+
+  it("a fair pick lands on every slice about equally", () => {
+    const n = 10;
+    const counts = new Array(n).fill(0);
+    const draws = 50000;
+    for (let i = 0; i < draws; i++) counts[fairPick(n)]++;
+    for (const c of counts) expect(Math.abs(c - draws / n)).toBeLessThan(draws / n * 0.1);
+  });
+});

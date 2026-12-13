@@ -45,6 +45,36 @@ const DEFAULT_GIFT: GiftConfig = {
   rig: 4,
 };
 
+/* the board game wheel at /gift1: a fair spin, with its own one-spin lock */
+const GAMES_GIFT: GiftConfig = {
+  id: "board-games-2026",
+  title: "Spin for your next game",
+  options: [
+    "Daybreak",
+    "Spirit Island",
+    "Endangered",
+    "CO2: Second Chance",
+    "Pandemic",
+    "Sky Team",
+    "Mysterium",
+    "Wingspan",
+    "Cascadia",
+    "Photosynthesis",
+  ],
+  rig: null,
+};
+
+/**
+ * Each gift page and the wheel it starts with. A new one is a line here, plus its
+ * path in shared/pageMeta.ts (KNOWN_ROUTES, ROUTES) and server/_core/http.ts (FIXED_FIRST).
+ */
+export const GIFT_PRESETS: Record<string, GiftConfig> = {
+  "/gift": DEFAULT_GIFT,
+  "/gift1": GAMES_GIFT,
+};
+
+const presetHere = () => GIFT_PRESETS[window.location.pathname.replace(/\/+$/, "").toLowerCase()] ?? DEFAULT_GIFT;
+
 // the painting's dawn: lavender, peach, sky, mint, butter, rose, sage, opal
 const COLORS = ["#b9a4ff", "#ffb48a", "#8cc8ff", "#86e8c4", "#ffe07a", "#ff9ec0", "#c3e67f", "#9be9f2", "#dba6ff", "#ffc994", "#a6c8ff", "#a8eda0"];
 const INK = "#24261d";
@@ -124,7 +154,7 @@ export function decodeGift(s: string): GiftConfig | null {
 
 function giftFromLocation(): GiftConfig {
   const m = window.location.hash.match(/[#&]g=([A-Za-z0-9_-]+)/);
-  return (m && decodeGift(m[1])) || DEFAULT_GIFT;
+  return (m && decodeGift(m[1])) || presetHere();
 }
 
 const lockKey = (id: string) => `gift-spin:${id}`;
@@ -365,6 +395,15 @@ function Wheel({ options, rotation, spinning, duration, landed = 0 }: { options:
   );
 }
 
+/** a fair pick from 0 to n-1: crypto randomness, rejecting the top sliver so every slice has the same odds */
+export function fairPick(n: number): number {
+  const limit = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf);
+  while (buf[0] >= limit);
+  return buf[0] % n;
+}
+
 /** the rotation that lands the pointer inside slice `index`, after a few full turns */
 function landingRotation(current: number, index: number, n: number): number {
   const slice = 360 / n;
@@ -504,7 +543,7 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
   const spin = () => {
     if (spinning || (result && !test)) return;
     const n = gift.options.length;
-    const index = gift.rig ?? Math.floor(Math.random() * n);
+    const index = gift.rig ?? fairPick(n);
     const record: SpinRecord = { index, label: gift.options[index], at: Date.now() };
     // lock first, so a reload mid-spin cannot buy a second try
     if (!test) localStorage.setItem(lockKey(gift.id), JSON.stringify(record));
@@ -554,9 +593,9 @@ function Admin() {
   const [preview, setPreview] = useState<GiftConfig>(draft);
 
   const valid = draft.options.filter((o) => o.trim()).length === draft.options.length && draft.options.length >= MIN_OPTIONS;
-  const clean = (): GiftConfig => ({ ...draft, title: draft.title.trim() || DEFAULT_GIFT.title, options: draft.options.map((o) => o.trim()) });
+  const clean = (): GiftConfig => ({ ...draft, title: draft.title.trim() || presetHere().title, options: draft.options.map((o) => o.trim()) });
   // one scrambled link per version of the settings, so the box and the copy button agree
-  const link = useMemo(() => `${window.location.origin}/gift#g=${encodeGift(clean())}`, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  const link = useMemo(() => `${window.location.origin}${window.location.pathname}#g=${encodeGift(clean())}`, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setOption = (i: number, v: string) => setDraft((d) => ({ ...d, options: d.options.map((o, k) => (k === i ? v : o)) }));
   const removeOption = (i: number) =>
@@ -590,7 +629,7 @@ function Admin() {
           Build a gift wheel
         </h1>
         <p className="mpe-soft mt-3">
-          Settings live in the link you send. Change anything, then copy the link. Plain <code>/gift</code> always uses the built-in defaults.
+          Settings live in the link you send. Change anything, then copy the link. Plain <code>{window.location.pathname}</code> always uses this page's built-in wheel.
         </p>
 
         <label className="block mt-6">
