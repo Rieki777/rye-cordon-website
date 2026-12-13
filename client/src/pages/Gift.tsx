@@ -176,7 +176,7 @@ function polar(r: number, deg: number) {
   return [100 + r * Math.cos(rad), 100 + r * Math.sin(rad)];
 }
 
-function Wheel({ options, rotation, spinning, duration }: { options: string[]; rotation: number; spinning: boolean; duration: number }) {
+function Wheel({ options, rotation, spinning, duration, landed = 0 }: { options: string[]; rotation: number; spinning: boolean; duration: number; landed?: number }) {
   const n = options.length;
   const slice = 360 / n;
   const R = 92; // the face
@@ -192,6 +192,13 @@ function Wheel({ options, rotation, spinning, duration }: { options: string[]; r
   return (
     <div className={`gift-wheel-wrap${spinning ? " is-spinning" : ""}`}>
       <div className="gift-halo" aria-hidden="true" />
+      {landed > 0 && (
+        <div key={landed} className="gift-bloom" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
       {/* the glass itself: it frosts the painting behind it */}
       <div className="gift-glass" aria-hidden="true" />
       <svg
@@ -369,40 +376,89 @@ function landingRotation(current: number, index: number, n: number): number {
   return current + 360 * (5 + Math.floor(Math.random() * 3)) + extra;
 }
 
-/* ---------- confetti ---------- */
+/* ---------- the celebration: petals on the wind, fireflies rising ---------- */
 
-function Confetti() {
-  const bits = useMemo(
+const PETALS = ["#ffd6e4", "#ffc2d6", "#fff1f5", "#ffe2cf", "#f7c6e8", "#ffffff"];
+const LEAVES = ["#a8d08a", "#8cc47a", "#c5dd8f"];
+
+function Petal({ color, leaf }: { color: string; leaf: boolean }) {
+  return leaf ? (
+    <svg viewBox="0 0 20 32" width="100%" height="100%">
+      <path d="M10 1 C18 9 18 22 10 31 C2 22 2 9 10 1 Z" fill={color} opacity="0.95" />
+      <path d="M10 4 L10 29 M10 12 L14 9 M10 18 L6 15 M10 23 L14 20" stroke="#5f8f4a" strokeWidth="0.8" fill="none" opacity="0.6" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" width="100%" height="100%">
+      <path d="M12 23 C3 17 2 7 7 2 C9 5 11 5 12 3 C13 5 15 5 17 2 C22 7 21 17 12 23 Z" fill={color} />
+      <path d="M12 21 C11 15 11 9 12 5" stroke="#e79ab6" strokeWidth="0.6" fill="none" opacity="0.5" />
+    </svg>
+  );
+}
+
+function Celebration() {
+  const petals = useMemo(
     () =>
-      Array.from({ length: 90 }, (_, i) => ({
-        left: Math.random() * 100,
-        delay: Math.random() * 0.6,
-        dur: 2.2 + Math.random() * 1.8,
-        color: i % 5 === 0 ? "#c99a5b" : COLORS[i % COLORS.length],
-        size: 6 + Math.random() * 7,
-        round: i % 3 === 0,
-        drift: (Math.random() - 0.5) * 200,
-        spin: Math.random() * 720,
+      Array.from({ length: 56 }, (_, i) => {
+        const leaf = i % 6 === 0;
+        return {
+          leaf,
+          color: leaf ? LEAVES[i % LEAVES.length] : PETALS[i % PETALS.length],
+          left: Math.random() * 100,
+          size: leaf ? 16 + Math.random() * 10 : 15 + Math.random() * 13,
+          delay: Math.random() * 3.2,
+          fall: 7 + Math.random() * 5,
+          sway: 2.2 + Math.random() * 1.8,
+          swayBy: 30 + Math.random() * 60,
+          tumble: 2.5 + Math.random() * 3,
+          wind: (Math.random() - 0.3) * 160,
+        };
+      }),
+    [],
+  );
+  const flies = useMemo(
+    () =>
+      Array.from({ length: 30 }, () => ({
+        left: 15 + Math.random() * 70,
+        bottom: Math.random() * 35,
+        size: 5 + Math.random() * 4,
+        delay: Math.random() * 3,
+        dur: 4.5 + Math.random() * 3.5,
+        rise: 25 + Math.random() * 40,
+        drift: (Math.random() - 0.5) * 120,
+        blink: 0.9 + Math.random() * 1.4,
       })),
     [],
   );
   return (
-    <div className="gift-confetti" aria-hidden="true">
-      {bits.map((b, i) => (
+    <div className="gift-celebrate" aria-hidden="true">
+      {petals.map((p, i) => (
         <span
-          key={i}
+          key={`p${i}`}
+          className="gift-petal-fall"
+          style={{ left: `${p.left}%`, animationDelay: `${p.delay}s`, animationDuration: `${p.fall}s`, "--wind": `${p.wind}px` } as React.CSSProperties}
+        >
+          <span className="gift-petal-sway" style={{ animationDuration: `${p.sway}s`, "--sway": `${p.swayBy}px` } as React.CSSProperties}>
+            <span className="gift-petal-tumble" style={{ width: p.size, height: p.leaf ? p.size * 1.5 : p.size, animationDuration: `${p.tumble}s` }}>
+              <Petal color={p.color} leaf={p.leaf} />
+            </span>
+          </span>
+        </span>
+      ))}
+      {flies.map((f, i) => (
+        <span
+          key={`f${i}`}
+          className="gift-firefly"
           style={
             {
-              left: `${b.left}%`,
-              width: b.size,
-              height: b.round ? b.size * 0.6 : b.size * 0.45,
-              borderRadius: b.round ? "50% 0 50% 0" : 2,
-              background: b.color,
-              boxShadow: "0 0 0 0.5px rgba(36,38,29,0.35)",
-              animationDelay: `${b.delay}s`,
-              animationDuration: `${b.dur}s`,
-              "--drift": `${b.drift}px`,
-              "--spin": `${b.spin}deg`,
+              left: `${f.left}%`,
+              bottom: `${f.bottom}%`,
+              width: f.size,
+              height: f.size,
+              animationDelay: `${f.delay}s`,
+              animationDuration: `${f.dur}s`,
+              "--blink": `${f.blink}s`,
+              "--rise": `-${f.rise}vh`,
+              "--drift": `${f.drift}px`,
             } as React.CSSProperties
           }
         />
@@ -429,6 +485,7 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<SpinRecord | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const revealRef = useRef<HTMLDivElement>(null);
 
   // a gift already spun in this browser shows what was won, and the wheel sits on it
   useEffect(() => {
@@ -457,6 +514,8 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
     timer.current = window.setTimeout(() => {
       setSpinning(false);
       setResult(record);
+      // the reveal sits under the button: bring it into view, gently
+      requestAnimationFrame(() => revealRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
     }, duration + 150);
   };
 
@@ -464,11 +523,11 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
 
   return (
     <div className="flex flex-col items-center">
-      <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} />
+      <Wheel options={gift.options} rotation={rotation} spinning={spinning} duration={duration} landed={result && !spinning && !reduced ? result.at : 0} />
       <button type="button" className="mpe-btn mpe-btn-gold mt-14 !text-base px-10 py-4" onClick={spin} disabled={spinning || used}>
         {spinning ? "Spinning..." : used ? "Spin used" : test ? "Test spin" : "Spin the wheel"}
       </button>
-      <div aria-live="polite" className="mt-10 min-h-[9rem] text-center">
+      <div aria-live="polite" ref={revealRef} className="mt-10 min-h-[9rem] text-center scroll-mb-8">
         {result && !spinning && (
           <div className="gift-reveal ex-card !w-auto inline-block !px-8 !py-6">
             <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
@@ -481,7 +540,7 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
           </div>
         )}
       </div>
-      {result && !spinning && !reduced && <Confetti key={result.at} />}
+      {result && !spinning && !reduced && <Celebration key={result.at} />}
     </div>
   );
 }
@@ -703,8 +762,37 @@ const GIFT_CSS = `
 .mpe-btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 .gift-reveal { animation: gift-pop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes gift-pop { from { opacity: 0; transform: translateY(10px) scale(0.85); } to { opacity: 1; transform: none; } }
-.gift-confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
-.gift-confetti span { position: absolute; top: -20px; animation-name: gift-fall; animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); animation-fill-mode: forwards; }
-@keyframes gift-fall { to { transform: translate(var(--drift), 110vh) rotate(var(--spin)); opacity: 0.8; } }
+.gift-celebrate { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
+.gift-petal-fall { position: absolute; top: -40px; opacity: 0; animation: gift-petal-fall linear forwards; }
+@keyframes gift-petal-fall {
+  0% { transform: translate(0, 0); opacity: 0; }
+  6% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate(var(--wind), 112vh); opacity: 0; }
+}
+.gift-petal-sway { display: block; animation: gift-petal-sway ease-in-out infinite alternate; }
+@keyframes gift-petal-sway { from { transform: translateX(calc(var(--sway) * -1)) rotate(-18deg); } to { transform: translateX(var(--sway)) rotate(18deg); } }
+.gift-petal-tumble { display: block; animation: gift-petal-tumble linear infinite; filter: drop-shadow(0 2px 2px rgba(120, 60, 90, 0.18)); }
+@keyframes gift-petal-tumble { from { transform: rotate3d(1, 0.6, 0.2, 0deg); } to { transform: rotate3d(1, 0.6, 0.2, 360deg); } }
+.gift-firefly { position: absolute; opacity: 0; animation: gift-firefly-rise ease-out forwards; }
+.gift-firefly::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #fff3a8 35%, rgba(255, 226, 110, 0) 72%);
+  box-shadow: 0 0 12px 5px rgba(255, 236, 140, 0.75), 0 0 28px 10px rgba(255, 220, 120, 0.35);
+  animation: gift-firefly-blink var(--blink) ease-in-out infinite; }
+@keyframes gift-firefly-rise {
+  0% { transform: translate(0, 0); opacity: 0; }
+  15% { opacity: 1; }
+  50% { transform: translate(calc(var(--drift) * 0.6), calc(var(--rise) * 0.5)); }
+  80% { opacity: 0.9; }
+  100% { transform: translate(var(--drift), var(--rise)); opacity: 0; }
+}
+@keyframes gift-firefly-blink { 50% { opacity: 0.35; } }
+.gift-bloom { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.gift-bloom span { position: absolute; inset: 4%; border-radius: 50%; border: 3px solid rgba(255, 244, 196, 0.95);
+  box-shadow: 0 0 36px 10px rgba(255, 226, 140, 0.7), inset 0 0 36px 8px rgba(214, 196, 255, 0.65);
+  opacity: 0; animation: gift-bloom 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) forwards; }
+.gift-bloom span:nth-child(2) { animation-delay: 0.45s; }
+.gift-bloom span:nth-child(3) { animation-delay: 0.9s; }
+@keyframes gift-bloom { 0% { transform: scale(0.85); opacity: 0.9; } 100% { transform: scale(1.7); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .gift-halo, .gift-rim, .gift-orb { animation: none; } }
 `;
