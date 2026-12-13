@@ -488,10 +488,10 @@ function Celebration() {
   );
   const flies = useMemo(
     () =>
-      Array.from({ length: 30 }, () => ({
-        left: 15 + Math.random() * 70,
-        bottom: Math.random() * 35,
-        size: 5 + Math.random() * 4,
+      Array.from({ length: 44 }, () => ({
+        left: 8 + Math.random() * 84,
+        bottom: Math.random() * 45,
+        size: 7 + Math.random() * 6,
         delay: Math.random() * 3,
         dur: 4.5 + Math.random() * 3.5,
         rise: 25 + Math.random() * 40,
@@ -974,8 +974,8 @@ const GIFT_CSS = `
 @keyframes gift-petal-tumble { from { transform: rotate3d(1, 0.6, 0.2, 0deg); } to { transform: rotate3d(1, 0.6, 0.2, 360deg); } }
 .gift-firefly { position: absolute; opacity: 0; animation: gift-firefly-rise ease-out forwards; }
 .gift-firefly::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: radial-gradient(circle, #ffffff 0%, #fff3a8 35%, rgba(255, 226, 110, 0) 72%);
-  box-shadow: 0 0 12px 5px rgba(255, 236, 140, 0.75), 0 0 28px 10px rgba(255, 220, 120, 0.35);
+  background: radial-gradient(circle, #ffffff 0%, #fffbd0 30%, #ffe45c 55%, rgba(255, 214, 60, 0) 75%);
+  box-shadow: 0 0 10px 4px rgba(255, 250, 200, 0.95), 0 0 26px 10px rgba(255, 226, 90, 0.8), 0 0 60px 22px rgba(255, 200, 60, 0.4);
   animation: gift-firefly-blink var(--blink) ease-in-out infinite; }
 @keyframes gift-firefly-rise {
   0% { transform: translate(0, 0); opacity: 0; }
@@ -984,7 +984,7 @@ const GIFT_CSS = `
   80% { opacity: 0.9; }
   100% { transform: translate(var(--drift), var(--rise)); opacity: 0; }
 }
-@keyframes gift-firefly-blink { 50% { opacity: 0.35; } }
+@keyframes gift-firefly-blink { 50% { opacity: 0.55; transform: scale(0.8); } }
 .gift-bloom { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .gift-bloom span { position: absolute; inset: 4%; border-radius: 50%; border: 3px solid rgba(255, 244, 196, 0.95);
   box-shadow: 0 0 36px 10px rgba(255, 226, 140, 0.7), inset 0 0 36px 8px rgba(214, 196, 255, 0.65);
