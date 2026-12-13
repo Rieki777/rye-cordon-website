@@ -46,8 +46,10 @@ const DEFAULT_GIFT: GiftConfig = {
 };
 
 // the painting's dawn: lavender, peach, sky, mint, butter, rose, sage, opal
-const COLORS = ["#cdbdf0", "#f6c9a8", "#b8d6f2", "#bfe6d2", "#f4e3a1", "#f0c2d0", "#d3e0ad", "#d6eef2", "#e3c8f0", "#f7d6b8", "#c4dcf0", "#cfe9c0"];
+const COLORS = ["#b9a4ff", "#ffb48a", "#8cc8ff", "#86e8c4", "#ffe07a", "#ff9ec0", "#c3e67f", "#9be9f2", "#dba6ff", "#ffc994", "#a6c8ff", "#a8eda0"];
 const INK = "#24261d";
+const GLASS_INK = "#1c1f3a"; // deep night-blue: reads on every pastel through the glass
+const ELVEN = "Cinzel, 'Cinzel Decorative', Newsreader, serif";
 const BARK = "#7a5230";
 
 /* ---------- the link ---------- */
@@ -162,7 +164,7 @@ function textWidth(text: string): number {
   if (typeof document !== "undefined") {
     measureCtx ??= document.createElement("canvas").getContext("2d");
     if (measureCtx) {
-      measureCtx.font = "500 100px Newsreader, 'DM Serif Display', serif";
+      measureCtx.font = `600 100px ${ELVEN}`;
       return measureCtx.measureText(text).width / 100;
     }
   }
@@ -177,8 +179,8 @@ function polar(r: number, deg: number) {
 function Wheel({ options, rotation, spinning, duration }: { options: string[]; rotation: number; spinning: boolean; duration: number }) {
   const n = options.length;
   const slice = 360 / n;
-  const R = 90; // the face
-  // the labels are sized by measuring them, so measure again once the serif has arrived
+  const R = 92; // the face
+  // the labels are sized by measuring them, so measure again once the elven face has arrived
   const [, setFontsReady] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -188,46 +190,10 @@ function Wheel({ options, rotation, spinning, duration }: { options: string[]; r
     };
   }, []);
   return (
-    <div className="gift-wheel-wrap">
+    <div className={`gift-wheel-wrap${spinning ? " is-spinning" : ""}`}>
       <div className="gift-halo" aria-hidden="true" />
-      {/* the still ring: ticks, orbs and the spire that points */}
-      <svg viewBox="0 0 240 240" className="gift-ring" aria-hidden="true">
-        <circle cx="120" cy="120" r="114" fill="none" stroke={BARK} strokeWidth="0.6" opacity="0.7" />
-        <circle cx="120" cy="120" r="108" fill="none" stroke={BARK} strokeWidth="0.4" opacity="0.5" />
-        {Array.from({ length: 72 }, (_, i) => {
-          const long = i % 6 === 0;
-          const ang = ((i * 5 - 90) * Math.PI) / 180;
-          const r1 = 108;
-          const r2 = long ? 114 : 111;
-          return (
-            <line
-              key={i}
-              x1={120 + r1 * Math.cos(ang)}
-              y1={120 + r1 * Math.sin(ang)}
-              x2={120 + r2 * Math.cos(ang)}
-              y2={120 + r2 * Math.sin(ang)}
-              stroke={BARK}
-              strokeWidth={long ? 0.7 : 0.4}
-              opacity="0.75"
-            />
-          );
-        })}
-        {[30, 60, 120, 150, 210, 240, 300, 330].map((d) => {
-          const ang = ((d - 90) * Math.PI) / 180;
-          return <circle key={d} cx={120 + 114 * Math.cos(ang)} cy={120 + 114 * Math.sin(ang)} r="2.2" fill={BARK} opacity="0.85" />;
-        })}
-        {/* the spire: a long finial over the wheel's crown */}
-        <line x1="120" y1="0" x2="120" y2="26" stroke={BARK} strokeWidth="0.8" />
-        <path d="M120 2 L126 12 L120 30 L114 12 Z" fill="url(#gift-spire)" stroke={INK} strokeWidth="0.9" strokeLinejoin="round" />
-        <circle cx="120" cy="12" r="1.6" fill="#fff8e1" />
-        <defs>
-          <linearGradient id="gift-spire" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#f6e3b0" />
-            <stop offset="0.55" stopColor="#c99a5b" />
-            <stop offset="1" stopColor="#7a5230" />
-          </linearGradient>
-        </defs>
-      </svg>
+      {/* the glass itself: it frosts the painting behind it */}
+      <div className="gift-glass" aria-hidden="true" />
       <svg
         viewBox="0 0 200 200"
         className="gift-wheel"
@@ -239,20 +205,26 @@ function Wheel({ options, rotation, spinning, duration }: { options: string[]; r
         }}
       >
         <defs>
-          {/* opal glass: each slice is lighter toward the heart */}
           {options.map((_, i) => (
             <radialGradient key={i} id={`gift-s${i}`} cx="100" cy="100" r={R} gradientUnits="userSpaceOnUse">
-              <stop offset="0.15" stopColor="#fffaf0" />
-              <stop offset="0.75" stopColor={COLORS[i % COLORS.length]} />
-              <stop offset="1" stopColor={COLORS[i % COLORS.length]} stopOpacity="0.85" />
+              <stop offset="0.12" stopColor="#ffffff" stopOpacity="0.05" />
+              <stop offset="0.7" stopColor={COLORS[i % COLORS.length]} stopOpacity="0.42" />
+              <stop offset="1" stopColor={COLORS[i % COLORS.length]} stopOpacity="0.75" />
             </radialGradient>
           ))}
-          <radialGradient id="gift-sheen" cx="70" cy="55" r="120" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stopColor="#ffffff" stopOpacity="0.45" />
-            <stop offset="0.5" stopColor="#ffffff" stopOpacity="0" />
+          <filter id="gift-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="1.1" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <radialGradient id="gift-gem" cx="95" cy="94" r="16" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="0.45" stopColor="#e6f4ff" stopOpacity="0.9" />
+            <stop offset="1" stopColor="#b9a4ff" stopOpacity="0.75" />
           </radialGradient>
         </defs>
-        <circle cx="100" cy="100" r={R + 4} fill="#f8f2e3" stroke={INK} strokeWidth="1.2" />
         {options.map((label, i) => {
           const start = i * slice;
           const end = start + slice;
@@ -262,27 +234,29 @@ function Wheel({ options, rotation, spinning, duration }: { options: string[]; r
           const mid = start + slice / 2;
           const lines = twoLines(label);
           const widest = Math.max(...lines.map(textWidth));
-          // the text runs in from the rim (radius 82) and stops short of the heart (radius 20)
-          const size = Math.min(9.5, 54 / widest, ((slice / 360) * 2 * Math.PI * 66) / (lines.length * 1.3));
-          const [dx, dy] = polar(R - 3, mid);
+          // the text runs in from the rim (radius 84) and stops short of the gem (radius 22)
+          const size = Math.min(8.5, 56 / widest, ((slice / 360) * 2 * Math.PI * 66) / (lines.length * 1.35));
           return (
             <g key={i}>
-              <path d={`M100 100 L${x1} ${y1} A${R} ${R} 0 ${large} 1 ${x2} ${y2} Z`} fill={`url(#gift-s${i})`} stroke={BARK} strokeWidth="0.5" />
-              <circle cx={dx} cy={dy} r="1" fill={BARK} opacity="0.7" />
+              <path d={`M100 100 L${x1} ${y1} A${R} ${R} 0 ${large} 1 ${x2} ${y2} Z`} fill={`url(#gift-s${i})`} />
               <g transform={`rotate(${mid} 100 100)`}>
                 <text
                   x="100"
-                  y="18"
-                  transform="rotate(-90 100 18)"
+                  y="16"
+                  transform="rotate(-90 100 16)"
                   textAnchor="end"
                   dominantBaseline="middle"
                   fontSize={size}
-                  fontWeight={500}
-                  fill={INK}
-                  style={{ fontFamily: "Newsreader, 'DM Serif Display', serif" }}
+                  fontWeight={600}
+                  fill={GLASS_INK}
+                  stroke="rgba(255,255,255,0.75)"
+                  strokeWidth={size * 0.22}
+                  paintOrder="stroke"
+                  strokeLinejoin="round"
+                  style={{ fontFamily: ELVEN, letterSpacing: "0.02em" }}
                 >
                   {lines.map((l, k) => (
-                    <tspan key={k} x="100" dy={k === 0 ? `${-(lines.length - 1) * 0.55}em` : "1.1em"}>
+                    <tspan key={k} x="100" dy={k === 0 ? `${-(lines.length - 1) * 0.55}em` : "1.15em"}>
                       {l}
                     </tspan>
                   ))}
@@ -291,19 +265,94 @@ function Wheel({ options, rotation, spinning, duration }: { options: string[]; r
             </g>
           );
         })}
-        <circle cx="100" cy="100" r={R} fill="url(#gift-sheen)" pointerEvents="none" />
-        <circle cx="100" cy="100" r={R - 6} fill="none" stroke={BARK} strokeWidth="0.3" strokeDasharray="0.6 2.4" opacity="0.8" />
-        {/* the heart: a flower of life on paper */}
-        <circle cx="100" cy="100" r="15" fill="#f8f2e3" stroke={INK} strokeWidth="1" />
-        <g fill="none" stroke={BARK} strokeWidth="0.45" opacity="0.9">
-          <circle cx="100" cy="100" r="4.5" />
+        {/* light seams between the panes */}
+        <g filter="url(#gift-glow)" stroke="#ffffff" strokeWidth="0.7" strokeLinecap="round" opacity="0.95">
+          {options.map((_, i) => {
+            const [x, y] = polar(R - 1, i * slice);
+            const [ix, iy] = polar(17, i * slice);
+            return <line key={i} x1={ix} y1={iy} x2={x} y2={y} />;
+          })}
+        </g>
+        {/* tiny lights riding the edge, one per pane */}
+        {options.map((_, i) => {
+          const [x, y] = polar(R - 4, i * slice + slice / 2);
+          return <circle key={i} cx={x} cy={y} r="0.9" fill="#ffffff" filter="url(#gift-glow)" />;
+        })}
+        <circle cx="100" cy="100" r={R - 7} fill="none" stroke="#ffffff" strokeWidth="0.35" strokeDasharray="0.5 2.2" opacity="0.9" />
+        {/* the heart: a crystal gem with a flower of life cut into it */}
+        <circle cx="100" cy="100" r="16" fill="url(#gift-gem)" stroke="#ffffff" strokeWidth="1" filter="url(#gift-glow)" />
+        <g fill="none" stroke="#6d5bd0" strokeWidth="0.45" opacity="0.85">
+          <circle cx="100" cy="100" r="4.6" />
           {Array.from({ length: 6 }, (_, k) => {
             const ang = (k * 60 * Math.PI) / 180;
-            return <circle key={k} cx={100 + 4.5 * Math.cos(ang)} cy={100 + 4.5 * Math.sin(ang)} r="4.5" />;
+            return <circle key={k} cx={100 + 4.6 * Math.cos(ang)} cy={100 + 4.6 * Math.sin(ang)} r="4.6" />;
           })}
-          <circle cx="100" cy="100" r="9.2" />
+          <circle cx="100" cy="100" r="9.4" />
         </g>
-        <circle cx="100" cy="100" r="1.4" fill={BARK} />
+        <circle cx="100" cy="100" r="1.5" fill="#ffffff" />
+      </svg>
+      {/* the still parts: a rainbow rim, a reflection that stays put while the glass turns, the ring and the spire */}
+      <div className="gift-rim" aria-hidden="true" />
+      <svg viewBox="0 0 200 200" className="gift-shine" aria-hidden="true">
+        <defs>
+          <linearGradient id="gift-spec" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffffff" stopOpacity="0.6" />
+            <stop offset="0.45" stopColor="#ffffff" stopOpacity="0.08" />
+            <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M30 78 A74 74 0 0 1 118 22 A86 86 0 0 0 42 92 Z" fill="url(#gift-spec)" />
+        <ellipse cx="148" cy="160" rx="14" ry="5" transform="rotate(-40 148 160)" fill="#ffffff" opacity="0.18" />
+      </svg>
+      <svg viewBox="0 0 240 240" className="gift-ring" aria-hidden="true">
+        <defs>
+          <linearGradient id="gift-spire" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="0.4" stopColor="#d9ecff" />
+            <stop offset="0.7" stopColor="#c7b6ff" />
+            <stop offset="1" stopColor="#ffd2ec" />
+          </linearGradient>
+          <filter id="gift-ring-glow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="1.4" result="b" />
+            <feMerge>
+              <feMergeNode in="b" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <g filter="url(#gift-ring-glow)">
+          <circle cx="120" cy="120" r="114" fill="none" stroke="#ffffff" strokeWidth="0.6" opacity="0.85" />
+          <circle cx="120" cy="120" r="108.5" fill="none" stroke="#ffffff" strokeWidth="0.35" opacity="0.6" />
+          {Array.from({ length: 72 }, (_, i) => {
+            const long = i % 6 === 0;
+            const ang = ((i * 5 - 90) * Math.PI) / 180;
+            const r1 = 108.5;
+            const r2 = long ? 114 : 111;
+            return (
+              <line
+                key={i}
+                x1={120 + r1 * Math.cos(ang)}
+                y1={120 + r1 * Math.sin(ang)}
+                x2={120 + r2 * Math.cos(ang)}
+                y2={120 + r2 * Math.sin(ang)}
+                stroke="#ffffff"
+                strokeWidth={long ? 0.7 : 0.35}
+                opacity="0.85"
+              />
+            );
+          })}
+          {[30, 60, 120, 150, 210, 240, 300, 330].map((d, k) => {
+            const ang = ((d - 90) * Math.PI) / 180;
+            return <circle key={d} className="gift-orb" style={{ animationDelay: `${k * 0.4}s` }} cx={120 + 114 * Math.cos(ang)} cy={120 + 114 * Math.sin(ang)} r="2.1" fill={COLORS[k % COLORS.length]} stroke="#ffffff" strokeWidth="0.6" />;
+          })}
+        </g>
+        {/* the spire: a crystal shard over the wheel's crown */}
+        <g filter="url(#gift-ring-glow)">
+          <line x1="120" y1="0" x2="120" y2="12" stroke="#ffffff" strokeWidth="0.7" />
+          <path d="M120 1 L127 13 L120 33 L113 13 Z" fill="url(#gift-spire)" stroke="#ffffff" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M120 1 L120 33 L113 13 Z" fill="#ffffff" opacity="0.45" />
+          <circle cx="120" cy="13" r="1.8" fill="#ffffff" />
+        </g>
       </svg>
     </div>
   );
@@ -425,8 +474,8 @@ function Spinner({ gift, test = false }: { gift: GiftConfig; test?: boolean }) {
             <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
               {test ? "Test result" : "The wheel has spoken"}
             </p>
-            <p className="mpe-display text-4xl sm:text-5xl mt-3">
-              <span className="mpe-gold-text">{result.label}</span>
+            <p className="gift-elven text-3xl sm:text-5xl mt-3">
+              <span className="gift-iris">{result.label}</span>
             </p>
             {!test && <p className="mpe-soft mt-3">One spin per gift. This one is yours.</p>}
           </div>
@@ -478,7 +527,7 @@ function Admin() {
         <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
           Admin
         </p>
-        <h1 id="admin-title" className="mpe-display text-4xl mt-2">
+        <h1 id="admin-title" className="gift-elven text-3xl mt-2">
           Build a gift wheel
         </h1>
         <p className="mpe-soft mt-3">
@@ -599,13 +648,13 @@ export default function Gift() {
             <Admin />
           ) : (
             <div className="flex flex-col items-center text-center">
-              <header className="ex-card fj-ruled md:max-w-[640px] !pt-8">
+              <header className="ex-card fj-ruled md:max-w-[780px] !pt-8">
                 <span className="fj-tape -top-3 left-8 -rotate-3" aria-hidden="true" />
                 <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
                   A gift for you · one spin
                 </p>
-                <h1 className="mpe-display text-[2.6rem] sm:text-6xl mt-3">
-                  {gift.title.replace(/\s*\S+$/, "")} <span className="mpe-gold-text">{gift.title.match(/\S+$/)?.[0]}</span>
+                <h1 className="gift-elven text-[2.1rem] sm:text-[3.4rem] leading-[1.1] mt-3">
+                  {gift.title.replace(/\s*\S+$/, "")} <span className="gift-iris">{gift.title.match(/\S+$/)?.[0]}</span>
                 </h1>
                 <p className="mpe-serif-italic text-xl sm:text-2xl mt-4" style={{ color: "var(--sea)" }}>
                   The wheel knows. Whatever it lands on is yours.
@@ -623,14 +672,31 @@ export default function Gift() {
 }
 
 const GIFT_CSS = `
-.gift-wheel-wrap { position: relative; width: min(76vw, 480px); aspect-ratio: 1; margin-top: 8%; }
-.gift-halo { position: absolute; inset: -8%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, rgba(255,246,196,0.95) 0%, rgba(255,232,150,0.55) 38%, rgba(214,238,242,0.35) 58%, rgba(255,255,255,0) 72%);
-  filter: blur(6px); animation: gift-breathe 6s ease-in-out infinite; }
-@keyframes gift-breathe { 50% { transform: scale(1.04); opacity: 0.85; } }
-.gift-ring { position: absolute; inset: -10%; width: 120%; height: 120%; z-index: 2; pointer-events: none; overflow: visible; }
-.gift-wheel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
-  filter: drop-shadow(6px 9px 0 rgba(201,184,143,0.9)); }
+.gift-wheel-wrap { position: relative; width: min(84vw, 480px); aspect-ratio: 1; margin-top: 8%; }
+.gift-halo { position: absolute; inset: -12%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255,250,220,0.9) 0%, rgba(214,200,255,0.55) 40%, rgba(160,230,255,0.3) 58%, rgba(255,255,255,0) 72%);
+  filter: blur(8px); animation: gift-breathe 6s ease-in-out infinite; }
+@keyframes gift-breathe { 50% { transform: scale(1.05); opacity: 0.8; } }
+.gift-glass { position: absolute; inset: 4%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), rgba(255,255,255,0.18) 45%, rgba(190,210,255,0.22) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(170%); backdrop-filter: blur(14px) saturate(170%);
+  box-shadow: 0 30px 60px -20px rgba(60,40,120,0.45), 0 0 0 1px rgba(255,255,255,0.7), inset 0 0 40px rgba(255,255,255,0.45), inset 0 -18px 40px rgba(150,120,255,0.18); }
+.gift-wheel { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+.gift-rim { position: absolute; inset: 3%; border-radius: 50%; z-index: 2; pointer-events: none;
+  background: conic-gradient(from 200deg, #ffffff, #c8b6ff, #8fd8ff, #a8f0d0, #fff0a8, #ffc2dc, #ffffff, #c8b6ff, #ffffff);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  filter: drop-shadow(0 0 6px rgba(255,255,255,0.9)); animation: gift-rim 12s linear infinite; }
+.is-spinning .gift-rim { animation-duration: 1.6s; }
+@keyframes gift-rim { to { filter: drop-shadow(0 0 6px rgba(255,255,255,0.9)) hue-rotate(360deg); } }
+.gift-shine { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; mix-blend-mode: screen; }
+.gift-ring { position: absolute; inset: -10%; width: 120%; height: 120%; z-index: 4; pointer-events: none; overflow: visible; }
+.gift-orb { animation: gift-twinkle 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes gift-twinkle { 50% { opacity: 0.55; transform: scale(0.8); } }
+.is-spinning .gift-halo { animation-duration: 1.2s; }
+.gift-elven { font-family: 'Cinzel Decorative', Cinzel, 'Newsreader', serif; font-weight: 700; letter-spacing: 0.01em; }
+.gift-iris { background: linear-gradient(100deg, #5b47c9 0%, #2f7fb5 45%, #2c8f86 70%, #9a4fa8 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (forced-colors: active) { .gift-iris { color: CanvasText; background: none; } }
 .gift-input { width: 100%; background: rgba(251,247,236,0.95); border: 1.5px solid var(--line); border-radius: 6px; padding: 0.55rem 0.75rem; color: var(--ink); }
 .gift-input:focus { outline: 2px solid var(--sea); outline-offset: 1px; border-color: var(--ink); }
 .gift-radio { accent-color: #2f5236; width: 1.1rem; height: 1.1rem; flex-shrink: 0; }
@@ -640,5 +706,5 @@ const GIFT_CSS = `
 .gift-confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 50; }
 .gift-confetti span { position: absolute; top: -20px; animation-name: gift-fall; animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1); animation-fill-mode: forwards; }
 @keyframes gift-fall { to { transform: translate(var(--drift), 110vh) rotate(var(--spin)); opacity: 0.8; } }
-@media (prefers-reduced-motion: reduce) { .gift-halo { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gift-halo, .gift-rim, .gift-orb { animation: none; } }
 `;
