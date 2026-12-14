@@ -87,22 +87,45 @@ describe("personal touches travel in the link", () => {
   });
 });
 
-import { BEE_THREE, BEE_TWO, beeSeeds, GUILD_PLANTS, guildScore, guildSeeds } from "../client/src/components/gift/MiniGames";
+import { BEE_THREE, BEE_TWO, beeSeeds } from "../client/src/components/gift/MiniGames";
+import { dealGuild, GUILD_SPOTS, guildSeeds, LANDS, MAX_SCORE, scoreGuild, suits } from "../client/src/components/gift/guildPuzzle";
+
+/** a repeatable random source, so a failing deal can be found again */
+const seeded = (n: number) => () => ((n = (n * 1103515245 + 12345) % 2147483648) / 2147483648);
 
 describe("the mini games", () => {
-  const plant = (n: string) => GUILD_PLANTS.find((p) => p.name === n)!;
-
-  it("a perfect guild covers all seven jobs with four plants, and earns three seeds", () => {
-    const { score } = guildScore(["White clover", "Comfrey", "Chives", "Lupine"].map(plant));
-    expect(score).toBe(7);
-    expect(guildSeeds(score)).toBe(3);
+  it("every land in Guild Builder has a perfect guild of four", () => {
+    LANDS.forEach((land, i) => {
+      const deal = dealGuild(seeded(i + 1), i);
+      expect(deal.land).toBe(land);
+      const answer = deal.hand.filter((c) => deal.answer.includes(c.id));
+      expect(answer.length).toBe(GUILD_SPOTS);
+      expect(scoreGuild(answer, land).score).toBe(MAX_SCORE);
+      expect(guildSeeds(MAX_SCORE)).toBe(3);
+    });
   });
 
-  it("harmful plants cost jobs, and nobody leaves with fewer than one seed", () => {
-    const { covered, score } = guildScore(["White clover", "Comfrey", "Lawn grass"].map(plant));
-    expect(covered.size).toBe(4);
-    expect(score).toBe(3);
-    expect(guildSeeds(guildScore(["Black walnut", "Lawn grass", "Daffodil", "Strawberry"].map(plant)).score)).toBe(1);
+  it("deals tempting decoys: plants that would die here, and the traps", () => {
+    for (let n = 1; n <= 40; n++) {
+      const { hand, land } = dealGuild(seeded(n));
+      expect(new Set(hand.map((c) => c.id)).size).toBe(hand.length);
+      expect(hand.some((c) => !c.harm && !suits(c, land) && c.jobs.length >= 2)).toBe(true);
+      expect(hand.filter((c) => c.harm).length).toBeGreaterThanOrEqual(2);
+      expect(hand.length).toBeGreaterThanOrEqual(11);
+    }
+  });
+
+  it("only plants that can live on the land do their jobs, and traps cost points", () => {
+    const { hand, land, answer } = dealGuild(seeded(7), 0);
+    const perfect = hand.filter((c) => answer.includes(c.id));
+    const dying = hand.find((c) => !c.harm && !suits(c, land) && c.jobs.length >= 2)!;
+    const swapped = scoreGuild([...perfect.slice(0, 3), dying], land);
+    expect(swapped.score).toBeLessThan(MAX_SCORE);
+    expect(swapped.verdicts[3].lives).toBe(false);
+    expect(swapped.verdicts[3].line).toMatch(/would not survive/);
+    const walnut = hand.find((c) => c.id === "black-walnut")!;
+    expect(scoreGuild([...perfect.slice(0, 3), walnut], land).harm).toBe(2);
+    expect(guildSeeds(0)).toBe(1);
   });
 
   it("the bee earns one to three seeds", () => {
