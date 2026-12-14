@@ -293,10 +293,10 @@ export function GuildBuilder({ onDone }: { onDone: (seeds: number, line: string)
 
 const FLIGHT_SECONDS = 30;
 /** flowers to open for two seeds and for three */
-export const BEE_TWO = 18;
-export const BEE_THREE = 30;
+export const BEE_TWO = 14;
+export const BEE_THREE = 28;
 export const beeSeeds = (opened: number) => (opened >= BEE_THREE ? 3 : opened >= BEE_TWO ? 2 : 1);
-const RESPAWN = 3; // seconds the bee is gone after a dragonfly catches it
+const RESPAWN = 2.5; // seconds the bee is gone after a dragonfly catches it
 const SHIELD = 2; // seconds of safety when it pops back
 
 type Bud = { x: number; y: number; born: number; open: number; kind: number };
@@ -438,8 +438,8 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
         if (buds.filter((b) => !b.open).length < 5) spawnBud(now);
         nextBud += 640 - Math.min(260, t * 9);
       }
-      // more hunters as the clock runs: one at once, a second at 7 seconds, a third at 17
-      const want = t < 7 ? 1 : t < 17 ? 2 : 3;
+      // one hunter at first, and a second from 12 seconds
+      const want = t < 12 ? 1 : 2;
       if (flies.length < want) spawnFly();
 
       // the bee: follows the finger or the arrow keys, at a steady top speed
@@ -476,7 +476,7 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
 
       // the hunt: each dragonfly turns toward the bee a little slower than the bee can dodge
       for (const f of flies) {
-        const top = (145 + Math.min(70, t * 3)) * u;
+        const top = (125 + Math.min(55, t * 2.5)) * u;
         f.rest = Math.max(0, f.rest - dt);
         f.speed = Math.min(top, f.speed + 200 * u * dt);
         let want = f.a;
@@ -490,7 +490,7 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
         f.y += Math.sin(f.a) * f.speed * dt;
         // the meadow's edge turns them back
         if (f.x < -30 || f.x > W + 30 || f.y < -30 || f.y > H + 30) f.a = Math.atan2(H / 2 - f.y, W / 2 - f.x);
-        if (bee.alive && bee.shield === 0 && Math.hypot(f.x - bee.x, f.y - bee.y) < 19 * u) {
+        if (bee.alive && bee.shield === 0 && Math.hypot(f.x - bee.x, f.y - bee.y) < 17 * u) {
           bee.alive = false;
           bee.back = RESPAWN;
           caughtCount++;
@@ -639,7 +639,7 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
         Wake the <span className="gift-iris">meadow</span>
       </h2>
       <p className="mpe-soft mt-2">
-        Steer the bee with your finger, your mouse or the arrow keys. Touch pink buds to open them. Dragonflies are hunting your bee: if one catches it, a new bee comes in three seconds. {BEE_TWO} flowers earn two seeds, {BEE_THREE} earn three.
+        Steer the bee with your finger, your mouse or the arrow keys. Touch pink buds to open them. Dragonflies are hunting your bee: if one catches it, a new bee comes in a few seconds. {BEE_TWO} flowers earn two seeds, {BEE_THREE} earn three.
       </p>
       <div className="flex justify-between items-center mt-4 mpe-mono text-[0.8rem]" aria-live="polite">
         <span>🌸 {opened} opened</span>
