@@ -87,7 +87,7 @@ describe("personal touches travel in the link", () => {
   });
 });
 
-import { beeSeeds, GUILD_PLANTS, guildScore, guildSeeds } from "../client/src/components/gift/MiniGames";
+import { BEE_THREE, BEE_TWO, beeSeeds, GUILD_PLANTS, guildScore, guildSeeds } from "../client/src/components/gift/MiniGames";
 
 describe("the mini games", () => {
   const plant = (n: string) => GUILD_PLANTS.find((p) => p.name === n)!;
@@ -106,7 +106,7 @@ describe("the mini games", () => {
   });
 
   it("the bee earns one to three seeds", () => {
-    expect([0, 11, 12, 21, 22, 40].map(beeSeeds)).toEqual([1, 1, 2, 2, 3, 3]);
+    expect([0, BEE_TWO - 1, BEE_TWO, BEE_THREE - 1, BEE_THREE, 60].map(beeSeeds)).toEqual([1, 1, 2, 2, 3, 3]);
   });
 
   it("a link can turn the mini game off, and leaves it on by default", () => {
