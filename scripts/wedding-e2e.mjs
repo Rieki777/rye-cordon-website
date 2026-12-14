@@ -1485,8 +1485,9 @@ async function landDesigner(opts, label) {
     // with a property line the panel says the land as room, not as a box, so the land's own width is read from the server
     await until(async () => (await landOf()).image?.scaled === true, 8000, "the scale to be kept");
     // and the page has had the server's answer too: the server holds the scale before the page hears back, and on a busy
-    // machine the answer came after the next check had chosen Edit the line, and closed that tool under its drag
-    await waitText(pg, "The scale is set", 8000);
+    // machine the answer came after the next check had chosen Edit the line, and its drag was measured on the old land.
+    // The scale tool closes only once the answer is in (its words can be replaced at once by what the change did to the edge)
+    await pg.getByRole("button", { name: "Use this distance", exact: true }).waitFor({ state: "hidden", timeout: 8000 });
     const after = await landOf();
     const expectW = before.widthM * (typed / apart);
     must(Math.abs(after.widthM - expectW) < 1.5, `half the distance should halve the land: expected about ${expectW.toFixed(1)} meters wide, the land is ${after.widthM} by ${after.depthM}`);
