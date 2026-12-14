@@ -10,7 +10,7 @@
  */
 
 import { CORE_GUILD_JOBS, tooKeenAtFoot } from "@shared/wedding/guilds";
-import { PLANTS, plantById, type Plant } from "@shared/wedding/plants";
+import { lifeAt, PLANTS, plantById, type Plant } from "@shared/wedding/plants";
 import { LAYERS, type Climate, type Layer } from "@shared/wedding/types";
 
 export const GUILD_SPOTS = 4;
@@ -36,8 +36,10 @@ export const LANDS: Land[] = [
   { tree: "peach", climate: "temperate", zone: 7, emoji: "🍑" },
   { tree: "fig", climate: "mediterranean", zone: 9, emoji: "" },
   { tree: "olive", climate: "mediterranean", zone: 9, emoji: "🫒" },
+  { tree: "orange", climate: "subtropical", zone: 10, emoji: "🍊" },
+  { tree: "avocado", climate: "subtropical", zone: 10, emoji: "🥑" },
+  { tree: "mango", climate: "tropical", zone: 11, emoji: "🥭" },
 ];
-// Orange, avocado and mango were tried too: the library has no perennial deep-rooted helper for warm land yet, so those guilds cannot be made whole.
 
 export interface Card {
   id: string;
@@ -52,6 +54,8 @@ export interface Card {
   harmWhy?: string;
   /** the tree's own named companions in the library */
   favorite?: boolean;
+  /** grown as an annual on this land: sown each year, supporting the guild while the perennials settle */
+  annual?: boolean;
   color: string;
 }
 
@@ -83,13 +87,13 @@ const TRAPS: Card[] = [
   },
 ];
 
-const toCard = (p: Plant, tree: Plant): Card => ({
+const toCard = (p: Plant, tree: Plant, land: Land): Card => ({
   id: p.id,
   name: p.name,
   latin: p.latin,
   layer: p.layer,
-  // a perennial that dies back to an annual below some zone only lives through winter from that zone up
-  zones: [Math.max(p.zones[0], p.annualBelowZone ?? p.zones[0]), p.zones[1]],
+  zones: p.zones,
+  annual: lifeAt(p, land) !== "perennial",
   climates: p.climates,
   jobs: p.jobs.filter((j) => CORE.has(j)) as CoreJob[],
   favorite: tree.companions.includes(p.id),
@@ -97,8 +101,8 @@ const toCard = (p: Plant, tree: Plant): Card => ({
   ...(tooKeenAtFoot(p.id) ? { harm: 1, harmWhy: "It spreads by its roots so hard that it takes over the tree's foot and crowds out the other helpers." } : {}),
 });
 
-/** every perennial understory plant in the library that does at least one guild job: a guild is planted once and lives with its tree */
-const POOL = PLANTS.filter((p) => p.life === "perennial" && HELPER_LAYERS.includes(p.layer) && p.jobs.some((j) => CORE.has(j)));
+/** every understory plant in the library that does at least one guild job, perennial or annual */
+const POOL = PLANTS.filter((p) => HELPER_LAYERS.includes(p.layer) && p.jobs.some((j) => CORE.has(j)));
 
 export const suits = (c: Pick<Card, "zones" | "climates">, land: Land) => land.zone >= c.zones[0] && land.zone <= c.zones[1] && c.climates.includes(land.climate);
 
@@ -152,7 +156,7 @@ export function scoreGuild(picked: Card[], land: Land): GuildResult {
     const newLayer = HELPER_LAYERS.includes(card.layer) && !layers.has(card.layer);
     if (HELPER_LAYERS.includes(card.layer)) layers.add(card.layer);
     const did = added.length ? added.map(jobTitle).join(", ") : "nothing new, its jobs were already done";
-    verdicts.push({ card, lives: true, added, line: `${card.name} thrives (${layerName(card.layer).toLowerCase()}${newLayer ? ", a new layer" : ""}): ${did}.` });
+    verdicts.push({ card, lives: true, added, line: `${card.name} thrives (${layerName(card.layer).toLowerCase()}${card.annual ? ", sown each year" : ""}${newLayer ? ", a new layer" : ""}): ${did}.` });
   }
   const score = Math.max(0, jobs.size + Math.min(LAYERS_NEEDED, layers.size) - harm);
   return { jobs, layers, harm, score, verdicts };
@@ -197,7 +201,7 @@ export function dealGuild(rnd: () => number = Math.random, landIndex?: number): 
   const order = landIndex === undefined ? shuffle(LANDS, rnd) : [LANDS[landIndex]];
   for (const land of order) {
     const tree = plantById(land.tree)!;
-    const cards = POOL.filter((p) => p.id !== tree.id).map((p) => toCard(p, tree));
+    const cards = POOL.filter((p) => p.id !== tree.id).map((p) => toCard(p, tree, land));
     const living = shuffle(
       cards.filter((c) => !c.harm && suits(c, land)),
       rnd,
@@ -241,9 +245,17 @@ export function dealGuild(rnd: () => number = Math.random, landIndex?: number): 
       ),
       1,
     );
+    // annuals that live here: they support a guild in its first years, alongside the perennials
+    const annuals = pick(
+      shuffle(
+        living.filter((c) => c.annual),
+        rnd,
+      ),
+      2,
+    );
     const mint = cards.find((c) => c.id === "mint");
     const traps = [...TRAPS, ...(mint && !taken.has("mint") ? [mint] : [])];
-    const hand = shuffle([...answer, ...dying, ...thin, ...more, ...traps], rnd);
+    const hand = shuffle([...answer, ...dying, ...thin, ...more, ...annuals, ...traps], rnd);
     return { land, tree, hand, answer: answer.map((c) => c.id) };
   }
   throw new Error("no guild puzzle could be dealt");

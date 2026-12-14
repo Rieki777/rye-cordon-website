@@ -143,7 +143,7 @@ export function GuildBuilder({ onDone }: { onDone: (seeds: number, line: string)
             <b>Cover all six jobs</b> a guild does for its tree.
           </li>
           <li>
-            <b>Every plant must live here.</b> Check each one's zones and climate against the land. A plant that dies does nothing.
+            <b>Every plant must live here.</b> Check each one's zones and climate against the land. A plant that dies does nothing. Annuals count too: they support a guild while its perennials settle in.
           </li>
           <li>
             <b>Stack {LAYERS_NEEDED} layers</b> of the understory: shrub, herb, ground cover or root.
@@ -261,6 +261,7 @@ export function GuildBuilder({ onDone }: { onDone: (seeds: number, line: string)
                           )}
                         </span>
                         {c.latin && <span className="block italic text-[0.78rem] mpe-faint">{c.latin}</span>}
+                        {c.annual && <span className="gift-annual">Annual here · sown each year</span>}
                       </span>
                     </span>
                     <span className="block text-[0.78rem] mt-1.5 mpe-mono !tracking-normal" style={{ color: "var(--sea)" }}>
@@ -701,6 +702,7 @@ export const MINI_GAME_CSS = `
 .gift-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(36,38,29,0.35); flex-shrink: 0; }
 .gift-layerchip { font-style: italic; }
 .gift-fav { color: #b7791f; }
+.gift-annual { display: inline-block; margin-top: .3rem; font-size: .68rem; padding: .1rem .45rem; border-radius: 999px; background: rgba(255, 214, 120, 0.35); color: #6b4a24; font-family: 'IBM Plex Mono', monospace; letter-spacing: .04em; }
 .gift-plant.is-harm:not(.is-on) { background: rgba(250,236,228,0.95); }
 .gift-why summary { cursor: pointer; font-size: .85rem; color: var(--sea); text-align: center; }
 .gift-why dl { margin-top: .6rem; font-size: .85rem; }
