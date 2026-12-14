@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { climateLabel, dealGuild, GUILD_SPOTS, guildSeeds, HELPER_LAYERS, JOBS, LAYERS_NEEDED, layerLabel, MAX_SCORE, scoreGuild, type GuildResult } from "./guildPuzzle";
 
 export type GameId = "guild" | "bees";
 export const MAX_SEEDS = 3;
@@ -29,7 +30,7 @@ export function GameChooser({ onPick }: { onPick: (g: GameId) => void }) {
           kind="Strategy"
           title="Guild Builder"
           emoji="🌳"
-          blurb="Plant four companions around an apple tree. Cover all seven jobs a healthy guild needs. Take your time."
+          blurb="A real fruit tree on real land. Choose four plants that cover a guild's six jobs, stack three layers and can survive the climate. Take your time."
           onPlay={() => onPick("guild")}
         />
         <GameCard
@@ -92,149 +93,198 @@ export function SeedPouch({ seeds, line, onGo }: { seeds: number; line: string; 
 
 /* ---------- Guild Builder: strategy ---------- */
 
-const ROLES = [
-  { id: "n", label: "Feeds the soil", hint: "fixes nitrogen" },
-  { id: "po", label: "Calls pollinators", hint: "bees and butterflies" },
-  { id: "pe", label: "Guards from pests", hint: "repels or confuses" },
-  { id: "g", label: "Covers the ground", hint: "a living mulch" },
-  { id: "mu", label: "Makes mulch", hint: "chop and drop" },
-  { id: "mi", label: "Mines minerals", hint: "deep roots" },
-  { id: "f", label: "Feeds you", hint: "food for people" },
-] as const;
-type RoleId = (typeof ROLES)[number]["id"];
-
-type Plant = { name: string; emoji: string; roles: RoleId[]; harm?: number; why?: string };
-
-export const GUILD_PLANTS: Plant[] = [
-  { name: "White clover", emoji: "🍀", roles: ["n", "g"] },
-  { name: "Lupine", emoji: "🪻", roles: ["n", "po"] },
-  { name: "Fava bean", emoji: "🫘", roles: ["n", "f"] },
-  { name: "Comfrey", emoji: "🌿", roles: ["mu", "mi"] },
-  { name: "Yarrow", emoji: "🏵️", roles: ["mi", "po"] },
-  { name: "Borage", emoji: "💠", roles: ["po", "mu"] },
-  { name: "Chives", emoji: "🧄", roles: ["pe", "f"] },
-  { name: "Nasturtium", emoji: "🌺", roles: ["pe", "g"] },
-  { name: "Strawberry", emoji: "🍓", roles: ["g", "f"] },
-  { name: "Daffodil", emoji: "🌼", roles: ["pe"] },
-  { name: "Lawn grass", emoji: "🌱", roles: [], harm: 1, why: "drinks the tree's water and nitrogen" },
-  { name: "Black walnut", emoji: "🌰", roles: [], harm: 2, why: "its roots poison the neighbors" },
-];
-const SLOTS = 4;
-
-/** how many of the seven jobs a set of plants covers, less what the harmful ones cost */
-export function guildScore(plants: Plant[]): { covered: Set<RoleId>; score: number } {
-  const covered = new Set<RoleId>();
-  let harm = 0;
-  for (const p of plants) {
-    p.roles.forEach((r) => covered.add(r));
-    harm += p.harm ?? 0;
-  }
-  return { covered, score: Math.max(0, covered.size - harm) };
-}
-export const guildSeeds = (score: number) => (score >= 7 ? 3 : score >= 5 ? 2 : 1);
-
 export function GuildBuilder({ onDone }: { onDone: (seeds: number, line: string) => void }) {
-  // the hand is shuffled once, so the answer is not always in the same place
-  const hand = useMemo(() => [...GUILD_PLANTS].sort(() => Math.random() - 0.5), []);
-  const [picked, setPicked] = useState<number[]>([]);
-  const [planted, setPlanted] = useState(false);
-  const chosen = picked.map((i) => hand[i]);
-  const { covered, score } = guildScore(chosen);
+  // one puzzle per visit: a real tree on a real piece of land, with a perfect answer hidden in the hand
+  const deal = useMemo(() => dealGuild(), []);
+  const { land, tree, hand } = deal;
+  if (import.meta.env.DEV) (window as unknown as { __guild: unknown }).__guild = deal;
+  const [picked, setPicked] = useState<string[]>([]);
+  const [result, setResult] = useState<GuildResult | null>(null);
+  const chosen = picked.map((id) => hand.find((c) => c.id === id)!);
+  // before planting, the board counts every job and layer on the cards: whether each plant can live here is the player's to check
+  const claimed = new Set(chosen.flatMap((c) => c.jobs));
+  const claimedLayers = new Set(chosen.filter((c) => HELPER_LAYERS.includes(c.layer)).map((c) => c.layer));
+  const lit = result ? result.jobs : claimed;
+  const litLayers = result ? result.layers : claimedLayers;
 
-  const toggle = (i: number) => {
-    if (planted) return;
-    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : p.length < SLOTS ? [...p, i] : p));
+  const toggle = (id: string) => {
+    if (result) return;
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < GUILD_SPOTS ? [...p, id] : p));
   };
-
-  const plant = () => {
-    setPlanted(true);
-    const seeds = guildSeeds(score);
+  const plant = () => setResult(scoreGuild(chosen, land));
+  const finish = () => {
+    if (!result) return;
+    const s = result.score;
     const line =
-      score >= 7 ? "A perfect guild. Every job is done, and the apple tree will thrive for decades." : score >= 5 ? `A strong guild: ${score} of 7 jobs covered. The tree is grateful.` : `A start: ${score} of 7 jobs covered. Every guild begins somewhere.`;
-    window.setTimeout(() => onDone(seeds, line), 2200);
+      s >= MAX_SCORE
+        ? `A perfect guild: all six jobs, three layers, and every plant at home on the land. The ${tree.name.toLowerCase()} will thrive for decades.`
+        : `${result.jobs.size} of 6 jobs and ${Math.min(LAYERS_NEEDED, result.layers.size)} of ${LAYERS_NEEDED} layers: ${s} of ${MAX_SCORE} points.`;
+    onDone(guildSeeds(s), line);
   };
 
   return (
-    <section className="ex-card !p-5 sm:!p-8 max-w-[52rem] mx-auto" aria-labelledby="guild-title">
+    <section className="ex-card !p-5 sm:!p-8 max-w-[56rem] mx-auto" aria-labelledby="guild-title">
       <div className="text-center">
         <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
           Strategy · Guild Builder
         </p>
         <h2 id="guild-title" className="gift-elven text-2xl sm:text-3xl mt-1">
-          Plant a guild for the <span className="gift-iris">apple tree</span>
+          A guild for the <span className="gift-iris">{tree.name.toLowerCase()}</span>
         </h2>
-        <p className="mpe-soft mt-2 max-w-[38rem] mx-auto">
-          A guild is a team of plants that look after each other. Choose {SLOTS} companions to cover all seven jobs. Most plants do two jobs, a few do one, and two do harm.
+        <div className="flex flex-wrap justify-center gap-2 mt-3" aria-label="The land">
+          <span className="gift-landchip">🌍 {climateLabel(land.climate)} land</span>
+          <span className="gift-landchip">❄ Hardiness zone {land.zone}</span>
+          <span className="gift-landchip">
+            {GUILD_SPOTS} spots at the foot
+          </span>
+        </div>
+        <ol className="gift-rules mpe-soft mt-4 max-w-[40rem] mx-auto text-left">
+          <li>
+            <b>Cover all six jobs</b> a guild does for its tree.
+          </li>
+          <li>
+            <b>Every plant must live here.</b> Check each one's zones and climate against the land. A plant that dies does nothing. Annuals count too: they support a guild while its perennials settle in.
+          </li>
+          <li>
+            <b>Stack {LAYERS_NEEDED} layers</b> of the understory: shrub, herb, ground cover or root.
+          </li>
+        </ol>
+        <p className="mpe-faint text-sm mt-2">
+          Six jobs and {LAYERS_NEEDED} layers is a perfect {MAX_SCORE} and three seeds. Six points earn two. Some plants here do harm.
         </p>
       </div>
 
-      {/* the tree and its four spots */}
-      <div className="gift-guild-ring mt-20 sm:mt-16 mb-12" aria-label={`The apple tree with ${chosen.length} of ${SLOTS} companions planted`}>
-        <span className={`gift-guild-tree${planted ? " is-planted" : ""}`} aria-hidden="true">
-          🌳
+      {/* the tree and its spots */}
+      <div className="gift-guild-ring mt-20 sm:mt-16 mb-12" aria-label={`The ${tree.name} with ${chosen.length} of ${GUILD_SPOTS} helpers planted`}>
+        <span className={`gift-guild-tree${result ? " is-planted" : ""}`} aria-hidden="true">
+          🌳{land.emoji && <span className="gift-guild-fruit">{land.emoji}</span>}
         </span>
-        {Array.from({ length: SLOTS }, (_, k) => {
-          const p = chosen[k];
+        {Array.from({ length: GUILD_SPOTS }, (_, k) => {
+          const c = chosen[k];
+          const v = result?.verdicts[k];
           return (
             <button
               key={k}
               type="button"
-              className={`gift-guild-spot s${k}${p ? " is-full" : ""}${p?.harm ? " is-harm" : ""}`}
-              onClick={() => p && toggle(picked[k])}
-              disabled={!p || planted}
-              aria-label={p ? `Remove ${p.name}` : `Empty spot ${k + 1}`}
+              className={`gift-guild-spot s${k}${c ? " is-full" : ""}${v ? (v.lives ? " is-lives" : " is-dies") : ""}`}
+              onClick={() => c && toggle(c.id)}
+              disabled={!c || !!result}
+              aria-label={c ? `Remove ${c.name}` : `Empty spot ${k + 1}`}
             >
-              {p ? <span aria-hidden="true">{p.emoji}</span> : <span className="mpe-faint text-xs">spot</span>}
+              {c ? (
+                <span className="gift-spot-plant">
+                  <span className="gift-dot" style={{ background: c.color }} aria-hidden="true" />
+                  <span className="gift-spot-name">{c.name}</span>
+                  {v && <span aria-hidden="true">{v.lives ? "✓" : "✕"}</span>}
+                </span>
+              ) : (
+                <span className="mpe-faint text-xs">spot</span>
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* the seven jobs */}
-      <ul className="flex flex-wrap justify-center gap-2 mt-6" aria-label="Jobs covered">
-        {ROLES.map((r) => (
-          <li key={r.id} className={`gift-role${covered.has(r.id) ? " is-on" : ""}`}>
-            {covered.has(r.id) ? "✓ " : ""}
-            {r.label}
+      {/* the six jobs, with what each does and how sure growers are */}
+      <ul className="flex flex-wrap justify-center gap-2" aria-label={result ? "Jobs done by plants that live" : "Jobs the chosen cards claim"}>
+        {JOBS.map((j) => (
+          <li key={j.job} className={`gift-role${lit.has(j.job) ? " is-on" : ""}`} title={`${j.why} (${j.strength})`}>
+            {lit.has(j.job) ? "✓ " : ""}
+            {j.title}
           </li>
         ))}
       </ul>
-
-      {/* the hand */}
-      <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 mt-6">
-        {hand.map((p, i) => {
-          const on = picked.includes(i);
-          return (
-            <li key={p.name}>
-              <button
-                type="button"
-                className={`gift-plant${on ? " is-on" : ""}`}
-                aria-pressed={on}
-                onClick={() => toggle(i)}
-                disabled={planted || (!on && picked.length >= SLOTS)}
-              >
-                <span className="text-2xl" aria-hidden="true">
-                  {p.emoji}
-                </span>
-                <span className="block font-semibold mt-1">{p.name}</span>
-                <span className="block text-[0.78rem] mt-0.5 leading-tight" style={{ color: p.harm ? "#9a3b2c" : "var(--ink-soft)" }}>
-                  {p.harm ? p.why : p.roles.map((r) => ROLES.find((x) => x.id === r)!.label).join(" · ")}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+      <ul className="flex flex-wrap justify-center gap-2 mt-2" aria-label="Layers">
+        {HELPER_LAYERS.map((l) => (
+          <li key={l} className={`gift-role gift-layerchip${litLayers.has(l) ? " is-on" : ""}`}>
+            {layerLabel(l)}
+          </li>
+        ))}
       </ul>
+      <details className="gift-why mt-3 max-w-[40rem] mx-auto">
+        <summary>What each job does, and how sure growers are</summary>
+        <dl>
+          {JOBS.map((j) => (
+            <div key={j.job}>
+              <dt>
+                {j.title} <span className="gift-strength">{j.strength}</span>
+              </dt>
+              <dd>{j.why}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
 
-      <div className="text-center mt-6">
-        <p className="mpe-soft text-sm" aria-live="polite">
-          {planted ? `${score} of 7 jobs covered.` : `${chosen.length} of ${SLOTS} chosen · ${score} of 7 jobs covered`}
-          {covered.size > score && ` (the harmful plants cost ${covered.size - score})`}
-        </p>
-        <button type="button" className="mpe-btn mpe-btn-gold mt-3 px-8 py-3.5 !text-base" onClick={plant} disabled={planted || chosen.length < SLOTS}>
-          {planted ? "Planting..." : "Plant the guild"}
-        </button>
-      </div>
+      {result ? (
+        <div className="gift-verdicts mt-6" aria-live="polite">
+          <p className="gift-elven text-2xl text-center">
+            {result.score} of {MAX_SCORE}
+          </p>
+          <ul className="mt-3 space-y-2">
+            {result.verdicts.map((v) => (
+              <li key={v.card.id} className={v.lives ? "is-lives" : "is-dies"}>
+                <span aria-hidden="true">{v.lives ? "✓" : "✕"}</span> {v.line}
+              </li>
+            ))}
+          </ul>
+          {result.score < MAX_SCORE && (
+            <p className="mpe-soft text-sm mt-3 text-center">
+              {result.jobs.size < 6 && `Missing: ${JOBS.filter((j) => !result.jobs.has(j.job)).map((j) => j.title.toLowerCase()).join(", ")}. `}
+              {result.layers.size < LAYERS_NEEDED && `Only ${result.layers.size} of ${LAYERS_NEEDED} layers stacked.`}
+            </p>
+          )}
+          <div className="text-center mt-5">
+            <button type="button" className="mpe-btn mpe-btn-gold px-8 py-3.5 !text-base" onClick={finish}>
+              Gather your seeds
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* the hand */}
+          <ul className="grid grid-cols-1 min-[430px]:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-6">
+            {hand.map((c) => {
+              const on = picked.includes(c.id);
+              return (
+                <li key={c.id}>
+                  <button type="button" className={`gift-plant${on ? " is-on" : ""}${c.harm ? " is-harm" : ""}`} aria-pressed={on} onClick={() => toggle(c.id)} disabled={!on && picked.length >= GUILD_SPOTS}>
+                    <span className="flex items-start gap-2">
+                      <span className="gift-dot mt-1.5" style={{ background: c.color }} aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block font-semibold leading-tight">
+                          {c.name}
+                          {c.favorite && (
+                            <span className="gift-fav" title={`Growers often plant it with the ${tree.name.toLowerCase()}`}>
+                              {" "}
+                              ★
+                            </span>
+                          )}
+                        </span>
+                        {c.latin && <span className="block italic text-[0.78rem] mpe-faint">{c.latin}</span>}
+                        {c.annual && <span className="gift-annual">Annual here · sown each year</span>}
+                      </span>
+                    </span>
+                    <span className="block text-[0.78rem] mt-1.5 mpe-mono !tracking-normal" style={{ color: "var(--sea)" }}>
+                      {layerLabel(c.layer)} · zones {c.zones[0]} to {c.zones[1]} · {c.climates.map(climateLabel).join(", ")}
+                    </span>
+                    <span className="block text-[0.8rem] mt-1 leading-snug" style={{ color: c.harm ? "#9a3b2c" : "var(--ink-soft)" }}>
+                      {c.harm ? c.harmWhy : c.jobs.map((j) => JOBS.find((x) => x.job === j)!.title).join(" · ")}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="text-center mt-6">
+            <p className="mpe-soft text-sm" aria-live="polite">
+              {chosen.length} of {GUILD_SPOTS} chosen · the cards claim {claimed.size} of 6 jobs and {Math.min(LAYERS_NEEDED, claimedLayers.size)} of {LAYERS_NEEDED} layers
+            </p>
+            <button type="button" className="mpe-btn mpe-btn-gold mt-3 px-8 py-3.5 !text-base" onClick={plant} disabled={chosen.length < GUILD_SPOTS}>
+              Plant the guild
+            </button>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -641,6 +691,27 @@ export const MINI_GAME_CSS = `
 .gift-guild-spot.is-harm { border-color: #9a3b2c; background: rgba(250,225,215,0.95); }
 .gift-role { font-size: .8rem; padding: .3rem .65rem; border-radius: 999px; border: 1.5px solid rgba(36,38,29,0.25); color: var(--ink-soft); background: rgba(251,247,236,0.8); transition: all .3s ease; }
 .gift-role.is-on { border-color: #4b6b3a; background: #2f5236; color: #f8f2e3; }
+.gift-landchip { font-size: .82rem; padding: .3rem .75rem; border-radius: 999px; background: #2f5236; color: #f8f2e3; }
+.gift-rules { list-style: decimal; padding-left: 1.4rem; font-size: .95rem; line-height: 1.45; }
+.gift-rules li + li { margin-top: .25rem; }
+.gift-guild-fruit { position: absolute; right: -6%; bottom: 8%; font-size: .38em; }
+.gift-spot-plant { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .68rem; line-height: 1.1; padding: 0 4px; text-align: center; }
+.gift-spot-name { font-weight: 600; color: var(--ink); }
+.gift-guild-spot.is-lives { border-color: #2f5236; background: rgba(214,236,196,0.98); }
+.gift-guild-spot.is-dies { border-color: #9a3b2c; background: rgba(250,225,215,0.98); }
+.gift-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(36,38,29,0.35); flex-shrink: 0; }
+.gift-layerchip { font-style: italic; }
+.gift-fav { color: #b7791f; }
+.gift-annual { display: inline-block; margin-top: .3rem; font-size: .68rem; padding: .1rem .45rem; border-radius: 999px; background: rgba(255, 214, 120, 0.35); color: #6b4a24; font-family: 'IBM Plex Mono', monospace; letter-spacing: .04em; }
+.gift-plant.is-harm:not(.is-on) { background: rgba(250,236,228,0.95); }
+.gift-why summary { cursor: pointer; font-size: .85rem; color: var(--sea); text-align: center; }
+.gift-why dl { margin-top: .6rem; font-size: .85rem; }
+.gift-why dt { font-weight: 600; margin-top: .5rem; }
+.gift-why dd { color: var(--ink-soft); }
+.gift-strength { font-family: 'IBM Plex Mono', monospace; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--sea); margin-left: .35rem; }
+.gift-verdicts li { padding: .55rem .8rem; border-radius: 8px; border: 1.5px solid; font-size: .92rem; line-height: 1.4; }
+.gift-verdicts li.is-lives { border-color: #4b6b3a; background: rgba(214,236,196,0.6); }
+.gift-verdicts li.is-dies { border-color: #9a3b2c; background: rgba(250,225,215,0.7); }
 .gift-plant { width: 100%; height: 100%; text-align: left; padding: .7rem .8rem; border-radius: 8px; background: rgba(251,247,236,0.95);
   border: 1.5px solid rgba(36,38,29,0.3); transition: transform .15s ease, border-color .15s ease, background .15s ease; }
 .gift-plant:not(:disabled):hover { transform: translateY(-2px); border-color: var(--ink); }

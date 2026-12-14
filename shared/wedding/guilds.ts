@@ -202,6 +202,10 @@ const SPECS: Spec[] = [
 
 /** Plants that spread too hard to plant at a tree's foot. */
 const TOO_KEEN = new Set(["mint"]);
+export const tooKeenAtFoot = (id: string) => TOO_KEEN.has(id);
+
+/** The six jobs every guild fills, with the words and the strength the land designer shows. Shared with the gift page's Guild Builder game. */
+export const CORE_GUILD_JOBS = SPECS.filter((s) => !s.optional).map(({ job, title, why, strength, layers }) => ({ job, title, why, strength, layers }));
 
 /** Jobs a tree's ring should keep for years, so a perennial helper comes before an annual one. */
 const PERENNIAL_FIRST = new Set<GuildJob>(["nitrogen", "mulch", "deep-roots", "pest", "pollinators", "ground", "scent"]);
