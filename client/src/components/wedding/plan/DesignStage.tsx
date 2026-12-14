@@ -1191,6 +1191,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setSaid("");
     setDropAsk(false);
   };
+  /**
+   * A tool that ends once the server has answered ends only if it is still the one on: on a slow phone the answer can come
+   * after the person has already chosen another tool (Set the scale, then Edit the line), and that one must stay on.
+   */
+  const stillOn = (t: Tool) => live.current.tool === t;
   const choose = (c: Choice) => {
     asked.current = null;
     setChoice(c);
@@ -1358,7 +1363,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     rememberLandBefore(plan.id, land);
     const done = await designAct(step, "Set the scale of the picture.");
     if (done) {
-      endTool();
+      if (stillOn("scale")) endTool();
       setSaid(words);
     }
   };
@@ -1410,8 +1415,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!item) return;
     const r = await addItem(item);
     if (r) {
-      setDraw([]);
-      setTool("select");
+      // a tool chosen while the line was being kept has its own points: they stay
+      if (stillOn("line")) {
+        setDraw([]);
+        setTool("select");
+      }
       setSaid(`Added ${item.label}. Drag its grip on the map to move all of it.`);
     }
   };
@@ -1557,7 +1565,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     }
     const means = doneMeans(t, pts.length, !!p.land.boundary && !live.current.fresh);
     if (means === "finish") return void finishLine();
-    if (means === "close") return void closeBoundary().then(() => setTool("select"));
+    if (means === "close") return void closeBoundary().then(() => stillOn("boundary") && setTool("select"));
     if (means === "ask") return setDropAsk(true);
     endTool();
   };
