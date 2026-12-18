@@ -87,7 +87,7 @@ describe("personal touches travel in the link", () => {
   });
 });
 
-import { BEE_THREE, BEE_TWO, beeSeeds } from "../client/src/components/gift/MiniGames";
+import { BEE_ONE, BEE_TWO, beeSeeds } from "../client/src/components/gift/MiniGames";
 import { dealGuild, GUILD_SPOTS, guildSeeds, LANDS, MAX_SCORE, scoreGuild, suits } from "../client/src/components/gift/guildPuzzle";
 
 /** a repeatable random source, so a failing deal can be found again */
@@ -101,7 +101,7 @@ describe("the mini games", () => {
       const answer = deal.hand.filter((c) => deal.answer.includes(c.id));
       expect(answer.length).toBe(GUILD_SPOTS);
       expect(scoreGuild(answer, land).score).toBe(MAX_SCORE);
-      expect(guildSeeds(MAX_SCORE)).toBe(3);
+      expect(guildSeeds(MAX_SCORE)).toBe(2);
     });
   });
 
@@ -125,15 +125,33 @@ describe("the mini games", () => {
     expect(swapped.verdicts[3].line).toMatch(/would not survive/);
     const walnut = hand.find((c) => c.id === "black-walnut")!;
     expect(scoreGuild([...perfect.slice(0, 3), walnut], land).harm).toBe(2);
-    expect(guildSeeds(0)).toBe(1);
+    expect(guildSeeds(0)).toBe(0);
   });
 
-  it("the bee earns one to three seeds", () => {
-    expect([0, BEE_TWO - 1, BEE_TWO, BEE_THREE - 1, BEE_THREE, 60].map(beeSeeds)).toEqual([1, 1, 2, 2, 3, 3]);
+  it("each game earns none, one or two seeds", () => {
+    expect([0, BEE_ONE - 1, BEE_ONE, BEE_TWO - 1, BEE_TWO, 60].map(beeSeeds)).toEqual([0, 0, 1, 1, 2, 2]);
+    expect([0, 4, 5, 8, MAX_SCORE].map(guildSeeds)).toEqual([0, 0, 1, 1, 2]);
   });
 
   it("a link can turn the mini game off, and leaves it on by default", () => {
     expect(decodeGift(encodeGift({ ...gift, play: false }))?.play).toBe(false);
     expect(decodeGift(encodeGift(gift))?.play).toBeUndefined();
+  });
+});
+
+import { priceWeight, weightedPick } from "../client/src/pages/Gift";
+
+describe("the board game wheel's odds", () => {
+  it("leans gently toward the cheaper games", () => {
+    expect(priceWeight(18, 18)).toBe(1);
+    expect(priceWeight(45, 18)).toBeCloseTo(0.632, 2);
+    const weights = [priceWeight(45, 18), priceWeight(20, 18), priceWeight(18, 18)];
+    const counts = [0, 0, 0];
+    const draws = 60000;
+    for (let i = 0; i < draws; i++) counts[weightedPick(weights)]++;
+    const total = weights.reduce((a, b) => a + b, 0);
+    weights.forEach((w, k) => expect(Math.abs(counts[k] / draws - w / total)).toBeLessThan(0.01));
+    expect(counts[0]).toBeLessThan(counts[1]);
+    expect(counts[1]).toBeLessThan(counts[2]);
   });
 });

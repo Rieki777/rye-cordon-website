@@ -123,7 +123,7 @@ export interface GuildResult {
 }
 
 export const MAX_SCORE = JOBS.length + LAYERS_NEEDED;
-export const guildSeeds = (score: number) => (score >= MAX_SCORE ? 3 : score >= 6 ? 2 : 1);
+export const guildSeeds = (score: number) => (score >= MAX_SCORE ? 2 : score >= 5 ? 1 : 0);
 
 const layerName = (l: Layer) => LAYERS.find((x) => x.id === l)?.name ?? "Plant";
 const jobTitle = (j: CoreJob) => JOBS.find((x) => x.job === j)!.title.toLowerCase();
