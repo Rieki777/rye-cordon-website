@@ -9,21 +9,47 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { climateLabel, dealGuild, GUILD_SPOTS, guildSeeds, HELPER_LAYERS, JOBS, LAYERS_NEEDED, layerLabel, MAX_SCORE, scoreGuild, type GuildResult } from "./guildPuzzle";
 
 export type GameId = "guild" | "bees";
-export const MAX_SEEDS = 3;
+/** seeds one game can earn: none, one or two */
+export const MAX_SEEDS = 2;
 
 /* ---------- the chooser ---------- */
 
-export function GameChooser({ onPick }: { onPick: (g: GameId) => void }) {
+const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const seedWord = (n: number) => `${NUM[n] ?? n} seed${n === 1 ? "" : "s"}`;
+
+export function GameChooser({
+  onPick,
+  turn,
+  people = 1,
+  each = 1,
+  played = [],
+  onStop,
+  stopLabel = "Go to the wheel now",
+}: {
+  onPick: (g: GameId) => void;
+  turn?: string;
+  people?: number;
+  /** games each person plays */
+  each?: number;
+  /** the games this person has already played this time */
+  played?: GameId[];
+  /** stop playing and go straight to the wheel */
+  onStop?: () => void;
+  stopLabel?: string;
+}) {
+  const turns = people * each;
   return (
     <section className="ex-card !p-6 sm:!p-8 max-w-[46rem] mx-auto text-center" aria-labelledby="gate-title">
       <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-        Before the wheel
+        {turn ? turn : "Before the wheel"}
       </p>
       <h2 id="gate-title" className="gift-elven text-3xl sm:text-4xl mt-2">
         Earn your <span className="gift-iris">spins</span>
       </h2>
       <p className="mpe-soft mt-3 max-w-[34rem] mx-auto">
-        Play one short game to gather seeds. Each seed is a spin of the wheel, up to three. After each spin, keep the prize or give it up to spin again. Your last spin is final. Everyone leaves with at least one spin.
+        {turns > 1
+          ? `${people > 1 ? "You each play" : "You play"} ${each > 1 ? "both games" : "one short game"}, one turn after the other, and every seed adds up. Each game earns none, one or two seeds: ${turns} plays, up to ${turns * MAX_SEEDS} spins of the wheel, and always at least one. After each spin, keep the prize or give it up to spin again. The last spin is final.`
+          : "Play one short game to gather seeds: none, one or two. Each seed is a spin of the wheel. After each spin, keep the prize or give it up to spin again. Your last spin is final. Everyone leaves with at least one spin."}
       </p>
       <div className="grid sm:grid-cols-2 gap-5 mt-7 text-left">
         <GameCard
@@ -32,6 +58,7 @@ export function GameChooser({ onPick }: { onPick: (g: GameId) => void }) {
           emoji="🌳"
           blurb="A real fruit tree on real land. Choose four plants that cover a guild's six jobs, stack three layers and can survive the climate. Take your time."
           onPlay={() => onPick("guild")}
+          done={played.includes("guild")}
         />
         <GameCard
           kind="Arcade"
@@ -39,16 +66,20 @@ export function GameChooser({ onPick }: { onPick: (g: GameId) => void }) {
           emoji="🐝"
           blurb="Fly a bee across the meadow for 30 seconds. Open every bud you can while dragonflies hunt you."
           onPlay={() => onPick("bees")}
+          done={played.includes("bees")}
         />
       </div>
-      <p className="mpe-faint text-sm mt-5">One try, so pick the one that calls to you.</p>
+      <p className="mpe-faint text-sm mt-5">
+        {played.length ? "One game played. Now the other one." : each > 1 ? "One try at each game. Pick which to play first." : people > 1 ? "One try each, and you can each choose either game." : "One try, so pick the one that calls to you."}
+      </p>
+      {onStop && <StopButton label={stopLabel} onStop={onStop} />}
     </section>
   );
 }
 
-function GameCard({ kind, title, emoji, blurb, onPlay }: { kind: string; title: string; emoji: string; blurb: string; onPlay: () => void }) {
+function GameCard({ kind, title, emoji, blurb, onPlay, done = false }: { kind: string; title: string; emoji: string; blurb: string; onPlay: () => void; done?: boolean }) {
   return (
-    <button type="button" onClick={onPlay} className="gift-gamecard">
+    <button type="button" onClick={onPlay} className={`gift-gamecard${done ? " is-done" : ""}`} disabled={done}>
       <span className="text-4xl" aria-hidden="true">
         {emoji}
       </span>
@@ -57,36 +88,97 @@ function GameCard({ kind, title, emoji, blurb, onPlay }: { kind: string; title: 
       </span>
       <span className="gift-elven text-2xl block mt-1">{title}</span>
       <span className="mpe-soft text-[0.95rem] block mt-2 leading-snug">{blurb}</span>
-      <span className="mpe-btn mpe-btn-gold mt-4 px-5 py-2.5 inline-flex">Play</span>
+      <span className={`mpe-btn mt-4 px-5 py-2.5 inline-flex ${done ? "mpe-btn-ghost" : "mpe-btn-gold"}`}>{done ? "Played ✓" : "Play"}</span>
     </button>
+  );
+}
+
+/** leave the games and spin with what has been gathered; asks once, since there is no coming back */
+function StopButton({ label, onStop }: { label: string; onStop: () => void }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <div className="mt-4">
+      {sure ? (
+        <p className="text-sm">
+          <span className="mpe-soft">No more games after this. </span>
+          <button type="button" className="mpe-btn mpe-btn-ghost px-4 py-2 text-sm" onClick={onStop}>
+            Yes, to the wheel
+          </button>{" "}
+          <button type="button" className="mpe-link text-sm underline ml-2" onClick={() => setSure(false)}>
+            Keep playing
+          </button>
+        </p>
+      ) : (
+        <button type="button" className="mpe-link text-sm underline" onClick={() => setSure(true)}>
+          {label}
+        </button>
+      )}
+    </div>
   );
 }
 
 /* ---------- the seeds you gathered ---------- */
 
-export function SeedPouch({ seeds, line, onGo }: { seeds: number; line: string; onGo: () => void }) {
+export function SeedPouch({
+  seeds,
+  total = seeds,
+  slots = MAX_SEEDS,
+  who,
+  line,
+  next,
+  onGo,
+  onStop,
+  stopLabel = "Go to the wheel now",
+}: {
+  /** gathered this turn */
+  seeds: number;
+  /** gathered across every turn so far */
+  total?: number;
+  /** how many seeds every turn could have earned */
+  slots?: number;
+  who?: string;
+  line: string;
+  /** what comes next, when another turn does */
+  next?: { line: string; button: string };
+  onGo: () => void;
+  onStop?: () => void;
+  stopLabel?: string;
+}) {
   return (
     <section className="ex-card !p-6 sm:!p-8 max-w-[34rem] mx-auto text-center gift-reveal" aria-live="polite">
       <p className="mpe-mono text-[0.75rem]" style={{ color: "var(--teal)" }}>
-        Your harvest
+        {who ? `${who}'s harvest` : "Your harvest"}
       </p>
       <p className="gift-elven text-3xl sm:text-4xl mt-2">
-        You gathered <span className="gift-iris">{seeds === 1 ? "one seed" : seeds === 2 ? "two seeds" : "three seeds"}</span>
+        {who ? `${who} gathered` : "You gathered"} <span className="gift-iris">{seedWord(seeds)}</span>
       </p>
-      <div className="flex justify-center gap-4 mt-5" aria-hidden="true">
-        {Array.from({ length: MAX_SEEDS }, (_, i) => (
-          <span key={i} className={`gift-seed${i < seeds ? " is-won" : ""}`} style={{ animationDelay: `${0.25 + i * 0.35}s` }} />
+      <div className="flex justify-center flex-wrap gap-4 mt-5" aria-hidden="true">
+        {Array.from({ length: slots }, (_, i) => (
+          <span key={i} className={`gift-seed${i < total ? " is-won" : ""}`} style={{ animationDelay: `${0.25 + Math.max(0, i - (total - seeds)) * 0.35}s` }} />
         ))}
       </div>
       <p className="mpe-serif-italic text-xl mt-5" style={{ color: "var(--sea)" }}>
         {line}
       </p>
-      <p className="mpe-soft mt-2">
-        {seeds === 1 ? "One spin, and it is yours." : `That is ${seeds === 2 ? "two" : "three"} spins. After each one, keep it or give it up to spin again. The last spin is final.`}
-      </p>
+      {next ? (
+        <p className="mpe-soft mt-2">
+          {total === seeds ? "" : `${seedWord(total)[0].toUpperCase()}${seedWord(total).slice(1)} so far. `}
+          {next.line}
+        </p>
+      ) : (
+        <p className="mpe-soft mt-2">
+          {total !== seeds && `Together that is ${seedWord(total)}. `}
+          {total === 0
+            ? "No seeds this time, but every gift comes with one spin, and it is yours."
+            : total === 1
+              ? "One spin, and it is yours."
+              : `That is ${NUM[total] ?? total} spins. After each one, keep it or give it up to spin again. The last spin is final.`}
+        </p>
+      )}
       <button type="button" className="mpe-btn mpe-btn-gold mt-6 px-8 py-3.5 !text-base" onClick={onGo}>
-        To the wheel
+        {next ? next.button : "To the wheel"}
       </button>
+      {onStop && <StopButton label={stopLabel} onStop={onStop} />}
     </section>
   );
 }
@@ -150,7 +242,7 @@ export function GuildBuilder({ onDone }: { onDone: (seeds: number, line: string)
           </li>
         </ol>
         <p className="mpe-faint text-sm mt-2">
-          Six jobs and {LAYERS_NEEDED} layers is a perfect {MAX_SCORE} and three seeds. Six points earn two. Some plants here do harm.
+          Six jobs and {LAYERS_NEEDED} layers is a perfect {MAX_SCORE} and two seeds. Five points earn one, and fewer earn none. Some plants here do harm.
         </p>
       </div>
 
@@ -293,9 +385,10 @@ export function GuildBuilder({ onDone }: { onDone: (seeds: number, line: string)
 
 const FLIGHT_SECONDS = 30;
 /** flowers to open for two seeds and for three */
-export const BEE_TWO = 14;
-export const BEE_THREE = 28;
-export const beeSeeds = (opened: number) => (opened >= BEE_THREE ? 3 : opened >= BEE_TWO ? 2 : 1);
+/** flowers to open for one seed and for two: fewer earns none */
+export const BEE_ONE = 10;
+export const BEE_TWO = 25;
+export const beeSeeds = (opened: number) => (opened >= BEE_TWO ? 2 : opened >= BEE_ONE ? 1 : 0);
 const RESPAWN = 2.5; // seconds the bee is gone after a dragonfly catches it
 const SHIELD = 2; // seconds of safety when it pops back
 
@@ -614,7 +707,11 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
         setPhase("done");
         const seeds = beeSeeds(count);
         const line =
-          count >= BEE_THREE ? `${count} flowers opened. The whole meadow is humming.` : count >= BEE_TWO ? `${count} flowers opened. A busy, brave bee.` : `${count} flowers opened. A gentle first flight.`;
+          count >= BEE_TWO
+            ? `${count} flowers opened. The whole meadow is humming.`
+            : count >= BEE_ONE
+              ? `${count} flowers opened. A busy, brave bee.`
+              : `${count} flowers opened. Not enough for a seed this time: ${BEE_ONE} earn one.`;
         window.setTimeout(() => doneRef.current(seeds, line), 1600);
         return;
       }
@@ -639,7 +736,7 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
         Wake the <span className="gift-iris">meadow</span>
       </h2>
       <p className="mpe-soft mt-2">
-        Steer the bee with your finger, your mouse or the arrow keys. Touch pink buds to open them. Dragonflies are hunting your bee: if one catches it, a new bee comes in a few seconds. {BEE_TWO} flowers earn two seeds, {BEE_THREE} earn three.
+        Steer the bee with your finger, your mouse or the arrow keys. Touch pink buds to open them. Dragonflies are hunting your bee: if one catches it, a new bee comes in a few seconds. {BEE_ONE} flowers earn a seed and {BEE_TWO} earn two. Fewer earn none.
       </p>
       <div className="flex justify-between items-center mt-4 mpe-mono text-[0.8rem]" aria-live="polite">
         <span>🌸 {opened} opened</span>
@@ -673,6 +770,7 @@ export function PollinatorFlight({ onDone }: { onDone: (seeds: number, line: str
 export const MINI_GAME_CSS = `
 .gift-gamecard { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 1.4rem; border-radius: 10px;
   background: rgba(251,247,236,0.95); border: 1.5px solid var(--ink); box-shadow: 5px 7px 0 var(--tan); transition: transform .2s ease, box-shadow .2s ease; }
+.gift-gamecard.is-done { opacity: .55; box-shadow: none; cursor: default; transform: none; }
 .gift-gamecard:hover { transform: translateY(-3px); box-shadow: 7px 10px 0 var(--tan); }
 .gift-gamecard:focus-visible { outline: 2px solid var(--sea); outline-offset: 3px; }
 .gift-seed { width: 26px; height: 34px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: rgba(36,38,29,0.12); border: 1.5px dashed rgba(36,38,29,0.3); }

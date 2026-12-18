@@ -31,6 +31,12 @@ type GiftConfig = {
   closing?: string;
   /** start with a mini game that earns one to three spins (on unless turned off) */
   play?: boolean;
+  /** how many people play the mini game, for a gift to more than one person: their seeds add up */
+  plays?: number;
+  /** each person plays both mini games, one after the other */
+  both?: boolean;
+  /** a fair spin's odds, one weight per option: a higher weight comes up more often (the slices stay the same size) */
+  weights?: number[];
 };
 
 const DEFAULT_CLOSING = "Take a screenshot of your winnings and send it to me.";
@@ -57,20 +63,23 @@ const DEFAULT_GIFT: GiftConfig = {
   rig: 4,
 };
 
-/* the board game wheel at /gift1: a fair spin over games at about $20 to $30, with Daybreak as the jackpot */
-const GAMES: Array<[string, string]> = [
-  ["Daybreak", "The jackpot. Work together to draw down carbon and build a fairer world before the planet tips."],
-  ["Forbidden Island", "Work together to rescue four treasures before the island sinks beneath you."],
-  ["Forest Shuffle", "Grow a forest and fill it with the creatures that call it home."],
-  ["Sky Team", "Two pilots, no talking. Land the plane together."],
-  ["Herbaceous", "Plant and pot a gorgeous herb garden, one card at a time."],
-  ["Forbidden Desert", "Crash-landed in a sandstorm. Dig out the flying machine together before the water runs out."],
-  ["Arboretum", "Plant paths of trees through a garden you are all quietly competing for."],
-  ["The Crew: Deep Sea", "A co-op card game of silent signals and shared missions under the sea."],
-  ["Cascadia: Rolling Hills", "Roll and write your way to thriving wildlife habitats."],
-  ["Pandemic: Hot Zone", "The rush of Pandemic in half the time: cure three diseases as a team."],
-  ["Magic Maze", "Real-time silent teamwork: grab your gear and escape the mall before time runs out."],
+/* the board game wheel at /gift1: a spin over games at about $20 to $30, with Daybreak as the jackpot. Prices are rough US street prices in dollars. */
+const GAMES: Array<[string, string, number]> = [
+  ["Daybreak", "The jackpot. Work together to draw down carbon and build a fairer world before the planet tips.", 45],
+  ["Forbidden Island", "Work together to rescue four treasures before the island sinks beneath you.", 20],
+  ["Forest Shuffle", "Grow a forest and fill it with the creatures that call it home.", 28],
+  ["Sky Team", "Two pilots, no talking. Land the plane together.", 30],
+  ["Herbaceous", "Plant and pot a gorgeous herb garden, one card at a time.", 20],
+  ["Forbidden Desert", "Crash-landed in a sandstorm. Dig out the flying machine together before the water runs out.", 27],
+  ["Arboretum", "Plant paths of trees through a garden you are all quietly competing for.", 22],
+  ["The Crew: Deep Sea", "A co-op card game of silent signals and shared missions under the sea.", 18],
+  ["Cascadia: Rolling Hills", "Roll and write your way to thriving wildlife habitats.", 20],
+  ["Pandemic: Hot Zone", "The rush of Pandemic in half the time: cure three diseases as a team.", 22],
+  ["Magic Maze", "Real-time silent teamwork: grab your gear and escape the mall before time runs out.", 25],
 ];
+/** a gentle tilt toward the cheaper games: weight falls with the square root of price, so a $45 game comes up about two thirds as often as an $18 one */
+export const priceWeight = (price: number, cheapest: number) => Math.round(Math.sqrt(cheapest / price) * 1000) / 1000;
+const CHEAPEST = Math.min(...GAMES.map(([, , p]) => p));
 
 const GAMES_GIFT: GiftConfig = {
   id: "board-games-2026",
@@ -78,6 +87,10 @@ const GAMES_GIFT: GiftConfig = {
   options: GAMES.map(([g]) => g),
   notes: GAMES.map(([, n]) => n),
   rig: null,
+  weights: GAMES.map(([, , p]) => priceWeight(p, CHEAPEST)),
+  // a gift for two: each person plays both games, and all their seeds add up
+  plays: 2,
+  both: true,
 };
 
 /**
@@ -138,7 +151,7 @@ function scramble(data: Uint8Array, salt: Uint8Array) {
 }
 
 export function encodeGift(c: GiftConfig): string {
-  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig, p: c.play === false ? 0 : undefined, n: c.name || undefined, d: c.notes?.some((x) => x) ? c.notes : undefined, c: c.closing || undefined }));
+  const plain = new TextEncoder().encode(JSON.stringify({ i: c.id, t: c.title, o: c.options, r: c.rig, p: c.play === false ? 0 : undefined, k: c.plays ? c.plays : undefined, b: c.both === undefined ? undefined : c.both ? 1 : 0, w: c.weights && new Set(c.weights).size > 1 ? c.weights : undefined, n: c.name || undefined, d: c.notes?.some((x) => x) ? c.notes : undefined, c: c.closing || undefined }));
   const salt = crypto.getRandomValues(new Uint8Array(4));
   const out = new Uint8Array(4 + plain.length);
   out.set(salt);
@@ -166,6 +179,9 @@ export function decodeGift(s: string): GiftConfig | null {
       notes: Array.isArray(raw.d) ? options.map((_: string, k: number) => (typeof raw.d[k] === "string" ? raw.d[k].slice(0, MAX_NOTE) : "")) : undefined,
       closing: typeof raw.c === "string" && raw.c.trim() ? raw.c.trim().slice(0, 160) : undefined,
       play: raw.p === 0 ? false : undefined,
+      plays: raw.k === 1 || raw.k === 2 ? raw.k : undefined,
+      both: raw.b === 1 ? true : raw.b === 0 ? false : undefined,
+      weights: Array.isArray(raw.w) && raw.w.length === options.length && raw.w.every((x: unknown) => typeof x === "number" && x > 0 && x <= 100) ? raw.w : undefined,
     };
   } catch {
     return null;
@@ -181,7 +197,22 @@ const lockKey = (id: string) => `gift-spin:${id}`;
 /** the seeds a mini game earned, and the spins taken so far (before one is kept) */
 const seedsKey = (id: string) => `gift-seeds:${id}`;
 const progressKey = (id: string) => `gift-progress:${id}`;
-type SeedRecord = { seeds: number; line: string };
+/** seeds: the total across every turn played; played: how many turns are done (a record from before turns counts as one) */
+type SeedRecord = { seeds: number; line: string; played?: number; rounds?: number[]; games?: GameId[] };
+
+/** people who play: the link's, else its page's own wheel's, else one */
+const playsOf = (g: GiftConfig) => Math.max(1, Math.min(2, g.plays ?? presetHere().plays ?? 1));
+/** games each person plays: both, or one of their choice */
+const gamesEach = (g: GiftConfig) => ((g.both ?? presetHere().both) ? 2 : 1);
+/** every turn of the mini game, across every person */
+export const turnsOf = (g: GiftConfig) => playsOf(g) * gamesEach(g);
+/** who plays each turn: "Ana & Ben" splits into two names when there are two turns */
+function playersOf(g: GiftConfig): string[] | null {
+  const n = playsOf(g);
+  if (n < 2) return null;
+  const parts = (g.name ?? "").split(/\s*(?:&|\band\b|,)\s*/i).map((x) => x.trim()).filter(Boolean);
+  return parts.length === n ? parts : Array.from({ length: n }, (_, i) => `Player ${i + 1}`);
+}
 
 function readJson<T>(key: string): T | null {
   try {
@@ -436,6 +467,30 @@ export function fairPick(n: number): number {
   return buf[0] % n;
 }
 
+/** the odds of a fair spin: the link's weights, else its page's own wheel's for the same options, else even */
+export function weightsOf(g: GiftConfig): number[] {
+  if (g.weights?.length === g.options.length) return g.weights;
+  const preset = presetHere();
+  return g.options.map((o) => {
+    const k = preset.options.indexOf(o);
+    return k >= 0 && preset.weights ? preset.weights[k] : 1;
+  });
+}
+
+/** a weighted pick from crypto randomness: each option comes up in proportion to its weight */
+export function weightedPick(weights: number[]): number {
+  const total = weights.reduce((a, b) => a + b, 0);
+  const buf = new Uint32Array(2);
+  crypto.getRandomValues(buf);
+  // 53 bits of randomness, as even as a float allows
+  let x = ((buf[0] * 2 ** 21 + (buf[1] >>> 11)) / 2 ** 53) * total;
+  for (let i = 0; i < weights.length; i++) {
+    x -= weights[i];
+    if (x < 0) return i;
+  }
+  return weights.length - 1;
+}
+
 /** the rotation that lands the pointer inside slice `index`, after a few full turns */
 function landingRotation(current: number, index: number, n: number): number {
   const slice = 360 / n;
@@ -598,7 +653,8 @@ function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: b
 
   const spin = () => {
     if (spinning || (kept && !test) || (!test && results.length >= spins)) return;
-    const index = gift.rig ?? fairPick(n);
+    const w = weightsOf(gift);
+    const index = gift.rig ?? (new Set(w).size > 1 ? weightedPick(w) : fairPick(n));
     const record: SpinRecord = { index, label: gift.options[index], at: Date.now() };
     const next = test ? [record] : [...results, record];
     // keep it or spin again: spinning again gives up what is showing, and the last spin is final
@@ -672,20 +728,73 @@ function Spinner({ gift, test = false, spins = 1 }: { gift: GiftConfig; test?: b
   );
 }
 
-/** the warm-up: choose a game, play it once, and carry its seeds to the wheel */
+/** the warm-up: each person plays one game or both, and every seed goes to the wheel */
 function Gate({ gift, onSeeds }: { gift: GiftConfig; onSeeds: (s: number) => void }) {
+  const turns = turnsOf(gift);
+  const each = gamesEach(gift);
+  const players = playersOf(gift);
+  const [rec, setRec] = useState<SeedRecord | null>(() => readJson<SeedRecord>(seedsKey(gift.id)));
+  const played = rec ? (rec.played ?? 1) : 0;
   const [game, setGame] = useState<GameId | null>(null);
-  const [won, setWon] = useState<SeedRecord | null>(null);
+  // the harvest card shows after each turn; a reload mid-way picks up at the next turn's chooser
+  const [showPouch, setShowPouch] = useState(false);
+  const personOf = (turn: number) => Math.floor(turn / each);
+  const whoAt = (turn: number) => players?.[personOf(turn)];
   const done = (seeds: number, line: string) => {
-    const rec = { seeds: Math.max(1, Math.min(MAX_SEEDS, seeds)), line };
-    localStorage.setItem(seedsKey(gift.id), JSON.stringify(rec));
-    setWon(rec);
+    const got = Math.max(0, Math.min(MAX_SEEDS, seeds));
+    const rounds = [...(rec?.rounds ?? (rec ? [rec.seeds] : [])), got];
+    const games = [...(rec?.games ?? []), game ?? "guild"];
+    const next: SeedRecord = { seeds: rounds.reduce((a, b) => a + b, 0), line, played: rounds.length, rounds, games };
+    // saved before anything shows, so a reload never buys the turn again
+    localStorage.setItem(seedsKey(gift.id), JSON.stringify(next));
+    setRec(next);
+    setGame(null);
+    setShowPouch(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  if (won) return <SeedPouch seeds={won.seeds} line={won.line} onGo={() => onSeeds(won.seeds)} />;
-  if (game === "guild") return <GuildBuilder onDone={done} />;
-  if (game === "bees") return <PollinatorFlight onDone={done} />;
-  return <GameChooser onPick={setGame} />;
+  // stop playing at any point: the games end for good, and the seeds so far go to the wheel (always at least one spin)
+  const stop = () => {
+    const base: SeedRecord = rec ?? { seeds: 0, line: "", rounds: [], games: [] };
+    const next: SeedRecord = { ...base, played: turns };
+    localStorage.setItem(seedsKey(gift.id), JSON.stringify(next));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    onSeeds(Math.max(1, base.seeds));
+  };
+  const stopLabel = `Go to the wheel now (${Math.max(1, rec?.seeds ?? 0)} spin${Math.max(1, rec?.seeds ?? 0) === 1 ? "" : "s"})`;
+  if (showPouch && rec) {
+    const more = played < turns;
+    const now = whoAt(played - 1);
+    const then = whoAt(played);
+    const samePerson = more && personOf(played) === personOf(played - 1);
+    return (
+      <SeedPouch
+        seeds={rec.rounds?.[rec.rounds.length - 1] ?? rec.seeds}
+        total={rec.seeds}
+        slots={turns * MAX_SEEDS}
+        who={now}
+        line={rec.line}
+        next={
+          more
+            ? samePerson
+              ? { line: `${now ? `${now}, now` : "Now"} play the other game.`, button: "The other game" }
+              : { line: `Now it is ${then ?? "the next player"}'s turn to play.`, button: `${then ?? "Next player"}'s turn` }
+            : undefined
+        }
+        // every gift comes with at least one spin, even after a harvest of none
+        onGo={() => (more ? setShowPouch(false) : onSeeds(Math.max(1, rec.seeds)))}
+        onStop={more ? stop : undefined}
+        stopLabel={stopLabel}
+      />
+    );
+  }
+  if (game === "guild") return <GuildBuilder key={played} onDone={done} />;
+  if (game === "bees") return <PollinatorFlight key={played} onDone={done} />;
+  // a person who plays both games is offered only the one they have not played yet
+  const start = personOf(played) * each;
+  const theirs = (rec?.games ?? []).slice(start, played);
+  const who = whoAt(played);
+  const label = turns > 1 ? `${who ? `${who}'s turn` : `Game ${played + 1}`}${each > 1 ? ` · game ${(played % each) + 1} of ${each}` : ""} · play ${played + 1} of ${turns}` : undefined;
+  return <GameChooser onPick={setGame} people={playsOf(gift)} each={each} played={each > 1 ? theirs : []} turn={label} onStop={stop} stopLabel={stopLabel} />;
 }
 
 function Admin() {
@@ -715,6 +824,7 @@ function Admin() {
       ...d,
       options: d.options.filter((_, k) => k !== i),
       notes: d.notes?.filter((_, k) => k !== i),
+      weights: weightsOf(d).filter((_, k) => k !== i),
       rig: d.rig === null ? null : d.rig === i ? null : d.rig > i ? d.rig - 1 : d.rig,
     }));
 
@@ -779,6 +889,14 @@ function Admin() {
           <input type="checkbox" className="gift-radio" checked={draft.play !== false} onChange={(e) => setDraft({ ...draft, play: e.target.checked ? undefined : false })} />
           Start with a mini game that earns 1 to 3 spins (keep each prize, or give it up to spin again)
         </label>
+        <label className="flex items-center gap-2 mt-2 text-sm">
+          <input type="checkbox" className="gift-radio" checked={playsOf(draft) > 1} onChange={(e) => setDraft({ ...draft, plays: e.target.checked ? 2 : 1 })} />
+          For two people: their seeds add up (name them "Ana &amp; Ben" above)
+        </label>
+        <label className="flex items-center gap-2 mt-2 text-sm">
+          <input type="checkbox" className="gift-radio" checked={gamesEach(draft) > 1} onChange={(e) => setDraft({ ...draft, both: e.target.checked })} />
+          Each person plays both games ({turnsOf(draft)} plays in all, up to {turnsOf(draft) * MAX_SEEDS} spins)
+        </label>
 
         <fieldset className="mt-6">
           <legend className="mpe-mono text-[0.7rem] mpe-faint">
@@ -837,7 +955,18 @@ function Admin() {
         </fieldset>
 
         <div className="mt-6 p-3 rounded-lg text-sm" style={{ background: "rgba(232,194,122,0.08)", border: "1px solid var(--line)" }}>
-          {draft.rig === null ? "Fair: every option has the same chance." : <>Rigged: always lands on <b className="mpe-gold">{draft.options[draft.rig] || `option ${draft.rig + 1}`}</b>.</>}
+          {draft.rig === null ? (
+            new Set(weightsOf(draft)).size > 1 ? (
+              <>
+                Weighted toward the cheaper prizes (the slices look the same):{" "}
+                {draft.options
+                  .map((o, k) => `${o || `option ${k + 1}`} ${((weightsOf(draft)[k] / weightsOf(draft).reduce((a, b) => a + b, 0)) * 100).toFixed(1)}%`)
+                  .join(" · ")}
+              </>
+            ) : (
+              "Fair: every option has the same chance."
+            )
+          ) : <>Rigged: always lands on <b className="mpe-gold">{draft.options[draft.rig] || `option ${draft.rig + 1}`}</b>.</>}
         </div>
 
         <div className="flex flex-wrap gap-3 mt-6">
@@ -870,9 +999,11 @@ export default function Gift() {
   // how many spins this browser has: from the game already played, or one when there is no game; null while the game is still to play
   const [spins, setSpins] = useState<number | null>(null);
   useEffect(() => {
-    if (gift.play === false || readSpin(gift.id)) return setSpins(gift.play === false ? 1 : Math.max(1, readJson<SeedRecord>(seedsKey(gift.id))?.seeds ?? 1));
+    const cap = turnsOf(gift) * MAX_SEEDS;
+    if (gift.play === false || readSpin(gift.id)) return setSpins(gift.play === false ? 1 : Math.max(1, Math.min(cap, readJson<SeedRecord>(seedsKey(gift.id))?.seeds ?? 1)));
     const s = readJson<SeedRecord>(seedsKey(gift.id));
-    setSpins(s ? Math.max(1, Math.min(MAX_SEEDS, s.seeds)) : null);
+    // every turn played: on to the wheel; otherwise the game gate picks up at the next turn
+    setSpins(s && (s.played ?? 1) >= turnsOf(gift) ? Math.max(1, Math.min(cap, s.seeds)) : null);
   }, [gift]);
 
   useEffect(() => {
