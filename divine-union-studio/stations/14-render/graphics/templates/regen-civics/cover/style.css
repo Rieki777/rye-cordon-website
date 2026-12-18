@@ -1,0 +1,7 @@
+/* Regen Civics cover (WP 1.6b): the Field Journal paper and deep green, as its overlay look
+   (templates/regen-civics/style.css, 1.5). The title leads with the search phrase, so it is big and plain. */
+:root { --paper: #F8F2E3; --ink: #24261D; --green: #2F5D4A; }
+#title { font-family: "Newsreader", serif; font-weight: 500; font-size: 96px; line-height: 1.08; color: var(--paper);
+  text-shadow: 0 2px 4px rgba(10, 14, 8, 0.4), 0 6px 24px rgba(10, 14, 8, 0.4); text-align: left; }
+#title::before { content: ""; display: block; width: 14%; margin-bottom: 0.3em; border-top: 8px solid var(--green); }
+#root.wide #title { font-size: 80px; }

@@ -2,9 +2,9 @@
 
 Every Sunday you tell Rye what to record this week. One screen. No preamble.
 
-Inputs: `docs/canon.md` (arcs and their status), open `shoot_gaps` from the
-last 4 weeks of briefs (priority-ordered), `docs/what-works.md`,
-`docs/voice.md`.
+Inputs: `docs/lanes/divine-union/canon.md` (arcs and their status), open `shoot_gaps` from the
+last 4 weeks of briefs (priority-ordered), `docs/lanes/divine-union/what-works.md`,
+`docs/lanes/divine-union/voice.md`.
 
 Output, as a Telegram message under 900 characters:
 

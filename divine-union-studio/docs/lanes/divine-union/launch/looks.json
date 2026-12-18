@@ -1,0 +1,40 @@
+{
+  "schema": "looks/1",
+  "lane": "divine-union",
+  "source": "docs/plans/2026-11-17-divine-union-visual-brief.md, section 4",
+  "looks": {
+    "C": {
+      "label": "The Registry",
+      "direction": "C-registry: the divine bureaucracy (round 2, visual brief 2026-11-17)",
+      "fonts": [
+        { "id": "libre-caslon-display", "family": "Libre Caslon Display", "file": "assets/fonts/LibreCaslonDisplay-Regular.ttf", "license": "OFL", "role": "display" },
+        { "id": "dm-mono", "family": "DM Mono", "file": "assets/fonts/DMMono-Regular.ttf", "license": "OFL", "role": "mono" }
+      ],
+      "colors": { "ivory": "#F3ECDF", "ink": "#1D1B18", "gold": "#A8874E", "greige": "#DDD5C8", "seal_red": "#7A2E26" },
+      "captions": { "font": "libre-caslon-display", "emphasis": "none" },
+      "grade": { "name": "natural", "strength": 0.5, "grain": 0.05 }
+    },
+    "D": {
+      "label": "The Monument",
+      "direction": "D-monument: scale and stillness (round 2, visual brief 2026-11-17)",
+      "fonts": [
+        { "id": "bodoni-moda", "family": "Bodoni Moda", "file": "assets/fonts/BodoniModa-VF.ttf", "license": "OFL", "role": "display" },
+        { "id": "hanken-grotesk", "family": "Hanken Grotesk", "file": "assets/fonts/HankenGrotesk-VF.ttf", "license": "OFL", "role": "text" }
+      ],
+      "colors": { "ivory": "#F4EEE3", "ink": "#1A1714", "gold": "#B4935A", "greige": "#DDD5C8" },
+      "captions": { "font": "hanken-grotesk", "emphasis": "none" },
+      "grade": { "name": "warm_low_contrast", "strength": 0.4, "grain": 0.1 }
+    },
+    "E": {
+      "label": "The Documentary",
+      "direction": "E-documentary: the prestige portrait (round 2, visual brief 2026-11-17)",
+      "fonts": [
+        { "id": "instrument-serif", "family": "Instrument Serif", "file": "assets/fonts/InstrumentSerif-Regular.ttf", "license": "OFL", "role": "display" },
+        { "id": "instrument-sans", "family": "Instrument Sans", "file": "assets/fonts/InstrumentSans-VF.ttf", "license": "OFL", "role": "text" }
+      ],
+      "colors": { "ivory": "#F1ECE4", "ink": "#191714", "gold": "#B08D57", "greige": "#D9D0C2" },
+      "captions": { "font": "instrument-sans", "emphasis": "none" },
+      "grade": { "name": "warm_low_contrast", "strength": 0.7, "grain": 0.2 }
+    }
+  }
+}

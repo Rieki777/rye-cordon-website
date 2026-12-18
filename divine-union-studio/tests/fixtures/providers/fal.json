@@ -1,0 +1,144 @@
+{
+  "generate": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://queue.fal.run/alibaba/wan-3.0/text-to-video",
+        "headers": { "Authorization": "Key test-fal-key", "Content-Type": "application/json" },
+        "json": { "resolution": "720p", "prompt": "a forest garden at noon", "duration": 5 }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "request_id": "764cabcf-b745-4b3e-ae38-1200304cf45b",
+          "status_url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status",
+          "response_url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b",
+          "cancel_url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/cancel",
+          "queue_position": 0
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status",
+        "headers": { "Authorization": "Key test-fal-key" }
+      },
+      "response": { "status": 202, "json": { "status": "IN_QUEUE", "queue_position": 2, "response_url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status" },
+      "response": { "status": 202, "json": { "status": "IN_PROGRESS", "logs": [] } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/status" },
+      "response": { "status": 200, "json": { "status": "COMPLETED", "metrics": { "inference_time": 41.7 } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b" },
+      "response": {
+        "status": 200,
+        "json": {
+          "video": { "url": "https://v3b.fal.media/files/b/zebra/wan_out.mp4", "content_type": "video/mp4", "file_name": "wan_out.mp4", "file_size": 2834551 },
+          "seed": 1182734,
+          "duration": 5,
+          "actual_prompt": "A lush forest garden at noon, dappled light"
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://v3b.fal.media/files/b/zebra/wan_out.mp4" },
+      "response": { "status": 200, "headers": { "content-type": "video/mp4" }, "base64": "AAAAIGZ0eXBpc29t" }
+    }
+  ],
+  "image-to-video": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://queue.fal.run/alibaba/wan-3.0/image-to-video",
+        "json": { "resolution": "720p", "prompt": "the camera drifts in", "start_image_url": "https://r2.test/plate.png", "aspect_ratio": "9:16" }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "request_id": "aa11",
+          "status_url": "https://queue.fal.run/alibaba/wan-3.0/requests/aa11/status",
+          "response_url": "https://queue.fal.run/alibaba/wan-3.0/requests/aa11",
+          "cancel_url": "https://queue.fal.run/alibaba/wan-3.0/requests/aa11/cancel"
+        }
+      }
+    }
+  ],
+  "completed-with-error": [
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/bb22/status" },
+      "response": { "status": 200, "json": { "status": "COMPLETED", "error": "Runner ran out of memory", "error_type": "runner_error" } }
+    }
+  ],
+  "result-refused": [
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/cc33/status" },
+      "response": { "status": 200, "json": { "status": "COMPLETED" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/cc33" },
+      "response": {
+        "status": 422,
+        "json": { "detail": [{ "loc": ["body", "prompt"], "msg": "The prompt was flagged by the content checker", "type": "content_policy_violation" }] }
+      }
+    }
+  ],
+  "images": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://queue.fal.run/bytedance/seedream/v5/pro/edit",
+        "json": { "image_size": "auto_2K", "prompt": "the priestess, full figure", "image_urls": ["https://r2.test/ref1.png", "https://r2.test/ref2.png"], "num_images": 2 }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "request_id": "dd44",
+          "status_url": "https://queue.fal.run/bytedance/seedream/requests/dd44/status",
+          "response_url": "https://queue.fal.run/bytedance/seedream/requests/dd44",
+          "cancel_url": "https://queue.fal.run/bytedance/seedream/requests/dd44/cancel"
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/bytedance/seedream/requests/dd44/status" },
+      "response": { "status": 200, "json": { "status": "COMPLETED" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://queue.fal.run/bytedance/seedream/requests/dd44" },
+      "response": {
+        "status": 200,
+        "json": {
+          "images": [
+            { "url": "https://v3b.fal.media/files/b/x/1.png", "content_type": "image/png", "width": 2048, "height": 2048 },
+            { "url": "https://v3b.fal.media/files/b/x/2.png", "content_type": "image/png", "width": 2048, "height": 2048 }
+          ],
+          "seed": 7
+        }
+      }
+    }
+  ],
+  "cancel": [
+    {
+      "request": { "method": "PUT", "url": "https://queue.fal.run/alibaba/wan-3.0/requests/764cabcf-b745-4b3e-ae38-1200304cf45b/cancel" },
+      "response": { "status": 202, "json": { "status": "CANCELLATION_REQUESTED" } }
+    }
+  ],
+  "check": [
+    {
+      "request": { "method": "GET", "url": "https://api.fal.ai/v1/models?limit=1", "headers": { "Authorization": "Key test-fal-key" } },
+      "response": { "status": 200, "json": { "models": [{ "endpoint_id": "fal-ai/flux/schnell" }], "has_more": true, "next_cursor": "Mg==" } }
+    }
+  ],
+  "check-bad-key": [
+    {
+      "request": { "method": "GET", "url": "https://api.fal.ai/v1/models?limit=1" },
+      "response": { "status": 401, "json": { "detail": "Invalid key: test-fal-key" } }
+    }
+  ]
+}

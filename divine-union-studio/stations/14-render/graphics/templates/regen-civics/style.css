@@ -1,0 +1,12 @@
+/* Regen Civics: the Field Journal tokens with a deep green accent and seed gold (SEEDS merged in, WP L).
+   Schibsted Grotesk for captions, Newsreader for titles. A new look replaces this file and kit.json. */
+:root { --paper: #F8F2E3; --kraft: #EFE4CC; --ink: #24261D; --green: #2F5D4A; --gold: #B98A2E;
+  --lift: 0 1px 2px rgba(10, 14, 8, 0.28), 0 3px 14px rgba(10, 14, 8, 0.3); }
+.item { color: var(--paper); text-shadow: var(--lift); font-family: "Schibsted Grotesk", sans-serif; font-weight: 500; }
+.k-hook_card .text, .k-title .text, .k-onscreen .text, .k-ending .text, .k-lower_third .text { font-family: "Newsreader", serif; font-weight: 400; }
+.k-lower_third .sub, .k-disclosure .text { font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--kraft); }
+.card { background: var(--kraft); }
+.card .item { color: var(--ink); text-shadow: none; }
+.c-end_card .sub { color: var(--green); margin-top: 0.4em; }
+.k-signature .mark { width: 60%; height: 60%; margin: 0 auto; overflow: visible; }
+.k-signature circle { fill: none; stroke: var(--gold); stroke-width: 3; stroke-dasharray: 1 1; }

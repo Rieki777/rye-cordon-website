@@ -1,0 +1,172 @@
+{
+  "image": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent",
+        "headers": { "x-goog-api-key": "test-gemini-key", "Content-Type": "application/json" },
+        "json": {
+          "contents": [{ "parts": [{ "text": "a temple courtyard at dusk" }] }],
+          "generationConfig": { "responseModalities": ["IMAGE"], "imageConfig": { "aspectRatio": "16:9" } }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "candidates": [
+            {
+              "content": { "role": "model", "parts": [{ "inlineData": { "mimeType": "image/png", "data": "iVBORw0KGgo=" } }] },
+              "finishReason": "STOP"
+            }
+          ],
+          "usageMetadata": { "promptTokenCount": 9, "candidatesTokenCount": 1290, "totalTokenCount": 1299 },
+          "modelVersion": "gemini-3-pro-image"
+        }
+      }
+    }
+  ],
+  "image-with-ref": [
+    {
+      "request": { "method": "GET", "url": "https://r2.test/ref.png" },
+      "response": { "status": 200, "headers": { "content-type": "image/png" }, "base64": "iVBORw0KGgo=" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent",
+        "json": {
+          "contents": [{ "parts": [{ "text": "same priestess, side view" }, { "inline_data": { "mime_type": "image/png", "data": "iVBORw0KGgo=" } }] }],
+          "generationConfig": { "responseModalities": ["IMAGE"] }
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "candidates": [{ "content": { "parts": [{ "text": "Here she is." }, { "inlineData": { "mimeType": "image/jpeg", "data": "/9j/4AAQ" } }] } }] }
+      }
+    }
+  ],
+  "image-blocked": [
+    {
+      "request": { "method": "POST", "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent" },
+      "response": { "status": 200, "json": { "promptFeedback": { "blockReason": "PROHIBITED_CONTENT" } } }
+    }
+  ],
+  "embed": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents",
+        "headers": { "x-goog-api-key": "test-gemini-key" },
+        "json": {
+          "requests": [
+            { "model": "models/gemini-embedding-2", "content": { "parts": [{ "text": "RV at dawn" }] } },
+            { "model": "models/gemini-embedding-2", "content": { "parts": [{ "text": "aura passport" }] } }
+          ]
+        }
+      },
+      "response": { "status": 200, "json": { "embeddings": [{ "values": [0.01, -0.2, 0.3] }, { "values": [0.4, 0.5, -0.6] }] } }
+    }
+  ],
+  "omni": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+        "headers": { "x-goog-api-key": "test-gemini-key" },
+        "json": {
+          "model": "gemini-omni-1.2-flash",
+          "input": "a marble rolling down a chain reaction track",
+          "response_format": { "type": "video", "delivery": "uri", "aspect_ratio": "9:16", "resolution": "360p", "duration": "6s" },
+          "generation_config": { "video_config": { "task": "text_to_video" } },
+          "store": false,
+          "stream": false,
+          "background": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "int_7f3a9c",
+          "object": "interaction",
+          "model": "gemini-omni-1.2-flash",
+          "status": "completed",
+          "steps": [
+            { "type": "model_output", "content": [{ "type": "video", "mime_type": "video/mp4", "uri": "https://generativelanguage.googleapis.com/v1beta/files/abc123" }] }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://generativelanguage.googleapis.com/v1beta/files/abc123", "headers": { "x-goog-api-key": "test-gemini-key" } },
+      "response": { "status": 200, "json": { "name": "files/abc123", "mimeType": "video/mp4", "state": "PROCESSING" } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://generativelanguage.googleapis.com/v1beta/files/abc123" },
+      "response": { "status": 200, "json": { "name": "files/abc123", "mimeType": "video/mp4", "state": "ACTIVE" } }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://generativelanguage.googleapis.com/v1beta/files/abc123:download?alt=media",
+        "headers": { "x-goog-api-key": "test-gemini-key" }
+      },
+      "response": { "status": 200, "headers": { "content-type": "video/mp4" }, "base64": "AAAAIGZ0eXBpc29t" }
+    }
+  ],
+  "omni-extend": [
+    {
+      "request": { "method": "GET", "url": "https://r2.test/clip.mp4" },
+      "response": { "status": 200, "headers": { "content-type": "video/mp4" }, "base64": "AAAAIGZ0eXBpc29t" }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/interactions",
+        "json": {
+          "model": "gemini-omni-1.2-flash",
+          "input": [
+            { "type": "video", "data": "AAAAIGZ0eXBpc29t", "mime_type": "video/mp4" },
+            { "type": "text", "text": "keep going as the sun rises" }
+          ],
+          "response_format": { "type": "video", "delivery": "uri", "resolution": "360p" },
+          "generation_config": { "video_config": { "task": "extend" } },
+          "store": false,
+          "stream": false,
+          "background": false
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "int_ext1",
+          "status": "completed",
+          "steps": [{ "type": "model_output", "content": [{ "type": "video", "mime_type": "video/mp4", "data": "AAAAIGZ0eXBpc29t" }] }]
+        }
+      }
+    }
+  ],
+  "omni-too-long": [
+    {
+      "request": { "method": "POST", "url": "https://generativelanguage.googleapis.com/v1beta/interactions" },
+      "response": {
+        "status": 400,
+        "json": { "error": { "code": 400, "message": "Request contains an invalid argument: duration must be at most 15s.", "status": "INVALID_ARGUMENT" } }
+      }
+    }
+  ],
+  "check": [
+    {
+      "request": { "method": "GET", "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", "headers": { "x-goog-api-key": "test-gemini-key" } },
+      "response": { "status": 200, "json": { "models": [{ "name": "models/gemini-2.5-flash" }], "nextPageToken": "Cg8" } }
+    }
+  ],
+  "check-bad-key": [
+    {
+      "request": { "method": "GET", "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1" },
+      "response": {
+        "status": 400,
+        "json": { "error": { "code": 400, "message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT" } }
+      }
+    }
+  ]
+}

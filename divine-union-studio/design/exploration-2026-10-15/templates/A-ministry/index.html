@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[
+  {"id":"hook_show","type":"boolean","label":"Hook card on","default":true},
+  {"id":"hook_in","type":"number","label":"Hook in (s)","description":"Entrance start in clip seconds; negative = already landed on frame 0 (the thumbnail)","default":-1},
+  {"id":"hook_enter","type":"number","label":"Hook entrance (s)","description":"0.35, 0.7 or 1.4; the exit takes 60 % of it","default":1.4},
+  {"id":"hook_out","type":"number","label":"Hook out (s)","description":"Exit start; negative = stays","default":2.0},
+  {"id":"hook_kicker","type":"string","label":"Hook kicker","description":"Small line above the hook title","default":"The Most Divine Union"},
+  {"id":"hook_title","type":"string","label":"Hook title","description":"The hook statement; wrap one word in *asterisks* for the italic emphasis","default":"Your aura has been *assessed.*"},
+  {"id":"cap_words","type":"string","label":"Caption words","description":"JSON array of {w, s, e} in clip seconds; optional em:true (italic emphasis) and punch:true (starts its own caption, exactly on the word)","default":"[]"},
+  {"id":"cap_lead_frames","type":"number","label":"Caption lead (frames)","description":"How early a caption may start fading in before its first word (max 2)","default":2},
+  {"id":"cap_hold","type":"number","label":"Caption linger (s)","description":"How long a caption stays after its last word, unless the next one needs the space","default":0.9},
+  {"id":"cap_min_words","type":"number","label":"Caption min words","default":4},
+  {"id":"cap_max_words","type":"number","label":"Caption max words","default":6},
+  {"id":"cap_enter","type":"number","label":"Caption fade (s)","default":0.35},
+  {"id":"lt_show","type":"boolean","label":"Lower third on","default":true},
+  {"id":"lt_in","type":"number","label":"Lower third in (s)","default":3.12},
+  {"id":"lt_enter","type":"number","label":"Lower third entrance (s)","default":0.7},
+  {"id":"lt_out","type":"number","label":"Lower third out (s)","default":7.65},
+  {"id":"lt_name","type":"string","label":"Speaker name","default":"Divine Father"},
+  {"id":"lt_title","type":"string","label":"Speaker title","default":"11,111 lifetimes together"},
+  {"id":"chapter_show","type":"boolean","label":"Chapter card on","default":false},
+  {"id":"chapter_in","type":"number","label":"Chapter in (s)","default":0},
+  {"id":"chapter_enter","type":"number","label":"Chapter entrance (s)","default":1.4},
+  {"id":"chapter_out","type":"number","label":"Chapter out (s)","default":-1},
+  {"id":"chapter_numeral","type":"string","label":"Chapter numeral","default":"II"},
+  {"id":"chapter_title","type":"string","label":"Chapter title","default":"On the Aura Tax"},
+  {"id":"sig_show","type":"boolean","label":"Halo on","default":true},
+  {"id":"sig_kind","type":"enum","label":"Signature","options":[{"value":"halo","label":"Halo line"}],"default":"halo"},
+  {"id":"sig_in","type":"number","label":"Halo draw start (s)","default":5.05},
+  {"id":"sig_enter","type":"number","label":"Halo draw (s)","default":1.4},
+  {"id":"sig_out","type":"number","label":"Halo out (s)","description":"Negative = stays until a card covers it","default":-1},
+  {"id":"halo_cx","type":"number","label":"Halo centre x (px)","description":"Speaker head centre from face tracking","default":540},
+  {"id":"halo_cy","type":"number","label":"Halo centre y (px)","default":740},
+  {"id":"halo_rx","type":"number","label":"Halo radius x (px)","default":200},
+  {"id":"halo_ry","type":"number","label":"Halo radius y (px)","default":212},
+  {"id":"end_show","type":"boolean","label":"End card on","default":true},
+  {"id":"end_in","type":"number","label":"End card in (s)","default":10.15},
+  {"id":"end_enter","type":"number","label":"End card entrance (s)","default":0.7},
+  {"id":"end_out","type":"number","label":"End card out (s)","default":-1},
+  {"id":"end_kicker","type":"string","label":"End card kicker","default":"Now booking"},
+  {"id":"end_title","type":"string","label":"End card offer","default":"Book a Field Adjacency *Session*"},
+  {"id":"end_detail","type":"string","label":"End card detail","default":"Four hours. You sit near us."},
+  {"id":"end_wordmark","type":"string","label":"Wordmark","default":"The Most Divine Union"},
+  {"id":"end_tell","type":"string","label":"Legal tell","description":"Must read a comedy ministry; stated sincerely, never as a wink","default":"a comedy ministry"}
+]'>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, height=1920" />
+<title>The Ministry · overlay</title>
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/engine.js"></script>
+<style>
+  /* Direction A, "The Ministry": warm ivory, ink, one muted gold. Newsreader (display + captions) + Schibsted Grotesk (small text). */
+  @font-face { font-family: "DU Newsreader"; src: url("fonts/Newsreader-VF.ttf") format("truetype"); font-weight: 200 800; font-style: normal; }
+  @font-face { font-family: "DU Newsreader"; src: url("fonts/Newsreader-Italic-VF.ttf") format("truetype"); font-weight: 200 800; font-style: italic; }
+  @font-face { font-family: "DU Schibsted"; src: url("fonts/SchibstedGrotesk-VF.ttf") format("truetype"); font-weight: 400 900; font-style: normal; }
+
+  :root {
+    --ivory: #F4EDE1;
+    --ink: #1E1A16;
+    --gold: #B08D57;
+    --ivory-2: rgba(244, 237, 225, 0.86);
+    --ink-2: rgba(30, 26, 22, 0.72);
+    --lift: 0 1px 2px rgba(20, 13, 8, 0.24), 0 3px 16px rgba(20, 13, 8, 0.26);
+    --serif: "DU Newsreader", serif;
+    --sans: "DU Schibsted", sans-serif;
+  }
+  html, body { margin: 0; padding: 0; background: transparent; }
+  #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: transparent; }
+  .layer { position: absolute; visibility: hidden; opacity: 0; }
+  em { font-style: italic; }
+  h1, h2 { margin: 0; font-weight: inherit; font-size: inherit; }
+
+  /* Safe box: x 120-888, y 288-1248. Centred blocks sit on the frame centre (x 540) inside it: x 192-888. */
+  #hook { left: 192px; top: 318px; width: 696px; text-align: center; }
+  #hook .kicker { font: 500 30px/1 var(--sans); letter-spacing: 0.2em; text-transform: uppercase; color: var(--ivory-2); text-shadow: var(--lift); }
+  #hook .title { margin: 26px 0 0; font: 300 92px/1.0 var(--serif); letter-spacing: -0.012em; color: var(--ivory); text-shadow: var(--lift); text-wrap: balance; }
+  #hook .rule { width: 56px; height: 2px; margin: 32px auto 0; background: var(--gold); }
+
+  #halo { left: 0; top: 0; width: 1080px; height: 1920px; overflow: visible; }
+  #halo-ring { fill: none; stroke: var(--gold); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 1 1; }
+
+  #lt { left: 120px; top: 965px; width: 768px; text-align: left; }
+  #lt .rule { width: 44px; height: 2px; background: var(--gold); margin: 0 0 20px; }
+  #lt .name { font: 400 56px/1.04 var(--serif); color: var(--ivory); text-shadow: var(--lift); }
+  #lt .title { margin-top: 14px; font: 500 30px/1.2 var(--sans); letter-spacing: 0.16em; text-transform: uppercase; color: var(--ivory-2); text-shadow: var(--lift); }
+
+  #captions { position: absolute; left: 192px; width: 696px; bottom: 680px; height: 220px; }
+  .cap { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 400 56px/1.2 var(--serif); color: var(--ivory); text-shadow: var(--lift); text-wrap: balance; visibility: hidden; opacity: 0; }
+
+  .card { left: 0; top: 0; width: 1080px; height: 1920px; background: var(--ivory); color: var(--ink); }
+  .card .inner { position: absolute; left: 192px; top: 288px; width: 696px; height: 960px; transform-origin: 50% 50%; }
+
+  #chapter .inner { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  #chapter .numeral { font: 500 30px/1 var(--sans); letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-2); }
+  #chapter .numeral::before { content: "Chapter "; }
+  #chapter .rule { width: 56px; height: 2px; background: var(--gold); margin: 36px auto 40px; }
+  #chapter .title { font: 300 124px/0.98 var(--serif); letter-spacing: -0.016em; text-wrap: balance; }
+
+  #end .kicker { position: absolute; left: 0; right: 0; top: 36px; text-align: center; font: 500 30px/1 var(--sans); letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-2); }
+  #end .ring { position: absolute; left: 48px; top: 112px; width: 600px; height: 600px; overflow: visible; }
+  #end .ring circle { fill: none; stroke: var(--gold); stroke-width: 2.5; }
+  #end .title { position: absolute; left: 98px; top: 412px; width: 500px; transform: translateY(-50%); text-align: center; font: 300 88px/1.02 var(--serif); letter-spacing: -0.014em; text-wrap: balance; }
+  #end .detail { position: absolute; left: 0; right: 0; top: 760px; text-align: center; font: italic 400 38px/1.25 var(--serif); color: var(--ink-2); }
+  #end .lockup { position: absolute; left: 0; right: 0; top: 862px; text-align: center; }
+  #end .wordmark { font: 500 28px/1 var(--sans); letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink); }
+  #end .tell { margin-top: 14px; font: italic 400 38px/1 var(--serif); color: var(--ink); }
+</style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="12" data-width="1080" data-height="1920" data-fps="30">
+    <svg id="halo" class="layer" viewBox="0 0 1080 1920" width="1080" height="1920" aria-hidden="true">
+      <ellipse id="halo-ring" cx="540" cy="740" rx="212" ry="200" pathLength="1" stroke-dashoffset="1" />
+    </svg>
+    <section id="hook" class="layer"><div class="kicker"></div><h1 class="title"></h1><div class="rule"></div></section>
+    <section id="lt" class="layer"><div class="rule"></div><div class="name"></div><div class="title"></div></section>
+    <div id="captions"></div>
+    <section id="chapter" class="layer card"><div class="inner"><div class="numeral"></div><div class="rule"></div><h2 class="title"></h2></div></section>
+    <section id="end" class="layer card">
+      <div class="inner">
+        <div class="kicker"></div>
+        <svg class="ring" viewBox="0 0 600 600" aria-hidden="true"><circle cx="300" cy="300" r="298" /></svg>
+        <h2 class="title"></h2>
+        <div class="detail"></div>
+        <div class="lockup"><div class="wordmark"></div><div class="tell"></div></div>
+      </div>
+    </section>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    window.__timelines["main"] = window.DivineUnion.mount(window.__hyperframes.getVariables(), window.gsap, document);
+  </script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+{
+  "tts": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/voice-priestess?output_format=mp3_44100_128",
+        "headers": { "xi-api-key": "test-eleven-key", "Content-Type": "application/json" },
+        "json": { "text": "Welcome, seeker.", "model_id": "eleven_v4" }
+      },
+      "response": {
+        "status": 200,
+        "headers": { "content-type": "audio/mpeg", "request-id": "req-tts-1", "character-cost": "16" },
+        "base64": "SUQzBAAAAAAAI1RTU0UAAAA="
+      }
+    }
+  ],
+  "isolate": [
+    {
+      "request": { "method": "GET", "url": "https://r2.test/raw.wav" },
+      "response": { "status": 200, "headers": { "content-type": "audio/wav" }, "base64": "UklGRiQAAABXQVZFZm10IA==" }
+    },
+    {
+      "request": { "method": "POST", "url": "https://api.elevenlabs.io/v1/audio-isolation", "headers": { "xi-api-key": "test-eleven-key" }, "form": ["audio"] },
+      "response": { "status": 200, "headers": { "content-type": "audio/mpeg", "request-id": "req-iso-1" }, "base64": "SUQzBAAAAAAAI1RTU0UAAAA=" }
+    }
+  ],
+  "sfx": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/sound-generation",
+        "json": { "text": "wind through temple columns", "model_id": "eleven_text_to_sound_v3", "duration_seconds": 4 }
+      },
+      "response": { "status": 200, "headers": { "content-type": "audio/mpeg", "request-id": "req-sfx-1" }, "base64": "SUQzBAAAAAAAI1RTU0UAAAA=" }
+    }
+  ],
+  "music": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/music",
+        "json": { "prompt": "solemn harp bed, slow", "model_id": "music_v2_5", "music_length_ms": 30000, "force_instrumental": true }
+      },
+      "response": { "status": 200, "headers": { "content-type": "audio/mpeg", "song-id": "song-9" }, "base64": "SUQzBAAAAAAAI1RTU0UAAAA=" }
+    }
+  ],
+  "quota": [
+    {
+      "request": { "method": "POST", "url": "https://api.elevenlabs.io/v1/text-to-speech/voice-priestess?output_format=mp3_44100_128" },
+      "response": {
+        "status": 401,
+        "json": { "detail": { "status": "quota_exceeded", "message": "This request exceeds your quota of 121000. You have 12 credits remaining." } }
+      }
+    }
+  ],
+  "busy": [
+    {
+      "request": { "method": "POST", "url": "https://api.elevenlabs.io/v1/sound-generation" },
+      "response": {
+        "status": 429,
+        "json": { "detail": { "status": "too_many_concurrent_requests", "message": "Too many concurrent requests for your plan." } }
+      }
+    }
+  ],
+  "check": [
+    {
+      "request": { "method": "GET", "url": "https://api.elevenlabs.io/v1/user/subscription", "headers": { "xi-api-key": "test-eleven-key" } },
+      "response": { "status": 200, "json": { "tier": "creator", "character_count": 1200, "character_limit": 121000, "status": "active" } }
+    }
+  ]
+}

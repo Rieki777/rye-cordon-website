@@ -1,0 +1,101 @@
+{
+  "generate": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://api.replicate.com/v1/models/bytedance/seedance-2.5/predictions",
+        "headers": { "Authorization": "Bearer test-replicate-token", "Content-Type": "application/json" },
+        "json": { "input": { "resolution": "720p", "prompt": "the RV at dawn", "duration": 8, "aspect_ratio": "9:16", "image": "https://r2.test/frame.png" } }
+      },
+      "response": {
+        "status": 201,
+        "json": {
+          "id": "q1w2e3r4t5",
+          "model": "bytedance/seedance-2.5",
+          "status": "starting",
+          "input": { "prompt": "the RV at dawn" },
+          "output": null,
+          "error": null,
+          "urls": {
+            "get": "https://api.replicate.com/v1/predictions/q1w2e3r4t5",
+            "cancel": "https://api.replicate.com/v1/predictions/q1w2e3r4t5/cancel"
+          }
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.replicate.com/v1/predictions/q1w2e3r4t5", "headers": { "Authorization": "Bearer test-replicate-token" } },
+      "response": { "status": 200, "json": { "id": "q1w2e3r4t5", "status": "processing", "output": null, "error": null } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.replicate.com/v1/predictions/q1w2e3r4t5" },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": "q1w2e3r4t5",
+          "status": "succeeded",
+          "output": "https://replicate.delivery/xezq/abc123/output.mp4",
+          "error": null,
+          "metrics": { "predict_time": 81.2, "total_time": 95.4 }
+        }
+      }
+    },
+    {
+      "request": { "method": "GET", "url": "https://replicate.delivery/xezq/abc123/output.mp4" },
+      "response": { "status": 200, "headers": { "content-type": "video/mp4" }, "base64": "AAAAIGZ0eXBpc29t" }
+    }
+  ],
+  "failed": [
+    {
+      "request": { "method": "POST", "url": "https://api.replicate.com/v1/models/luma/ray-3.2/predictions" },
+      "response": { "status": 201, "json": { "id": "z9x8", "status": "starting", "output": null, "error": null } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://api.replicate.com/v1/predictions/z9x8" },
+      "response": { "status": 200, "json": { "id": "z9x8", "status": "failed", "output": null, "error": "The input image was flagged as sensitive (E005)" } }
+    }
+  ],
+  "refused": [
+    {
+      "request": { "method": "POST", "url": "https://api.replicate.com/v1/models/bytedance/seedance-2.5/predictions" },
+      "response": {
+        "status": 422,
+        "json": { "title": "Input validation failed", "status": 422, "detail": "- input.duration: Must be between 4 and 30" }
+      }
+    }
+  ],
+  "rate-limited": [
+    {
+      "request": { "method": "POST", "url": "https://api.replicate.com/v1/models/bytedance/seedance-2.5/predictions" },
+      "response": {
+        "status": 429,
+        "headers": { "retry-after": "7" },
+        "json": { "title": "Request was throttled", "status": 429, "detail": "Request was throttled. Expected available in 7 seconds." }
+      }
+    }
+  ],
+  "server-error": [
+    {
+      "request": { "method": "POST", "url": "https://api.replicate.com/v1/models/bytedance/seedance-2.5/predictions" },
+      "response": { "status": 502, "body": "<html><body>Bad gateway</body></html>" }
+    }
+  ],
+  "bad-key-echoed": [
+    {
+      "request": { "method": "GET", "url": "https://api.replicate.com/v1/account" },
+      "response": { "status": 401, "json": { "title": "Unauthenticated", "detail": "Invalid token: test-replicate-token", "status": 401 } }
+    }
+  ],
+  "check": [
+    {
+      "request": { "method": "GET", "url": "https://api.replicate.com/v1/account", "headers": { "Authorization": "Bearer test-replicate-token" } },
+      "response": { "status": 200, "json": { "type": "user", "username": "studio", "name": "Studio", "github_url": null } }
+    }
+  ],
+  "cancel": [
+    {
+      "request": { "method": "POST", "url": "https://api.replicate.com/v1/predictions/q1w2e3r4t5/cancel" },
+      "response": { "status": 200, "json": { "id": "q1w2e3r4t5", "status": "canceled" } }
+    }
+  ]
+}

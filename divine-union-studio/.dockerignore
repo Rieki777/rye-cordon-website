@@ -1,0 +1,9 @@
+node_modules
+.env
+.env.*
+.git
+# The image's verify stage runs tests/integration (and the fakes in tests/helpers it imports); the other tests stay out.
+tests/*
+!tests/integration
+!tests/helpers
+web/dist

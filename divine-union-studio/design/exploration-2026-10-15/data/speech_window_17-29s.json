@@ -1,0 +1,12 @@
+{
+  "source": "testvideos/divine-union-test-short.mp4",
+  "window": {"start": 17.0, "end": 29.0, "seconds": 12.0},
+  "why_not_14_26": "The brief's 14.0-26.0 s window ends 0.05 s before 'Per aura.' (ffmpeg silencedetect puts it at 26.05-26.63 s); 17.0-29.0 s holds all three lines, starts in silence and ends before the next line at 29.95 s.",
+  "method": "ffmpeg silencedetect over the whole file (noise -35 dB, d 0.25) for phrase edges, then -28/-32 dB with d 0.04 inside each phrase for the gaps before stop consonants; word edges inside a run with no gap are split by syllable count.",
+  "phrases_absolute_s": [
+    {"text": "There is a tax on your aura.", "start": 17.323, "end": 19.012, "inner_gaps": [[17.787, 17.839], [18.091, 18.132]]},
+    {"text": "It is four hundred dollars.", "start": 21.713, "end": 23.503, "inner_gaps": [[22.045, 22.112], [22.858, 22.910]]},
+    {"text": "Per aura.", "start": 26.052, "end": 26.633, "inner_gaps": []}
+  ],
+  "next_speech_starts": 29.948
+}

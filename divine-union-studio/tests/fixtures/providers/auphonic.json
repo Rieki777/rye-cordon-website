@@ -1,0 +1,70 @@
+{
+  "clean": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://auphonic.com/api/productions.json",
+        "headers": { "Authorization": "bearer test-auphonic-key", "Content-Type": "application/json" },
+        "json": {
+          "input_file": "https://r2.test/raw.wav",
+          "algorithms": { "denoise": true, "leveler": true, "loudnesstarget": -16 },
+          "output_files": [{ "format": "wav" }]
+        }
+      },
+      "response": {
+        "status": 200,
+        "json": { "status_code": 200, "error_code": null, "error_message": "", "data": { "uuid": "KKw7AxpLrDBQKLVnQCBtCh", "status": 10, "status_string": "Production Not Started Yet" } }
+      }
+    },
+    {
+      "request": { "method": "POST", "url": "https://auphonic.com/api/production/KKw7AxpLrDBQKLVnQCBtCh/start.json", "headers": { "Authorization": "bearer test-auphonic-key" } },
+      "response": { "status": 200, "json": { "status_code": 200, "data": { "uuid": "KKw7AxpLrDBQKLVnQCBtCh", "status": 1, "status_string": "Waiting" } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://auphonic.com/api/production/KKw7AxpLrDBQKLVnQCBtCh.json" },
+      "response": { "status": 200, "json": { "status_code": 200, "data": { "uuid": "KKw7AxpLrDBQKLVnQCBtCh", "status": 4, "status_string": "Audio Processing" } } }
+    },
+    {
+      "request": { "method": "GET", "url": "https://auphonic.com/api/production/KKw7AxpLrDBQKLVnQCBtCh.json" },
+      "response": {
+        "status": 200,
+        "json": {
+          "status_code": 200,
+          "data": {
+            "uuid": "KKw7AxpLrDBQKLVnQCBtCh",
+            "status": 3,
+            "status_string": "Done",
+            "error_message": "",
+            "output_files": [
+              { "format": "wav", "filename": "raw.wav", "size": 5292044, "download_url": "https://auphonic.com/api/download/audio-result/KKw7AxpLrDBQKLVnQCBtCh/raw.wav" }
+            ],
+            "used_credits": { "onetime": 0.0, "recurring": 0.0167, "combined": 0.0167 }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://auphonic.com/api/download/audio-result/KKw7AxpLrDBQKLVnQCBtCh/raw.wav",
+        "headers": { "Authorization": "bearer test-auphonic-key" }
+      },
+      "response": { "status": 200, "headers": { "content-type": "audio/x-wav" }, "base64": "UklGRiQAAABXQVZFZm10IA==" }
+    }
+  ],
+  "error": [
+    {
+      "request": { "method": "GET", "url": "https://auphonic.com/api/production/BAD1.json" },
+      "response": {
+        "status": 200,
+        "json": { "status_code": 200, "data": { "uuid": "BAD1", "status": 2, "status_string": "Error", "error_message": "Input file could not be decoded" } }
+      }
+    }
+  ],
+  "check": [
+    {
+      "request": { "method": "GET", "url": "https://auphonic.com/api/user.json", "headers": { "Authorization": "bearer test-auphonic-key" } },
+      "response": { "status": 200, "json": { "status_code": 200, "data": { "credits": 8.5, "recurring_credits": 8.5, "onetime_credits": 0 } } }
+    }
+  ]
+}
