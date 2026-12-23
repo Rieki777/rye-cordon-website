@@ -105,9 +105,9 @@ const story = () =>
   p(STORY.lede) +
   p(STORY.intro) +
   CHAPTERS.map(
-    (c) =>
+    (c, i) =>
       h(2, c.title) +
-      p(`${c.period}. ${c.era}.`) +
+      p(`Level ${i + 1}. ${c.era}. ${c.period}.`) +
       c.paragraphs.map(storyWords).join("") +
       (c.id === "seeds" ? ul(SEEDS_FILMS.map((f) => a(`https://www.youtube.com/watch?v=${f.id}`, f.title))) : "") +
       (c.links.length + c.posts.length ? ul([...c.links.map((l) => a(l.href, l.label)), ...c.posts.map((x) => `${esc(x.year)}: ${a(x.href, x.title)}`)]) : ""),

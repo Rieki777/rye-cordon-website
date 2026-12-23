@@ -263,7 +263,7 @@ main :is(h1, h2, h3, h4, p, a, li, dt, dd, td, blockquote, figcaption, label, bu
 .ex-wrap > * { transition: opacity .8s ease; }
 #base-camp > *, .lg-cards > * { transition: opacity .6s ease; }
 
-.ex-card, .fj-page, .mpe-section > .container { position: relative; border: 1.5px solid var(--ink); border-radius: 10px; background: rgba(248, 242, 227, .97); box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.ex-card, .fj-page, .mpe-section > .container { position: relative; border: 1.5px solid var(--ink); border-radius: 10px; background: #f8f2e3; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
 .ex-card { z-index: 1; width: 100%; padding: 2.4rem 1.25rem 1.9rem; }
 @media (min-width: 640px) { .ex-card { padding: 2.25rem 2.25rem 2.1rem; } }
 @media (min-width: 860px) {

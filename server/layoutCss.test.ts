@@ -30,14 +30,9 @@ describe("the stylesheets", () => {
     }
   });
 
-  it("on a phone the Build chip sits beside the round chip, not beside the guide (which widens while a note shows)", () => {
-    expect(CSS).toMatch(/@media \(max-width: 767px\) \{ \.lg-build-chip \{ left: 58px; \} \}/);
-  });
-
-  it("the phone hint chip wraps inside the guide instead of running under the back-to-top button", () => {
-    const hint = blocks(".lg-chip.is-hint .lg-chip-t").join(" ");
-    expect(hint).toMatch(/white-space: normal/);
-    expect(blocks(".lg-chip.is-hint").join(" ")).toMatch(/max-width: 100%/);
+  it("the food forest button is a full tap target, and catches no click while it has stepped away", () => {
+    expect(blocks(".lg-chip").join(" ")).toMatch(/width: 48px; height: 48px/);
+    expect(blocks(".lg-pin.is-away .lg-chip").join(" ")).toMatch(/pointer-events: none/);
   });
 
   it("the body paints no ground of its own, so the fixed paintings behind the page show (html carries the canvas colour)", () => {

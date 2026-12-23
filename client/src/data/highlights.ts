@@ -28,7 +28,7 @@ const yt = (id: string, title: string, views: number): Highlight => ({
 
 export const TOP: Highlight[] = [
   yt("WXWBSffxT88", "What is SEEDS?", 10056),
-  yt("A4wkSnXnNdU", "How to do a DHO/DAO: Guide for New Paradigm Organizations", 3632),
+  yt("A4wkSnXnNdU", "How to do a DHO/DAO: Guide for groups building new paradigm organizations", 3632),
   yt("rJolxcG7lj4", "Regenerative villages: Journey to Regenerative Civilizations, episode 11", 3558),
   yt("QoPxiz0iq50", "What If We Owned Our Financial System Directly?", 2800),
   yt("2I5GCXk5igY", "SEEDS: A New Currency Rewarding Good Deeds", 1700),

@@ -221,6 +221,8 @@ describe("the page without JavaScript", () => {
     for (const c of CHAPTERS) {
       expect(html, c.id).toContain(`<h2>${esc(c.title)}</h2>`);
       for (const x of c.paragraphs) expect(html.replace(/<\/?a[^>]*>/g, ""), c.id).toContain(esc(plainWords(x)));
+      // the year beside a piece he wrote is the year it was published
+      for (const x of c.posts) expect(blogPosts.find((b) => `/blog/${b.slug}` === x.href)?.date.slice(0, 4), x.href).toBe(x.year);
     }
   });
 

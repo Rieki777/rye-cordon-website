@@ -76,16 +76,34 @@ export function useScrollMemory(location: string) {
         }
       }, 250);
     };
-    const onPop = () => {
+    // a link to a place on the same page notes where it was pressed, so Back returns there
+    let lastHash = window.location.hash;
+    const onAnchor = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href^="#"]');
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.hash === window.location.hash) return;
+      history.replaceState({ ...history.state, mpeY: Math.round(window.scrollY) }, "");
+      lastHash = a.hash;
+    };
+    const onPop = (e: PopStateEvent) => {
       byHistory.current = performance.now();
+      const hash = window.location.hash;
+      // another page, or a film or a step that closed: only a step between two places on this page moves it here
+      const jumped = window.location.pathname === at.current && hash !== lastHash;
+      lastHash = hash;
+      if (!jumped) return;
+      const y = (e.state as { mpeY?: unknown } | null)?.mpeY;
+      if (typeof y === "number") jump(y);
+      else if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     // capture, so it is known before the router re-renders for the same event
     window.addEventListener("popstate", onPop, true);
+    document.addEventListener("click", onAnchor);
     return () => {
       window.clearTimeout(save);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("popstate", onPop, true);
+      document.removeEventListener("click", onAnchor);
     };
   }, []);
 

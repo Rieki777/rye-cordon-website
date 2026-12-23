@@ -29,15 +29,15 @@ export const SOURCES: Source[] = [
   {
     claim: `${FACTS.seedsCitizens} SEEDS citizens`,
     detail: "People who joined SEEDS as citizens during my years as co-founder and lead architect.",
-    where: "SEEDS",
-    href: "https://joinseeds.earth",
+    where: "My bio",
+    href: "/speaking#speaker-kit",
   },
   {
     claim: `${FACTS.moved} of dollars moved toward regeneration`,
     detail:
       "Funding and rewards that flowed through SEEDS and Hypha to regenerative projects and the people doing the work. Hypha alone distributed millions of dollars without ever setting up a bank account or a company. In SEEDS we also experimented with universal basic income and learned a lot.",
-    where: "SEEDS and Hypha",
-    href: "https://hypha.earth",
+    where: "My long bio",
+    href: "/speaking#speaker-kit",
   },
   {
     claim: `${FACTS.orgsBuilt} organizations co-founded or built`,
@@ -49,8 +49,8 @@ export const SOURCES: Source[] = [
     claim: `Hypha, from ${FACTS.hyphaStart}`,
     detail:
       "I named and helped form Hypha DAO: coordination tools for organizations that run without bosses, with proposals, roles and consent. It coordinated hundreds of contributors across dozens of countries.",
-    where: "Hypha",
-    href: "https://hypha.earth",
+    where: "My story",
+    href: "/journey#hypha",
   },
   {
     claim: `${FACTS.amoraHectares} hectares, ${FACTS.amoraTrees} trees, ${FACTS.amoraForestKept} of the forest kept`,
@@ -62,7 +62,7 @@ export const SOURCES: Source[] = [
     claim: "30+ places and intentional communities",
     detail: "After the Marines: Guatemala, Bali and more than thirty other places, studying permaculture and community organizing.",
     where: "My story",
-    href: "/journey",
+    href: "/journey#awakening",
   },
   {
     claim: "Building in crypto since 2011",
