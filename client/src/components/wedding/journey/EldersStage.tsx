@@ -148,7 +148,8 @@ function ElderFace() {
             ) : null}
           </div>
 
-          <Card className="mt-4">
+          {/* a form is for the screen: on paper the page is what has been designed and said (lane 4, CP-F13) */}
+          <Card className="mt-4 print:hidden">
             <h2 className="m-0 text-[1.2rem] font-medium">Leave a thought about a place or a tree</h2>
             <p className="wr-hint">If tapping the map is hard, you can choose here instead.</p>
             <form

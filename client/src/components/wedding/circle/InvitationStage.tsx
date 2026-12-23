@@ -138,7 +138,7 @@ export default function InvitationStage() {
               label={w.invitation.mapLabel}
             />
           </MapFrame>
-          <div className="wr-btnrow">
+          <div className="wr-btnrow print:hidden">
             <Button href={href("circle")} size="large" variant={wishOpen ? "outline" : "solid"}>
               See the whole land
             </Button>

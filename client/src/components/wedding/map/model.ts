@@ -614,8 +614,8 @@ export interface SpotPlace {
  * `fit`: a disc where there is room, a dot where there is not (zoomed in, or a large screen).
  * `print`: every stake is a disc; one that would cover another moves to the nearest free place.
  */
-export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" | "print", bounds: { w: number; d: number }): Map<string, SpotPlace> {
-  if (mode === "print") return placePrintSpots(wishes, r, bounds);
+export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" | "print", bounds: { w: number; d: number }, keepOff: Box[] = []): Map<string, SpotPlace> {
+  if (mode === "print") return placePrintSpots(wishes, r, bounds, 2.3, keepOff);
   const out = new Map<string, SpotPlace>();
   const discs: Point[] = [];
   const free = (p: Point) => discs.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= r * 2.08);
@@ -654,13 +654,15 @@ export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" |
  * center to center). It uses no randomness: the same design always prints
  * the same way.
  */
-export function placePrintSpots(wishes: SpotWish[], r: number, bounds: { w: number; d: number }, gap = 2.3): Map<string, SpotPlace> {
+export function placePrintSpots(wishes: SpotWish[], r: number, bounds: { w: number; d: number }, gap = 2.3, keepOff: Box[] = []): Map<string, SpotPlace> {
   const out = new Map<string, SpotPlace>();
   const discs: Point[] = [];
   const leaders: [Point, Point][] = [];
   const inside = (c: Point) => c.x >= r && c.y >= r && c.x <= bounds.w - r && c.y <= bounds.d - r;
-  // a disc may not cover another disc, nor sit on a leader line already drawn
-  const free = (c: Point) => inside(c) && discs.every((q) => Math.hypot(q.x - c.x, q.y - c.y) >= r * gap) && leaders.every(([a, b]) => toSegment(c, a, b) >= r * 1.05);
+  // a disc may not cover another disc, nor sit on a leader line already drawn, nor on what the map keeps clear (the
+  // gate and its name, lane 4, CP-F12)
+  const offBox = (c: Point, b: Box) => Math.hypot(Math.max(b.x0 - c.x, 0, c.x - b.x1), Math.max(b.y0 - c.y, 0, c.y - b.y1));
+  const free = (c: Point) => inside(c) && discs.every((q) => Math.hypot(q.x - c.x, q.y - c.y) >= r * gap) && leaders.every(([a, b]) => toSegment(c, a, b) >= r * 1.05) && keepOff.every((b) => offBox(c, b) >= r * 1.1);
   // how many numbers a new leader line would run under
   const crossings = (a: Point, b: Point) => discs.reduce((n, q) => n + (toSegment(q, a, b) < r * 1.05 ? 1 : 0), 0);
   const ordered = wishes.map((s, i) => ({ s, i })).sort((a, b) => Number(!!b.s.first) - Number(!!a.s.first) || a.i - b.i).map(({ s }) => s);

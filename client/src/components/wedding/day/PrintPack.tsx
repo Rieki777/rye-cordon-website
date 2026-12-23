@@ -8,9 +8,9 @@
  * phone number or an address typed where a name goes never reaches paper.
  */
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
-import { GateName } from "@/components/wedding/map/where";
+import { GateName, gateNameBoxes } from "@/components/wedding/map/where";
 import { useWedding } from "@/components/wedding/store";
 import { num } from "@/components/wedding/kit/num";
 import { cap } from "@/components/wedding/kit/cap";
@@ -32,7 +32,7 @@ export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "speech", title: "The speech", hint: "In large type, with the words after the last plant and the crowning." },
   { id: "words", title: WORDS_PRINT.title, hint: WORDS_PRINT.hint },
   { id: "eve", title: "The eve checklist", hint: "With boxes to tick by hand." },
-  { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "cards", title: "Cards for each person", hint: "Up to eight to a page, with dashed lines to cut along." },
   { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
 ];
 
@@ -54,7 +54,7 @@ export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
   // lane LOC: nobody reads the naming from a phone any more, so it is on paper
   { id: "speech", title: "The naming", hint: "In large type, to read aloud at the mound or the gate, then everyone plants at once." },
   { id: "layers", title: "The plants, by layer", hint: "The design's plants in the nine layers of a food forest." },
-  { id: "cards", title: "Cards for each person", hint: "Eight to a page, with dashed lines to cut along." },
+  { id: "cards", title: "Cards for each person", hint: "Up to eight to a page, with dashed lines to cut along." },
   { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
 ];
 
@@ -72,10 +72,40 @@ function chunk<T>(list: T[], size: number): T[][] {
   return out;
 }
 
+/** The print area a page of cards must fit, in millimeters: A4's width and Letter's height, each less the 12 mm margins (the narrower and the shorter of the two), and the room between cards. */
+export const CARD_AREA = { w: 210 - 24, h: 279.4 - 24, gap: 4 } as const;
+const PX_PER_MM = 96 / 25.4;
+
 /**
- * Cards to a page: eight, but a card with the books' seed line is taller, so
- * it counts as a card and a third. Pages without a seed card keep eight, so a
- * wedding's pack is cut exactly as before.
+ * lane 4 (CP-F11): pages of cards from the cards' own heights, as they print: two across, each row as tall as its
+ * taller card, as many rows as a sheet holds (the first page under the heading, which leaves it `first`), and at most
+ * `most` cards. It returns the cards' places, page by page; a row is never split, so paper pairs the same cards.
+ */
+export function packCardPages(heights: number[], page: number, first: number, gap: number, most = 8): number[][] {
+  const pages: number[][] = [];
+  let cur: number[] = [];
+  let used = 0;
+  let room = first;
+  for (let i = 0; i < heights.length; i += 2) {
+    const row = Math.max(heights[i], heights[i + 1] ?? 0);
+    if (cur.length && (used + gap + row > room || cur.length + 2 > most)) {
+      pages.push(cur);
+      cur = [];
+      used = 0;
+      room = page;
+    }
+    used += (cur.length ? gap : 0) + row;
+    cur.push(i);
+    if (i + 1 < heights.length) cur.push(i + 1);
+  }
+  if (cur.length) pages.push(cur);
+  return pages;
+}
+
+/**
+ * Cards to a page before they are measured (the first draw, and a page drawn
+ * without a browser): eight, but a card with the books' seed line is taller,
+ * so it counts as a card and a third.
  */
 function cardPages<T extends { seed: string }>(cards: T[]): T[][] {
   const pages: T[][] = [];
@@ -102,6 +132,60 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
   const items = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
   const eve = useMemo(() => eveList(plan), [plan]);
   const plants = useMemo(() => plantList(plan, day, claims), [plan, day, claims]);
+
+  // lane 4 (CP-F11): the cards are cut into pages by their own heights, measured out of sight once the page is drawn
+  // (and again once the fonts have come); until then, and in a page drawn without a browser, by the old count
+  const measure = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+  const [sized, setSized] = useState<{ heights: number[]; head: number } | null>(null);
+  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    const box = measure.current;
+    if (!mounted || !box) return;
+    let live = true;
+    const read = () => {
+      if (!live) return;
+      const heights = Array.from(box.querySelectorAll<HTMLElement>(".wp-card")).map((el) => el.getBoundingClientRect().height);
+      const head = box.querySelector<HTMLElement>("[data-measure-head]")?.getBoundingClientRect().height ?? 0;
+      if (heights.length === cards.length && heights.every((h) => h > 0)) setSized({ heights, head });
+    };
+    read();
+    void document.fonts?.ready.then(read);
+    return () => {
+      live = false;
+    };
+  }, [mounted, cards]);
+  const cardSheets = useMemo(() => {
+    if (!sized || sized.heights.length !== cards.length) return cardPages(cards);
+    const gap = CARD_AREA.gap * PX_PER_MM;
+    // a hair less than the sheet, for what a printer rounds
+    const page = CARD_AREA.h * PX_PER_MM * 0.98;
+    return packCardPages(sized.heights, page, page - sized.head - gap, gap).map((idx) => idx.map((i) => cards[i]));
+  }, [sized, cards]);
+  const cardsHead = `Cards for each person · cut along the dashes · up to 8 to a page · ${cards.length} ${cards.length === 1 ? "card" : "cards"}`;
+  // one card, as it prints; the copy that is measured carries no marks of its own
+  const cardOf = (c: (typeof cards)[number], measured = false) => (
+    <article className="wp-card" key={c.claimId} data-card={measured ? undefined : c.claimId}>
+      <span role="img" className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
+        {c.spot ?? "Gate"}
+      </span>
+      <div className="wp-card-top">
+        <p className="wp-card-name">{c.name}</p>
+        <p className="wp-card-gift">{c.label}</p>
+      </div>
+      <div className="wp-card-body">
+        <p>{c.walk}</p>
+        {c.meters ? <p>{c.meters}</p> : null}
+        {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
+        {c.care ? <p>{c.care}</p> : null}
+        {c.seed ? (
+          <p className="wp-card-seed" data-card-seed={measured ? undefined : ""}>
+            {c.seed} <span>{SEED.cardSource}</span>
+          </p>
+        ) : null}
+      </div>
+    </article>
+  );
 
   const { ground } = useWedding();
   const w = dayWords(plan);
@@ -155,6 +239,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
               ink
               ground={isLand ? ground : undefined}
               over={<GateName gate={land.gate} unit={Math.max(land.widthM, land.depthM) / 100} ink />}
+              keepOff={gateNameBoxes(land.gate, Math.max(land.widthM, land.depthM) / 100)}
               label={isLand ? "The land in ink line from above, every spot marked with its number, and the gate named" : "The land in ink line from above, every gift spot marked with its number, and the gate named"}
             />
           </div>
@@ -353,7 +438,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       {parts.layers && isLand ? <LayersSheet view={view} /> : null}
 
       {parts.eve && !isLand ? (
-        <section className="wp-part wp-sheet" aria-labelledby="wp-eve-h">
+        <section className="wp-part wp-sheet wp-keep" aria-labelledby="wp-eve-h">
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-eve-h" className="wp-h1">
             The eve checklist
@@ -375,39 +460,36 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
         <section className={cards.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-cards-h">
           <div className="wp-sheet wp-sheet-cards">
             <p className="wp-eyebrow" id="wp-cards-h">
-              Cards for each person · cut along the dashes · 8 to a page · {cards.length} {cards.length === 1 ? "card" : "cards"}
+              {cardsHead}
             </p>
             {cards.length ? (
-              cardPages(cards).map((page, k) => (
+              cardSheets.map((page, k) => (
                 <div className="wp-cardpage" key={k}>
-                  {page.map((c) => (
-                    <article className="wp-card" key={c.claimId} data-card={c.claimId}>
-                      <span role="img" className={c.spot === undefined ? "wp-num wp-num-gate" : "wp-num"} aria-label={c.spot !== undefined ? `Spot ${c.spot}` : "No spot"}>
-                        {c.spot ?? "Gate"}
-                      </span>
-                      <div className="wp-card-top">
-                        <p className="wp-card-name">{c.name}</p>
-                        <p className="wp-card-gift">{c.label}</p>
-                      </div>
-                      <div className="wp-card-body">
-                        <p>{c.walk}</p>
-                        {c.meters ? <p>{c.meters}</p> : null}
-                        {c.stretch ? <p className="wp-card-strong">{c.stretch}</p> : null}
-                        {c.care ? <p>{c.care}</p> : null}
-                        {c.seed ? (
-                          <p className="wp-card-seed" data-card-seed>
-                            {c.seed} <span>{SEED.cardSource}</span>
-                          </p>
-                        ) : null}
-                      </div>
-                    </article>
-                  ))}
+                  {page.map((c) => cardOf(c))}
                 </div>
               ))
             ) : (
               <p>{isLand ? "No one has chosen anything to bring yet, so there are no cards to print." : "No one has chosen a gift for the day yet, so there are no cards to print."}</p>
             )}
           </div>
+          {/* the cards once more, out of sight at the print area's width, two across, each as tall as its own words: what
+              the pages are cut from (never printed, never read out) */}
+          {mounted && cards.length ? (
+            <div
+              ref={measure}
+              aria-hidden="true"
+              inert
+              className="wp-pack print:hidden"
+              style={{ position: "absolute", left: -99999, top: 0, width: `${CARD_AREA.w}mm`, visibility: "hidden", display: "block", margin: 0 }}
+            >
+              <p className="wp-eyebrow" data-measure-head>
+                {cardsHead}
+              </p>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: `${CARD_AREA.gap}mm`, alignItems: "start" }}>
+                {cards.map((c) => cardOf(c, true))}
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 

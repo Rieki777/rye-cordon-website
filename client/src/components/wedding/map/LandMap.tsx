@@ -85,6 +85,8 @@ export interface LandMapProps {
   box?: { x: number; y: number; w: number; h: number };
   /** drawn over the numbers and names and under the tap targets, in meters (the gate's name, a person's own spots, their dot) */
   over?: ReactNode;
+  /** on paper, what the numbers keep clear of, in meters: what `over` draws (the gate and its name), lane 4, CP-F12 */
+  keepOff?: Box[];
   children?: ReactNode;
 }
 
@@ -283,6 +285,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const model = useMemo(() => buildModel(shownItems, years, w, d), [sig]);
 
+  // (by what it holds, so a list made anew on each draw does not place the numbers again)
+  const keepOffKey = JSON.stringify(props.keepOff ?? []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const keepOff = useMemo(() => props.keepOff ?? [], [keepOffKey]);
+
   /* overlays: stake numbers, names, planted dots */
   // (a pond's reeds and moss reach a little past its water: names keep clear of them too)
   // on paper a number can be a little smaller than on a screen, and the drawing under it shows more
@@ -299,7 +306,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     // a whole land on a phone is quiet: dots, and a tap for the name. Zoomed in or on a wide screen, discs wherever they fit. Print moves a number aside on a leader line.
     // ("faint": the same dots, drawn as small plain points, for a map where only some other mark should be read)
     const quiet = !ink && (spotStyle === "dots" || spotStyle === "faint" || (spotStyle === "auto" && seen && px * zq < 560));
-    const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d });
+    const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d }, keepOff);
     // zoomed in, a disc is never larger than the thing it marks, though never too small to read (about 11 px across its radius)
     const capOf = (id: string) => {
       const f = model.byId.get(id);
@@ -363,7 +370,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       else dots.push(...pts);
     }
     return { discs, names, dots, blocks };
-  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq]);
+  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq, keepOffKey]);
 
   /* the short name of each plant and place, set beside it where there is room */
   // never smaller than about 9.5 px on the glass, however small the map is on the screen
