@@ -13,4 +13,6 @@ The site's own copies of its six typefaces, so no visitor's address goes to Goog
 
 These are smaller cuts of the Google Fonts files (`scripts/cut-fonts.py`): the `latin` and `latin-ext` subsets, only the weights the pages use, and one optical size for Newsreader. That took the home page's fonts from 553 KB to about 160 KB. The `@font-face` rules are inline in `client/index.html`; the browser fetches a file only when a page shows a character in its range.
 
+Newsreader, Work Sans and Caveat set printers' quotes by themselves (`scripts/curly-quotes.py`, run on the latin cuts after `cut-fonts.py`): the words on a page are typed with `'` and `"`, and readers see curly ones.
+
 A font file is cached for a year. When you change one, give it a new number in its name and update `client/index.html`.

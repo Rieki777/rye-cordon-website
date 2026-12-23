@@ -47,9 +47,9 @@ const CARDS = {
 };
 
 const html = (c) => `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face{font-family:N;src:url(/fonts/newsreader-2.woff2);font-weight:400 600}
-@font-face{font-family:N;src:url(/fonts/newsreader-italic-2.woff2);font-weight:400 600;font-style:italic}
-@font-face{font-family:W;src:url(/fonts/work-sans-2.woff2);font-weight:400 600}
+@font-face{font-family:N;src:url(/fonts/newsreader-3.woff2);font-weight:400 600}
+@font-face{font-family:N;src:url(/fonts/newsreader-italic-3.woff2);font-weight:400 600;font-style:italic}
+@font-face{font-family:W;src:url(/fonts/work-sans-3.woff2);font-weight:400 600}
 @font-face{font-family:M;src:url(/fonts/plex-mono-2.woff2);font-weight:400 600}
 *{box-sizing:border-box;margin:0}
 body{position:relative;width:1200px;height:630px;overflow:hidden;background:#e6d2c0;color:#24261d;font-family:W}

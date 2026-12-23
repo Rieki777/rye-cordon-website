@@ -42,7 +42,7 @@ describe("static cache lifetimes", () => {
     expect(staticCacheControl("C:\\app\\dist\\public\\assets\\index-abc.css")).toContain("immutable");
   });
   it("fonts, and files asked for with a version, are kept for a year too", () => {
-    expect(staticCacheControl("/app/dist/public/fonts/newsreader-2.woff2")).toContain("immutable");
+    expect(staticCacheControl("/app/dist/public/fonts/newsreader-3.woff2")).toContain("immutable");
     expect(staticCacheControl("/app/dist/public/images/paintings/golden-full.avif", "/images/paintings/golden-full.avif?v=lum1")).toContain("immutable");
     expect(staticCacheControl("/app/dist/public/images/x.webp", "/images/x.webp?view=1")).toBe("public, max-age=604800");
   });
