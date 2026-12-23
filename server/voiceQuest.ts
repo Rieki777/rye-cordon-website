@@ -8,13 +8,13 @@
  *                             proxy can't serve it), mirrored to the contact
  *                             table, and emailed to Rye with the audio attached.
  * POST /api/inbox/link         the locked page's button: a sign-in link to Rye's own address (inboxKey.ts)
- * POST /api/inbox/enter        that link's key, handed in by the page: once, for fifteen minutes; sets the cookie
+ * POST /api/inbox/enter        that link's key, handed in by the page: once, within a day; sets the cookie
  * GET  /api/inbox            the messages, newest first (inbox cookie only).
  * GET  /api/inbox/clip/:id/:n one recording (inbox cookie only).
  * POST /api/inbox/:id/heard  marks a message as listened to.
  */
 
-import { INBOX_DAYS, isInboxToken, LINK_MINUTES, makeInboxToken, makeSignInKey, signInLimit, useSignInKey } from "./inboxKey";
+import { INBOX_DAYS, isInboxToken, makeInboxToken, makeSignInKey, signInLimit, useSignInKey } from "./inboxKey";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -222,14 +222,22 @@ export const extFor = (mime: string) =>
 
 const fmtSecs = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
-type Mail = { subject: string; html: string; text: string; replyTo?: string; attachments?: Array<{ filename: string; base64: string }> };
+type Mail = {
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  attachments?: Array<{ filename: string; base64: string }>;
+  /** the same email asked for twice (its answer was lost, or two servers look at once) is sent once */
+  once?: string;
+};
 
 /** One email to Rye's own address. True once the mail service has taken it. */
 async function mailRye(mail: Mail): Promise<boolean> {
   if (!ENV.resendApiKey) return false;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${ENV.resendApiKey}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${ENV.resendApiKey}`, "Content-Type": "application/json", ...(mail.once ? { "Idempotency-Key": mail.once } : {}) },
     signal: AbortSignal.timeout(60_000),
     body: JSON.stringify({
       from: ENV.emailFrom,
@@ -241,7 +249,8 @@ async function mailRye(mail: Mail): Promise<boolean> {
       ...(mail.attachments?.length ? { attachments: mail.attachments.map((a) => ({ filename: a.filename, content: a.base64 })) } : {}),
     }),
   });
-  if (!res.ok) {
+  // 409: an email under this name has gone out already
+  if (!res.ok && !(mail.once && res.status === 409)) {
     console.warn("[Quest] Resend rejected the email:", res.status, await res.text().catch(() => ""));
     return false;
   }
@@ -252,9 +261,10 @@ async function mailRye(mail: Mail): Promise<boolean> {
  * The email about one message. It holds no key to the inbox (see inboxKey.ts): the button opens the inbox on a
  * device that is already signed in, and a new device asks for its own link there. Exported for its test.
  */
-export function questMail(msg: StoredMessage, attached: boolean): Mail {
+export function questMail(msg: StoredMessage, attached: boolean, held = 0): Mail {
   const listen = `${SITE}/inbox#${encodeURIComponent(msg.id)}`;
   const totalSecs = msg.clips.reduce((a, c) => a + c.seconds, 0);
+  const alsoHeld = held ? `${held === 1 ? "One message is" : `${held} messages are`} held at the end of the inbox because ${held === 1 ? "it looks" : "they look"} like a robot's. Held messages are kept for ${HELD_DAYS} days.` : "";
 
   const blocks = msg.answers
     .map((a, i) => {
@@ -282,7 +292,7 @@ export function questMail(msg: StoredMessage, attached: boolean): Mail {
     </p>
     <p style="margin:0 0 22px"><a href="${listen}" style="display:inline-block;background:#3e5c33;color:#fbf6ea;text-decoration:none;font:700 15px Arial,sans-serif;padding:12px 20px;border-radius:999px">Listen in your inbox</a></p>
     ${blocks}
-    <p style="margin:18px 0 0;font:12px/1.5 Arial,sans-serif;color:#777">Reply to this email to answer ${esc(msg.name)} directly. On a new device the inbox asks you to sign in first.</p>
+    <p style="margin:18px 0 0;font:12px/1.5 Arial,sans-serif;color:#777">Reply to this email to answer ${esc(msg.name)} directly. On a new device the inbox asks you to sign in first.${alsoHeld ? `<br>${alsoHeld}` : ""}</p>
   </div>`;
 
   const text = [
@@ -296,6 +306,7 @@ export function questMail(msg: StoredMessage, attached: boolean): Mail {
       (a, i) =>
         `Quest ${i + 1}: ${a.prompt}\n${a.transcript ? `Transcript: ${a.transcript}\n` : ""}${a.text ? `Typed: ${a.text}\n` : ""}`,
     ),
+    alsoHeld || null,
   ]
     .filter((x) => x !== null)
     .join("\n");
@@ -305,13 +316,14 @@ export function questMail(msg: StoredMessage, attached: boolean): Mail {
     html,
     text,
     replyTo: msg.email,
+    once: `${msg.id}-${attached ? "with" : "without"}-recordings`,
   };
 }
 
 /** The email with a sign-in link. Exported for its test. */
 export function signInMail(key: string): Mail {
   const link = `${SITE}/inbox#key=${encodeURIComponent(key)}`;
-  const note = `It works once, for ${LINK_MINUTES} minutes. If you didn't ask for it, leave it be: nobody else has it.`;
+  const note = "It works once, within a day. If you didn't ask for it, leave it be: nobody else has it.";
   return {
     subject: "Your sign-in link for the voice inbox",
     text: `Open your voice inbox: ${link}\n\n${note}`,
@@ -322,28 +334,42 @@ export function signInMail(key: string): Mail {
 /** Tell Rye about a message, with its recordings when they are small enough, and once more without them if that fails. */
 async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; base64: string }>): Promise<{ sent: boolean; withAudio: boolean }> {
   const bytes = msg.clips.reduce((n, c) => n + c.bytes, 0);
+  const held = await heldCount();
   if (audio.length && bytes <= MAX_ATTACHED_BYTES) {
-    const sent = await mailRye({ ...questMail(msg, true), attachments: audio }).catch((e) => {
+    const sent = await mailRye({ ...questMail(msg, true, held), attachments: audio }).catch((e) => {
       console.warn("[Quest] email with the recordings failed, trying without:", e);
       return false;
     });
     if (sent) return { sent, withAudio: true };
   }
-  return { sent: await mailRye(questMail(msg, false)), withAudio: !audio.length };
+  return { sent: await mailRye(questMail(msg, false, held)), withAudio: !audio.length };
+}
+
+/** how many messages wait in the held folder; none when the bucket won't say */
+async function heldCount(): Promise<number> {
+  if (!bucket()) return 0;
+  return (await keysUnder("held/").catch(() => [])).filter((k) => k.endsWith("/meta.json")).length;
 }
 
 const RESEND_DAYS = 7;
 /** Every hour: send the email of any message of the last week that hasn't had one, and clear what was held for more than thirty days. */
-async function tidyInbox() {
+export async function tidyInbox() {
   if (!bucket()) return;
   for (let d = 0; d < RESEND_DAYS && ENV.resendApiKey; d++) {
     const day = new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
     for (const key of await keysUnder(`inbox/${day}-`)) {
       if (!key.endsWith("/meta.json")) continue;
-      const msg = JSON.parse(await getText(key)) as StoredMessage;
-      // one just written may still be on its way through the first try
-      if (msg.emailed || msg.heard || Date.now() - Date.parse(msg.createdAt) < 10 * 60_000) continue;
-      if (await mailRye(questMail(msg, false))) await put(key, JSON.stringify({ ...msg, emailed: true }, null, 2), "application/json");
+      // one message that can't be read or sent never holds up the others
+      try {
+        const msg = JSON.parse(await getText(key)) as StoredMessage;
+        // one just written may still be on its way through the first try
+        if (msg.emailed || msg.heard || Date.now() - Date.parse(msg.createdAt) < 10 * 60_000) continue;
+        if (!(await mailRye(questMail(msg, false)))) continue;
+        // read again: it may have been marked as heard meanwhile
+        await put(key, JSON.stringify({ ...(JSON.parse(await getText(key)) as StoredMessage), emailed: true }, null, 2), "application/json");
+      } catch (e) {
+        console.warn(`[Inbox] ${key} skipped this hour:`, e);
+      }
     }
   }
   for (const key of await keysUnder("held/")) if (heldTooLong(key)) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
@@ -449,6 +475,7 @@ export function registerVoiceQuestRoutes(app: Express) {
           console.error("[Quest] message not stored:", e);
         });
       if (held) {
+        if (!stored) throw new Error("a held message could not be stored");
         res.json(quietDropBody()); // kept apart: no email, no messaging links, and Rye finds it at the end of the inbox
         return;
       }
@@ -491,7 +518,8 @@ export function registerVoiceQuestRoutes(app: Express) {
     res.set("Cache-Control", "no-store").json({ ok: true });
     // only the inbox page itself may ask: another site's page can't have a visitor's browser press the button
     const from = req.headers["sec-fetch-site"];
-    if ((from && from !== "same-origin") || !maySend(req.ip || "?")) return;
+    if (from && from !== "same-origin") return;
+    if (!maySend(req.ip || "?")) return void console.warn("[Inbox] a sign-in link was asked for again: enough have gone out, and the last ones still work");
     try {
       await mailRye(signInMail(await makeSignInKey()));
     } catch (e) {

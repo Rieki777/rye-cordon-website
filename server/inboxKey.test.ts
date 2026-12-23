@@ -1,6 +1,6 @@
 /*
  * The keys to Rye's inbox: only a sign-in link opens it on a device, once and
- * for fifteen minutes, and keys of an earlier version open nothing.
+ * within a day, and keys of an earlier version open nothing.
  */
 
 import express from "express";
@@ -43,6 +43,13 @@ describe("the email about a message", () => {
     expect(questMail(msg, false).html).toContain("Voice note waiting in your inbox (0:42)");
     expect(questMail(msg, true).html).toContain("Marisol &lt;b&gt;");
     expect(questMail(msg, true).html).not.toContain("<b>:");
+  });
+  it("mentions messages that are held, so none waits unseen, and has one name however often it is sent", () => {
+    for (const part of [questMail(msg, true, 2).html, questMail(msg, true, 2).text]) expect(part).toContain("2 messages are held at the end of the inbox");
+    expect(questMail(msg, true, 1).text).toContain("One message is held");
+    expect(questMail(msg, true).text).not.toContain("held");
+    expect(questMail(msg, true).once).not.toBe(questMail(msg, false).once);
+    expect(questMail(msg, false, 3).once).toBe(questMail(msg, false).once);
   });
 });
 

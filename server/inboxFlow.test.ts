@@ -11,7 +11,7 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENV } from "./_core/env";
 import { makeInboxToken } from "./inboxKey";
-import { heldTooLong, registerVoiceQuestRoutes } from "./voiceQuest";
+import { heldTooLong, registerVoiceQuestRoutes, tidyInbox } from "./voiceQuest";
 
 /** just enough of S3 for this: put, get (with a range), list by prefix, delete */
 const files = new Map<string, { body: Buffer; type: string }>();
@@ -155,6 +155,32 @@ describe("a message to Rye", () => {
     const sent = await send(words());
     expect(sent.status).toBe(500);
     expect(sent.body).toEqual({ error: expect.stringContaining("couldn't save your message") });
+  });
+
+  it("says so when a held message could not be saved either", async () => {
+    down = true;
+    expect((await send(words({ openMs: 900 }))).status).toBe(500);
+  });
+
+  it("sends a failed email within the hour, once, past one that can't be read, and clears what was held too long", async () => {
+    mailWorks = false;
+    const sent = await send(words());
+    expect(sent.status).toBe(200); // the bucket has it
+    const key = `inbox/${sent.body.id}/meta.json`;
+    const meta = JSON.parse(files.get(key)!.body.toString());
+    const day = new Date().toISOString().slice(0, 10);
+    files.set(key, { type: "application/json", body: Buffer.from(JSON.stringify({ ...meta, createdAt: new Date(Date.now() - 3_600_000).toISOString() })) });
+    files.set(`inbox/${day}-0broken/meta.json`, { type: "application/json", body: Buffer.from("{ not json") });
+    files.set("held/2020-01-01-old/meta.json", { type: "application/json", body: Buffer.from("{}") });
+    files.set(`held/${day}-new/meta.json`, { type: "application/json", body: Buffer.from("{}") });
+    mailWorks = true;
+    await tidyInbox();
+    expect(mails).toHaveLength(1);
+    expect(JSON.parse(files.get(key)!.body.toString()).emailed).toBe(true);
+    expect(files.has("held/2020-01-01-old/meta.json")).toBe(false);
+    expect(files.has(`held/${day}-new/meta.json`)).toBe(true);
+    await tidyInbox();
+    expect(mails).toHaveLength(1);
   });
 
   it("clears a held message after thirty days, and never touches the inbox", () => {

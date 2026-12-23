@@ -45,7 +45,13 @@ export default function Inbox() {
     meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
     void open();
-    return () => meta.remove();
+    // a sign-in link opened in this same tab only changes what is after the "#"
+    const onHash = () => window.location.hash.startsWith("#key=") && void open();
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      meta.remove();
+      window.removeEventListener("hashchange", onHash);
+    };
   }, []);
 
   /** Hand in the key a sign-in link carries after its "#", if there is one, then read the messages. */
@@ -121,7 +127,7 @@ export default function Inbox() {
                 <p className="text-lg">This inbox is locked.</p>
                 <p className="mpe-soft mt-1 leading-relaxed" role="status">
                   {link === "sent"
-                    ? "If this is your inbox, a sign-in link is on its way to your email. It works once, for fifteen minutes."
+                    ? "If this is your inbox, a sign-in link is on its way to your email. It works once, within a day."
                     : link === "old"
                       ? "That link has run out, or it was used before. Send yourself a new one."
                       : link === "failed"
