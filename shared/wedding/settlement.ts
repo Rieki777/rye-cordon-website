@@ -20,7 +20,7 @@
  * what each reader receives. The server is server/wedding/settlement.ts.
  */
 
-import { z } from "zod";
+import { z } from "./zod";
 import { cleanText } from "./commons";
 import type { Thumb } from "./commons";
 import type { Gathering } from "./types";

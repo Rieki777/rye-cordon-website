@@ -23,7 +23,7 @@
  * here.
  */
 
-import { z } from "zod";
+import { z } from "../zod";
 import { CONDITIONS } from "../copy";
 import { PANELS, WORDS_PANEL } from "../canon";
 import { who } from "../terms";
