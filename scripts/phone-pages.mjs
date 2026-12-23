@@ -4,7 +4,7 @@
  *   - the site bar and the opened menu: opaque, so no page text shows through them
  *   - tap targets: every button, field and standalone link at least 44 px tall
  *     (a link inside a sentence is left to read as part of the sentence)
- *   - /work-with-me: no text under 12 px
+ *   - /work-with-me: no text under 12 px, and each price tag's number on one line
  *   - every blog post: heading levels that never skip (an h1 straight to an h3)
  *   - /journey: no failed requests and no console errors
  *   - /speaking and /work-with-me, scrolled through so every section has risen in: axe's colour contrast
@@ -188,6 +188,11 @@ for (const route of TAP_ROUTES) {
     return [...out];
   });
   for (const t of tiny) fail(`/work-with-me text under 12 px: ${t}`);
+  // tidy at 360: a price tag's number stays on one line
+  const broken = await page.evaluate(() =>
+    [...document.querySelectorAll(".ww-tag-price")].filter((e) => e.getBoundingClientRect().height > parseFloat(getComputedStyle(e).fontSize) * 1.5).map((e) => e.textContent.trim()),
+  );
+  for (const b of broken) fail(`/work-with-me price "${b}" breaks across lines`);
   await shot(page, "work-with-me-plates");
   await ctx.close();
 }

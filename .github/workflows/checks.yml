@@ -37,6 +37,10 @@ jobs:
       - name: Accessibility
         timeout-minutes: 13
         run: node scripts/a11y.mjs http://localhost:3000
+      - name: The public pages on a small phone (hint chip, site bar and menu, 44px tap targets, type size, blog headings, failed requests, contrast)
+        # about 4 minutes on a busy laptop; it only reads, so the server needs no fresh start after it
+        timeout-minutes: 8
+        run: node scripts/phone-pages.mjs http://localhost:3000
       # The server lets one address make 5 new designs an hour, so the two end to end
       # scripts each get a fresh server start (the wedding one makes 5, the other 4).
       # the access scan makes a design of its own, and a server lets one address begin five an hour: a fresh server for the next script

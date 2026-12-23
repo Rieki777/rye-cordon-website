@@ -91,7 +91,8 @@
   border-radius: 6px 18px 18px 6px; box-shadow: 6px 8px 0 rgba(201, 184, 143, 0.95); transform: rotate(-3deg); }
 .ww-tag-hole { position: absolute; left: 16px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; background: #efe4cc; border: 1.5px solid #24261d; }
 .ww-tag-hole::before { content: ""; position: absolute; right: 5px; top: 4px; width: 46px; height: 1.5px; background: #7a5230; transform-origin: right center; transform: rotate(-24deg); }
-.ww-tag-price { font: 500 2.9rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #2f5236; }
+/* the price never breaks inside its number (a phone used to show "US$21,00" then "0+") */
+.ww-tag-price { font: 500 clamp(2.1rem, 10vw, 2.9rem)/1 'Newsreader', serif; letter-spacing: -0.02em; color: #2f5236; white-space: nowrap; overflow-wrap: normal; }
 .ww-tag-line { margin-top: 6px; font: 500 0.75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #5a4426; }
 .ww-tag-guide { transform: rotate(2.5deg); }
 .ww-tag-guide .ww-tag-price { color: #44702f; }
