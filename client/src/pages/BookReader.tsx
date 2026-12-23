@@ -119,6 +119,7 @@ function BookText({ text }: { text: string }) {
           parts.push(
             <a key={m.index} href={m[2]} target="_blank" rel="noopener noreferrer">
               {m[1]}
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>,
           );
           last = m.index + m[0].length;
@@ -277,7 +278,7 @@ function Goodnight({ slug }: { slug: string }) {
   const doors = [
     { href: "/games", name: "See the games in play", note: "the villages and ships I'm playing" },
     { href: "/roles", name: "Explore open roles", note: "a seat at the table" },
-    { href: "/work-with-me", name: "Design your village's Game with me", note: "how we'd work together" },
+    { href: "/work-with-me#village", name: "Design your village's Game with me", note: "how we'd work together" },
     slug === "neighborgood"
       ? { href: "/book/neighborgood-illustrated", name: "Read it aloud to a child", note: `${aloud ? readingMinutes(aloud) : 8} minutes, the same day told simply` }
       : { href: "/book/neighborgood", name: "Read the complete edition", note: `the same day, all ${whole ? readingMinutes(whole) : 57} minutes of it` },

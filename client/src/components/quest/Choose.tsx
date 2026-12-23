@@ -64,6 +64,7 @@ function Card({ c, voice }: { c: Character; voice?: ReturnType<typeof useVoices>
                   <a href={l.href} target="_blank" rel="noopener noreferrer" className="mpe-link">
                     {l.label}
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 ) : (
                   <Link href={l.href} className="mpe-link">
@@ -114,7 +115,7 @@ export default function Choose() {
       <section className="ct-deck" aria-labelledby="ct-deck-title">
         <div className="ct-deck-head">
           <h2 id="ct-deck-title" className="mpe-display">
-            Choose the character you want <em>me</em> to be.
+            Choose the character you want <span className="mpe-gold-text">me to be.</span>
           </h2>
         </div>
         <ul className="ct-chars">

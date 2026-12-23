@@ -87,7 +87,7 @@ export const games: Game[] = [
       "Quests, visible gratitude, proposals and votes, a living map of the land, and a clear record of who holds which power and how to hand it back. Amora runs on it today, and the ReGen Ship's crew is setting up its own village on it. It's AGPL licensed, so any village can run its own.",
     statusLabel: "Open source",
     where: "Self-hosted, anywhere",
-    accent: "#7a5312",
+    accent: "#7a5230",
     image: "/images/games/village-os-living-map.webp",
     imageSm: "/images/games/village-os-living-map-sm.webp",
     imageAlt: "The Living Map of Amora in Village OS: the village's districts drawn over satellite imagery of the land in Dominicalito, with Maia the village guide",

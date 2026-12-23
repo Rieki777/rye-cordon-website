@@ -44,6 +44,10 @@ for (const file of files) {
   for (const [p] of text.matchAll(/\/storage\/multiplayer\/[\w./%-]+\.\w{3,4}/g)) add(ours, p, file);
 }
 
+// the PDFs' addresses are built from their stored letters: every one of them is in this table
+const NAMES = path.join(root, "server/storage.ts");
+for (const m of readFileSync(NAMES, "utf8").matchAll(/^ {2}(\w{16}): "/gm)) add(ours, `/storage/multiplayer/legacy/${m[1]}.pdf`, NAMES);
+
 const get = (url, init = {}) => fetch(url, { redirect: "follow", ...init, headers: { ...UA, ...init.headers }, signal: AbortSignal.timeout(25_000) });
 const FOR_SALE = /domain (?:name )?(?:is|may be) (?:for sale|available)|buy this domain|this domain is parked|hugedomains|sedoparking|afternic\.com|dan\.com\/buy/i;
 const bad = [];

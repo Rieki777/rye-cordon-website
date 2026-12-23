@@ -27,7 +27,7 @@ const MAP: Array<{ title: string; links: Array<{ href: string; label: string }> 
       { href: "/journey", label: "Story" },
       { href: "/blog", label: "Writings" },
       { href: "/reel", label: "Media" },
-      { href: "/book", label: "The free book" },
+      { href: "/book", label: "The Book" },
       { href: "/resources", label: "Toolkit" },
       { href: "/anastasia", label: "Anastasia" },
     ],
@@ -182,9 +182,11 @@ export default function Footer({ quiet = false, again }: { quiet?: boolean; agai
 
         <div className="ft-base">
           <p>
-            &copy; {new Date().getFullYear()} Rye (Rieki) Cordon. Crafted with love for the Regenerative Renaissance.
+            &copy; {new Date().getFullYear()} Rye (Rieki) Cordon. Crafted with love for the ReGenerative Renaissance.
           </p>
-          <p className="ft-motto">Lead with Heart. Manage with Mind. Know with Gut.</p>
+          <p className="ft-motto">
+            <span>Lead with Heart.</span> <span>Manage with Mind.</span> <span>Know with Gut.</span>
+          </p>
         </div>
       </div>
     </footer>

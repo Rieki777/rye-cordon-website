@@ -38,7 +38,7 @@ function Ext({ href, children }: { href: string; children: ReactNode }) {
 
 function Hero() {
   return (
-    <header className="ex-card fj-ruled ww-hero">
+    <header className="ex-card ww-hero">
       <div className="ww-hero-top">
         <figure className="ww-me">
           <span className="ww-me-frame">

@@ -76,7 +76,7 @@
   .ww-me { margin: 0 .5rem 0 8.5rem; }
   .ww-me-hi { position: absolute; right: calc(100% + 12px); top: 13%; margin: 0; font-size: 1.65rem; text-align: right; white-space: nowrap; transform: rotate(-7deg); }
   .ww-me figcaption { display: block; margin-top: 1.05rem; font: 500 1.25rem/1.15 'Newsreader', serif; letter-spacing: -.01em; }
-  .ww-me figcaption span { display: block; margin-top: .3rem; font: 500 .75rem/1.35 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .04em; text-transform: uppercase; color: #4b6b3a; }
+  .ww-me figcaption span { display: block; margin-top: .3rem; font: 500 .75rem/1.35 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #3d5f2c; }
 }
 
 /* the cast: a list on a phone, five round portraits in a row from a tablet up */
@@ -422,7 +422,7 @@ details[open] > summary > .ww-plus { transform: rotate(45deg); background: #e8b0
   @page { margin: 12mm 16mm; }
   html:has(.ww), html:has(.ww) body { background: #fff !important; }
   .ww .ex-index, .ww .ex-trail, .ww .ex-pin, .ww .lg-clearing, .ww-start-pin, .ww-end-pin, .ww-cast, .ww-me, .ww-seed, .ww-seed-note, .ww-slide, .ww-stamp, .ww-plate-chip, .ww-course, .ww-choose, .ww-foot,
-  .ww .jr-actions, .ww .mpe-btn, .ww .jr-polaroid, .ww-tag-hole, .ww-plus, .ww-meas-hand, .ww .fj-ruled::before { display: none !important; }
+  .ww .jr-actions, .ww .mpe-btn, .ww .jr-polaroid, .ww-tag-hole, .ww-plus, .ww-meas-hand { display: none !important; }
   .ww, .ww * { animation: none !important; transition: none !important; }
   .ww :is(h1, h2, h3, h4, p, li, dt, dd, b, em, span, a, summary) { color: #1b1c16 !important; text-shadow: none !important; }
   .ww .ww-stop, .ww-hero { opacity: 1 !important; margin: 0 0 7mm !important; padding: 0 !important; }

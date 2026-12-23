@@ -37,10 +37,13 @@ const MENU = [
 const PART: Array<[RegExp, string]> = [
   [/^\/(?:space|w|games\/wedding)(?:\/|$)/, "/space"],
   [/^\/speaking\//, "/speaking"],
-  [/^\/(?:sources|anastasia)$/, "/journey"],
+  [/^\/anastasia$/, "/journey"],
   [/^\/blog(?:\/|$)/, "/reel"],
   [/^\/book\//, "/book"],
 ];
+/** back up to the sky: a glide, or a cut for someone who asked for less motion */
+const climb = () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+
 /** "page" on the page itself, "true" on a page that belongs to it. The menu lists Writings, so there a piece belongs to them. */
 function current(href: string, location: string, inMenu = false) {
   if (href === location) return "page" as const;
@@ -97,8 +100,12 @@ export default function Layout({ children }: { children: ReactNode }) {
     }
     if (isAppRoute(location)) return;
     document.getElementById("main-content")?.focus({ preventScroll: true });
-    // a writing sets its own title a moment after it opens
-    const t = window.setTimeout(() => setSaid(document.title.replace(/\s*\|\s*multiplayer\.earth$/, "")), 400);
+    // a writing sets its own title once its code has arrived, so on a slow line the name waits for the page
+    let t = 0;
+    const say = (after: number) => {
+      t = window.setTimeout(() => (document.querySelector(".page-wait") ? say(250) : setSaid(document.title.replace(/\s*\|\s*multiplayer\.earth$/, ""))), after);
+    };
+    say(400);
     return () => window.clearTimeout(t);
   }, [location]);
 
@@ -108,7 +115,9 @@ export default function Layout({ children }: { children: ReactNode }) {
     // (a step of the contact letter lives in its query, so "Write to me" there does go back to its first page)
     if (href !== location || (href === "/contact" && window.location.search) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // a #section left in the address would send a reload back down to it
+    if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    climb();
   };
 
   useEffect(() => {
@@ -275,7 +284,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       {!isAppRoute(location) && (
         <button
           type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={climb}
           className={`to-top${up ? " is-up" : ""}`}
           aria-label="Back to top"
           aria-hidden={!up || undefined}

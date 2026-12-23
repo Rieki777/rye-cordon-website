@@ -304,7 +304,7 @@ export function Waypoint({
   const open = side === "right" ? "left" : side === "left" ? "right" : "center";
   const style: CSSProperties = { ["--ex-w" as string]: `${width / 16}rem` };
   return (
-    <article id={id} aria-label={label} className={`ex-card ex-stop ex-${side} scroll-mt-28 ${className}`} style={style}>
+    <article id={id} aria-label={label} className={`ex-card ex-stop ex-${side} scroll-mt-10 ${className}`} style={style}>
       <span className={`ex-pin ex-pin-${side}`} style={{ background: color }} data-pin={open} aria-hidden="true">
         {n}
       </span>

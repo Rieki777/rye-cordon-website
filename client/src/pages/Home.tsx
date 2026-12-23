@@ -36,7 +36,7 @@ const STOPS = [
   { id: "ship", n: "II", name: "The ReGen Ship", note: gameById("ship").statusLabel, color: "#2c6464" },
   { id: "play", n: "III", name: "Rest stop", note: "Before and after", color: "#7a5230" },
   { id: "regencivics", n: "IV", name: "ReGen Civics", note: gameById("regencivics").statusLabel, color: "#4b6b3a" },
-  { id: "village-os", n: "V", name: "Village OS", note: gameById("village-os").statusLabel, color: "#7a5312" },
+  { id: "village-os", n: "V", name: "Village OS", note: gameById("village-os").statusLabel, color: "#7a5230" },
   { id: "your-path", n: "VI", name: "Work with me", note: "Five versions of me", color: "#24261d" },
 ];
 
@@ -457,8 +457,8 @@ function BoardStop() {
 function EngineStop() {
   const g = gameById("village-os");
   return (
-    <Waypoint id="village-os" n="V" color="#7a5312" side="right" width={700} label="Waypoint five: Village OS">
-      <StopHead title="Village OS" color="#7a5312" line="The engine underneath. Power you can always hand back." status={<Status>{g.statusLabel}</Status>}>
+    <Waypoint id="village-os" n="V" color="#7a5230" side="right" width={700} label="Waypoint five: Village OS">
+      <StopHead title="Village OS" color="#7a5230" line="The engine underneath. Power you can always hand back." status={<Status>{g.statusLabel}</Status>}>
         <Coord>Free and open source · runs anywhere</Coord>
       </StopHead>
       {/* the middle of the living map, near enough to read on a phone */}

@@ -315,7 +315,7 @@ function Actions({ item, onShare, onLeave }: Pick<CardProps, "item" | "onShare" 
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
       ) : (
-        <a href={item.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold" aria-label={`${verb}: ${item.title}`}>
+        <a href={item.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold" aria-label={`${verb}: ${item.title}, opens in a new tab`}>
           {verb}
           <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
         </a>
@@ -711,7 +711,9 @@ export default function Reel() {
                 </button>
               ))}
             </div>
-            <i className="reel-way" aria-hidden="true" style={{ transform: `scaleX(${Math.min(1, (active + 1) / Math.max(1, list.length))})` }} />
+            <span className="reel-way" aria-hidden="true">
+              <i style={{ transform: `scaleX(${Math.min(1, (active + 1) / Math.max(1, list.length))})` }} />
+            </span>
             <div className="reel-next reel-wide">
               <div className="reel-next-head">
                 <h2>{next.length ? "Up next" : "The last card"}</h2>
@@ -812,6 +814,7 @@ export default function Reel() {
                   <a href="https://www.youtube.com/@SEEDSRegenerativeEconomies" target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
                     The YouTube channel
                     <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                    <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 </p>
               </div>

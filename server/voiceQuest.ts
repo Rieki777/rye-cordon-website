@@ -41,7 +41,7 @@ export const QUEST_PATHS = {
   stage: { label: "The Storyteller: bring Rye to your stage", inquiryType: "speaking" },
   village: { label: "The Village Game Designer: design your village's infinite game", inquiryType: "village-consulting" },
   seeker: { label: "The Guide: a full life reset", inquiryType: "one-on-one-coaching" },
-  crew: { label: "The Crewmate: join Amora or the ReGen Ship", inquiryType: "other" },
+  crew: { label: "The Crewmate: join Rye's crew", inquiryType: "other" },
   wildcard: { label: "The Wildcard: something else", inquiryType: "other" },
 } as const;
 
@@ -132,6 +132,8 @@ export function s3() {
     _s3 = new S3Client({
       region: process.env.AWS_REGION ?? "auto",
       endpoint: process.env.AWS_ENDPOINT_URL,
+      // a bucket that takes a request and never answers is given up on (this counts to its first word, with time for a long recording to go up)
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 90_000, throwOnRequestTimeout: true },
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",

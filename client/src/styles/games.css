@@ -44,7 +44,7 @@
 /* on a phone the words and the button come first, then the board under them */
 @media (max-width: 959px) { .gm-head .jr-head-art { order: 0; } }
 @media (max-width: 639px) {
-  .gm-head { padding: 1.7rem 1.1rem 1.15rem; }
+  .gm-head { padding: 1.7rem 1.25rem 1.25rem; }
   .gm-head.has-art { gap: 1.2rem; }
   .gm-head .jr-eyebrow { margin-bottom: .5rem; }
   .gm-head .jr-h1 { font-size: min(2.55rem, 10.4vw); }
@@ -235,7 +235,7 @@
 @media (min-width: 860px) { .gm-log li { grid-template-columns: 5.5rem minmax(0, 1fr) minmax(0, 1.45fr); column-gap: 1.75rem; padding: 1.15rem 0; } .gm-year { font-size: 1.75rem; } .gm-log li > p { grid-column: 3; margin: 0; } }
 
 /* ---------- your move: dusk over the table ---------- */
-.gm-end { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 2.4rem; padding: clamp(2.4rem, 6vw, 4rem) clamp(1.25rem, 6vw, 4rem) 2.4rem; border: 1.5px solid #24261d; border-radius: 12px; color: #f8f2e3; background: radial-gradient(120% 90% at 50% 0%, #3a6342 0%, #2f5236 55%, #24402a 100%); box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.gm-end { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 2.4rem; padding: clamp(2.4rem, 6vw, 4rem) clamp(1.25rem, 6vw, 4rem) 2.4rem; border: 1.5px solid #24261d; border-radius: 10px; color: #f8f2e3; background: radial-gradient(120% 90% at 50% 0%, #3a6342 0%, #2f5236 55%, #24402a 100%); box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
 .gm-end .jr-eyebrow, .gm-end em { color: #f0bf66; }
 .gm-end .jr-h2 { max-width: 14em; font-size: clamp(2.3rem, 6vw, 4rem); color: inherit; }
 .gm-end h2 + p { max-width: 38rem; margin: 1.1rem 0 0; font-size: 1.125rem; line-height: 1.6; color: rgba(248, 242, 227, .92); text-wrap: pretty; }
@@ -323,7 +323,7 @@
 .kw-stage.is-wide .kw-book { width: 258px; }
 
 .kw-side { min-width: 0; }
-.kw-modes { scroll-margin-top: -.9rem; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1.5px solid #24261d; border-radius: 8px; background: #fffdf6; }
+.kw-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1.5px solid #24261d; border-radius: 8px; background: #fffdf6; }
 .kw-modes button { min-height: 46px; padding: .4rem .5rem; border-radius: 5px; color: #24261d; font: 500 1rem/1.15 'Work Sans', system-ui, sans-serif; text-wrap: balance; cursor: pointer; transition: background-color .2s, color .2s; }
 .kw-modes button[aria-pressed="true"] { background: #24261d; color: #f8f2e3; }
 @media (hover: hover) { .kw-modes button[aria-pressed="false"]:hover { background: #e7efd9; } }
@@ -332,7 +332,10 @@
 .kw-modes .is-next { background: #f7dfa6; }
 .kw-story { display: grid; align-content: center; min-height: 7.6rem; margin: .9rem 0 1rem; font: 400 1.22rem/1.42 'Newsreader', serif; color: #24261d; text-wrap: pretty; }
 .kw-acts { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.3rem; }
-.kw-go .mpe-btn { min-width: min(17.2rem, 100%); }
+/* the button I leave by. Once I've gone, the next step is put down beside it, in my hand: the row keeps its height, so nothing under it moves */
+.kw-go { display: flex; gap: .7rem; min-height: 54px; }
+.kw-go .mpe-btn { flex: 0 1 17.2rem; }
+.kw-go:has(.kw-next) .mpe-btn { flex: none; padding-inline: .95rem; text-wrap: balance; }
 .kw-small { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; color: #24261d; font: 500 1rem/1.2 'Work Sans', system-ui, sans-serif; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .4); text-underline-offset: 5px; cursor: pointer; }
 .kw-small svg { width: 1.05rem; height: 1.05rem; color: #7a5230; }
 @media (hover: hover) { .kw-small:hover { text-decoration-color: currentColor; } }
@@ -345,14 +348,14 @@
 .kw-pips { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .kw-pips i { height: 8px; border: 1.5px dashed rgba(36, 38, 29, .45); border-radius: 3px; }
 .kw-pips i.is-on { border: 1.5px solid #24261d; background: #6b9a4a; }
-.kw-next { min-height: 46px; margin-top: .5rem; padding: .3rem .95rem .4rem; border: 1.5px solid #24261d; border-radius: 6px; background: #f7dfa6; color: #24261d; font: 600 1.45rem/1.1 'Caveat', cursive; box-shadow: 3px 4px 0 #c9b88f; cursor: pointer; transition: transform .18s, box-shadow .18s; }
+.kw-next { display: grid; place-items: center; flex: 0 1 auto; min-width: 0; padding: .1rem .85rem .25rem; border: 1.5px solid #24261d; border-radius: 6px; background: #f7dfa6; color: #24261d; font: 600 1.35rem/1 'Caveat', cursive; text-align: center; text-decoration: none; text-wrap: balance; box-shadow: 3px 4px 0 #c9b88f; cursor: pointer; transition: transform .18s, box-shadow .18s; }
 @media (hover: hover) { .kw-next:hover { transform: translate(-1px, -2px); box-shadow: 4px 6px 0 #c9b88f; } }
 .kw-next:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 #c9b88f; }
 .kw-doing { margin: 0; font: 500 .9rem/1.3 'Work Sans', system-ui, sans-serif; color: #4a4a3c; }
-@media (max-width: 479px) { .kw-go .mpe-btn { width: 100%; } .kw-acts { justify-content: space-between; } }
+@media (max-width: 479px) { .kw-go .mpe-btn { flex: 1; } .kw-go:has(.kw-next) .mpe-btn { max-width: 46%; } .kw-next { flex: 1; padding-inline: .5rem; } .kw-acts { justify-content: space-between; } }
 @media (min-width: 640px) { .kw-board { margin-inline: 0; } }
-/* on a phone you choose how to play before you see the board */
-@media (max-width: 959px) { .kw-side { display: contents; } .kw-modes { order: -1; } .kw-story { align-content: start; min-height: 7rem; margin: 0; } .kw { gap: 1rem; } .kw-ends { margin-top: .2rem; } }
+/* on a phone you choose how to play before you see the board, and the Tab key goes that way too where the browser knows how */
+@media (max-width: 959px) { .kw { reading-flow: grid-order; } .kw-side { display: contents; } .kw-modes { order: -1; } .kw-story { align-content: start; min-height: 7rem; margin: 0; } .kw { gap: 1rem; } .kw-ends { margin-top: .2rem; } }
 @media (min-width: 960px) { .kw { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
   /* beside the board there is room to read what happened first, then press */
   .kw-side { display: flex; flex-direction: column; } .kw-story { order: 1; } .kw-go { order: 2; margin-bottom: .3rem; } .kw-acts { order: 3; } .kw-ends { order: 4; }
@@ -363,6 +366,12 @@
   /* the pieces are set down on the board, one after another */
   .gm-board .gm-space .gm-piece { animation: gm-drop .55s cubic-bezier(.3, 1.5, .5, 1) backwards; animation-delay: calc(.25s + var(--i) * 90ms); }
   @keyframes gm-drop { from { opacity: 0; transform: translateY(-46px) rotate(9deg); } 45% { opacity: 1; } }
+  /* first you see what became of the village, then the next step is put down. A second tap meant for the button can't land on it */
+  .kw-next { animation: kw-put .4s cubic-bezier(.3, 1.5, .5, 1) .6s backwards; }
+  @keyframes kw-put { from { opacity: 0; pointer-events: none; transform: translateY(-12px) rotate(-3deg); } }
+  /* what was left is counted out, one by one */
+  .kw-pips .is-on { transform-origin: left; animation: kw-count .28s ease calc(.35s + var(--i) * 90ms) backwards; }
+  @keyframes kw-count { from { transform: scaleX(0); } }
   @supports (animation-timeline: view()) {
     .gm-stand .gm-piece, .is-yours .gm-piece { animation: gm-set linear both; animation-timeline: view(); animation-range: entry 0% entry 190%; }
     @keyframes gm-set { 0% { transform: translateY(var(--drop, -22px)) rotate(8deg); } 78% { transform: translateY(0) rotate(0); } 88% { transform: translateY(-5px) rotate(-3deg); } 100% { transform: none; } }

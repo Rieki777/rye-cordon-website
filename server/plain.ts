@@ -38,7 +38,7 @@ const NAV: Array<[string, string]> = [
   ["/journey", "Story"],
   ["/reel", "Media"],
   ["/blog", "Writings"],
-  ["/book", "The free book"],
+  ["/book", "The Book"],
   ["/resources", "Toolkit"],
   ["/work-with-me", "Work with me"],
   ["/roles", "Open roles"],

@@ -32,7 +32,7 @@
 }
 .hm-ticks { display: none; }
 
-.hm-hello { padding: 1.15rem 1.15rem 1.9rem; }
+.hm-hello { padding: 1.15rem 1.25rem 1.9rem; }
 .hm-me { display: flex; align-items: center; gap: .85rem; margin: 0 0 .85rem; }
 .hm-me-frame { flex: none; display: block; width: 58px; height: 76px; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 29px 29px 6px 6px; background: #e9dcbf; box-shadow: 3px 4px 0 rgba(201, 184, 143, .95); }
 .hm-me-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
@@ -66,7 +66,7 @@
 .hm-start-here { position: absolute; left: 84px; bottom: -3.1rem; margin: 0; padding: .1rem .6rem .3rem; transform: rotate(-2deg); border-radius: 5px; background: rgba(248, 242, 227, .94); font: 600 1.35rem/1.1 'Caveat', cursive; color: #1f5757; }
 
 /* the six stops, as a small paper map */
-.hm-map { position: relative; z-index: 1; margin-top: 5.2rem; padding: 1rem 1.1rem .8rem; border: 1.5px solid var(--ink); border-radius: 8px; background: #fbf7ec; box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); }
+.hm-map { position: relative; z-index: 1; margin-top: 5.2rem; padding: 1rem 1.1rem .8rem; border: 1.5px solid var(--ink); border-radius: 10px; background: #f8f2e3; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
 .hm-map-t { margin: 0 0 .3rem; font: 600 1.4rem/1.1 'Caveat', cursive; color: #1f5757; }
 .hm-map ol { margin: 0; padding: 0; list-style: none; }
 .hm-map li + li { border-top: 1px dashed rgba(36, 38, 29, .24); }
@@ -109,6 +109,14 @@
   .hm-map ol { display: block; }
   .hm-map li:nth-child(2) { border-top: 1px dashed rgba(36, 38, 29, .24); }
   .hm-map a { min-height: 38px; }
+}
+/* a very large screen: the type grows there (styles/frame.css), so the portrait and the map of six stops grow with it */
+@media (min-width: 2200px) and (min-height: 1100px) {
+  .hm-top { grid-template-columns: minmax(0, 1fr) 198px; }
+  .hm-me-frame { width: 198px; height: 338px; border-radius: 99px 99px 9px 9px; }
+  .hm-hello { max-width: min(48.75rem, calc(100% - 394px - 2.5rem)); }
+  .hm-map { width: 394px; }
+  .hm-ticks { right: 197px; }
 }
 /* a phone on its side: the words and the way in first, with the sun peeking from the corner */
 @media (orientation: landscape) and (max-height: 500px) {

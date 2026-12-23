@@ -270,6 +270,7 @@ describe("the page without JavaScript", () => {
       expect(html).toContain(`"author":{"@type":"Person","name":"${b.by}"}`);
       expect(html).not.toContain('property="article:author"');
       expect(html).not.toContain("By Rye (Rieki) Cordon");
+      expect(feedXml()).toContain(`<dc:creator>${b.by}</dc:creator>`);
     }
     expect(served(`/blog/${blogPosts.find((b) => !b.by)!.slug}`)).toContain('property="article:author"');
   });

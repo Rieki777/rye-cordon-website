@@ -85,6 +85,8 @@ function load(): Promise<void> {
       state = waiting.reduce((s, [plants, first, land]) => addPlantings(s, plants, first, land), saved);
       waiting = [];
       loaded = true;
+      // what was planted while it couldn't be read is saved now, whether or not anyone plants again
+      if (dirty) scheduleSave();
     })
     .catch((e) => console.warn("[Trail] couldn't read the saved forest, trying again on the next visit:", e))
     .finally(() => {

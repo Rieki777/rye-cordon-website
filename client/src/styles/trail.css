@@ -103,7 +103,7 @@
 }
 .zep-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 28px 16px 16px; overflow-y: auto; background: rgba(30,26,44,.86); }
 html.film-open { overflow: hidden; }
-.zep-modal-box { position: relative; width: min(980px, 100%, calc((100dvh - 170px) * 16 / 9 + 28px)); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 12px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
+.zep-modal-box { position: relative; width: min(980px, 100%, calc((100dvh - 170px) * 16 / 9 + 28px)); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
 .zep-film { overflow: hidden; border-radius: 6px; background: #1c1a26 center / cover no-repeat; }
 .zep-film iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; opacity: 0; transition: opacity .3s; }
 .zep-film iframe.is-in { opacity: 1; }

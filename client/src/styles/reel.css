@@ -15,21 +15,22 @@
 .reel-wide { display: none; }
 .reel-h1 { margin: 0; font-size: 1.7rem; }
 .reel-filters { display: flex; gap: 2px; }
-.reel-filters button { min-width: 44px; height: 44px; padding: 0 .7rem; border: 0; border-radius: 6px; background: none; color: #24261d; font: 500 .75rem/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.reel-filters button { min-width: 44px; height: 44px; padding: 0 .8rem; border: 0; border-radius: 999px; background: none; color: #24261d; font: 500 .95rem/1 'Work Sans', system-ui, sans-serif; cursor: pointer; }
 .reel-filters button[aria-pressed="true"] { position: relative; isolation: isolate; color: #f8f2e3; }
-.reel-filters button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 6px 0; z-index: -1; border-radius: 6px; background: #2f5236; }
+.reel-filters button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border-radius: 999px; background: #2f5236; }
 .reel-filters button:active { transform: scale(.97); }
 /* how far through you are */
-.reel-way { position: absolute; left: 0; right: 0; bottom: -1.5px; height: 3px; background: #7a5230; transform-origin: left; transition: transform .3s ease; }
+.reel-way { position: absolute; left: 0; right: 0; bottom: -1.5px; height: 3px; }
+.reel-way i { display: block; height: 100%; background: #7a5230; transform-origin: left; transition: transform .3s ease; }
 
 /* the strip hangs from the site bar, so on a phone the bar is paper from the start */
 @media (max-width: 1023px), (max-height: 599px) { html:has(.reel-room) .bar { background-color: #f8f2e3; } html:has(.reel-room) .bar::before { opacity: 0; } }
 
 /* ---------- one screen ---------- */
-.reel-slide { position: relative; height: var(--h); padding: 14px 20px 22px 12px; display: grid; place-content: center; grid-template-columns: minmax(0, 100%); justify-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.reel-slide { position: relative; height: var(--h); padding: 14px 14px 22px; display: grid; place-content: center; grid-template-columns: minmax(0, 100%); justify-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
 .reel-slide:focus { outline: none; }
 .reel-slide:focus-visible > .reel-card { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
-.reel-card { position: relative; z-index: 1; width: 100%; max-height: calc(var(--h) - 36px); overflow: hidden; background: #f8f2e3; color: #24261d; border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 7px 9px 0 #c9b88f; }
+.reel-card { position: relative; z-index: 1; width: 100%; max-height: calc(var(--h) - 36px); overflow: hidden; background: #f8f2e3; color: #24261d; border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
 
 /* ---------- a film ---------- */
 .reel-card.is-film { --film: min(760px, 100%, calc((var(--h) - 36px - var(--words)) * 16 / 9)); width: var(--film); min-width: min(100%, 340px); display: flex; flex-direction: column; }
@@ -37,7 +38,7 @@
 .reel-screen :is(iframe, video) { display: block; width: 100%; height: 100%; border: 0; background: #14150f; object-fit: contain; }
 .reel-poster { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 .reel-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.reel-poster:focus-visible { outline: 3px solid #f6ce80; outline-offset: -7px; box-shadow: none; }
+.reel-poster:focus-visible { outline: 3px solid #f0bf66; outline-offset: -7px; box-shadow: none; }
 .reel-poster:focus-visible::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 4px #24261d; }
 .reel-play { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; display: grid; place-items: center; border: 1.5px solid #24261d; border-radius: 50%; background: #f8f2e3; color: #2f5236; box-shadow: 4px 5px 0 rgba(201, 184, 143, .95); transition: transform .18s ease, box-shadow .18s ease; }
 .reel-play svg { width: 26px; height: 26px; margin-left: 3px; }
@@ -64,7 +65,6 @@
 .reel-line { margin: .5rem 0 0; font-size: 1rem; line-height: 1.5; color: rgba(36, 38, 29, .8); text-wrap: pretty; }
 .reel-title.is-longer { font-size: 1.3rem; }
 .reel-ask { margin: .55rem 0 0; }
-.reel-ask .mpe-link { color: #1f5757; }
 .reel-actions { display: flex; gap: .65rem; margin-top: 1.05rem; padding-bottom: 5px; }
 .reel-actions .mpe-btn-gold { flex: 1 1 auto; }
 .reel-share { flex: none; width: 50px; padding: 0; }
@@ -169,26 +169,26 @@
 /* ---------- a wide screen: the screening room ---------- */
 @media (min-width: 1024px) and (min-height: 600px) {
   /* the panel and every card start on one line (--top) and share their edges, so nothing shifts as the feed moves */
-  .reel { --strip: 0px; --words: 190px; --top: max(18px, calc((var(--h) - 720px) / 2)); --col: max(780px, min(920px, calc((var(--h) - 36px - var(--words)) * 16 / 9))); }
-  .reel-room { display: grid; grid-template-columns: 296px minmax(0, calc(var(--col) + 18px)); justify-content: center; column-gap: 36px; padding: 0 28px; }
+  .reel { --strip: 0px; --words: 190px; --top: max(18px, calc((var(--h) - 720px) / 2)); --col: max(780px, min(880px, calc((var(--h) - 36px - var(--words)) * 16 / 9))); }
+  .reel-room { display: grid; grid-template-columns: 296px minmax(0, calc(var(--col) + 18px)); justify-content: center; column-gap: 36px; padding: 0 14px 0 28px; /* a slide keeps 14px of its own on the right, for its shadow */ }
   /* the site bar's light ends where the cards begin, so it never lies on a film */
   html:has(.reel-room) .bar::before { bottom: -18px; }
   .reel-wide { display: block; }
   .reel-top { height: var(--h); padding: var(--top) 8px 0 0; border: 0; background: none; }
-  .reel-panel { display: block; height: auto; max-height: calc(var(--h) - var(--top) - 18px); margin: 0; padding: 1.5rem 1.35rem 1rem; overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; background: #f8f2e3; box-shadow: 7px 9px 0 #c9b88f; transition: opacity .9s ease; }
+  .reel-panel { display: block; height: auto; max-height: calc(var(--h) - var(--top) - 18px); margin: 0; padding: 1.5rem 1.35rem 1rem; overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; background: #f8f2e3; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); transition: opacity .9s ease; }
   .reel-panel .jr-eyebrow { margin: 0 0 .7rem; }
   .reel-h1 { font-size: 3.1rem; }
   .reel-intro { margin: .85rem 0 0; font-size: 1rem; line-height: 1.55; color: rgba(36, 38, 29, .8); }
   .reel-count { margin: .7rem 0 0; }
   .reel-filters { gap: 6px; margin-top: .55rem; }
-  .reel-filters button { height: 40px; }
-  .reel-filters button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1.5px rgba(36, 38, 29, .45); }
+  .reel-filters button { padding: 0 .95rem; }
+  .reel-filters button[aria-pressed="false"] { background: #fffdf6; box-shadow: inset 0 0 0 1.5px #24261d; }
   .reel-filters button[aria-pressed="true"]::before { inset: 0; }
-  .reel-way { position: static; display: block; margin-top: 1.1rem; }
+  .reel-way { position: static; display: block; margin-top: 1.1rem; border-radius: 2px; background: rgba(36, 38, 29, .16); overflow: hidden; }
   .reel-slide { padding: var(--top) 14px 0 4px; place-content: start stretch; justify-items: start; }
   .reel-card { max-height: calc(var(--h) - var(--top) - 18px); }
   /* in a low window the words stay wider than the film, which then sits in the dark like a screen */
-  .reel-card.is-film { --film: min(920px, 100%, calc((var(--h) - 36px - var(--words)) * 16 / 9)); min-width: min(100%, 780px); }
+  .reel-card.is-film { --film: min(880px, 100%, calc((var(--h) - 36px - var(--words)) * 16 / 9)); min-width: min(100%, 780px); }
   .reel-card.is-film:not(.is-tall) { background: #24261d; }
   .is-film:not(.is-tall) .reel-screen { width: var(--film); margin-inline: auto; }
   /* the words to the left, what you can do to the right */
@@ -205,7 +205,7 @@
   .is-tall .reel-words { width: 350px; align-self: end; padding: 1.6rem 1.6rem 1.7rem; }
   .is-tall .reel-title { font-size: 2rem; }
   /* a writing lies open: the picture and its name on the left page, its first lines on the right */
-  .reel-card.is-page { max-width: 920px; height: min(calc(var(--h) - var(--top) - 18px), 580px); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); padding: 0; }
+  .reel-card.is-page { max-width: 880px; height: min(calc(var(--h) - var(--top) - 18px), 580px); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); padding: 0; }
   .is-page .reel-page { padding: 1.6rem 1.75rem 0; }
   .is-page .reel-page-b { grid-area: 1 / 2 / span 2; padding-bottom: 1.5rem; border-left: 1px dashed rgba(36, 38, 29, .34); }
   .is-page .reel-actions { margin: 1rem 1.75rem 1.5rem; }
@@ -214,7 +214,7 @@
   .is-page .reel-lead { margin-top: 0; font-size: 1.3rem; }
   .is-page .reel-opening:first-child { margin-top: 0; }
   .is-page .reel-actions .mpe-btn-gold { flex: 0 1 auto; padding-inline: 1.8rem; }
-  .reel-card.is-end { max-width: 920px; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: center; gap: 2.5rem; padding: 2.75rem 2.75rem 2.6rem; }
+  .reel-card.is-end { max-width: 880px; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: center; gap: 2.5rem; padding: 2.75rem 2.75rem 2.6rem; }
   .is-end .jr-polaroid { order: 0; width: 100%; margin: 0; }
   .is-end .reel-actions .mpe-btn { flex: 0 1 auto; padding-inline: 1.1rem; }
   .reel-card.is-brief { height: auto; }
@@ -266,7 +266,7 @@
 @media (max-height: 819px) { .reel { --rows: 3; } .reel-next li:nth-child(n + 4) { display: none; } .reel-panel .reel-count { display: none; } }
 @media (max-height: 699px) { .reel { --rows: 2; } .reel-next li:nth-child(n + 3) { display: none; } }
 @media (hover: hover) {
-  .reel-filters button[aria-pressed="false"]:hover { color: #7a5230; }
+  .reel-filters button[aria-pressed="false"]:hover { background: #e7efd9; }
   .reel-next li button:hover { background: #efe4cc; }
   .reel-next-head button:not([aria-disabled="true"]):hover { background: #efe4cc; }
   .reel-more:hover { background: #fffdf6; }
@@ -340,13 +340,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reel-way, .reel-dusk, .reel-panel, .reel-opening, .reel-play { transition: none !important; }
+  .reel-way i, .reel-dusk, .reel-panel, .reel-opening, .reel-play { transition: none !important; }
   .reel-filters button:active { transform: none; }
 }
 @media (forced-colors: active) {
   .reel-filters button { border: 1px solid ButtonText; }
   .reel-filters button[aria-pressed="true"] { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
   .reel-filters button[aria-pressed="true"]::before { display: none; }
-  .reel-way { forced-color-adjust: none; background: Highlight; }
+  .reel-way i { forced-color-adjust: none; background: Highlight; }
   .reel-play { border: 2px solid ButtonText; }
 }

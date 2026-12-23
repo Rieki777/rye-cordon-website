@@ -63,7 +63,7 @@ function BioCard({ id, label, text, long = false }: { id: string; label: string;
         <h3 id={`${id}-label`} className="sk-bio-label">
           {label} <span className="sk-faint">· {words(text)} words</span>
         </h3>
-        <button type="button" onClick={onCopy} className={`sk-btn${state === "copied" ? " is-done" : ""}`} aria-describedby={`${id}-status`}>
+        <button type="button" onClick={onCopy} className={`mpe-btn mpe-btn-ghost${state === "copied" ? " is-done" : ""}`} aria-describedby={`${id}-status`}>
           {state === "copied" ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
           {state === "copied" ? "Copied" : "Copy"}
           <span className="sr-only"> the {label.toLowerCase()}</span>
@@ -107,7 +107,7 @@ export default function SpeakerKit() {
             {PRESS_PHOTOS.map((p, i) => (
               <li key={p.src}>
                 <Polaroid src={p.src} alt={p.alt} width={p.width} height={p.height} tilt={i ? 1.4 : -1} />
-                <a href={p.file} download className="sk-btn">
+                <a href={p.file} download className="mpe-btn mpe-btn-ghost">
                   <Download className="w-4 h-4" aria-hidden="true" />
                   {p.label}
                 </a>
@@ -122,7 +122,7 @@ export default function SpeakerKit() {
               <h3 className="jr-h3">One-sheet</h3>
               <p>My photo, short bio, signature talks and booking details on one printable page.</p>
             </div>
-            <Link href="/speaking/one-sheet" className="sk-btn">
+            <Link href="/speaking/one-sheet" className="mpe-btn mpe-btn-ghost">
               Print it <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>

@@ -113,24 +113,21 @@
   .sk-more { display: inline-flex; min-height: 44px; align-items: center; margin-top: .35rem; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; color: #24261d; cursor: pointer; }
 }
 .sk-status-fail { margin: .6rem 0 0; font-size: .95rem; color: #6a4524; }
-.sk-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; padding: .5rem 1rem; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; color: #24261d; font: 500 .8rem/1.25 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .05em; text-transform: uppercase; text-decoration: none; cursor: pointer; box-shadow: 3px 4px 0 rgba(201, 184, 143, .95); transition: transform .18s, box-shadow .18s, background-color .18s; }
-@media (hover: hover) { .sk-btn:hover { transform: translate(-1px, -1px); box-shadow: 4px 6px 0 rgba(201, 184, 143, .95); } .st-close-btn:hover { background: #fffdf6; } }
-.sk-btn:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(201, 184, 143, .95); }
-.sk-btn:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
-.sk-btn.is-done { background: #e7efd9; }
+@media (hover: hover) { .st-close-btn:hover { background: #fffdf6; } }
+.sk .mpe-btn.is-done { background: #e7efd9; }
 /* the portrait is never narrower than its own button */
 .sk-photos { display: grid; grid-template-columns: minmax(0, 1.49fr) minmax(7.25rem, .62fr); gap: 1.1rem; margin: 0; padding: .7rem 0 0; list-style: none; align-items: start; }
 .sk-photos li { display: grid; gap: 1rem; min-width: 0; justify-items: start; }
 .sk-photos .jr-polaroid { width: 100%; padding: 6px 6px 0; }
 .sk-photos .jr-polaroid:not(:has(figcaption)) { padding-bottom: 6px; }
-.sk-photos .sk-btn { padding-inline: .7rem; font-size: .75rem; }
+.sk-photos .mpe-btn { padding-inline: .7rem; font-size: .75rem; }
 .sk-size { margin: -.55rem 0 0; font: 400 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; color: #5b5a48; }
 .sk-sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; padding: 1.1rem 1.25rem 1.25rem; border: 1.5px dashed #24261d; border-radius: 8px; background: rgba(251, 243, 220, .8); }
 .sk-sheet > div { flex: 1 1 14rem; min-width: 0; }
 .sk-sheet p { margin: .3rem 0 0; line-height: 1.5; color: var(--ink-soft); }
 
 /* ---------- the close: night over the canopy ---------- */
-.st-close { position: relative; isolation: isolate; overflow: hidden; padding: clamp(2.4rem, 6vw, 4.2rem) clamp(1.4rem, 6vw, 4.5rem); border: 1.5px solid #24261d; border-radius: 12px; color: #f8f2e3; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); background: radial-gradient(120% 90% at 50% 0%, #3a6342 0%, #2f5236 55%, #24402a 100%); }
+.st-close { position: relative; isolation: isolate; overflow: hidden; padding: clamp(2.4rem, 6vw, 4.2rem) clamp(1.4rem, 6vw, 4.5rem); border: 1.5px solid #24261d; border-radius: 10px; color: #f8f2e3; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); background: radial-gradient(120% 90% at 50% 0%, #3a6342 0%, #2f5236 55%, #24402a 100%); }
 .st-close::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(1.4px 1.4px at 8% 18%, #f8f2e3, transparent), radial-gradient(1px 1px at 22% 38%, #f8f2e3, transparent), radial-gradient(1.6px 1.6px at 37% 12%, #e8b04a, transparent), radial-gradient(1px 1px at 63% 20%, #f8f2e3, transparent), radial-gradient(1.4px 1.4px at 78% 34%, #f8f2e3, transparent), radial-gradient(1.2px 1.2px at 91% 14%, #e8b04a, transparent), radial-gradient(1px 1px at 86% 72%, #f8f2e3, transparent), radial-gradient(1.2px 1.2px at 69% 84%, #f8f2e3, transparent); }
 .st-close .jr-eyebrow, .st-close em { color: #f0bf66; }
 .st-close .jr-h2 { font-size: clamp(2.3rem, 6.4vw, 4.2rem); color: inherit; }
@@ -151,7 +148,7 @@
 @media (max-width: 959px) { .st-close-hi { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .sk-btn, .st-ticket, .st-ticket-go, .st-unfold svg { transition: none; }
+  .st-ticket, .st-ticket-go, .st-unfold svg { transition: none; }
   .st-ticket:is(:hover, :active), .st-ticket:hover .st-ticket-go { transform: none; }
 }
 /* on paper the whole program is open */

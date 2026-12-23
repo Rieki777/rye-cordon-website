@@ -20,6 +20,7 @@ const draw = (parts: Inline[], link: string): ReactNode =>
       ) : (
         <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className={link}>
           {draw(p.children, link)}
+          <span className="sr-only"> (opens in a new tab)</span>
         </a>
       );
     const Mark = p.kind;

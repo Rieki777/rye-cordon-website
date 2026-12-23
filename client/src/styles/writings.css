@@ -136,7 +136,7 @@
 .wt-door-line .mpe-link::after { content: none; }
 
 /* ---------- /blog/:slug: one sheet of paper ---------- */
-.wt-sheet { max-width: 820px; margin-inline: auto; padding: 1.1rem 1.15rem 2rem; background: #f8f2e3; }
+.wt-sheet { max-width: 820px; margin-inline: auto; padding: 1.1rem 1.25rem 2rem; background: #f8f2e3; }
 .wt-back { font-size: 1rem; }
 .wt-head .wt-meta { margin-top: .9rem; font-size: .8rem; }
 @media (max-width: 479px) { .wt-head .wt-meta { font-size: .75rem; letter-spacing: 0; } }
