@@ -1,414 +1,501 @@
 /*
- * "The game that remembers": a small playable model of Rye's thesis.
- * A village needs six practices to keep playing. In "heads" mode each
- * practice lives only in the people who know it (most of it in Rye). In
- * "woven" mode every practice is woven into a shared codex, so players can
- * come and go and newcomers learn from the codex. Click a player to send
- * them away or bring them back. Rye's voice. No em-dashes.
+ * "The game that remembers": a small playable model of Rye's thesis. A village
+ * needs six practices to keep playing. In people's heads, a practice lives
+ * only as long as someone at the table knows it (and Rye knows most of them).
+ * Woven together, each one is also written in a codex, one living book, so
+ * people can come and go. Tap a player to send them away or bring them back.
+ *
+ * The board is HTML (real buttons, real text) with the threads drawn behind it
+ * in the board's own pixels. Styles: games.css, prefix kw-. No em-dashes.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, RotateCcw, UserPlus, Brain, Network } from "lucide-react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from "react";
+import { Link } from "wouter";
+import { ArrowRight, RotateCcw, UserPlus } from "lucide-react";
 
 type Mode = "heads" | "woven";
-
-interface Practice {
-  id: string;
-  label: string;
-  color: string;
-}
+type Point = [number, number];
+/** a thread: where it starts, its two handles, where it ends */
+type Thread = [Point, Point, Point, Point];
 
 interface Player {
   id: string;
   name: string;
   role: string;
+  /** the wood it's cut from: the face and the side */
+  wood: [string, string];
   knows: string[];
   present: boolean;
   isRye?: boolean;
+  isNew?: boolean;
 }
 
-const PRACTICES: Practice[] = [
-  { id: "decide", label: "How we decide", color: "#e8c27a" },
-  { id: "treasury", label: "The treasury", color: "#f2a07b" },
-  { id: "ledger", label: "The ledger", color: "#c9a7ff" },
-  { id: "water", label: "Water and soil", color: "#7cc4ff" },
-  { id: "welcome", label: "Welcoming newcomers", color: "#8fe3b0" },
-  { id: "quests", label: "The quest board", color: "#ff9fc4" },
+const PRACTICES = [
+  { id: "decide", label: "How we decide", color: "#e8b04a" },
+  { id: "treasury", label: "The treasury", color: "#a87646" },
+  { id: "ledger", label: "The ledger", color: "#8b7fc0" },
+  { id: "water", label: "Water and soil", color: "#3f8583" },
+  { id: "welcome", label: "Welcoming newcomers", color: "#6b9a4a" },
+  { id: "quests", label: "The quest board", color: "#d8879a" },
 ];
+const ALL = PRACTICES.length;
 
 const START: Player[] = [
-  { id: "rye", name: "Rye", role: "Game designer", knows: ["decide", "treasury", "ledger", "welcome", "quests"], present: true, isRye: true },
-  { id: "ana", name: "Ana", role: "Gardener", knows: ["water"], present: true },
-  { id: "kai", name: "Kai", role: "Builder", knows: ["water", "quests"], present: true },
-  { id: "mira", name: "Mira", role: "Steward", knows: ["welcome"], present: true },
-  { id: "leo", name: "Leo", role: "Bookkeeper", knows: ["ledger"], present: true },
+  { id: "ana", name: "Ana", role: "gardener", wood: ["#8fa86a", "#5c7a3f"], knows: ["water"], present: true },
+  { id: "kai", name: "Kai", role: "builder", wood: ["#a87646", "#6b4726"], knows: ["water", "quests"], present: true },
+  { id: "rye", name: "Rye", role: "game designer", wood: ["#e8b04a", "#b57a22"], knows: ["decide", "treasury", "ledger", "welcome", "quests"], present: true, isRye: true },
+  { id: "mira", name: "Mira", role: "steward", wood: ["#4f9a98", "#235553"], knows: ["welcome"], present: true },
+  { id: "leo", name: "Leo", role: "bookkeeper", wood: ["#a79bd6", "#6a5ea0"], knows: ["ledger"], present: true },
 ];
 
-const NEWCOMERS = ["Nia", "Tomás", "Ira", "Bea", "Jun"];
-const MAX_PLAYERS = 9;
-
-const VB = 600;
-const C = VB / 2;
-const RUNE_R = 118;
-const PLAYER_R = 222;
-
-const practiceById = Object.fromEntries(PRACTICES.map((p) => [p.id, p]));
-
-function runePos(i: number) {
-  const a = ((i * 60 - 90) * Math.PI) / 180;
-  return { x: C + RUNE_R * Math.cos(a), y: C + RUNE_R * Math.sin(a) };
-}
-
-function playerPos(i: number, total: number) {
-  const a = ((i * (360 / total) - 90) * Math.PI) / 180;
-  return { x: C + PLAYER_R * Math.cos(a), y: C + PLAYER_R * Math.sin(a) };
-}
-
-function andList(items: string[]) {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-function orList(items: string[]) {
-  if (items.length <= 1) return items.join("");
-  return `${items.slice(0, -1).join(", ")} or ${items[items.length - 1]}`;
-}
+const NEWCOMERS = [
+  { id: "nia", name: "Nia" },
+  { id: "tomas", name: "Tomás" },
+];
 
 const INTRO: Record<Mode, string> = {
-  heads:
-    "Right now the village's know-how lives in people's heads, and most of it in mine. Tap Rye to send me on sabbatical and see what happens.",
+  heads: "Right now the village's know-how lives in people's heads, and most of it in mine. Send me on sabbatical and see what happens.",
   woven:
-    "Now every practice gets woven into a shared codex as people play. Watch the threads flow to the center, then send Rye away.",
+    "Now everything the village knows gets woven into a codex, one living book anyone can read. Watch the threads flow into it, then send me away.",
 };
 
-export default function KnowledgeWeave() {
-  const [mode, setMode] = useState<Mode>("heads");
-  const [players, setPlayers] = useState<Player[]>(START);
-  const [codex, setCodex] = useState<string[]>([]);
-  const [story, setStory] = useState(INTRO.heads);
-  const [justWoven, setJustWoven] = useState<string | null>(null);
-  // SVG text is in viewBox units; on a phone-width board scale it up so it stays legible.
-  const boardRef = useRef<SVGSVGElement>(null);
-  const [fs, setFs] = useState(1);
+interface State {
+  mode: Mode;
+  players: Player[];
+  /** the practices written in the codex */
+  codex: string[];
+  story: string;
+  /** how many practices were still alive when Rye left, each way of playing */
+  left: Partial<Record<Mode, number>>;
+}
+
+type Move = { do: "tick" } | { do: "toggle"; id: string } | { do: "invite" } | { do: "mode"; mode: Mode } | { do: "reset" };
+
+const list = (items: string[], word: "and" | "or") =>
+  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${word} ${items[items.length - 1]}`;
+
+const names = (ids: string[]) => PRACTICES.filter((p) => ids.includes(p.id)).map((p) => p.label.toLowerCase());
+
+const COUNT = ["none", "one", "two", "three", "four"];
+
+/** what nobody can do any more, kept short: the board already shows every name */
+const nobody = (lost: string[]) =>
+  lost.length === ALL ? "any of it" : lost.length > 3 ? `${lost[0]}, ${lost[1]} or ${COUNT[lost.length - 2]} more practices` : list(lost, "or");
+
+/** what the village can still do: what the people here know, and what the codex holds */
+const alive = (s: Pick<State, "mode" | "players" | "codex">) =>
+  new Set([...(s.mode === "woven" ? s.codex : []), ...s.players.filter((p) => p.present).flatMap((p) => p.knows)]);
+
+/** the next thing time brings: a practice woven into the codex, or something a newcomer learns */
+function nextTick(s: State): State | null {
+  if (s.mode === "woven") {
+    const k = s.players.filter((p) => p.present).flatMap((p) => p.knows).find((x) => !s.codex.includes(x));
+    if (k) {
+      const codex = [...s.codex, k];
+      if (codex.length < ALL) return { ...s, codex };
+      const ryeHere = s.players.some((p) => p.isRye && p.present);
+      return { ...s, codex, story: `Every practice is in the codex. Anyone can pick up any thread now.${ryeHere ? " Go on, send me away." : ""}` };
+    }
+  }
+  const learner = s.players.find((p) => p.present && p.isNew && p.knows.length < 2);
+  if (!learner) return null;
+  // without a codex they learn from whoever is here and has time (I don't)
+  const teachers = s.players.filter((p) => p.present && p.id !== learner.id && !p.isRye);
+  const k = (s.mode === "woven" ? s.codex : teachers.flatMap((p) => p.knows)).find((x) => !learner.knows.includes(x));
+  if (!k) return null;
+  const from = s.mode === "woven" ? "the codex" : teachers.find((p) => p.knows.includes(k))?.name;
+  return {
+    ...s,
+    players: s.players.map((p) => (p.id === learner.id ? { ...p, knows: [...p.knows, k] } : p)),
+    story: `${learner.name} learned ${names([k])[0]} from ${from}.`,
+  };
+}
+
+/** what nobody at the table remembers and the codex doesn't hold */
+const missing = (s: Pick<State, "mode" | "players" | "codex">) => {
+  const still = alive(s);
+  return names(PRACTICES.filter((p) => !still.has(p.id)).map((p) => p.id));
+};
+
+/** every line is written from the board as it stands after the move, so the story never says what isn't so */
+function toggle(s: State, id: string): State {
+  const who = s.players.find((p) => p.id === id);
+  if (!who) return s;
+  // in a woven village nobody leaves with a practice still only in their head: whatever isn't written yet is written first
+  const hurried = s.mode === "woven" && who.present && s.codex.length < ALL;
+  const codex = hurried ? [...new Set([...s.codex, ...s.players.filter((p) => p.present).flatMap((p) => p.knows)])] : s.codex;
+  const next: State = { ...s, codex, players: s.players.map((p) => (p.id === id ? { ...p, present: !p.present } : p)) };
+  const before = missing(s);
+  const lost = missing(next);
+
+  if (!who.present) {
+    const back = before.filter((x) => !lost.includes(x));
+    if (!s.players.some((p) => p.present) && s.mode === "woven") {
+      next.story = `${who.isRye ? "I open" : `${who.name} opens`} the codex and ${who.isRye ? "start" : "starts"} to play. The village wakes up.`;
+    } else if (lost.length) {
+      next.story = `${who.isRye ? "I'm back, and it helps." : `${who.name} comes back.`} Still, nobody here remembers ${nobody(lost)}.`;
+    } else if (!who.isRye) {
+      next.story = back.length ? `${who.name} is back, and so ${back.length > 1 ? "are" : "is"} ${list(back, "and")}.` : `${who.name} comes back to the table.`;
+    } else {
+      next.story =
+        s.mode === "woven"
+          ? "I'm back. In a woven game I come home to a village that kept playing."
+          : back.length
+            ? "I'm back, and the village can move again. Everything still runs through me."
+            : "I'm back at the table.";
+    }
+    return next;
+  }
+
+  if (who.isRye) next.left = { ...s.left, [s.mode]: ALL - lost.length };
+  if (!next.players.some((p) => p.present)) {
+    next.story =
+      s.mode === "woven"
+        ? "Everyone has gone home. The codex remembers every practice, and it waits for someone to play."
+        : "Everyone has gone home, and everything they knew went with them.";
+  } else if (lost.length) {
+    next.story = `${who.isRye ? "I step away" : `${who.name} steps away`}. Nobody left remembers ${nobody(lost)}. ${lost.length >= 2 ? "The game stalls." : "The game wobbles."}`;
+  } else if (!who.isRye) {
+    next.story = hurried
+      ? `Everyone writes down the last of what they know, and ${who.name} steps away. Nothing is lost. The game keeps playing.`
+      : `${who.name} steps away. Nothing is lost. The game keeps playing.`;
+  } else if (hurried) {
+    next.story = "I write down the last of what I know and step away. The codex holds all of it. Play continues without me.";
+  } else {
+    next.story =
+      s.mode === "woven"
+        ? "I step away for a season. The codex holds everything I knew. Play continues without me."
+        : "I step away for a season. Someone else still knows every practice. Play continues without me.";
+  }
+  return next;
+}
+
+/** what a newcomer finds when they sit down */
+function welcome(s: State, name: string) {
+  const anyone = s.players.some((p) => p.present);
+  if (s.mode === "woven") {
+    return anyone ? `${name} joins and learns straight from the codex.` : `${name} opens the codex and starts to play. The village wakes up.`;
+  }
+  if (!anyone) return `${name} joins an empty table. There's nobody left to learn from.`;
+  if (s.players.some((p) => p.isRye && p.present)) {
+    return `${name} joins. They can only learn from whoever is here and has time to teach, and I'm too stretched to teach anyone.`;
+  }
+  const lost = missing(s);
+  if (lost.length === ALL) return `${name} joins. Nobody at the table remembers how the village runs, so there's nothing to learn.`;
+  return `${name} joins. The people here can teach what they know.${lost.length ? ` Nobody can teach ${nobody(lost)}.` : ""}`;
+}
+
+const fresh = (mode: Mode, left: State["left"] = {}): State => ({ mode, players: START, codex: [], story: INTRO[mode], left });
+
+function play(s: State, move: Move): State {
+  switch (move.do) {
+    case "tick":
+      return nextTick(s) ?? s;
+    case "toggle":
+      return toggle(s, move.id);
+    case "invite": {
+      const n = NEWCOMERS[s.players.length - START.length];
+      if (!n) return { ...s, story: "The table is full for now." };
+      return {
+        ...s,
+        players: [...s.players, { ...n, role: "newcomer", wood: ["#f3e6c8", "#c9b88f"], knows: [], present: true, isNew: true }],
+        story: welcome(s, n.name),
+      };
+    }
+    case "mode":
+      return move.mode === s.mode ? s : fresh(move.mode, s.left);
+    case "reset":
+      return fresh("heads");
+  }
+}
+
+/* ---------- where everything stands on the board, in its own pixels ---------- */
+
+function plan(w: number) {
+  const wide = w >= 560;
+  // how wide a practice's label may grow without touching the next one, and the room it keeps from the board's edge
+  const label = wide ? Math.min(112, (w - 44) / ALL - 4) : Math.min(98, (0.4 * w - 10.4) / 1.4);
+  const edge = 8 + label / 2;
+  return {
+    wide,
+    label,
+    h: wide ? 440 : 420,
+    // under the players' names
+    from: wide ? 124 : 104,
+    // a wide board sets the practices in one row, a phone in two
+    bead: (i: number): Point =>
+      wide ? [22 + ((i + 0.5) / ALL) * (w - 44), 200 + (i % 2) * 32] : [edge + (i / (ALL - 1)) * (w - 2 * edge), i % 2 ? 236 : 160],
+    // under the lowest practice's name, where every thread turns toward the book
+    turn: wide ? 290 : 284,
+    book: wide ? 312 : 324,
+    page: (i: number) => w / 2 + (i - 2.5) * (wide ? 34 : 27),
+  };
+}
+
+const curve = ([a, b, c, d]: Thread) => `M${a.join(" ")}C${b.join(" ")} ${c.join(" ")} ${d.join(" ")}`;
+
+/** a small light that travels a thread into the book, over and over. It only ever moves by transform. */
+function Spark({ thread: [a, b, c, d], color, delay }: { thread: Thread; color: string; delay: number }) {
+  const ref = useRef<HTMLElement>(null);
+  const key = [a, b, c, d].join();
   useEffect(() => {
-    const el = boardRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => {
-      const w = e.contentRect.width;
-      setFs(w < 380 ? 1.6 : w < 480 ? 1.35 : 1);
+    const el = ref.current;
+    if (!el?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const at = (t: number, k: 0 | 1) => (1 - t) ** 3 * a[k] + 3 * (1 - t) ** 2 * t * b[k] + 3 * (1 - t) * t * t * c[k] + t ** 3 * d[k];
+    const frames = Array.from({ length: 15 }, (_, i) => {
+      const t = i / 14;
+      return { transform: `translate(${at(t, 0).toFixed(1)}px, ${at(t, 1).toFixed(1)}px)`, opacity: i === 0 || i === 14 ? 0 : 1 };
     });
-    ro.observe(el);
-    return () => ro.disconnect();
+    const run = el.animate(frames, { duration: 2300, delay, iterations: Infinity, easing: "linear" });
+    return () => run.cancel();
+    // the thread is a new array on every render; its numbers are what count
+  }, [key, delay]);
+  return <i ref={ref} className="kw-spark" style={{ background: color }} />;
+}
+
+const MEEPLE =
+  "M32 3.500c6 0 10.500 4.500 10.500 10.500 0 3-1 5-2.500 7 8 2 18 6 20 11 1 3-1 5-4 5H46c1 6 6 14 9 20 1 3 0 5-3 5H40c-2 0-3-1-4-3l-4-7-4 7c-1 2-2 3-4 3H12c-3 0-4-2-3-5 3-6 8-14 9-20H8c-3 0-5-2-4-5 2-5 12-9 20-11-1.500-2-2.500-4-2.500-7C21.500 8 26 3.500 32 3.500Z";
+
+function Meeple({ wood: [face, side] }: { wood: [string, string] }) {
+  return (
+    <svg viewBox="0 0 70 72" aria-hidden="true">
+      <path className="kw-gone" d={MEEPLE} />
+      <g className="kw-body" strokeLinejoin="round">
+        <path d={MEEPLE} transform="translate(4 6)" fill={side} stroke="#24261d" strokeWidth="2.600" />
+        <path d={MEEPLE} transform="translate(2 3)" fill={side} />
+        <path d={MEEPLE} fill={face} stroke="#24261d" strokeWidth="2.200" />
+        <path d="M27 12c.500-2 2-3.500 4.500-4M12 31c3-2 7-4 11-5" fill="none" stroke="#fffdf6" strokeOpacity=".7" strokeWidth="2.600" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+}
+
+/** the codex: an open book, with one line written for every practice woven in */
+function Book({ codex }: { codex: string[] }) {
+  return (
+    <svg viewBox="0 0 240 92" aria-hidden="true" className="kw-book-art">
+      <path d="M6 14h108l6 5 6-5h108v70H128l-8 5-8-5H6Z" fill="#2f5236" stroke="#24261d" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M14 9c36-7 78-6 106 7v66C92 71 50 70 14 77Z" fill="#fffdf6" stroke="#24261d" strokeWidth="1.600" strokeLinejoin="round" />
+      <path d="M226 9c-36-7-78-6-106 7v66c28-11 70-12 106-5Z" fill="#fffdf6" stroke="#24261d" strokeWidth="1.600" strokeLinejoin="round" />
+      {PRACTICES.map((p, i) => {
+        const right = i > 2;
+        const y = 25 + (i % 3) * 17;
+        return (
+          <g key={p.id} fill="none" strokeLinecap="round" strokeWidth="4.500">
+            <path d={right ? `M134 ${y + 3}c24-6 52-8 80-6` : `M26 ${y - 3}c28-2 56 0 80 6`} stroke="#e4d9bd" strokeWidth="1.400" />
+            <path className={`kw-line${codex.includes(p.id) ? " is-on" : ""}`} pathLength={1} d={right ? `M134 ${y + 3}c24-6 52-8 80-6` : `M26 ${y - 3}c28-2 56 0 80 6`} stroke={p.color} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+const STATUS = { thriving: "Thriving", wobbling: "Wobbling", stalled: "Stalled", resting: "Resting" };
+
+export default function KnowledgeWeave() {
+  const [s, move] = useReducer(play, undefined, () => fresh("heads"));
+  const { mode, players, codex, story, left } = s;
+  const stage = useRef<HTMLDivElement>(null);
+  const weaveBtn = useRef<HTMLButtonElement>(null);
+  const [w, setW] = useState(340);
+  const [seen, setSeen] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    setW(el.clientWidth);
+    const size = new ResizeObserver(() => setW(el.clientWidth));
+    size.observe(el);
+    // the lights travel only while the board is on screen
+    const sight = new IntersectionObserver(([e]) => setSeen(e.isIntersecting));
+    sight.observe(el);
+    return () => {
+      size.disconnect();
+      sight.disconnect();
+    };
   }, []);
 
-  const present = players.filter((p) => p.present);
-  const available = useMemo(() => {
-    const s = new Set<string>(mode === "woven" ? codex : []);
-    present.forEach((p) => p.knows.forEach((k) => s.add(k)));
-    return s;
-  }, [present, codex, mode]);
-
-  const alive = available.size;
-  const status = alive === 6 ? "thriving" : alive === 5 ? "wobbling" : "stalled";
-
-  // The clock: weave practices into the codex, and teach newcomers.
+  // time passes only while there's something left to weave or to learn
+  const waiting = nextTick(s) !== null;
   useEffect(() => {
-    const id = window.setInterval(() => {
-      if (mode === "woven") {
-        // weave one practice that someone present knows but the codex lacks
-        const holder = present.find((p) => p.knows.some((k) => !codex.includes(k)));
-        if (holder) {
-          const k = holder.knows.find((x) => !codex.includes(x))!;
-          setCodex((c) => (c.includes(k) ? c : [...c, k]));
-          setJustWoven(`${holder.id}:${k}`);
-          if (codex.length + 1 === 6) {
-            setStory("Every practice is woven into the codex. Anyone can pick up any thread now.");
-          }
-          return;
-        }
-      }
-      // teach one newcomer one practice
-      setPlayers((ps) => {
-        const learner = ps.find((p) => p.present && p.knows.length < 2 && !p.isRye && !START.some((s) => s.id === p.id));
-        if (!learner) return ps;
-        const source =
-          mode === "woven"
-            ? codex
-            : Array.from(
-                new Set(ps.filter((p) => p.present && p.id !== learner.id && !p.isRye).flatMap((p) => p.knows)),
-              );
-        const next = source.find((k) => !learner.knows.includes(k));
-        if (!next) return ps;
-        return ps.map((p) => (p.id === learner.id ? { ...p, knows: [...p.knows, next] } : p));
-      });
-    }, mode === "woven" ? 750 : 1500);
-    return () => window.clearInterval(id);
-  }, [mode, present, codex]);
+    if (!waiting) return;
+    const t = window.setTimeout(() => move({ do: "tick" }), mode === "woven" && codex.length < ALL ? 720 : 1900);
+    return () => window.clearTimeout(t);
+  }, [waiting, mode, players, codex]);
 
-  const toggle = useCallback(
-    (id: string) => {
-      setPlayers((ps) => {
-        const target = ps.find((p) => p.id === id)!;
-        const next = ps.map((p) => (p.id === id ? { ...p, present: !p.present } : p));
-        const nextAvail = new Set<string>(mode === "woven" ? codex : []);
-        next.filter((p) => p.present).forEach((p) => p.knows.forEach((k) => nextAvail.add(k)));
-        const lost = PRACTICES.filter((pr) => !nextAvail.has(pr.id)).map((pr) => pr.label.toLowerCase());
+  const has = alive(s);
+  const n = has.size;
+  const status = !players.some((p) => p.present) ? "resting" : n === ALL ? "thriving" : n === ALL - 1 ? "wobbling" : "stalled";
+  const ryeHere = players.some((p) => p.isRye && p.present);
+  const at = plan(w);
+  const px = (i: number) => ((i + 0.5) / players.length) * w;
 
-        if (target.present) {
-          if (lost.length === 0) {
-            const held = PRACTICES.filter((pr) => codex.includes(pr.id) && target.knows.includes(pr.id)).map((pr) =>
-              pr.label.toLowerCase(),
-            );
-            setStory(
-              target.isRye
-                ? mode === "woven" && held.length
-                  ? `I step away for a season. The codex still holds ${andList(held)}. Play continues without me.`
-                  : "I step away for a season. Someone else still knows every practice. Play continues without me."
-                : `${target.name} steps away. Nothing is lost. The game keeps playing.`,
-            );
-          } else {
-            setStory(
-              `${target.isRye ? "I step away" : `${target.name} steps away`}. Nobody left remembers ${orList(lost)}. ${
-                lost.length >= 2 ? "The game stalls." : "The game wobbles."
-              }`,
-            );
-          }
-        } else {
-          setStory(
-            target.isRye
-              ? mode === "woven"
-                ? "I'm back. In a woven game I come home to a village that kept playing."
-                : "I'm back, and the village can move again. Everything still runs through me."
-              : `${target.name} comes back to the table.`,
-          );
-        }
-        return next;
-      });
-    },
-    [mode, codex],
+  const known = players.flatMap((p, i) =>
+    p.knows.map((k) => {
+      const j = PRACTICES.findIndex((x) => x.id === k);
+      const [x, y] = at.bead(j);
+      const t: Thread = [[px(i), at.from], [px(i), at.from + (y - at.from) * 0.5], [x, y - (y - at.from) * 0.55], [x, y]];
+      return { key: `${p.id}-${k}`, d: curve(t), color: PRACTICES[j].color, here: p.present };
+    }),
   );
+  const woven = PRACTICES.flatMap((p, i) => {
+    if (mode !== "woven") return [];
+    const [x, y] = at.bead(i);
+    const to: Point = [at.page(i), at.book + 14];
+    const t: Thread = [[x, y], [x, at.turn], [to[0], at.turn - 6], to];
+    return [{ id: p.id, color: p.color, t, d: curve(t), on: codex.includes(p.id) }];
+  });
 
-  const invite = () => {
-    if (players.length >= MAX_PLAYERS) return;
-    const name = NEWCOMERS[players.length - START.length] ?? `Player ${players.length + 1}`;
-    setPlayers((ps) => [...ps, { id: name.toLowerCase(), name, role: "Newcomer", knows: [], present: true }]);
-    setStory(
-      mode === "woven"
-        ? `${name} joins and learns straight from the codex.`
-        : `${name} joins. They can only learn from whoever is here and has time to teach, and I'm too stretched to teach anyone.`,
-    );
+  /** the second half of the toy: switch over, and on a phone go back up to where it can be seen */
+  const weaveNow = () => {
+    move({ do: "mode", mode: "woven" });
+    weaveBtn.current?.focus({ preventScroll: true });
+    if (at.wide) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    weaveBtn.current?.parentElement?.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
   };
 
-  const switchMode = (m: Mode) => {
-    if (m === mode) return;
-    setMode(m);
-    setPlayers(START);
-    setCodex([]);
-    setJustWoven(null);
-    setStory(INTRO[m]);
-  };
-
-  const reset = () => {
-    setPlayers(START);
-    setCodex([]);
-    setJustWoven(null);
-    setStory(INTRO[mode]);
-  };
-
-  const statusCopy = {
-    thriving: { label: "Thriving", color: "#2f6b45" },
-    wobbling: { label: "Wobbling", color: "#8a5a1c" },
-    stalled: { label: "Stalled", color: "#7a3a22" },
-  }[status];
+  const both = left.heads !== undefined && left.woven !== undefined;
 
   return (
-    <div className="grid lg:grid-cols-[1.15fr_1fr] gap-8 lg:gap-12 items-center">
-      {/* Board */}
-      <div className="relative mpe-card p-3 sm:p-5 overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-1 pb-3">
-          <span className="mpe-mono text-[0.75rem] mpe-faint">Village vitality</span>
-          <span className="mpe-chip mpe-mono" style={{ color: statusCopy.color }}>
-            <span className="mpe-dot" />
-            {statusCopy.label} {alive}/6
-          </span>
-        </div>
-        <div className="flex gap-1 px-1 pb-4" aria-hidden="true">
-          {PRACTICES.map((p) => (
-            <div
-              key={p.id}
-              className="h-1.5 flex-1 rounded-full transition-all duration-500"
-              style={{ background: available.has(p.id) ? p.color : "rgba(255,255,255,0.08)" }}
-            />
-          ))}
+    <div className="kw">
+      <div className="kw-board">
+        <div className="kw-well">
+          <p className="kw-doing">How the village is doing</p>
+          <p className={`kw-status is-${status}`}>
+            {STATUS[status]} <span>{n} of 6</span>
+          </p>
+          <div className="kw-bar" aria-hidden="true">
+            {PRACTICES.map((p) => (
+              <i key={p.id} className={has.has(p.id) ? "is-on" : ""} style={{ "--c": p.color } as CSSProperties} />
+            ))}
+          </div>
         </div>
 
-        <svg ref={boardRef} viewBox={`0 0 ${VB} ${VB}`} className="w-full h-auto select-none" role="group" aria-label="Village board. Players around the edge, practices in the middle ring, the codex at the center.">
-          <defs>
-            <radialGradient id="kw-codex" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={status === "stalled" ? "#f3d9cf" : "#fbf3dc"} />
-              <stop offset="100%" stopColor="#efe4cc" />
-            </radialGradient>
-          </defs>
+        <div ref={stage} className={`kw-stage is-${status}${at.wide ? " is-wide" : ""}`} style={{ height: at.h, "--label": `${at.label.toFixed(1)}px` } as CSSProperties}>
+          <svg className="kw-threads" viewBox={`0 0 ${w} ${at.h}`} aria-hidden="true">
+            {known.map((t) => (
+              <path key={t.key} d={t.d} stroke={t.color} className={t.here ? "" : "is-cut"} />
+            ))}
+            {woven.map((t) => (
+              <path key={t.id} d={t.d} stroke={t.color} pathLength={1} className={`kw-weave${t.on ? " is-on" : ""}`} />
+            ))}
+          </svg>
+          {seen && woven.map((t, i) => t.on && <Spark key={t.id} thread={t.t} color={t.color} delay={700 + i * 260} />)}
 
-          {/* orbit rings */}
-          <circle cx={C} cy={C} r={PLAYER_R} fill="none" stroke="rgba(36,38,29,0.25)" strokeDasharray="2 6" />
-          <circle cx={C} cy={C} r={RUNE_R} fill="none" stroke="rgba(36,38,29,0.15)" />
+          <ul className="kw-players" aria-label="At the table">
+            {players.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className={`kw-player${p.present ? "" : " is-away"}${p.isRye ? " is-rye" : ""}`}
+                  onClick={() => move({ do: "toggle", id: p.id })}
+                  aria-label={`${p.name}, ${p.role}. ${p.knows.length ? `Knows ${list(names(p.knows), "and")}. ` : ""}${p.present ? "Send away" : "Away. Bring back"}`}
+                >
+                  <Meeple wood={p.wood} />
+                  <span className="kw-name">{p.name}</span>
+                  {!p.present && <span className="kw-away">away</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
 
-          {/* player to practice threads */}
-          {players.map((pl, i) => {
-            const pp = playerPos(i, Math.max(players.length, 5));
-            return pl.knows.map((k) => {
-              const ri = PRACTICES.findIndex((x) => x.id === k);
-              const rp = runePos(ri);
+          <ul className="kw-practices" aria-label="The six practices the village runs on">
+            {PRACTICES.map((p, i) => {
+              const [x, y] = at.bead(i);
+              const on = has.has(p.id);
               return (
-                <line
-                  key={`${pl.id}-${k}`}
-                  x1={pp.x}
-                  y1={pp.y}
-                  x2={rp.x}
-                  y2={rp.y}
-                  stroke={practiceById[k].color}
-                  strokeOpacity={pl.present ? 0.55 : 0.08}
-                  strokeWidth={pl.isRye ? 1.6 : 1.2}
-                  style={{ transition: "stroke-opacity .5s" }}
-                />
-              );
-            });
-          })}
-
-          {/* practice to codex threads (woven) */}
-          {mode === "woven" &&
-            codex.map((k) => {
-              const rp = runePos(PRACTICES.findIndex((x) => x.id === k));
-              return (
-                <line
-                  key={`codex-${k}`}
-                  x1={rp.x}
-                  y1={rp.y}
-                  x2={C}
-                  y2={C}
-                  stroke="#7a5230"
-                  strokeOpacity={justWoven?.endsWith(k) ? 1 : 0.7}
-                  strokeWidth={2}
-                  className="mpe-flow"
-                />
+                <li key={p.id} className={on ? "" : "is-lost"} style={{ left: x, top: y, "--c": p.color } as CSSProperties}>
+                  <i aria-hidden="true" />
+                  <span>
+                    {p.label}
+                    {!on && <em>lost</em>}
+                  </span>
+                  {mode === "woven" && codex.includes(p.id) && <span className="sr-only">, written in the codex</span>}
+                </li>
               );
             })}
+          </ul>
 
-          {/* codex */}
-          <circle cx={C} cy={C} r={64} fill="url(#kw-codex)" stroke={mode === "woven" ? "#7a5230" : "rgba(36,38,29,0.5)"} strokeWidth={mode === "woven" ? 2 : 1} />
-          {mode === "woven" && <circle cx={C} cy={C} r={74} fill="none" stroke="#7a5230" strokeOpacity={0.3} className="mpe-breathe" />}
-          <text x={C} y={C - 6} textAnchor="middle" fill="#24261d" fontSize={15 * fs} fontFamily="JetBrains Mono, monospace" letterSpacing="3">
-            {status === "stalled" ? "STALLED" : "CODEX"}
-          </text>
-          <text x={C} y={C + 6 + 14 * fs} textAnchor="middle" fill="rgba(36,38,29,0.7)" fontSize={13 * fs} fontFamily="JetBrains Mono, monospace">
-            {mode === "woven" ? `${codex.length}/6 woven` : "empty"}
-          </text>
-
-          {/* practice runes */}
-          {PRACTICES.map((p, i) => {
-            const { x, y } = runePos(i);
-            const on = available.has(p.id);
-            return (
-              <g key={p.id}>
-                <circle cx={x} cy={y} r={on ? 15 : 12} fill={on ? p.color : "#f8f2e3"} stroke={p.color} strokeOpacity={on ? 1 : 0.35} strokeWidth={1.5} style={{ transition: "all .5s" }} />
-                {on && <circle cx={x} cy={y} r={24} fill={p.color} opacity={0.14} />}
-              </g>
-            );
-          })}
-
-          {/* players */}
-          {players.map((pl, i) => {
-            const { x, y } = playerPos(i, Math.max(players.length, 5));
-            const ring = pl.isRye ? "#7a5230" : "#24261d";
-            return (
-              <g
-                key={pl.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`${pl.present ? pl.name : `${pl.name} (away)`}, ${pl.role}. ${pl.present ? "Press to send away." : "Press to bring back."}`}
-                onClick={() => toggle(pl.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggle(pl.id);
-                  }
-                }}
-                className="cursor-pointer outline-none [&:focus-visible>circle:first-child]:stroke-[3]"
-                style={{ opacity: pl.present ? 1 : 0.62, transition: "opacity .4s" }}
-              >
-                <circle cx={x} cy={y} r={pl.isRye ? 31 : 26} fill={pl.isRye ? "#f6e3c4" : "#fbf7ec"} stroke={ring} strokeWidth={pl.isRye ? 2.5 : 1.5} strokeDasharray={pl.present ? undefined : "4 4"} />
-                {pl.isRye && pl.present && <circle cx={x} cy={y} r={40} fill="#c9902f" fillOpacity={0.18} className="mpe-breathe" />}
-                <text aria-hidden="true" x={x} y={y + 6} textAnchor="middle" fill={ring} fontSize={(pl.isRye ? 19 : 17) * Math.min(fs, 1.3)} fontFamily="DM Serif Display, serif">
-                  {pl.name[0]}
-                </text>
-                <text x={x} y={y + (y > C ? 36 + 16 * fs : -(30 + 10 * fs))} textAnchor="middle" fill="#24261d" fontSize={16 * fs} fontFamily="DM Sans, sans-serif">
-                  {pl.present ? pl.name : `${pl.name} (away)`}
-                </text>
-                {/* a finger-sized hit area (about 48px across on a phone), drawn in nothing */}
-                <circle cx={x} cy={y} r={48} fill="transparent" aria-hidden="true" />
-              </g>
-            );
-          })}
-        </svg>
+          <div className="kw-book" style={{ top: at.book }}>
+            <Book codex={mode === "woven" ? codex : []} />
+            <p>
+              <span>Codex</span> {codex.length === 0 ? "nothing written yet" : `${codex.length} of 6 written`}
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Controls and story */}
-      <div>
-        <div role="group" aria-label="Where the knowledge lives" className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl border-[1.5px] border-[color:var(--ink)] bg-[color:var(--paper)] mb-6">
-          {([
-            { m: "heads" as Mode, label: "In heads", Icon: Brain },
-            { m: "woven" as Mode, label: "Woven", Icon: Network },
-          ]).map(({ m, label, Icon }) => (
-            <button
-              key={m}
-              aria-pressed={mode === m}
-              onClick={() => switchMode(m)}
-              className={`flex items-center justify-center gap-2 min-h-[48px] rounded-xl text-sm font-semibold transition-all ${
-                mode === m ? "bg-[color:var(--ink)] text-[color:var(--paper)]" : "text-[color:var(--ink-soft)] hover:text-[color:var(--ink)]"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {label}
-            </button>
-          ))}
-        </div>
-
-        <div className="mpe-card p-5 md:p-6 mb-6 min-h-[132px]">
-          <p className="mpe-mono text-[0.75rem] mpe-gold mb-3">What's happening</p>
-          <p className="text-lg leading-relaxed" aria-live="polite">
-            {story}
-          </p>
-        </div>
-
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5 mb-7 text-sm">
-          {PRACTICES.map((p) => {
-            const on = available.has(p.id);
-            return (
-              <li key={p.id} className="flex items-center gap-2.5" style={{ opacity: on ? 1 : 0.62 }}>
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: on ? p.color : "transparent", border: `1.5px solid ${p.color}` }} />
-                <span className={on ? "" : "line-through"}>{p.label}</span>
-                {mode === "woven" && codex.includes(p.id) && <BookOpen className="w-3.5 h-3.5 mpe-gold shrink-0" aria-label="woven" />}
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="flex flex-wrap gap-3">
-          <button onClick={() => toggle("rye")} className="mpe-btn mpe-btn-gold">
-            {players.find((p) => p.id === "rye")?.present ? "Send Rye on sabbatical" : "Bring Rye back"}
+      <div className="kw-side">
+        <div className="kw-modes" role="group" aria-label="Where the village's knowledge lives">
+          <button type="button" aria-pressed={mode === "heads"} onClick={() => move({ do: "mode", mode: "heads" })}>
+            In people's heads
           </button>
           <button
-            onClick={invite}
-            aria-disabled={players.length >= MAX_PLAYERS}
-            className="mpe-btn mpe-btn-ghost aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+            ref={weaveBtn}
+            type="button"
+            aria-pressed={mode === "woven"}
+            className={left.heads !== undefined && left.woven === undefined && mode === "heads" ? "is-next" : ""}
+            onClick={() => move({ do: "mode", mode: "woven" })}
           >
-            <UserPlus className="w-4 h-4" />
+            Woven together
+          </button>
+        </div>
+        {/* before the story, so on a phone it sits right under the board and the press and what it does are seen together */}
+        <div className="kw-go">
+          <button type="button" className="mpe-btn mpe-btn-gold" onClick={() => move({ do: "toggle", id: "rye" })}>
+            {ryeHere ? "Send me on sabbatical" : "Bring me back"}
+          </button>
+        </div>
+        <p className="kw-story" role="status">
+          {story}
+        </p>
+        <div className="kw-acts">
+          <button type="button" className="kw-small" onClick={() => move({ do: "invite" })}>
+            <UserPlus aria-hidden="true" />
             Invite a player
           </button>
-          <button onClick={reset} className="mpe-btn mpe-btn-ghost" aria-label="Reset the board">
-            <RotateCcw className="w-4 h-4" />
+          <button type="button" className="kw-small" onClick={() => move({ do: "reset" })}>
+            <RotateCcw aria-hidden="true" />
+            Start over
           </button>
+        </div>
+
+        {/* the two endings, side by side: this is what the toy is for */}
+        <div className="kw-ends">
+          <h3 className="kw-label">What was left when I left</h3>
+          <dl>
+            {(["heads", "woven"] as const).map((m) => {
+              const kept = left[m];
+              return (
+                <div key={m} className={kept === undefined ? "is-open" : ""}>
+                  <dt>{m === "heads" ? "In people's heads" : "Woven together"}</dt>
+                  <dd>
+                    <span className="kw-pips" aria-hidden="true">
+                      {PRACTICES.map((p, i) => (
+                        <i key={p.id} className={kept !== undefined && i < kept ? "is-on" : ""} />
+                      ))}
+                    </span>
+                    {kept === undefined ? "not played yet" : `${kept} of 6 still alive`}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          {both ? (
+            <Link href="/work-with-me#village" className="mpe-link mpe-link-solo">
+              Want this for your village?
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          ) : (
+            left.heads !== undefined &&
+            mode === "heads" && (
+              <button type="button" className="kw-next" onClick={weaveNow}>
+                Now try it woven together
+              </button>
+            )
+          )}
         </div>
       </div>
     </div>

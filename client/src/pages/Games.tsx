@@ -1,59 +1,78 @@
 /*
- * /games: every game in play, how Rye builds them, and the demo.
- * Rye's voice. No em-dashes.
+ * /games: the board. Every game I'm in is a wooden piece standing on it: press
+ * one on the title card to walk to its story, or play the 60-second one first.
+ * Home is the trailer; this page is each game's whole story, how Rye builds
+ * them, and the years behind it. The pieces are pictures in images/games.
+ * Styles: styles/games.css. Rye's voice. No em-dashes.
  */
 
-import { motion, useReducedMotion } from "framer-motion";
+import { ArrowDown } from "lucide-react";
+import { Clearing, JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
-import WeddingFeature from "@/components/wedding/GamesCard";
 import {
-  AmoraFeature,
+  AmoraStory,
+  Board,
   BuildSteps,
-  Eyebrow,
-  FinalCTA,
-  GamesGrid,
-  PlaySection,
+  CivicsStory,
+  EngineStory,
+  GamesHand,
   QuestLog,
-  ShipFeature,
+  ShipStory,
+  SpaceStory,
+  YourMove,
 } from "@/components/games/GameSections";
 
 export default function Games() {
-  const reduce = useReducedMotion();
-
   return (
-    <>
-    <div className="mpe lg-cards">
-      <section className="relative min-h-[80svh] flex items-center pt-28 pb-12">
-        <div className="container">
-          <motion.div
-            initial={reduce ? false : { opacity: 1, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-            className="fj-page !mx-0 !w-full max-w-3xl fj-ruled"
-          >
-            <span className="fj-tape -top-3 left-10 -rotate-3" aria-hidden="true" />
-            <Eyebrow>Field atlas · every game on the map</Eyebrow>
-            <h1 className="mpe-display text-5xl sm:text-7xl md:text-[5.25rem]">
-              Villages, ships and <span className="mpe-gold-text">the engine</span> underneath.
-            </h1>
-            <p className="mpe-soft text-lg md:text-xl leading-relaxed mt-6 max-w-2xl">
-              Economic, governance and financial games that people play for real, to live in a civilization built on
-              love, truth and freedom. Here is every game I'm in right now, and how I build them.
-            </p>
-          </motion.div>
-        </div>
-      </section>
-      <GamesGrid />
-      <AmoraFeature />
-      <ShipFeature />
-      <WeddingFeature />
+    <JournalPage className="gm">
+      <JournalHead
+        className="gm-head"
+        eyebrow="The games in play"
+        title={
+          <>
+            Villages, ships and <span className="mpe-gold-text">the engine</span> underneath.
+          </>
+        }
+        lede="Economic, governance and financial games that people play for real, to live in a civilization built on love, truth and freedom."
+        actions={
+          <a href="#play" className="mpe-btn mpe-btn-gold">
+            Play the 60-second game
+            <ArrowDown className="w-4 h-4" aria-hidden="true" />
+          </a>
+        }
+        art={<Board />}
+      />
+
+      <JournalCard
+        id="play"
+        width={1160}
+        className="gm-play"
+        eyebrow="Play it · 60 seconds"
+        title={
+          <>
+            The game that <span className="mpe-gold-text">remembers.</span>
+          </>
+        }
+        intro={
+          <p>
+            My latest obsession is weaving games on top of living knowledge bases. Most communities quietly depend on one or two
+            people who hold everything in their heads. When they burn out or move on, the game collapses. Try it both ways.
+          </p>
+        }
+      >
+        <KnowledgeWeave />
+      </JournalCard>
+
+      <GamesHand />
+      <AmoraStory />
+      <ShipStory />
+      <Clearing />
+      <CivicsStory />
+      <EngineStory />
+      <SpaceStory />
       <BuildSteps />
       <QuestLog />
-      <PlaySection>
-        <KnowledgeWeave />
-      </PlaySection>
-      <FinalCTA />
-    </div>
-    </>
+      <YourMove />
+    </JournalPage>
   );
 }

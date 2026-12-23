@@ -48,8 +48,8 @@ export const ROLES = [
 export const DECK = [
   {
     Icon: Sprout,
-    title: "Seeds, spring water, compost",
-    body: "The ship carries all three wherever it goes, to heal tired ground across Cascadia: pine plantations turning back toward food forests, one voyage at a time.",
+    title: "Tired ground, coming back",
+    body: "Pine plantations turning back toward food forests across Cascadia, one voyage at a time.",
   },
   {
     Icon: Sun,
@@ -62,6 +62,11 @@ export const DECK = [
     body: "Real pirate ships ran on written articles. The crew voted on them, elected the captain and shared the work and the say. That's a village vote on wheels, so that's how we sail.",
   },
 ];
+
+const WORDS: Record<number, string> = { 12: "Twelve", 13: "Thirteen", 14: "Fourteen", 15: "Fifteen", 16: "Sixteen", 17: "Seventeen", 18: "Eighteen", 19: "Nineteen", 20: "Twenty" };
+const years = new Date().getFullYear() - 2014;
+/** counted from the Heart Collaborative in 2014, so it's still true next January */
+export const YEARS_OF_GAMES = WORDS[years] ?? String(years);
 
 /** How many land projects have joined ReGen Civics, read live. Says nothing when the count can't be read. */
 export function LiveProjects({ className = "" }: { className?: string }) {
