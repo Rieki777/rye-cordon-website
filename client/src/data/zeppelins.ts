@@ -76,8 +76,8 @@ export const ZEPPELINS: Zeppelin[] = [
     sprite: "zep6",
     title: "Many ways to play the infinite game",
     caption: "the village's story",
-    youtubeId: "LSmqqudVI-Y",
-    poster: yt("LSmqqudVI-Y"),
+    youtubeId: "FMcxxaX61xA",
+    poster: yt("FMcxxaX61xA"),
   },
   {
     id: "regencivics",
