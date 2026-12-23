@@ -13,7 +13,8 @@ import { GAMES, ROLES } from "../client/src/data/roles";
 import { games } from "../client/src/components/games/gamesData";
 import { characters } from "../client/src/components/quest/questData";
 import { SHORT_BIO, TALKS } from "../client/src/components/speaking/speakerData";
-import { blockHeading, headingLevels, postBlocks } from "../client/src/lib/blogHeadings";
+import { CHAPTERS, SEEDS_FILMS, STORY, STORY_END, type Paragraph } from "../client/src/data/story";
+import { inline, readPiece, type Inline, type Piece } from "../client/src/lib/blogHeadings";
 import { DOOR, SPACE } from "../shared/wedding/copy";
 
 export const esc = (s: string) =>
@@ -42,34 +43,50 @@ const NAV: Array<[string, string]> = [
   ["/anastasia", "Anastasia"],
 ];
 
-/** one run of a post's or the book's text: bold, italic and links, everything else as plain words */
-export function inlineHtml(text: string): string {
-  return esc(text)
-    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2">$1</a>')
-    .replace(/\[([^\]]+)\]\(\s*\)/g, "$1")
-    .replace(/\n/g, "<br />");
-}
+const run = (parts: Inline[]): string =>
+  parts
+    .map((x) => {
+      if (x.kind === "text") return esc(x.text);
+      if (x.kind === "br") return "<br />";
+      if (x.kind === "link") return `<a href="${esc(x.href)}">${run(x.children)}</a>`;
+      return `<${x.kind}>${run(x.children)}</${x.kind}>`;
+    })
+    .join("");
+
+/** a post's or the book's text: bold, slanted and linked words, everything else as plain words */
+export const inlineHtml = (text: string): string => run(inline(text));
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "long", day: "numeric" });
 
-/** every paragraph of a post, in order (the feed carries it whole) */
+/** one piece of a post, the way the page draws it */
+function pieceHtml(x: Piece): string {
+  switch (x.kind) {
+    case "heading":
+      return `<h${x.level}>${inlineHtml(x.text)}</h${x.level}>`;
+    case "para":
+      return `<p>${inlineHtml(x.text)}</p>`;
+    case "quote":
+      return `<blockquote>${x.paras.map((q) => `<p>${inlineHtml(q)}</p>`).join("")}${x.by ? `<p>${inlineHtml(x.by)}</p>` : ""}</blockquote>`;
+    case "list": {
+      const items = x.items.map((i) => `<li>${inlineHtml(i)}</li>`).join("");
+      return x.ordered ? `<ol${x.start === 1 ? "" : ` start="${x.start}"`}>${items}</ol>` : `<ul>${items}</ul>`;
+    }
+    case "table":
+      return `<table>${x.rows.map((r) => `<tr>${r.map((c) => `<td>${inlineHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+    case "film":
+      return `<p>${a(`https://www.youtube.com/watch?v=${x.id}`, x.caption || "Watch the video")}</p>`;
+    case "pause":
+      return "<hr />";
+  }
+}
+
+/** every word of a post, in order (the feed carries it whole) */
 export function postBody(slug: string): string | null {
   const it = blogPosts.find((b) => b.slug === slug);
   if (!it) return null;
-  const blocks = postBlocks(it.content);
-  const levels = headingLevels(blocks);
-  return blocks.map((b, i) => {
-    const t = b.trim();
-    const heading = blockHeading(t, blocks[i + 1]);
-    if (heading) return `<h${levels[i] ?? 2}>${inlineHtml(heading.text)}</h${levels[i] ?? 2}>`;
-    const film = t.match(/^\[youtube:([\w-]+)\]\s*(.*)$/);
-    if (film) return `<p><a href="https://www.youtube.com/watch?v=${esc(film[1])}">${esc(film[2] || "Watch the video")}</a></p>`;
-    if (/^[>"]/.test(t)) return `<blockquote>${inlineHtml(t.replace(/^[>"]+\s*/, "").replace(/["\u201d]+$/, ""))}</blockquote>`;
-    return `<p>${inlineHtml(t)}</p>`;
-  }).join("");
+  const more = it.cut && it.sourceUrl ? `<p>My copy stops here. ${a(it.sourceUrl, `Read the rest on ${it.source}`)}.</p>` : "";
+  return (it.subtitle ? `<p><em>${esc(it.subtitle)}</em></p>` : "") + readPiece(it.content, it.title).map(pieceHtml).join("") + more;
 }
 
 /** a whole post: its title, date, lead and words */
@@ -78,6 +95,25 @@ function post(slug: string): string | null {
   if (!it) return null;
   return `<article>${h(1, it.title)}<p>By Rye (Rieki) Cordon, <time datetime="${esc(it.date)}">${day(it.date)}</time></p>${p(it.excerpt)}${postBody(slug)}</article>`;
 }
+
+/** a paragraph of the story, with the links it carries */
+const storyWords = (x: Paragraph) => `<p>${typeof x === "string" ? esc(x) : x.map((w) => (typeof w === "string" ? esc(w) : a(w.href, w.text))).join("")}</p>`;
+
+/** the whole story, chapter by chapter */
+const story = () =>
+  h(1, STORY.title.join(" ")) +
+  p(STORY.lede) +
+  p(STORY.intro) +
+  CHAPTERS.map(
+    (c) =>
+      h(2, c.title) +
+      p(`${c.period}. ${c.era}.`) +
+      c.paragraphs.map(storyWords).join("") +
+      (c.id === "seeds" ? ul(SEEDS_FILMS.map((f) => a(`https://www.youtube.com/watch?v=${f.id}`, f.title))) : "") +
+      (c.links.length + c.posts.length ? ul([...c.links.map((l) => a(l.href, l.label)), ...c.posts.map((x) => `${esc(x.year)}: ${a(x.href, x.title)}`)]) : ""),
+  ).join("") +
+  h(2, STORY_END.title.join(" ")) +
+  p(STORY_END.line);
 
 /** a whole edition of the book, chapter by chapter */
 function book(slug: string): string | null {
@@ -105,6 +141,7 @@ const PAGES: Record<string, () => string> = {
     gameList() +
     h(2, "Ways to work with me") +
     ul(characters.map((c) => `${a(`/contact?path=${c.id}`, c.name)}: ${esc(c.blurb)}`)),
+  "/journey": story,
   "/games": () => h(1, "Villages, ships and the engine underneath.") + p("Economic, governance and financial games that people play for real, to live in a civilization built on love, truth and freedom.") + gameList(),
   "/roles": () =>
     h(1, "Explore open roles") +

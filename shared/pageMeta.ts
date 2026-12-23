@@ -167,7 +167,7 @@ export function longTitle(title: string): string {
 export const cardDescription = (text: string) => atWord(text, 160);
 
 export interface MetaLookups {
-  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; date?: string } | undefined;
+  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; imageAlt?: string; date?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
   /** a shared design's public title and words, by its public id */
   sharedDesign?: (id: string) => { title: string; about?: string } | undefined;
@@ -222,7 +222,8 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         type: "article",
         ...(post.date ? { published: post.date } : {}),
         // its own link-preview picture (1200x630, made from its cover), else the site's
-        ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg`, imageAlt: post.title } : {}),
+        // (?v=2: two were painted over in December 2026, and chat apps keep an old one for as long as its address stays)
+        ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg?v=2`, imageAlt: post.imageAlt ?? post.title } : {}),
       };
     }
     return { ...ROUTES["/blog"], canonical };

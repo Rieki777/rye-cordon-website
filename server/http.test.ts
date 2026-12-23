@@ -19,7 +19,8 @@ import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 import { sitemapXml, feedXml } from "./feeds";
 import { jsonLdFor } from "./jsonLd";
-import { inlineHtml, plainPage } from "./plain";
+import { CHAPTERS, plainWords } from "../client/src/data/story";
+import { esc, inlineHtml, plainPage, postBody } from "./plain";
 
 const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
 
@@ -204,15 +205,36 @@ describe("the page without JavaScript", () => {
       const last = plain(inlineHtml(post.content.trim().split("\n\n").at(-1)!.replace(/^#+ /, ""))).split(" ").slice(-6).join(" ");
       expect(plain(served(`/blog/${post.slug}`)), post.slug).toContain(last);
     }
+    // the first line of a post that moved into its subtitle is still there, for readers and for the feed
+    for (const post of blogPosts.filter((x) => x.subtitle)) {
+      expect(plain(served(`/blog/${post.slug}`)), post.slug).toContain(plain(inlineHtml(post.subtitle!)));
+      expect(feedXml(), post.slug).toContain(esc(post.subtitle!));
+    }
     for (const e of editions.filter((x) => x.status === "published")) {
       const html = served(`/book/${e.slug}`);
       expect((html.match(/<h2>/g) ?? []).length, e.slug).toBe(e.spreads.length);
     }
   });
 
+  it("tells the whole story on /journey, every chapter and paragraph", () => {
+    const html = served("/journey");
+    for (const c of CHAPTERS) {
+      expect(html, c.id).toContain(`<h2>${esc(c.title)}</h2>`);
+      for (const x of c.paragraphs) expect(html.replace(/<\/?a[^>]*>/g, ""), c.id).toContain(esc(plainWords(x)));
+    }
+  });
+
+  it("writes a list as a list, and a quotation with who said it", () => {
+    const all = blogPosts.map((x) => postBody(x.slug)).join("");
+    expect(all).toMatch(/<ul><li>/);
+    expect(all).toMatch(/<ol><li>/);
+    expect(all).toMatch(/<blockquote><p>/);
+    expect(all).not.toMatch(/<p>\s*(?:- |\d+\. )/);
+  });
+
   it("writes text as text: nothing in a post can open a tag or close the data block", () => {
     expect(inlineHtml('<img src=x onerror="a()"> **bold** [a](https://x.y) [b](javascript:alert(1))')).toBe(
-      '&lt;img src=x onerror=&quot;a()&quot;&gt; <strong>bold</strong> <a href="https://x.y">a</a> [b](javascript:alert(1))',
+      '&lt;img src=x onerror=&quot;a()&quot;&gt; <strong>bold</strong> <a href="https://x.y">a</a> b)',
     );
     const ld = jsonLdFor(`/blog/${blogPosts[0].slug}`, { ...metaFor(`/blog/${blogPosts[0].slug}`, lookups), title: "</script><b>" })!;
     expect(ld).not.toContain("<");
@@ -389,7 +411,7 @@ describe("each post and each book edition has its own link-preview picture", () 
   it("names a real 1200x630 file for every post and every edition", () => {
     for (const p of blogPosts) {
       const m = metaFor(`/blog/${p.slug}`, lookups);
-      expect(m.image, p.slug).toBe(`https://multiplayer.earth/images/og/blog-${p.slug}.jpg`);
+      expect(m.image, p.slug).toBe(`https://multiplayer.earth/images/og/blog-${p.slug}.jpg?v=2`);
       expect(() => readFileSync(path.join(root, new URL(m.image!).pathname)), p.slug).not.toThrow();
     }
     for (const e of editions) {
@@ -402,8 +424,8 @@ describe("each post and each book edition has its own link-preview picture", () 
   });
   it("reaches the head: og:image and twitter:image carry it", () => {
     const html = injectMeta(readFileSync(path.join(root, "../index.html"), "utf8"), metaFor(`/blog/${blogPosts[0].slug}`, lookups));
-    expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
-    expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
+    expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg?v=2"`);
+    expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg?v=2"`);
   });
   it("leaves a mistyped address on the site's picture", () => {
     expect(metaFor("/blog/nope", lookups).image).toBeUndefined();
