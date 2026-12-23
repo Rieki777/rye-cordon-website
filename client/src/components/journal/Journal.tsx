@@ -1,38 +1,26 @@
 /*
  * The field journal's page kit: what every painted page is made of. A page is
- * a painting, a title card, cards with open land between them (to plant in),
- * and pictures taped, framed or painted onto the paper.
+ * a title card and more cards with open land between them (to plant in), and
+ * pictures taped, framed or painted onto the paper.
  * Styles: styles/journal.css. Rye's voice. No em-dashes.
  */
 
 import type { CSSProperties, ReactNode } from "react";
-import ScrollPainting, { type PaintingId } from "@/components/ScrollPainting";
 import YouTubeFacade from "@/components/YouTubeFacade";
 import "@/styles/journal.css";
 
 /**
- * The painting and the cards over it. Put one <Clearing /> between two cards in
- * the middle of the page, where the meadows are: on a phone it is the open land
- * to plant in (a wide screen has land beside the cards, so it folds away there).
+ * The cards of a page, over the painted world (the layout paints it, see
+ * living/world.ts for which painting stands behind which page). Put one
+ * <Clearing /> between two cards in the middle, where the meadows are: on a
+ * phone it is the open land to plant in (a wide screen has land beside the
+ * cards, so it folds away there).
  */
-export function JournalPage({
-  painting,
-  children,
-  className = "",
-}: {
-  painting: PaintingId;
-  children: ReactNode;
-  className?: string;
-}) {
+export function JournalPage({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <>
-      <ScrollPainting painting={painting} />
-      <div className="mpe">
-        <div className={`ex-wrap jr ${className}`}>
-          {children}
-        </div>
-      </div>
-    </>
+    <div className="mpe">
+      <div className={`ex-wrap jr ${className}`}>{children}</div>
+    </div>
   );
 }
 

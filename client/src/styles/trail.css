@@ -38,8 +38,9 @@
   .ex-index a:hover .ex-index-name, .ex-index a:focus-visible .ex-index-name { opacity: 1; transform: none; }
   .ex-index a[aria-current] .ex-index-n { background: #7a5230; color: #f8f2e3; border-color: #7a5230; }
 }
-/* the seed sits under the sky layer (z -1) and over the painting (z -2, earlier in the page), so airships sail in front of it */
-.seed.ex-hero-seed { display: block; width: min(340px, 82vw); margin: -1.5rem auto -5.5rem; position: relative; z-index: -2; }
+/* the seed sits under the sky layer (z -1) and over the painting (z -2, earlier in the page), so airships sail in front of it.
+   It is a group of its own, so the group multiplies into the painting: without that its bloom stood on a white disc */
+.seed.ex-hero-seed { display: block; width: min(340px, 82vw); margin: -1.5rem auto -5.5rem; position: relative; z-index: -2; mix-blend-mode: multiply; }
 @media (min-width: 1100px) {
   .seed.ex-hero-seed { position: absolute; width: 470px; right: -10px; top: 3.5rem; margin: 0; }
   .ex-legend { top: auto; bottom: -1.5rem; }

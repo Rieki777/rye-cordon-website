@@ -4,7 +4,6 @@
  */
 
 import { motion, useReducedMotion } from "framer-motion";
-import ScrollPainting from "@/components/ScrollPainting";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
 import WeddingFeature from "@/components/wedding/GamesCard";
 import {
@@ -23,7 +22,6 @@ export default function Games() {
 
   return (
     <>
-    <ScrollPainting painting="golden" />
     <div className="mpe lg-cards">
       <section className="relative min-h-[80svh] flex items-center pt-28 pb-12">
         <div className="container">

@@ -9,7 +9,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Inbox as InboxIcon, Lock, Mail, Check, Headphones } from "lucide-react";
 import { characterById, type PathId } from "@/components/quest/questData";
-import ScrollPainting from "@/components/ScrollPainting";
 import NarrationStudio from "@/components/voice/NarrationStudio";
 import "@/styles/contact.css";
 
@@ -72,7 +71,6 @@ export default function Inbox() {
 
   return (
     <>
-    <ScrollPainting painting="golden" />
     <div className="mpe min-h-screen">
       <section className="pt-28 pb-24">
         <div className="fj-page container !max-w-4xl">

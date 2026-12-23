@@ -66,7 +66,7 @@ export default function Speaking() {
   }, []);
 
   return (
-    <JournalPage painting="golden" className="st">
+    <JournalPage className="st">
       <JournalHead
         className="st-head"
         eyebrow="Speaking · Rye Cordon"

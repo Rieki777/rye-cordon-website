@@ -126,7 +126,7 @@
     @apply border-border outline-ring/50;
   }
   /* The page's ground is the canvas: client/index.html gives <html> its colour, and
-     the paintings (ScrollPainting) sit fixed behind the page at a
+     the paintings (PaintedWorld) sit fixed behind the page at a
      negative z-index. A body with its own colour is an opaque box over them, so it
      stays transparent here. A page that wants a ground of its own paints it on its
      own wrapper. */
@@ -196,11 +196,11 @@ html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; scroll-padding-botto
 .skip-to-content { position: absolute; top: -100%; left: 50%; z-index: 100; transform: translateX(-50%); padding: .75rem 1.5rem; background: #2f5236; color: #f8f2e3; border-radius: 0 0 8px 8px; font-weight: 600; transition: top .2s ease; }
 .skip-to-content:focus { top: 0; }
 
-/* each page rises in, for people who have not asked their device for less motion */
-@keyframes page-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: no-preference) { .page-enter { animation: page-enter .5s ease-out; } }
-/* while a page's code arrives: the same dusk as the painted first frame, so nothing flashes blank */
-.page-wait { background: linear-gradient(180deg, #4b3b84 0%, #8f74ad 38%, #e7b893 70%, #f8f2e3 100%); margin-top: -5rem; }
+/* each page fades in over the painted world (no transform here: it would carry the page's fixed things, like the trail index, along with it) */
+@keyframes page-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) { .page-enter { animation: page-enter .4s ease-out; } }
+/* while a page's code arrives: the same sky as the first frame in client/index.html, so nothing flashes blank */
+.page-wait { background: linear-gradient(180deg,#8687cc 0%,#a69ed5 26%,#d8b7ce 52%,#ebcbc9 76%,#e6d2c0 100%); margin-top: -5rem; }
 
 /* very large text: columns may shrink, and a long word breaks before it pushes the page sideways */
 main .grid > * { min-width: 0; }

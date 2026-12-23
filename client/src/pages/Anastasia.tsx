@@ -8,7 +8,6 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 import "@/styles/journal.css";
 
@@ -30,7 +29,6 @@ export default function Anastasia() {
   }, []);
   return (
     <>
-      <ScrollPainting painting="golden" />
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <article className="ex-card fj-ruled md:max-w-[820px] !pt-9 an" aria-labelledby="anastasia-title">

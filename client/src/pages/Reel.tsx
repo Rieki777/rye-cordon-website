@@ -8,7 +8,6 @@
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { Link } from "wouter";
 import { ArrowUpRight, Play, Share2, ChevronUp, ChevronDown } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 import { useReel, isVideo, when, PINNED, type ReelEntry } from "@/components/reel/useReel";
 import { LITE, SLOW } from "@/lib/lite";
 import "@/styles/reel.css";
@@ -243,7 +242,6 @@ export default function Reel() {
 
   return (
     <>
-      <ScrollPainting painting="golden" />
       <div className="mpe reel-wrap">
         {/* phones hide the side card, so the page keeps its heading here */}
         <h1 className="sr-only reel-h1-phone">Media</h1>

@@ -22,6 +22,7 @@ import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, setForestLayers, setForestSound } from "./forestSound";
 import { LITE } from "@/lib/lite";
 import { FUNGI, buildNet, drawNets, drawSpore, netBusy, type Fungus, type Net } from "./mycelium";
+import "@/styles/living.css";
 
 type Live = {
   id: number;

@@ -10,7 +10,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, BookOpen } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 import SacredSeed from "@/components/living/SacredSeed";
 import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
 import { forestSummary, forestTally } from "@/components/living/forestStore";
@@ -927,7 +926,6 @@ export default function Home() {
 
   return (
     <>
-      <ScrollPainting painting="coastal" />
       <div className="mpe">
         <TrailIndex stops={STOPS} />
         <div className="ex-wrap">

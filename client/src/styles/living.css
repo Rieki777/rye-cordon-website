@@ -1,12 +1,7 @@
-/* the scroll painting */
-.fj-painting { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #efe4cc; }
-.fj-painting img { position: absolute; left: 0; top: 0; width: 100%; height: auto; will-change: transform; user-select: none; }
-.fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239,228,204,0.08), rgba(239,228,204,0.18)); }
 /* =====================================================================
  * The living layer (v5): food forest ground, the sacred seed, helix trail.
  * ===================================================================== */
 .lg-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
-.fj-painting { z-index: -2; }
 /* the field guide chip and panel */
 .lg-guide { position: fixed; left: 14px; bottom: 14px; z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: calc(100vw - 88px); }
 @media (min-width: 768px) { .lg-guide { left: 22px; bottom: 22px; } }

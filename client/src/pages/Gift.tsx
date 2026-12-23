@@ -13,7 +13,6 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import ScrollPainting from "@/components/ScrollPainting";
 import { GameChooser, GuildBuilder, MAX_SEEDS, MINI_GAME_CSS, PollinatorFlight, SeedPouch, type GameId } from "@/components/gift/MiniGames";
 
 type GiftConfig = {
@@ -1015,7 +1014,6 @@ export default function Gift() {
 
   return (
     <>
-      <ScrollPainting painting="golden" garden={false} />
       <div className="mpe">
         <style>{GIFT_CSS + MINI_GAME_CSS}</style>
         <div className="ex-wrap pt-28 md:pt-32 pb-24">

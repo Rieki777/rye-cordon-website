@@ -7,7 +7,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 import { GAMES, ROLES, type GameId, type Role } from "@/data/roles";
 import "@/styles/roles.css";
@@ -29,7 +28,6 @@ export default function Roles() {
 
   return (
     <>
-      <ScrollPainting painting="golden" />
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <section className="ex-card fj-ruled md:max-w-[860px] !pt-9" aria-labelledby="roles-title">

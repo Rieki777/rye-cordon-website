@@ -16,7 +16,6 @@ import { focusNew } from "@/lib/focusNew";
 import QuickBookingForm from "@/components/quest/QuickBookingForm";
 import { EMPTY_QUICK, quickAnswers, type QuickBooking } from "@/components/quest/quickBooking";
 import { Eyebrow } from "@/components/games/GameSections";
-import ScrollPainting from "@/components/ScrollPainting";
 import "@/styles/contact.css";
 
 type Step = "choose" | "sheet" | "quests" | "review" | "sent";
@@ -227,7 +226,6 @@ export default function Quest() {
 
   return (
     <>
-    <ScrollPainting painting="cascadia" />
     <div className="mpe min-h-screen">
       <div ref={topRef} className="scroll-mt-24" />
       <AnimatePresence mode="wait">

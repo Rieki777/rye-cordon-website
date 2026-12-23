@@ -4,12 +4,10 @@
 
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 
 export default function NotFound() {
   return (
     <>
-    <ScrollPainting painting="golden" />
     <div className="mpe lg-cards">
       <section className="relative min-h-[100svh] flex items-center">
         <div className="relative z-10 fj-page container fj-ruled my-32 pointer-events-none">

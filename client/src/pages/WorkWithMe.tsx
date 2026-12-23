@@ -8,7 +8,6 @@
 import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, ArrowDown, ArrowUpRight, ShieldCheck } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 import { TrailMap, Waypoint, TrailIndex } from "@/components/expedition/Trail";
 import { Reveal } from "@/components/games/GameSections";
@@ -546,7 +545,6 @@ function Choose() {
 export default function WorkWithMe() {
   return (
     <>
-      <ScrollPainting painting="golden" />
       <div className="mpe ww">
         <TrailIndex stops={STOPS} />
         <div className="ex-wrap">

@@ -1,7 +1,8 @@
 /*
- * Layout: the site bar (see-through over the painting at the very top, solid
- * paper once the page moves), the menu, the page, the soil under it, and the
- * footer. One look on every page. Rye's voice. No em-dashes.
+ * Layout: the painted world behind the page, the site bar (only light over the
+ * sky at the very top, solid paper once the page moves), the menu, the page,
+ * the soil under it, and the footer. One look on every page.
+ * Rye's voice. No em-dashes.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
@@ -11,6 +12,8 @@ import { isAppRoute, metaFor } from "@shared/pageMeta";
 import { useScrollMemory } from "@/hooks/useScrollMemory";
 import BrandMark from "./BrandMark";
 import Footer from "./Footer";
+import PaintedWorld from "./PaintedWorld";
+import { worldFor } from "./living/world";
 import "@/styles/frame.css";
 
 const NAV = [
@@ -45,6 +48,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [up, setUp] = useState(false);
+  const world = worldFor(location);
   useScrollMemory(location);
 
   // Blog posts and book editions set their own titles (BlogPost, BookReader); everything else follows the shared table.
@@ -104,6 +108,8 @@ export default function Layout({ children }: { children: ReactNode }) {
       <a href="#main-content" className="skip-to-content">
         Skip to content
       </a>
+
+      {world && <PaintedWorld {...world} path={location} />}
 
       <header data-site-bar="" className={`bar${scrolled || menu ? " is-solid" : ""}`}>
         <nav className="container bar-in" aria-label="Site">

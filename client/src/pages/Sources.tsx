@@ -6,7 +6,6 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 import { SOURCES } from "@/data/facts";
 import "@/styles/journal.css";
@@ -17,7 +16,6 @@ export default function Sources() {
   }, []);
   return (
     <>
-      <ScrollPainting painting="golden" />
       <div className="mpe">
         <div className="ex-wrap pt-28 md:pt-32 pb-24">
           <section className="ex-card fj-ruled md:max-w-[860px] !pt-9" aria-labelledby="sources-title">

@@ -3,6 +3,20 @@
  * under every page (the footer) and the way back up to the sky.
  * ===================================================================== */
 
+/* ---------- the painted world behind every page (components/PaintedWorld.tsx) ---------- */
+.fj-painting { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: #efe4cc; }
+.fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239, 228, 204, .08), rgba(239, 228, 204, .18)); }
+/* until a painting has arrived, its own colours stand in its place, so the sky is there from the first frame */
+.fj-track { position: relative; width: 100%; aspect-ratio: 1440 / 5494; will-change: transform; }
+.fj-track.is-coastal { background: linear-gradient(#787fcc 0%, #9497db 4%, #ccb1d2 8%, #d9c5c4 12%, #9f9fac 15%, #7b8e8b 18%, #678377 22%, #526c45 27%, #9cb66e 34%, #786e45 42%, #55826f 52%, #859857 62%, #5a6e42 72%, #869f5b 79%, #452314 82%, #734524 86%, #57301d 93%, #3e2116 100%); }
+.fj-track.is-golden { background: linear-gradient(#908fcd 0%, #ada9d9 4%, #d6b6cd 8%, #efc9cd 12%, #f4d8c6 15%, #dbbfa7 18%, #bcab74 22%, #c6b96a 27%, #a6a766 34%, #9a9757 42%, #b2b765 52%, #897f47 62%, #a78b3f 72%, #452314 79%, #552e1a 82%, #7e4f2e 86%, #623825 93%, #381a12 100%); }
+.fj-track.is-cascadia { background: linear-gradient(#8484ca 0%, #aea2d3 4%, #e2bdc0 8%, #c8b6c8 12%, #666b70 15%, #4f5a67 18%, #737f81 22%, #535c3a 27%, #a7b676 34%, #747955 42%, #6a8b83 52%, #82975c 62%, #717957 72%, #a3b56f 79%, #738c4e 82%, #5c321c 86%, #6f513c 93%, #3f1e14 100%); }
+.fj-track img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s ease; user-select: none; }
+.fj-track img.is-in { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .fj-track img { transition-duration: .01s; } }
+/* while a page's code arrives over a painting, the wait is only sky */
+html:has(.fj-painting) .page-wait { background: none; }
+
 /* ---------- the site bar ---------- */
 /* at the very top the bar is only light over the sky; once the page moves it is paper */
 .bar { position: fixed; inset: 0 0 auto; z-index: 50; border-bottom: 1.5px solid transparent; transition: background-color .3s ease, border-color .3s ease; }
@@ -184,7 +198,7 @@ a:hover .brand-mark, a:focus-visible .brand-mark { transform: scale(1.07); }
    screens have land beside the cards, so it folds away there */
 /* the underground strip above the footer: only where a painting is behind the page */
 .lg-underground { display: none; }
-html:has(.fj-painting) .lg-underground { display: flex; align-items: flex-end; justify-content: center; height: clamp(220px, 34svh, 340px); padding-bottom: 18px; }
+html:has(.fj-painting:not(.no-ground)) .lg-underground { display: flex; align-items: flex-end; justify-content: center; height: clamp(220px, 34svh, 340px); padding-bottom: 18px; }
 .lg-soil-hint { display: none; }
 html.paint-short .lg-underground { display: none !important; }
 html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 auto; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #fbe7b4; background: rgba(36,24,12,.86); padding: 10px 16px 9px; border-radius: 14px; }
