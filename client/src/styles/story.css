@@ -47,7 +47,7 @@
 @media (min-width: 860px) {
   .sy-stop { margin-top: 10.5rem; }
   .sy-year { position: absolute; top: 50%; padding: 0; transform: translateY(-50%); text-align: center;
-    font-size: min(15.5rem, calc((min(100vw, 1272px) - 56px - var(--ex-w)) / 2.45)); }
+    font-size: min(15.5rem, calc((min(100vw, 79.5rem) - 56px - var(--ex-w)) / 2.45)); }
   .sy-at-left > .sy-year { left: var(--ex-w); right: 0; }
   .sy-at-right > .sy-year { right: var(--ex-w); left: 0; }
   .sy-year small { padding: 0; }

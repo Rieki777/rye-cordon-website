@@ -412,7 +412,7 @@ function EngineStop() {
 /* off the main trail: the land design app */
 function SidePath() {
   return (
-    <section className="ex-card ex-off ex-stop ex-left hm-side" style={{ ["--ex-w" as string]: "820px" }} aria-labelledby="space-title">
+    <section className="ex-card ex-off ex-stop ex-left hm-side" style={{ ["--ex-w" as string]: "51.25rem" }} aria-labelledby="space-title">
       <div>
         <p className="mpe-hand hm-side-hand">a side path</p>
         <h2 id="space-title" className="mpe-display hm-h2">
@@ -519,7 +519,7 @@ function LookoutFlyover() {
 
 function Lookout() {
   return (
-    <section className="ex-card ex-off ex-stop ex-center" style={{ ["--ex-w" as string]: "980px" }} aria-labelledby="lookout-title">
+    <section className="ex-card ex-off ex-stop ex-center" style={{ ["--ex-w" as string]: "61.25rem" }} aria-labelledby="lookout-title">
       <p className="mpe-hand hm-side-hand">a lookout over the whole trail</p>
       <LookoutFlyover />
       <h2 id="lookout-title" className="mpe-display hm-h2">

@@ -44,7 +44,7 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 .bar-link:focus-visible .bar-note { opacity: 1; transform: translate(-50%, 0) rotate(-1.2deg); }
 @media (min-width: 768px) { .bar-in { height: 5rem; } }
 @media (min-width: 1024px) {
-  .bar-wide { display: flex; align-items: center; gap: clamp(.8rem, 1.45vw, 1.6rem); }
+  .bar-wide { display: flex; align-items: center; gap: clamp(.8rem, 1.45vw, 1.28rem); }
   .bar-narrow { display: none; }
 }
 /* a tablet on its side has the links and one button, a small laptop both, a wide screen the whole of them */

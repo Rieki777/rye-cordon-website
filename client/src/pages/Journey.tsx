@@ -99,7 +99,7 @@ function Stop({ chapter: c, children }: { chapter: Chapter; children?: ReactNode
   const level = CHAPTERS.indexOf(c) + 1;
   const { side, width, color, logo } = PLACE[c.id];
   return (
-    <div className={`sy-stop sy-${c.id} sy-at-${side}`} style={{ ["--ex-w" as string]: `${width}px` }}>
+    <div className={`sy-stop sy-${c.id} sy-at-${side}`} style={{ ["--ex-w" as string]: `${width / 16}rem` }}>
       <p className="sy-year" aria-hidden="true">
         {c.yearNote && <small>{c.yearNote}</small>}
         {c.year}

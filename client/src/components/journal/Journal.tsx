@@ -89,7 +89,7 @@ export function JournalCard({
       id={id}
       aria-label={ariaLabel}
       className={`ex-card jr-card ex-${side} scroll-mt-28 ${className}`}
-      style={{ ["--ex-w" as string]: `${width}px` } as CSSProperties}
+      style={{ ["--ex-w" as string]: `${width / 16}rem` } as CSSProperties}
     >
       {(eyebrow || title || intro) && (
         <div className="jr-card-head">
