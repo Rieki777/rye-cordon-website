@@ -205,6 +205,32 @@ export function caseRedirectTarget(pathname: string, lookups: MetaLookups): stri
 }
 
 
+/**
+ * Names people type or say for a page that lives at another address: the menu
+ * says Story, the address says /journey. Whole addresses only.
+ */
+const ALIASES: Record<string, string> = {
+  "/story": "/journey", "/about": "/journey", "/media": "/reel", "/videos": "/reel", "/writings": "/blog",
+  "/toolkit": "/resources", "/wedding": "/games/wedding", "/amora": "/games#amora", "/ship": "/games#ship",
+  "/press": "/speaking#speaker-kit", "/home": "/", "/trail": "/", "/library": "/space/library", "/hire": "/work-with-me",
+};
+
+/**
+ * The one tidy address for a page, or null when the visit is already there: a
+ * menu name, a capital and a slash at the end each used to draw the page at a
+ * second address. A private Space of Love (/w) is never touched: its address
+ * is a key.
+ */
+export function tidyTarget(pathname: string, lookups: MetaLookups): string | null {
+  if (/^\/w(\/|$)/i.test(pathname)) return caseRedirectTarget(pathname, lookups);
+  const bare = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const alias = ALIASES[bare.toLowerCase()];
+  if (alias) return alias;
+  const to = caseRedirectTarget(bare, lookups) ?? bare;
+  return to && to !== pathname && isRealPage(to, lookups) ? to : null;
+}
+
+
 /** What the store knows about the shared pages, asked straight (never over HTTP): is this design, this listed settlement, really there? */
 export interface SharedLookups {
   design(id: string): Promise<boolean>;

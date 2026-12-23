@@ -5,7 +5,7 @@
  * Rye's voice. No em-dashes.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowUp, Menu, X } from "lucide-react";
 import { isAppRoute, metaFor } from "@shared/pageMeta";
@@ -17,20 +17,47 @@ import { worldFor } from "./living/world";
 import "@/styles/frame.css";
 
 const NAV = [
-  { href: "/", label: "Home", wide: "The trail", note: "the trail, from the sky to the roots" },
+  { href: "/", label: "The trail", note: "home, from the sky to the roots" },
   { href: "/games", label: "Games", note: "the villages and ships I'm playing" },
   { href: "/space", label: "Space of Love", note: "design the land you'll love for life" },
+  { href: "/speaking", label: "Speaking", note: "bring me to your stage" },
   { href: "/journey", label: "Story", note: "how the Game found me" },
   { href: "/reel", label: "Media", note: "talks, courses, every video" },
   { href: "/book", label: "The Book", note: "a day in a village that works" },
-  { href: "/speaking", label: "Speaking", note: "bring me to your stage" },
+];
+/** the menu has room for the shelves the bar leaves to the footer */
+const MENU = [
+  ...NAV.slice(0, 6),
+  { href: "/blog", label: "Writings", note: "a decade of thinking in public" },
+  ...NAV.slice(6),
+  { href: "/resources", label: "Toolkit", note: "guides and blueprints to take" },
 ];
 
-/** the menu has room for the shelves the bar leaves to the footer */
-const MENU = [...NAV.slice(0, 5), { href: "/blog", label: "Writings", note: "a decade of thinking in public" }, ...NAV.slice(5)];
+/** the part of the site a page belongs to, for pages that have no link of their own in the bar */
+const PART: Array<[RegExp, string]> = [
+  [/^\/(?:space|w|games\/wedding)(?:\/|$)/, "/space"],
+  [/^\/speaking\//, "/speaking"],
+  [/^\/(?:sources|anastasia)$/, "/journey"],
+  [/^\/blog(?:\/|$)/, "/reel"],
+  [/^\/book\//, "/book"],
+];
+/** "page" on the page itself, "true" on a page that belongs to it. The menu lists Writings, so there a piece belongs to them. */
+function current(href: string, location: string, inMenu = false) {
+  if (href === location) return "page" as const;
+  const part = inMenu && /^\/blog(?:\/|$)/.test(location) ? "/blog" : PART.find(([re]) => re.test(location))?.[1];
+  return part === href ? ("true" as const) : undefined;
+}
 
-/** a page is where you are when its own address, or one under it, is open */
-const isHere = (href: string, location: string) => location === href || (href !== "/" && location.startsWith(`${href}/`));
+/** the one button beside the phone's menu: the next step that fits the page you're on */
+function pocketDoor(location: string) {
+  if (location === "/contact") return null;
+  if (/^\/(?:speaking|reel)(?:\/|$)/.test(location)) return { href: "/contact?path=stage", label: "Book a talk" };
+  if (/^\/(?:roles|work-with-me)$/.test(location)) return { href: "/contact", label: "Write to me" };
+  return { href: "/roles", label: "Open roles" };
+}
+
+/** inside someone's own Space of Love (and its sample) the site steps back: no buttons, a one-line footer */
+const isQuiet = (location: string) => /^\/(?:w|games\/wedding\/sample)(?:\/|$)/.test(location);
 
 /**
  * Each page gets a fresh <main> so its entrance plays. A wedding is one page
@@ -49,6 +76,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
   const [up, setUp] = useState(false);
   const world = worldFor(location);
+  const door = isQuiet(location) ? null : pocketDoor(location);
   useScrollMemory(location);
 
   // Blog posts and book editions set their own titles (BlogPost, BookReader); everything else follows the shared table.
@@ -58,6 +86,21 @@ export default function Layout({ children }: { children: ReactNode }) {
   }, [location]);
 
   useEffect(() => setMenu(false), [location]);
+
+  // a new page: keyboard and screen reader start at its top, not on the link that led here (the app moves focus itself)
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current && !isAppRoute(location)) document.getElementById("main-content")?.focus({ preventScroll: true });
+    arrived.current = true;
+  }, [location]);
+
+  // the page you're already on: its link takes you back up to its sky
+  const again = (href: string) => (e: MouseEvent<HTMLAnchorElement>) => {
+    setMenu(false);
+    if (href !== location || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
 
   useEffect(() => {
     document.documentElement.classList.toggle("menu-open", menu);
@@ -113,31 +156,35 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       <header data-site-bar="" className={`bar${scrolled || menu ? " is-solid" : ""}`}>
         <nav className="container bar-in" aria-label="Site">
-          <Link href="/" className="bar-home" aria-label="multiplayer.earth, home">
+          <Link href="/" className="bar-home" aria-label="multiplayer.earth, home" onClick={again("/")}>
             <BrandMark />
           </Link>
 
           <div className="bar-wide">
             {NAV.map((l) => (
-              <Link key={l.href} href={l.href} className="bar-link" aria-current={isHere(l.href, location) ? "page" : undefined}>
-                {l.wide ?? l.label}
+              <Link key={l.href} href={l.href} className="bar-link" aria-current={current(l.href, location)} onClick={again(l.href)}>
+                {l.label}
               </Link>
             ))}
-            <span className="bar-doors">
-              <Link href="/work-with-me" className="nav-btn nav-btn-ghost" aria-current={isHere("/work-with-me", location) ? "page" : undefined}>
-                Work with me
-              </Link>
-              <Link href="/roles" className="nav-btn nav-btn-solid" aria-current={isHere("/roles", location) ? "page" : undefined}>
-                Explore open roles
-              </Link>
-            </span>
+            {!isQuiet(location) && (
+              <span className="bar-doors">
+                <Link href="/work-with-me" className="nav-btn nav-btn-ghost" aria-current={current("/work-with-me", location)} onClick={again("/work-with-me")}>
+                  Work with me
+                </Link>
+                <Link href="/roles" className="nav-btn nav-btn-solid" aria-current={current("/roles", location)} onClick={again("/roles")}>
+                  Explore open roles
+                </Link>
+              </span>
+            )}
           </div>
 
           {/* with very large text the button gives way first, so the menu always stays on screen */}
           <div className="bar-narrow">
-            <Link href="/roles" className="nav-btn nav-btn-solid bar-roles">
-              Open roles
-            </Link>
+            {door && (
+              <Link href={door.href} className="nav-btn nav-btn-solid bar-door">
+                {door.label}
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setMenu(!menu)}
@@ -156,7 +203,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <ul className="container menu-list">
               {MENU.map((l) => (
                 <li key={l.href}>
-                  <Link href={l.href} onClick={() => setMenu(false)} aria-current={isHere(l.href, location) ? "page" : undefined}>
+                  <Link href={l.href} onClick={again(l.href)} aria-current={current(l.href, location, true)}>
                     <span className="menu-name">{l.label}</span>
                     <span className="menu-note">{l.note}</span>
                   </Link>
@@ -164,10 +211,13 @@ export default function Layout({ children }: { children: ReactNode }) {
               ))}
             </ul>
             <div className="menu-doors">
-              <Link href="/work-with-me" onClick={() => setMenu(false)} className="nav-btn nav-btn-ghost">
+              <Link href="/roles" onClick={again("/roles")} className="nav-btn nav-btn-solid">
+                Explore open roles
+              </Link>
+              <Link href="/work-with-me" onClick={again("/work-with-me")} className="nav-btn nav-btn-ghost">
                 Work with me
               </Link>
-              <Link href="/contact" onClick={() => setMenu(false)} className="nav-btn nav-btn-solid">
+              <Link href="/contact" onClick={again("/contact")} className="nav-btn nav-btn-ghost">
                 Write to me
               </Link>
             </div>
@@ -187,7 +237,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </p>
       </div>
 
-      <Footer />
+      <Footer quiet={isQuiet(location)} />
 
       {/* back to the sky, but not in the app, where it would cover a phone's item sheet and tab bar */}
       {!isAppRoute(location) && (

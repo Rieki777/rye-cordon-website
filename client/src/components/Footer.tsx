@@ -47,8 +47,20 @@ const ELSEWHERE = [
   { href: "mailto:rieki@pm.me", label: "Email" },
 ];
 
-export default function Footer() {
+export default function Footer({ quiet = false }: { quiet?: boolean }) {
   const [location] = useLocation();
+  // inside someone's own Space of Love: one line, so nothing recruits while two people plan their wedding
+  if (quiet) {
+    return (
+      <footer className="ft-quiet">
+        <div className="container">
+          <Link href="/space">Space of Love</Link>
+          <Link href="/space/library">The shared library</Link>
+          <Link href="/">multiplayer.earth</Link>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="ft">
       <span className="ft-net" aria-hidden="true">

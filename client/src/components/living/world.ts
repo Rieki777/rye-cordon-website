@@ -20,7 +20,7 @@ const PAINTINGS: Record<string, PaintingId> = {
   reel: "golden",
   blog: "coastal",
   book: "coastal",
-  speaking: "cascadia",
+  speaking: "golden",
   "work-with-me": "golden",
   roles: "coastal",
   contact: "cascadia",

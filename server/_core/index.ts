@@ -11,6 +11,7 @@ import { registerTrailRoutes } from "../trail";
 import { registerWeddingRoutes, type WeddingHandle } from "../wedding";
 import compression from "compression";
 import { registerReelRoutes } from "../reel";
+import { registerFeeds } from "../feeds";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { healthAnswer, ownsItsBody, securityHeaders, TRUST_PROXY_HOPS, wwwRedirect } from "./http";
@@ -76,6 +77,8 @@ async function startServer() {
   // The wedding rite: private weddings under /api/w.
   wedding = registerWeddingRoutes(app);
   registerReelRoutes(app);
+  // the sitemap and the writings' feed, drawn from the same data as the pages
+  registerFeeds(app);
   // tRPC API
   app.use(
     "/api/trpc",
