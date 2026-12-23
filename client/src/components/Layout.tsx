@@ -124,7 +124,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       if (!document.querySelector("header")?.contains(e.target as Node)) setMenu(false);
     };
     // a wide window has the links in the bar: the menu has nothing left to do
-    const wide = window.matchMedia("(min-width: 1024px)");
+    const wide = window.matchMedia("(min-width: 64em)");
     const onWide = () => wide.matches && setMenu(false);
     window.addEventListener("keydown", onKey);
     document.addEventListener("focusin", onFocus);
