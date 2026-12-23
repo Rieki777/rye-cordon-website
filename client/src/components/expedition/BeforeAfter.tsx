@@ -62,14 +62,14 @@ export default function BeforeAfter() {
             <dd className="ba-cell ba-before">
               <X className="ba-icon" style={{ color: BARK }} aria-hidden="true" />
               <span>
-                <span className="sr-only">Before: </span>
+                <span className="ba-when">Before: </span>
                 {r.before}
               </span>
             </dd>
             <dd className="ba-cell ba-now">
               <Check className="ba-icon" style={{ color: SAP }} aria-hidden="true" />
               <span>
-                <span className="sr-only">Now: </span>
+                <span className="ba-when">Now: </span>
                 {r.now}
               </span>
             </dd>

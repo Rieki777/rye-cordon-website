@@ -66,6 +66,8 @@
 .zep.is-lifting .zep-flight { translate: 0 -72px; opacity: .28; transition: opacity .35s ease, translate .9s cubic-bezier(.2,.8,.2,1); }
 .zep-craft { position: relative; width: 100%; }
 .zep.is-in .zep-craft { animation: zep-bob 7s ease-in-out 2.8s infinite alternate; }
+.zep-caption { opacity: 0; }
+.zep.is-in .zep-caption { opacity: 1; transition: opacity .5s ease 2.5s; }
 .zep.is-away :is(.zep-craft, .zep-play) { animation-play-state: paused; }
 .zep-art { display: block; width: 100%; height: auto; filter: drop-shadow(0 18px 18px rgba(90,68,38,.22)); pointer-events: none; }
 .zep-screen { position: absolute; border: 0; padding: 0; overflow: hidden; background: #1b1c16; cursor: pointer; border-radius: 2px; }
@@ -84,6 +86,7 @@
 @media (prefers-reduced-motion: reduce) {
   .zep-flight { transition: none; opacity: 1; transform: none !important; }
   .zep.is-in .zep-craft, .zep-play { animation: none; }
+  .zep-caption, .zep.is-in .zep-caption { opacity: 1; transition: none; }
 }
 .zep-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 28px 16px 16px; overflow-y: auto; background: rgba(30,26,44,.86); }
 html.film-open { overflow: hidden; }
@@ -126,9 +129,13 @@ html.film-open { overflow: hidden; }
 .ba-cell + .ba-cell { margin-top: .45rem; }
 .ba-before { color: #5b5a48; }
 .ba-now { color: #24261d; font-weight: 500; }
+/* on a phone each line says when; from 760 px up the columns' own headings do, and this is for ears only */
+.ba-when { display: block; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.ba-before .ba-when { color: #7a5230; } .ba-now .ba-when { color: #3d5f2c; }
 .ba-icon { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .18rem; }
 .ba-cta { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(36, 38, 29, .18); }
 @media (min-width: 768px) {
+  .ba-when { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ba-head { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: 1.5rem; padding-bottom: .75rem; border-bottom: 1px solid rgba(36, 38, 29, .18); margin-bottom: .25rem; }
   .ba-row { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: 1.5rem; align-items: start; }
   .ba-row:first-child { padding-top: 1rem; }
