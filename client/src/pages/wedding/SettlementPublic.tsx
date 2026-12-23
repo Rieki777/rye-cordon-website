@@ -18,6 +18,14 @@ import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import "@/styles/journal.css";
 import "@/styles/wedding.css";
 
+/** How many domains there are, and how many chose to be drawn, said whole: the library's cards have room only for "3 domains, 2 drawn". */
+function countWords(drawn: number, all: number): string {
+  if (all === 1) return drawn ? "1 domain. Its land is drawn here." : "1 domain. It has not chosen to show its land here yet.";
+  if (!drawn) return `${all} domains. None has chosen to show its land here yet.`;
+  if (drawn === all) return `${all} domains. All their lands are drawn here.`;
+  return `${all} domains. ${drawn} chose to show ${drawn === 1 ? "its land" : "their lands"} here.`;
+}
+
 type Got = { state: "loading" } | { state: "gone" } | { state: "offline" } | { state: "ok"; s: PublicSettlement };
 
 export default function SettlementPublic() {
@@ -67,9 +75,9 @@ export default function SettlementPublic() {
           </h1>
           {got.state === "ok" ? (
             <>
-              <p className="sd-text">A settlement is a few households whose land designs lie side by side, around a common clearing. This one is listed by its keepers.</p>
+              <p className="sd-text">A settlement is a few households whose land designs, their domains, lie side by side around a common clearing. This one is listed by its keepers.</p>
               <p className="sd-text">{SETTLE_COPY.publicLead}</p>
-              <p className="sd-tag mt-4">{SETTLE_COPY.libCount(got.s.domains.length, got.s.count)}</p>
+              <p className="sd-text sd-ink">{countWords(got.s.domains.length, got.s.count)}</p>
             </>
           ) : got.state === "loading" ? null : (
             <>

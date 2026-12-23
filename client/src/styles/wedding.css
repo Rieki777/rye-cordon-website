@@ -1284,8 +1284,6 @@ html[data-wr-map-full] [data-wr-over-map] {
 
 /* two people, side by side where there is room */
 .wr-two { display: grid; gap: 1rem; margin-top: 1.5rem; }
-.wr-choice.is-open { border-color: var(--wr-bark); }
-.wr-choice .wr-error { margin-top: .6rem; }
 .wr-choice .wr-seg-row { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
 .wr-choice .wr-seg-btn { min-height: 58px; padding-inline: .5rem; font-size: 1.3rem; }
 .wr-desk .wr-seg-btn { transition: background-color .15s, border-color .15s; }
@@ -1347,8 +1345,11 @@ html[data-wr-map-full] [data-wr-over-map] {
 .wr-slip .wr-label { display: block; padding-right: 2.6rem; font: 500 1.45rem/1.15 "Newsreader", serif; letter-spacing: -.01em; text-transform: none; color: var(--wr-ink); }
 .wr-slip.is-letter { border-color: var(--wr-river); background: #eef3e2; }
 .wr-slip.is-care { border-color: var(--wr-bark); background: var(--wr-care); }
-.wr-slip.is-letter .wr-btnrow > .wr-btn:first-child { border-color: var(--wr-forest); background: var(--wr-forest); color: #fff; }
-.wr-slip.is-letter .wr-btnrow > .wr-btn:first-child:active { background: var(--wr-forest-dark); }
+/* the keepers' link is for copying: a share sheet, one slip of the thumb away, would hand a whole chat the keys */
+.wr-slip.is-care .wr-btnrow > .wr-btn + .wr-btn { display: none; }
+/* the letter's own act is filled: Share on a phone that can, Copy everywhere else */
+.wr-slip.is-letter .wr-btnrow > .wr-btn:last-child { border-color: var(--wr-forest); background: var(--wr-forest); color: #fff; }
+.wr-slip.is-letter .wr-btnrow > .wr-btn:last-child:active { background: var(--wr-forest-dark); }
 @media (min-width: 768px) {
   .wr-begun { max-width: 47rem; margin: 0 auto; border: 1.5px solid #24261d; border-radius: 10px; background: #fbf6ea; box-shadow: 8px 10px 0 rgba(180, 160, 112, .75); }
   .wr-begun > picture { height: 17rem; border-bottom: 1.5px solid #24261d; border-radius: 8.5px 8.5px 0 0; }
@@ -1386,9 +1387,12 @@ html[data-wr-map-full] [data-wr-over-map] {
 .sd-open { display: grid; gap: 1.6rem; }
 .sd-open > .sd-title { padding: 1.7rem 1.25rem 1.6rem; }
 .sd-title .jr-eyebrow { margin-bottom: .8rem; }
+/* on /space this line says what the app is, so it stands a little larger than the site's other typed labels */
+.sd-open:not(.is-alone) .jr-eyebrow { font-size: .8125rem; }
 .sd-h1 { margin: 0; font-size: clamp(3rem, 13.4vw, 5.6rem); line-height: .94; overflow-wrap: normal; }
 .sd-lead { margin: .8rem 0 0; font-size: clamp(1.3rem, 2.5vw, 1.72rem); line-height: 1.28; color: var(--ink); }
 .sd-text { margin: 1rem 0 0; max-width: 58ch; font-size: 1.0625rem; color: var(--ink-soft); }
+.sd-text.sd-ink { font-weight: 500; color: var(--ink); }
 .sd-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.3rem; }
 @media (max-width: 479px) { .sd-actions > .mpe-btn { width: 100%; } }
 .sd-note { margin: .8rem 0 0; text-wrap: balance; font-size: 1rem; line-height: 1.45; color: var(--ink-soft); }
@@ -1422,6 +1426,8 @@ html[data-wr-map-full] [data-wr-over-map] {
 .sd-sub { margin: .7rem 0 0; max-width: 56ch; font-size: 1.125rem; color: var(--ink-soft); }
 .sd .sd-links { display: flex; flex-wrap: wrap; gap: .2rem 1.9rem; margin: 1.1rem 0 0; }
 @media (min-width: 768px) { .sd .sd-links { gap: .8rem 1.9rem; } }
+/* on a phone a long link may take two lines: its arrow follows the last word */
+@media (max-width: 479px) { .sd .sd-links .mpe-link { display: inline-block; font-size: 1rem; text-wrap: balance; } .sd-links .mpe-link > svg { display: inline-block; margin-left: .35rem; vertical-align: -.12em; } }
 .sd cite { font-style: italic; }
 
 /* the designs this browser remembers: a slip of paper laid on top */
@@ -1677,6 +1683,53 @@ html[data-wr-map-full] [data-wr-over-map] {
 .sd-design-words { padding: 1rem 1.1rem 1.15rem; }
 .sd-design-words p { margin: .3rem 0 0; font-size: 1rem; line-height: 1.45; color: var(--ink-soft); }
 
+/* ---------- one shared design: its words beside its map ---------- */
+.sd-first { display: grid; gap: 1.6rem; }
+.sd-first > .sd-title { padding: 1.7rem 1.25rem 1.6rem; }
+.sd-shared .sd-h1 { font-size: clamp(2.4rem, 9.4vw, 3.6rem); line-height: .98; overflow-wrap: anywhere; }
+.sd .sd-signed { margin: .7rem 0 0; }
+.sd-of { display: grid; gap: .1rem; margin: 1.3rem 0 0; padding-top: .55rem; border-top: 1.5px dashed rgba(36, 38, 29, .34); }
+.sd-of > div { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: .8rem; align-items: baseline; padding: .32rem 0; }
+.sd-of dt { font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: #5a4426; }
+.sd-of dd { margin: 0; font-size: 1rem; line-height: 1.45; }
+.sd-see { min-width: 0; }
+.sd-frame { overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; background: #fffdf6; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.sd-see .sd-grow { margin-top: 1.7rem; }
+.sd-take .sd-note { max-width: 40ch; }
+@media (max-width: 479px) { .sd-take > .wr-btn { width: 100%; } }
+@media (min-width: 640px) { .sd-first > .sd-title { padding: 2.2rem 2rem 2rem; } }
+@media (min-width: 1024px) {
+  .sd-first { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); grid-template-rows: auto 1fr; gap: 1.9rem 2.8rem; align-items: start; }
+  .sd-see { grid-column: 2; grid-row: 1 / span 2; }
+}
+/* what grows there: each kind once, with its crown and its number */
+.sd-layers, .sd-beds { display: grid; gap: 1.1rem; margin-top: 1.6rem; }
+.sd-layer { min-width: 0; padding: 1.05rem 1.1rem .8rem; border: 1.5px solid #24261d; border-radius: 8px; background: #fffdf6; }
+.sd-layer > h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.sd-kinds { margin: .5rem 0 0; padding: 0; list-style: none; }
+.sd-kinds li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .75rem; min-height: 46px; border-top: 1px dashed rgba(36, 38, 29, .3); }
+.sd-kinds a { color: inherit; text-decoration: none; }
+.sd-kinds a::after { content: ""; position: absolute; inset: 0; }
+.sd-kinds a:focus-visible { outline: none; }
+.sd-kinds a:focus-visible::after { outline: 3px solid #1f5f5c; outline-offset: -2px; border-radius: 4px; }
+.sd-kinds a:active { color: #2c6464; }
+@media (hover: hover) { .sd-kinds a:hover { color: #2c6464; text-decoration: underline; text-underline-offset: 4px; } }
+.sd-kinds b { font: italic 500 1.2rem/1 'Newsreader', serif; color: #7a5230; }
+.sd .sd-where { max-width: none; margin-top: 1.1rem; }
+.sd-placed { padding-bottom: 1rem; }
+.sd-placed h3 { margin: .6rem 0 .35rem; font: 500 1.2rem/1.2 'Newsreader', serif; }
+.sd-placed ul { margin: 0; padding: 0; list-style: none; font-size: 1rem; line-height: 1.45; color: var(--ink-soft); }
+.sd-placed li { break-inside: avoid; padding-bottom: .35rem; }
+.sd-beds .sd-layer > p { margin: .3rem 0 0; font-size: 1rem; color: var(--ink-soft); }
+.sd-beds ul { display: grid; gap: .45rem; margin: .8rem 0 .4rem; padding: 0; list-style: none; font-size: 1rem; line-height: 1.5; color: var(--ink-soft); }
+.sd-beds strong { font-weight: 600; color: var(--ink); }
+.sd-copy > p { max-width: 62ch; margin: 0 0 .6rem; font-size: 1rem; color: var(--ink-soft); }
+.sd-copy > .wr-btn-quiet { margin-left: -10px; }
+/* one garden alone lies across the page, its lists in two columns */
+@media (min-width: 700px) { .sd .sd-beds:has(> :only-child) { grid-template-columns: minmax(0, 1fr); } .sd-beds > :only-child ul { display: block; columns: 2; column-gap: 2.4rem; } .sd-beds > :only-child li { break-inside: avoid; padding-bottom: .5rem; } }
+@media (min-width: 700px) { .sd-layers { columns: 2; column-gap: 1.2rem; display: block; } /* inline-block, because WebKit carries a block's bottom margin over to the top of the next column */ .sd-layers > .sd-layer { display: inline-block; width: 100%; margin-bottom: 1.2rem; vertical-align: top; } .sd-beds { grid-template-columns: 1fr 1fr; align-items: start; } .sd-placed ul { columns: 2; column-gap: 2rem; } }
+@media (min-width: 1100px) { .sd-layers { columns: 3; } .sd-placed ul { columns: 3; } }
+
 .sd-strengths { display: grid; gap: .3rem; max-width: 62ch; margin: 1rem 0 0; padding: 0; font-size: 1rem; line-height: 1.45; list-style: none; color: var(--ink-soft); }
 .wr-fold > .sd-strengths { margin: .4rem 1rem 1rem; padding-top: .8rem; border-top: 1px dashed rgba(36, 38, 29, .34); }
 .sd-jobs { display: grid; gap: .8rem; margin: .3rem 1rem 1rem; }
@@ -1712,6 +1765,35 @@ html[data-wr-map-full] [data-wr-over-map] {
 .sd .wr-btn-outline { border-color: #24261d; background: rgba(248, 242, 227, .92); color: #24261d; }
 .sd .wr-btn-quiet { font-family: inherit; }
 .sd .wr-hint { font-size: 1rem; line-height: 1.5; }
+/* a phone held sideways has little height and plenty of width: the words stand beside the picture, and every door opens on its headline */
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 560px) {
+  .sd-page { padding-top: 4.75rem; }
+  .sd .sd-dawn { height: 30rem; }
+  .sd .sd-h1 { font-size: clamp(2.2rem, 5.6vw, 3.1rem); }
+  .sd-title .jr-eyebrow { margin-bottom: .5rem; }
+  .sd-page > .sd-title, .sd-open > .sd-title, .sd-first > .sd-title { padding: 1.4rem 1.5rem 1.3rem; }
+  .sd-open { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+  .sd-open.is-alone { grid-template-columns: minmax(0, 1fr); }
+  .sd-open > .sd-land { order: 0; }
+  .sd-lead { margin-top: .6rem; font-size: 1.2rem; }
+  .sd-title .sd-text { margin-top: .7rem; }
+  .sd-title .sd-actions { gap: .6rem; margin-top: .9rem; }
+  .sd-title .sd-actions > .mpe-btn { padding-inline: 1rem; }
+  .sd-title .sd-note { margin-top: .6rem; }
+  .sd-lib-head { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.6rem; align-items: center; }
+  .sd-first { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); grid-template-rows: auto 1fr; gap: 1.2rem 1.6rem; align-items: start; }
+  .sd-see { grid-column: 2; grid-row: 1 / span 2; }
+  .wr-desk .wr-page { padding-top: 4.7rem; }
+  .wr-desk .wr-title { font-size: 2.3rem; }
+  .wr-begun > picture { height: 7rem; }
+  .wr-desk .wr-begun .wr-page { padding-top: 1.2rem; }
+}
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 768px) {
+  .wr-desk { padding-top: 4.9rem; }
+  .wr-desk .wr-page { padding-top: 1.7rem; }
+  .wr-begun > picture { height: 4.5rem; }
+}
+
 /* one arrow for every menu here, clear of the edge, in every browser */
 .sd select.wr-input, .wr-desk select.wr-input { -webkit-appearance: none; appearance: none; padding-right: 2.6rem; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2324261d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right .85rem center / 18px; text-overflow: ellipsis; }
 @media (forced-colors: active) { .sd-way, .wr-fold { border: 1.5px solid CanvasText; } .sd select.wr-input, .wr-desk select.wr-input { -webkit-appearance: auto; appearance: auto; background-image: none; } }

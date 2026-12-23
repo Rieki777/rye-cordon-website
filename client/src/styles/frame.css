@@ -17,6 +17,10 @@
 /* while a page's code arrives: over a painting the wait is only sky; the Space of Love app waits on its own paper */
 html:has(.fj-painting) .page-wait { background: none; }
 html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
+/* a slow line: after most of a second the wait says so, on a slip of paper */
+.page-wait p { margin: 0; padding-top: 36vh; text-align: center; animation: wait-word .4s ease-out .8s both; }
+.page-wait span { display: inline-block; padding: .45rem 1rem .3rem; border: 1.5px solid #24261d; border-radius: 4px; background: #fbf6ea; box-shadow: 3px 4px 0 #c9b88f; color: #2c6464; font: 600 1.35rem/1.1 'Caveat', cursive; transform: rotate(-1.5deg); }
+@keyframes wait-word { from { opacity: 0; } }
 
 /* ---------- the site bar ---------- */
 /* at the very top the bar is only light over the sky; once the page moves it is paper */

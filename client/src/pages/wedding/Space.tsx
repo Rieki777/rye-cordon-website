@@ -113,7 +113,8 @@ export default function Space() {
           </div>
           <figure className="jr-polaroid sd-land" style={{ ["--tilt" as string]: "1.4deg" } as CSSProperties}>
             <Link href={`${SAMPLE}/design`}>
-              <img {...LAND} sizes="(min-width: 960px) 620px, 92vw" alt={SPACE.landAlt} fetchPriority="high" decoding="async" />
+              {/* sync: the land is this page's first picture, and must never stand as an empty print while it is decoded again */}
+              <img {...LAND} sizes="(min-width: 960px) 620px, (min-width: 560px) and (max-height: 480px) 42vw, 92vw" alt={SPACE.landAlt} fetchPriority="high" decoding="sync" />
             </Link>
             <figcaption>{SPACE.landCaption}</figcaption>
           </figure>

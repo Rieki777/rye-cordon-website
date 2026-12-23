@@ -1,14 +1,15 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * /w/new: the first screen of a new wedding, on one sheet of paper. Each
- * partner picks God or Goddess (nothing is chosen for them, and any pairing
- * is one tap away), the first partner chooses their opening words, and one
- * button makes the wedding. The server answers with two private links, shown
- * here once in full: the first partner's own link, and the invitation for the
- * beloved. They stay in this tab (sessionStorage, ?made=1) until the couple
- * goes on, because a phone may drop the page while the invitation is being
- * pasted somewhere else. The view that comes back is parked in firstViews so
- * the next screen draws without another fetch.
+ * partner picks God or Goddess (one starts on each, as Rye decided, and any
+ * pairing is one tap away), the first partner chooses their opening words, and
+ * one button makes the wedding. The server answers with two private links,
+ * shown here in full: the first partner's own link, and the invitation for the
+ * beloved. A phone may drop the page while the invitation is being pasted
+ * somewhere else, so this tab remembers which wedding it made (sessionStorage,
+ * ?made=1) and asks the server for its links again: no key is kept here. The
+ * view that comes back is parked in firstViews so the next screen draws
+ * without another fetch.
  * The address says which way in this is: ?way=wedding (the default),
  * ?way=together for a couple who chose each other long ago, or ?way=land for
  * one person designing a homestead, who is asked only what to call the land.
@@ -20,6 +21,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { ChevronDown, KeyRound, Mail } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { Button, ButtonRow, Card, ErrorBoundary, Field, Notice, Page, Segmented, Select, TextArea, useTitle } from "@/components/wedding/kit";
+import { call } from "@/components/wedding/api";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom } from "@/components/wedding/journey/newBody";
 import { firstViews, linkFor, TROUBLE, useWedding, weddingApi, WeddingProvider, type Trouble } from "@/components/wedding/store";
@@ -46,14 +48,13 @@ const WORDS = [
 
 interface Made {
   sid: string;
-  links: Links;
   /** whose it is, when they gave their names */
   names: string;
   /** the opening words the first partner chose */
   words: string;
 }
 
-/* ---------------- the two links, kept for this tab ---------------- */
+/* ---------------- which one was just made, kept for this tab ---------------- */
 
 const MADE_KEY = "wr-just-made";
 const madeParam = (search: string) => new URLSearchParams(search).get("made") === "1";
@@ -61,7 +62,7 @@ const madeParam = (search: string) => new URLSearchParams(search).get("made") ==
 function readMade(): Made | null {
   try {
     const m = JSON.parse(window.sessionStorage.getItem(MADE_KEY) ?? "null") as Made | null;
-    return m && typeof m.sid === "string" && typeof m.links?.me === "string" ? m : null;
+    return m && typeof m.sid === "string" && typeof m.words === "string" ? m : null;
   } catch {
     return null;
   }
@@ -71,7 +72,7 @@ function keepMade(m: Made | null) {
     if (m) window.sessionStorage.setItem(MADE_KEY, JSON.stringify(m));
     else window.sessionStorage.removeItem(MADE_KEY);
   } catch {
-    /* storage can be blocked: then the links stand on the page only, as they always did */
+    /* storage can be blocked: then a reload begins again, and /space has the design in its list */
   }
 }
 
@@ -251,11 +252,8 @@ function NewInner() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const emailRef = useRef<HTMLDivElement>(null);
-  // nobody is told who they are: both words start unchosen
-  const [wordA, setWordA] = useState<Word | undefined>(undefined);
-  const [wordB, setWordB] = useState<Word | undefined>(undefined);
-  const [askWords, setAskWords] = useState(false);
-  const wordsRef = useRef<HTMLDivElement>(null);
+  const [wordA, setWordA] = useState<Word>("Goddess");
+  const [wordB, setWordB] = useState<Word>("God");
   const [nameA, setNameA] = useState("");
   const [nameB, setNameB] = useState("");
   const [own, setOwn] = useState(false);
@@ -265,7 +263,17 @@ function NewInner() {
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | "unkept" | null>(null);
   const [made, setMade] = useState<Made | null>(() => (typeof window !== "undefined" && madeParam(search) ? readMade() : null));
-  // the address says something was begun here, but this tab holds its links no longer: say where to find it
+  const [links, setLinks] = useState<Links | "lost" | null>(null);
+  // after a reload, the links come from the server again, for this browser's own session
+  useEffect(() => {
+    if (!made || links) return;
+    let alive = true;
+    void call<Links>("GET", "/links", made.sid).then((r) => alive && setLinks(r.ok ? r.data : "lost"));
+    return () => {
+      alive = false;
+    };
+  }, [made, links]);
+  // the address says something was begun here, but this tab does not know it any more: say where to find it
   const [begunBefore] = useState(() => typeof window !== "undefined" && madeParam(search) && !readMade());
   // once begun, a phone is taken to the top, where the private link is, and the heading takes the focus
   useEffect(() => {
@@ -326,17 +334,11 @@ function NewInner() {
   const starter = starterById(starterId);
   const from = shared.state === "ok" ? shared.design : null;
 
-  /** the first partner's line from the books, said to a beloved called `to` */
-  const lineTo = (to: Word) => booksWords({ couple: { seats: { a: { word: wordA ?? "Goddess", joined: true }, b: { word: to, joined: false } } } }, "a");
+  /** the first partner's line from the books, as they will say it to their beloved */
+  const booksLine = booksWords({ couple: { seats: { a: { word: wordA, joined: true }, b: { word: wordB, joined: false } } } }, "a");
 
   async function begin() {
     if (busy) return;
-    if (way !== "land" && (!wordA || !wordB)) {
-      setAskWords(true);
-      // to the first of the two questions that is still open
-      wordsRef.current?.querySelectorAll<HTMLElement>("[role=group]")[wordA ? 1 : 0]?.querySelector("button")?.focus();
-      return;
-    }
     const mail = email.trim();
     if (mail && !EMAIL.test(mail)) {
       setEmailError("That does not look like an email address. Check it, or leave it empty.");
@@ -347,7 +349,7 @@ function NewInner() {
     setBusy(true);
     setTrouble(null);
     const r = await weddingApi.create(
-      buildCreateBody({ way, wordA: wordA ?? "Goddess", wordB: wordB ?? "God", nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current + skew.current }),
+      buildCreateBody({ way, wordA, wordB, nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current + skew.current }),
     );
     // the server answers a form it takes for a robot with a believable success that is not kept, so look that the design is there
     const kept = r.ok ? await isStored(r.data.links.me) : false;
@@ -387,13 +389,13 @@ function NewInner() {
     }
     const now: Made = {
       sid: r.data.sid,
-      links: r.data.links,
       names: [nameA.trim(), nameB.trim()].filter(Boolean).join(" and "),
-      words: own && ownWords.trim() ? ownWords.trim() : lineTo(wordB ?? "God"),
+      words: own && ownWords.trim() ? ownWords.trim() : booksLine,
     };
     keepMade(now);
-    // a reload finds the two links again instead of a blank form that would begin a second one
+    // a reload finds this page again instead of a blank form that would begin a second one
     window.history.replaceState(window.history.state, "", `/w/new?way=${way}&made=1`);
+    setLinks(r.data.links);
     setMade(now);
   }
 
@@ -441,27 +443,40 @@ function NewInner() {
               <p className="wr-hand">{made.words}</p>
             </div>
             {/* each link says what it is once: the box's own label is the card's title */}
-            <Card className="wr-slip">
-              <KeyRound aria-hidden="true" />
-              <LinkBox
-                title="Your private link"
-                note={`Keep it like a house key. Anyone who has it can open your ${together ? "Space of Love" : "wedding"} as you.`}
-                url={linkFor(made.links.me)}
-              />
-            </Card>
-            {made.links.invite ? (
-              <Card className="wr-slip is-letter">
-                <Mail aria-hidden="true" />
-                <LinkBox
-                  title="Invitation for your beloved"
-                  note={together ? NEW_WAY.together.inviteNote : "It works once. The first person to open it becomes your beloved in this wedding."}
-                  url={linkFor(made.links.invite)}
-                  shareText={together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me."}
-                />
-              </Card>
-            ) : null}
+            {links === null ? (
+              <p className="wr-hint" role="status">
+                One moment, while I bring your two links.
+              </p>
+            ) : links === "lost" ? (
+              <Notice tone="ask" title={false}>
+                <p className="m-0">I could not bring your two links to this page just now. They are inside, in Settings, whenever you want them.</p>
+              </Notice>
+            ) : (
+              <>
+                <Card className="wr-slip">
+                  <KeyRound aria-hidden="true" />
+                  <LinkBox
+                    title="Your private link"
+                    note={`Keep it like a house key. Anyone who has it can open your ${together ? "Space of Love" : "wedding"} as you.`}
+                    url={linkFor(links.me)}
+                  />
+                </Card>
+                {links.invite ? (
+                  <Card className="wr-slip is-letter">
+                    <Mail aria-hidden="true" />
+                    <LinkBox
+                      title="Invitation for your beloved"
+                      note={together ? NEW_WAY.together.inviteNote : "It works once. The first person to open it becomes your beloved in this wedding."}
+                      url={linkFor(links.invite)}
+                      shareText={together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me."}
+                    />
+                  </Card>
+                ) : null}
+              </>
+            )}
+            {/* sending the invitation is this page's own act, so its button is the filled one and the way on is quieter */}
             <ButtonRow className="mt-6">
-              <Button href={`/w/${made.sid}/place`} size="large" onClick={() => keepMade(null)}>
+              <Button href={`/w/${made.sid}/place`} variant="outline" size="large" onClick={() => keepMade(null)}>
                 On to finding the place
               </Button>
             </ButtonRow>
@@ -470,10 +485,6 @@ function NewInner() {
       </Desk>
     );
   }
-
-  // Begin was pressed before both words were chosen: each open question says so itself, and one line says it aloud
-  const errorA = askWords && !wordA ? "Choose the word you are called by." : null;
-  const errorB = askWords && !wordB ? "Choose the word your beloved is called by." : null;
 
   return (
     <Desk>
@@ -581,20 +592,15 @@ function NewInner() {
 
           {way !== "land" ? (
             <>
-              <div ref={wordsRef} className="wr-two">
-                <Card className={`wr-choice ${errorA ? "is-open" : ""}`}>
+              <div className="wr-two">
+                <Card className="wr-choice">
                   <Segmented label="You are" options={WORDS} value={wordA} onChange={setWordA} />
-                  {errorA ? <p className="wr-error">{errorA}</p> : null}
                   <Field label="Your name, if you like" value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
                 </Card>
-                <Card className={`wr-choice ${errorB ? "is-open" : ""}`}>
+                <Card className="wr-choice">
                   <Segmented label="Your beloved is" options={WORDS} value={wordB} onChange={setWordB} />
-                  {errorB ? <p className="wr-error">{errorB}</p> : null}
                   <Field label="Their name, if you like" value={nameB} onChange={(e) => setNameB(e.target.value)} maxLength={80} autoComplete="off" />
                 </Card>
-              </div>
-              <div role="alert" className="sr-only">
-                {[errorA, errorB].filter(Boolean).join(" ")}
               </div>
               <p className="wr-hint mt-3">Any pairing of the two words is at home here. You can change them later.</p>
 
@@ -619,15 +625,8 @@ function NewInner() {
                     maxLength={600}
                     rows={4}
                   />
-                ) : wordB ? (
-                  <p className="wr-hand wr-vow">{lineTo(wordB)}</p>
                 ) : (
-                  <>
-                    <p className="wr-hint mt-3">If your beloved is Goddess:</p>
-                    <p className="wr-hand wr-vow">{lineTo("Goddess")}</p>
-                    <p className="wr-hint mt-4">If your beloved is God:</p>
-                    <p className="wr-hand wr-vow">{lineTo("God")}</p>
-                  </>
+                  <p className="wr-hand wr-vow">{booksLine}</p>
                 )}
                 <p className="wr-hint mt-3">Your beloved chooses their own words once they join.</p>
               </Card>
@@ -658,7 +657,7 @@ function NewInner() {
 
           {/* the fact people most want stands outside; the whole note is one press away */}
           <div className="wr-kept">
-            <p>Only the people you give a link can open it, unless you choose to share a copy in the library. You can download it or delete it any time, in Settings.</p>
+            <p>Only the people you give a link can open it, unless you choose to share a copy. You can download it or delete it any time, in Settings.</p>
             <details className="wr-fold">
               <summary>
                 How this is kept private

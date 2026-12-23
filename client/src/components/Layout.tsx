@@ -56,8 +56,8 @@ function pocketDoor(location: string) {
   return { href: "/roles", label: "Open roles" };
 }
 
-/** inside someone's own Space of Love (and its sample) the site steps back: no buttons, a one-line footer */
-const isQuiet = (location: string) => /^\/(?:w|games\/wedding\/sample)(?:\/|$)/.test(location);
+/** inside someone's own Space of Love, its sample and a settlement between neighbors the site steps back: no buttons, a one-line footer */
+const isQuiet = (location: string) => /^\/(?:w|games\/wedding\/sample|space\/s|space\/settlement\/new)\/?$|^\/(?:w|games\/wedding\/sample)\//.test(location);
 
 /**
  * Each page gets a fresh <main> so its entrance plays. A wedding is one page

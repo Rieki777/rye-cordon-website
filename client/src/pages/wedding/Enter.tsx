@@ -5,9 +5,9 @@
  * A partner's key is then dropped from the address bar. A guest or an elder
  * keeps theirs, so the same link opened again in another browser still works.
  * With no key at all, lane F's EnterHelp shows how to get back in. A key
- * the server says is shut for now ("closed") gets the closed page. A key of
- * the wrong shape was cut short on its way (chat apps do that), and the help
- * page says so first.
+ * the server says is shut for now ("closed") gets the closed page. A key that
+ * is too short, or not a key at all, was cut on its way (chat apps do that):
+ * the help page says so first, and the server is never asked about half a key.
  *
  * This page is kept light on purpose: it imports only what it needs to send
  * the key, so the request leaves at once, and the wedding's own page and its
@@ -65,6 +65,11 @@ function keyPart(): string {
   return h === "#main-content" ? "" : h.replace(/[.,;:!?)\]'">]+$/, "");
 }
 
+/** Every key in a link is this long (server/wedding/keys.ts, deriveKey). */
+const KEY_LETTERS = 24;
+/** The start of a key, with its end lost: a sign-in token ("m.") has no set length, so only the server can tell. */
+const isCut = (hash: string) => /^#[A-Za-z0-9_-]+$/.test(hash) && hash.length - 1 < KEY_LETTERS;
+
 /** The same quiet screen the wedding shows while it opens. */
 function Opening() {
   useTitle("Opening your Space of Love");
@@ -95,7 +100,7 @@ export default function Enter() {
 
   useEffect(() => {
     const hash = keyPart();
-    const how = keyFromHash(hash);
+    const how = isCut(hash) ? null : keyFromHash(hash);
     if (!how) {
       setCut(hash.replace(/^#/, "").trim().length > 0);
       setTrouble("none");

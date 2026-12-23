@@ -213,7 +213,7 @@ const PAGES: Record<string, () => string> = {
   "/sources": () =>
     h(1, "The numbers, and where they live.") +
     SOURCES.map((s) => h(2, s.claim) + p(s.detail) + (s.href ? `<p>${a(s.href, s.where)}</p>` : p(s.where))).join(""),
-  "/space": () => h(1, SPACE.title) + p(SPACE.lead) + `<p>${a("/games/wedding", "The wedding rite")}, ${a("/space/library", "the shared library")}</p>`,
+  "/space": () => h(1, SPACE.title) + p(`${SPACE.eyebrow}. ${SPACE.lead}`) + `<p>${a("/games/wedding", "The wedding rite")}, ${a("/space/library", "the shared library")}</p>`,
   "/games/wedding": () => h(1, DOOR.title) + p(DOOR.lead) + `<p>${a("/space", "Space of Love")}</p>`,
 };
 

@@ -4,28 +4,35 @@
  * one of your designs: from a design's Settings (?from=<its page's short
  * name>), or here, choosing a design this phone knows or opening one with its
  * private link. Someone with no design yet is told kindly to begin one
- * first, and the form waits until a design is chosen. A name, a few words,
- * and then the two links, each said plainly and looking its part: the
- * invitation link to send, the keepers' link to keep.
+ * first, and the form waits until a design is chosen. A name and a few words
+ * (and what they will read like once the addresses are out, while they can
+ * still be changed), and then the two links, each said plainly and looking its
+ * part: the invitation link to send, the keepers' link to keep.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, KeyRound, Mail } from "lucide-react";
 import { Link, useSearch } from "wouter";
-import { Button, ButtonRow, CanonPanel, Card, Field, TextArea, useTitle } from "@/components/wedding/kit";
+import { Button, ButtonRow, CanonPanel, Card, Field, Notice, TextArea, useTitle } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { settleApi, type Links } from "@/components/wedding/settlement/api";
 import { DesignPicker } from "@/components/wedding/settlement/DesignPicker";
 import { settleLink } from "@/components/wedding/settlement/KeeperTools";
 import { designsHere, rememberSettlement } from "@/components/wedding/settlement/memory";
 import { SETTLEMENT_PANEL } from "@shared/wedding/canon";
-import { SETTLE_LIMITS, type SettleView } from "@shared/wedding/settlement";
+import { clean, cleanLong, SETTLE_LIMITS, type SettleView } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
+import { stripHidden } from "@shared/wedding/text";
 import "@/styles/wedding.css";
 
 const SID = /^[A-Za-z0-9_-]{10}$/;
 /** how long the form rests after it appears: longer than the server's own wait for a person */
 export const SETTLE_REST_MS = 4000;
+
+const TAKEN_OUT = "I take out emails, web addresses, street addresses and map coordinates before anyone else sees this.";
+const unspaced = (s: string) => s.replace(/\s+/g, "");
+/** `cleaned` when the server's cleaner takes a word out of `typed`, else null: it tidies the spaces too, and that is nothing to tell anyone. */
+const whatStays = (typed: string, cleaned: string) => (unspaced(cleaned) === unspaced(stripHidden(typed)) ? null : cleaned);
 
 export default function SettlementNew() {
   useTitle("Begin a settlement · Space of Love");
@@ -62,6 +69,10 @@ export default function SettlementNew() {
   }, [startedAt]);
 
   const ready = rested && !!sid && name.trim().length >= SETTLE_LIMITS.nameMin && !busy;
+  // an address in the words is taken out before a neighbor reads them: the person who wrote it hears so here, not from the neighbor
+  const nameStays = whatStays(name, clean(name, SETTLE_LIMITS.name));
+  const wordsStay = whatStays(words, cleanLong(words, SETTLE_LIMITS.words));
+  const takenOut = nameStays !== null || wordsStay !== null;
 
   async function begin() {
     setBusy(true);
@@ -165,6 +176,16 @@ export default function SettlementNew() {
                       <input tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
                     </label>
                   </div>
+                  <p role="status" className="sr-only">
+                    {takenOut ? TAKEN_OUT : ""}
+                  </p>
+                  {takenOut ? (
+                    <Notice tone="ask" title={false} className="mt-4">
+                      <p className="m-0">{TAKEN_OUT}</p>
+                      {nameStays !== null ? <p className="mb-0 mt-2">{nameStays ? <>The name will read: <strong>{nameStays}</strong></> : "Nothing of the name would be left."}</p> : null}
+                      {wordsStay !== null ? <p className="mb-0 mt-2 whitespace-pre-line">{wordsStay ? <>The few words will read: <em>{wordsStay}</em></> : "Nothing of the few words would be left."}</p> : null}
+                    </Notice>
+                  ) : null}
                   <ButtonRow className="mt-6">
                     <Button type="submit" size="large" disabled={!ready}>
                       {!rested ? "Getting ready" : busy ? "Beginning" : SETTLE_COPY.begin}
