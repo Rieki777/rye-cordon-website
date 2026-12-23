@@ -124,6 +124,10 @@
 .an-list strong { font-weight: 600; }
 .an-cite { font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; letter-spacing: .04em; color: #6b6a58; white-space: nowrap; }
 .an cite { font-style: italic; }
+/* off the map: one card, with a whole field around it */
+.lost { min-height: 92svh; }
+@media (min-width: 860px) { .lost > .jr-head { width: min(820px, 100%); } }
+
 @media print {
   /* a piece on paper: the words, their headings and their pictures */
   .rt, .jr-tape, .fj-painting, .lg-canvas, .lg-sky, .lg-guide, .lg-underground { display: none !important; }
