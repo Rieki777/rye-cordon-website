@@ -6,6 +6,7 @@
 import { Link } from "wouter";
 import { ArrowRight, Play } from "lucide-react";
 import { useReel, isVideo, when, smallThumb } from "./useReel";
+import "@/styles/reel.css";
 
 export default function ReelStrip() {
   const { items } = useReel();

@@ -7,7 +7,7 @@
 
 export const SITE = "https://multiplayer.earth";
 
-/** Paths the app actually serves. Anything else is a 404 (served in the night style). */
+/** Paths the app actually serves. Anything else is a 404. */
 export const KNOWN_ROUTES =
   /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources|anastasia|gift1?)?\/?$/;
 
@@ -38,26 +38,6 @@ export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding"
 export const isAppRoute = (pathname: string) =>
   pathname.startsWith("/w/") || pathname === "/space" || pathname.startsWith("/space/") || isWeddingDoor(pathname);
 
-/** Pages drawn in the night world: home, /games, and the 404. */
-export const isNightRoute = (pathname: string) =>
-  pathname === "/" ||
-  pathname === "/games" ||
-  isSpaceHome(pathname) ||
-  isLibraryPage(pathname) ||
-  isSharedDesignPage(pathname) ||
-  LISTED_SETTLEMENT.test(pathname) ||
-  isWeddingDoor(pathname) ||
-  isWeddingPage(pathname) ||
-  pathname === "/contact" ||
-  pathname === "/inbox" ||
-  pathname === "/reel" ||
-  pathname === "/roles" ||
-  pathname === "/sources" ||
-  pathname === "/anastasia" ||
-  pathname === "/gift" ||
-  pathname === "/gift1" ||
-  pathname === "/work-with-me" ||
-  !KNOWN_ROUTES.test(pathname);
 export const OG_IMAGE = `${SITE}/images/og-village.jpg?v=2`;
 
 export interface PageMeta {

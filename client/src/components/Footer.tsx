@@ -1,0 +1,127 @@
+/*
+ * The footer: the soil under the painting. On a painted page the roots above
+ * melt into it, and the mycelium goes on glowing down here. Every page of the
+ * site is one press away, once. Rye's voice. No em-dashes.
+ */
+
+import { Link, useLocation } from "wouter";
+import { ArrowUpRight } from "lucide-react";
+import LetterForm from "@/components/LetterForm";
+import { games } from "@/components/games/gamesData";
+
+const MAP: Array<{ title: string; links: Array<{ href: string; label: string }> }> = [
+  {
+    title: "Play",
+    links: [
+      { href: "/", label: "The trail" },
+      { href: "/games", label: "Games" },
+      { href: "/space", label: "Space of Love" },
+      { href: "/roles", label: "Open roles" },
+    ],
+  },
+  {
+    title: "Read and watch",
+    links: [
+      { href: "/journey", label: "Story" },
+      { href: "/blog", label: "Writings" },
+      { href: "/reel", label: "Media" },
+      { href: "/book", label: "The free book" },
+      { href: "/resources", label: "Toolkit" },
+      { href: "/anastasia", label: "Anastasia" },
+    ],
+  },
+  {
+    title: "With me",
+    links: [
+      { href: "/work-with-me", label: "Work with me" },
+      { href: "/speaking", label: "Speaking" },
+      { href: "/contact", label: "Write to me" },
+      { href: "/sources", label: "Sources" },
+    ],
+  },
+];
+
+const ELSEWHERE = [
+  { href: "https://www.linkedin.com/in/rieki-cordon777/", label: "LinkedIn" },
+  { href: "https://www.youtube.com/@SEEDSRegenerativeEconomies", label: "YouTube" },
+  { href: "mailto:rieki@pm.me", label: "Email" },
+];
+
+export default function Footer() {
+  const [location] = useLocation();
+  return (
+    <footer className="ft">
+      <span className="ft-net" aria-hidden="true">
+        <i />
+        <i />
+      </span>
+      <div className="container ft-in">
+        <div className="ft-top">
+          <div className="ft-hello">
+            <p className="ft-line">
+              Earth is a <em>multiplayer game.</em>
+            </p>
+            <p className="ft-about">
+              This is the field journal of Rye (Rieki) Cordon: game designer for real life, builder of regenerative village
+              games, holistic health coach, and father.
+            </p>
+            <ul className="ft-else">
+              {ELSEWHERE.map((l) => (
+                <li key={l.href}>
+                  <a href={l.href} {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="ft-letters">
+            <h2 className="ft-h">Field notes, by email</h2>
+            <p>
+              Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only
+              when I have something worth your time.
+            </p>
+            <LetterForm />
+          </div>
+        </div>
+
+        <nav className="ft-map" aria-label="Every page">
+          {MAP.map((group) => (
+            <div key={group.title}>
+              <h2 className="ft-h">{group.title}</h2>
+              <ul>
+                {group.links.map((l) => (
+                  <li key={l.href}>
+                    <Link href={l.href} aria-current={location === l.href ? "page" : undefined}>
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div>
+            <h2 className="ft-h">Games in play</h2>
+            <ul>
+              {games.map((g) => (
+                <li key={g.id}>
+                  <a href={g.links[0].href} target="_blank" rel="noopener noreferrer">
+                    {g.name}
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
+
+        <div className="ft-base">
+          <p>
+            &copy; {new Date().getFullYear()} Rye (Rieki) Cordon. Crafted with love for the Regenerative Renaissance.
+          </p>
+          <p className="ft-motto">Lead with Heart. Manage with Mind. Know with Gut.</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

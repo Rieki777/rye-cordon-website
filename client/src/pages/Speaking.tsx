@@ -1,88 +1,36 @@
 /*
- * Speaking page. Topics, formats, past appearances, and booking CTA.
- * Rye's voice. No em-dashes. Mobile-first.
+ * Speaking: the stage. The talk to watch, what I speak about as a printed
+ * program, the formats as tickets, the kit for organizers, and one way to
+ * book. Rye's voice. No em-dashes.
  */
 
-import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
-import { ArrowRight, Mic, Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useEffect } from "react";
 import { Link } from "wouter";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
+import { ArrowDown, ArrowRight } from "lucide-react";
+import { Clearing, Film, JournalCard, JournalHead, JournalPage, Polaroid, Ticks } from "@/components/journal/Journal";
 import SpeakerKit from "@/components/speaking/SpeakerKit";
-import { TALKS } from "@/components/speaking/speakerData";
-import "@/styles/speaking.css";
+import { BOOKING_EMAIL, BOOKING_PATH, TALKS } from "@/components/speaking/speakerData";
+import "@/styles/stage.css";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" as const },
-  }),
-};
-
-const BG = "/images/bg/paper-sky.webp";
-
-const VIDEO = { id: "XkWgO7bLJxA", title: "Rye Cordon: Co-Creating a Global Renaissance" };
-
-/* The talk loads nothing from YouTube until you press play. */
-function VideoFacade() {
-  const [playing, setPlaying] = useState(false);
-  // drawn at about 650 wide: the 640 px picture when the video has one (the 480 px one would be stretched)
-  const [noHd, setNoHd] = useState(false);
-  const player = useRef<HTMLIFrameElement>(null);
-  // the play button is gone once pressed: keyboard focus moves to the player that replaced it, once
-  useEffect(() => {
-    if (playing) player.current?.focus();
-  }, [playing]);
-  if (playing) {
-    return (
-      <iframe
-        ref={player}
-        src={`https://www.youtube-nocookie.com/embed/${VIDEO.id}?autoplay=1&rel=0`}
-        title={VIDEO.title}
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-        allowFullScreen
-        className="absolute inset-0 w-full h-full"
-      />
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => setPlaying(true)}
-      aria-label={`Play video: ${VIDEO.title}`}
-      className="group absolute inset-0 w-full h-full bg-[#24261d] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#2f5236]"
-    >
-      <img
-        src={`https://i.ytimg.com/vi/${VIDEO.id}/${noHd ? "hqdefault" : "sddefault"}.jpg`}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        width={noHd ? 480 : 640}
-        height={noHd ? 360 : 480}
-        onError={() => setNoHd(true)}
-        onLoad={(e) => { if (e.currentTarget.naturalWidth <= 120) setNoHd(true); }}
-        className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
-      />
-      <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-16 h-16 md:w-20 md:h-20 rounded-full bg-[#2f5236] text-[#f8f2e3] border-[1.5px] border-[#f8f2e3] shadow-lg group-hover:scale-105 transition-transform">
-        <Play className="w-7 h-7 md:w-8 md:h-8 ml-1" fill="currentColor" aria-hidden="true" />
-      </span>
-    </button>
-  );
-}
-
-const topics = TALKS;
-
-const formats = [
-  { title: "Keynote", duration: "30-60 min", description: "Conference main stage or opening/closing keynote" },
-  { title: "Workshop", duration: "2-4 hours", description: "Interactive deep-dive with exercises and group work" },
-  { title: "Panel", duration: "45-90 min", description: "Moderated discussion with other speakers" },
-  { title: "Podcast / Interview", duration: "30-90 min", description: "Conversational format for media appearances" },
-  { title: "Multi-Day Intensive", duration: "2-5 days", description: "Immersive retreat-style learning experience" },
+const FORMATS = [
+  { name: "Keynote", time: "30 to 60 min", line: "To open or close your main stage." },
+  { name: "Workshop", time: "2 to 4 hours", line: "Your people design a piece of their own Game with me." },
+  { name: "Panel", time: "45 to 90 min", line: "I'll bring real projects to the table, the failures too." },
+  { name: "Podcast or interview", time: "30 to 90 min", line: "A long, honest conversation." },
+  { name: "Multi-day intensive", time: "2 to 5 days", line: "A few days together, going deep." },
 ];
+
+const EVERY_TIME = [
+  "A talk shaped for your people and your theme",
+  "A call beforehand, so I know who's in the room",
+  "My slides and materials to keep",
+  "Questions afterward, or a workshop if you want one",
+  "I'll share your event with my network",
+  "Recording rights we agree on together",
+];
+
+/** the booking form opens with the talk already written in */
+const bookTalk = (title: string) => `${BOOKING_PATH}&note=${encodeURIComponent(`I'd love your talk "${title}".`)}`;
 
 // JSON-LD structured data for search engines
 const jsonLd = {
@@ -94,18 +42,8 @@ const jsonLd = {
       name: "Rye (Rieki) Cordon",
       jobTitle: "Game designer for regenerative villages",
       description: "Game designer for regenerative villages, holistic health coach and speaker, with 15 years of building cryptocurrency systems, decentralized governance and village economies.",
-      knowsAbout: [
-        "Cryptocurrency Design",
-        "Regenerative Economics",
-        "Decentralized Governance",
-        "Village Economy Design",
-        "Holistic Health",
-        "Permaculture",
-      ],
-      sameAs: [
-        "https://www.linkedin.com/in/rieki-cordon777/",
-        "https://regencivics.earth",
-      ],
+      knowsAbout: ["Cryptocurrency Design", "Regenerative Economics", "Decentralized Governance", "Village Economy Design", "Holistic Health", "Permaculture"],
+      sameAs: ["https://www.linkedin.com/in/rieki-cordon777/"],
     },
     {
       "@type": "WebPage",
@@ -118,299 +56,148 @@ const jsonLd = {
 };
 
 export default function Speaking() {
-  // Inject JSON-LD into document head
   useEffect(() => {
-    // the header sits on solid paper on this page so the nav reads over the forest
-    document.documentElement.classList.add("mpe-speaking");
     const script = document.createElement("script");
     script.type = "application/ld+json";
-    script.textContent = JSON.stringify(jsonLd);
     script.id = "speaking-jsonld";
+    script.textContent = JSON.stringify(jsonLd);
     document.head.appendChild(script);
-    return () => {
-      document.documentElement.classList.remove("mpe-speaking");
-      const existing = document.getElementById("speaking-jsonld");
-      if (existing) existing.remove();
-    };
+    return () => script.remove();
   }, []);
 
   return (
-    <ParallaxPage bgImage={BG} speed={0.2} overlay="rgba(255,255,255,0.15)">
-      {/* Hero */}
-      <section className="pt-28 pb-16 md:pt-36 md:pb-24">
-        <div className="container max-w-3xl lg:max-w-6xl text-center lg:text-left">
-          <motion.div initial="hidden" animate="visible" className="lg:grid lg:grid-cols-[1.1fr_1fr] lg:gap-10 lg:items-center">
-            <motion.figure variants={fadeUp} custom={0} className="mb-8 lg:mb-0">
-              <img
-                src="/images/rye-speaking.webp"
-                srcSet="/images/rye-speaking-sm.webp 720w, /images/rye-speaking.webp 1440w"
-                sizes="(min-width: 1024px) 620px, (min-width: 768px) 768px, 100vw"
-                width="1440"
-                height="966"
-                alt="Rye on stage with a microphone, beside a slide that asks the room whether our dominant systems are meeting all their needs"
-                className="w-full rounded-[10px] border-[1.5px] border-[#24261d] shadow-[8px_10px_0_rgba(201,184,143,0.95)] object-cover"
-                fetchPriority="high"
-              />
-              <figcaption className="sp-paper inline-block mt-4 px-4 py-1 text-[#2c6464] -rotate-1" style={{ fontFamily: "'Caveat', cursive", fontSize: "1.45rem" }}>
-                <Mic className="inline w-4 h-4 mr-1.5 -mt-1" aria-hidden="true" />
-                asking a room the question every game I design starts from
-              </figcaption>
-            </motion.figure>
-            <div className="sp-paper px-5 py-7 md:px-10 md:py-9">
-            <motion.h1
-              variants={fadeUp}
-              custom={1}
-              className="text-3xl md:text-4xl lg:text-5xl text-[#2f5236] mb-4"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              Speaking
-            </motion.h1>
-            <motion.p
-              variants={fadeUp}
-              custom={2}
-              className="text-[#24261d] max-w-xl mx-auto lg:mx-0 leading-relaxed mb-8"
-              style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.35rem" }}
-            >
-              I speak about governance, coordination, and how to design infinite
-              Games for whatever beautiful thing you're trying to coordinate
-              humans to do. All of it comes from a decade of building real
-              systems with real communities across our Earth.
-            </motion.p>
-            <motion.div variants={fadeUp} custom={3}>
-              <Button
-                asChild
-                size="lg"
-                className="bg-[#2f5236] hover:bg-[#2f5236]/90 text-[#f8f2e3] font-semibold px-8 h-12 text-base"
-              >
-                <Link href="/contact?path=stage">
-                  Book me to speak
-                  <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
+    <JournalPage painting="golden" className="st">
+      <JournalHead
+        className="st-head"
+        eyebrow="Speaking · Rye Cordon"
+        title={
+          <>
+            Bring me to <span className="mpe-gold-text">your stage.</span>
+          </>
+        }
+        lede="People leave seeing their own village, team or movement as a Game they can redesign, with a few moves they can make on Monday."
+        actions={
+          <>
+            <Link href={BOOKING_PATH} className="mpe-btn mpe-btn-gold">
+              Book me to speak
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <a href="#talk" className="mpe-btn mpe-btn-ghost">
+              Watch the talk
+              <ArrowDown className="w-4 h-4" aria-hidden="true" />
+            </a>
+          </>
+        }
+        art={
+          <Polaroid
+            src="/images/rye-speaking.webp"
+            srcSet="/images/rye-speaking-sm.webp 720w, /images/rye-speaking.webp 1440w"
+            sizes="(min-width: 960px) 480px, 92vw"
+            width={1440}
+            height={966}
+            eager
+            tilt={1.4}
+            alt="Rye on stage with a microphone, beside a slide that asks the room whether our dominant systems are meeting all their needs"
+            caption="asking a room the question every game I design starts from"
+          />
+        }
+      >
+        <p className="st-kit-link">
+          Already booked me?{" "}
+          <a href="#speaker-kit" className="mpe-link">
+            Get the speaker kit
+          </a>
+        </p>
+      </JournalHead>
+
+      <JournalCard id="talk" side="left" width={900} eyebrow="On stage · The Conscious Society, Ubud, Bali" title="Co-Creating a Global Renaissance">
+        <div className="st-film">
+          <Film id="XkWgO7bLJxA" title="Rye Cordon: Co-Creating a Global Renaissance" still="sd" silent />
+          <p className="jr-hand st-film-note">a good place to start</p>
+        </div>
+      </JournalCard>
+
+      <JournalCard
+        id="talks"
+        width={1080}
+        eyebrow="The program"
+        title="What I speak about"
+        intro={
+          <p>
+            Governance, coordination, and how to design infinite Games for whatever beautiful thing you're trying to
+            coordinate humans to do. All of it comes from a decade of building real systems with real communities across our
+            Earth.
+          </p>
+        }
+      >
+        <ol className="st-talks">
+          {TALKS.map((talk, i) => (
+            <li key={talk.title}>
+              <span className="st-n" aria-hidden="true">
+                {i + 1}
+              </span>
+              <div className="st-talk-head">
+                <h3 className="jr-h3">{talk.title}</h3>
+                <p className="st-sub">{talk.subtitle}</p>
+                {talk.signature && <span className="st-stamp">Signature talk</span>}
+              </div>
+              <div className="st-talk-body">
+                <p>{talk.description}</p>
+                <Link href={bookTalk(talk.title)} className="mpe-link mpe-link-solo">
+                  Book this talk
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
-              </Button>
-            </motion.div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* Featured Talk */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-3xl">
-          <div className="text-center mb-8">
-            <GlassCard variant="light" className="inline-block px-8 py-4">
-              <h2
-                className="text-3xl md:text-4xl text-emerald-deep"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                See me in action
-              </h2>
-            </GlassCard>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6 }}
-          >
-            <GlassCard variant="heavy" className="p-4 md:p-6">
-              <div className="relative w-full aspect-video rounded-lg overflow-hidden">
-                <VideoFacade />
               </div>
-              <div className="mt-4 text-center">
-                <h3
-                  className="text-lg text-emerald-deep mb-1"
-                  style={{ fontFamily: "'DM Serif Display', serif" }}
-                >
-                  Co-Creating a Global Renaissance
-                </h3>
-                <p
-                  className="text-foreground/75 text-sm"
-                  style={{ fontFamily: "'Cormorant Garamond', serif" }}
-                >
-                  The Conscious Society, Ubud, Bali
-                </p>
-              </div>
-            </GlassCard>
-          </motion.div>
-        </div>
-      </section>
+            </li>
+          ))}
+        </ol>
+      </JournalCard>
 
-      {/* Speaker kit: bios, photos, one-sheet, dates */}
+      <Clearing />
+
+      <JournalCard id="formats" width={1160} eyebrow="Formats" title="Pick your ticket">
+        <ul className="st-tickets">
+          {FORMATS.map((f) => (
+            <li key={f.name} className="st-ticket">
+              <span className="st-ticket-time">{f.time}</span>
+              <h3 className="jr-h3">{f.name}</h3>
+              <p>{f.line}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="st-every">
+          <h3 className="jr-h3">Every time, you get</h3>
+          <Ticks items={EVERY_TIME} />
+        </div>
+      </JournalCard>
+
       <SpeakerKit />
 
-      {/* Topics */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-4xl">
-          <div className="text-center mb-12">
-            <GlassCard variant="light" className="inline-block px-8 py-4">
-              <h2
-                className="text-3xl md:text-4xl text-emerald-deep"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Talk topics
-              </h2>
-            </GlassCard>
-          </div>
-
-          <div className="space-y-4">
-            {topics.map((topic, i) => {
-              const Icon = topic.icon;
-              return (
-                <motion.div
-                  key={topic.title}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: "-40px" }}
-                  transition={{ delay: i * 0.08, duration: 0.5 }}
-                >
-                  <GlassCard variant="medium" className="p-5 md:p-6">
-                    <div className="flex items-start gap-4">
-                      <div className="w-10 h-10 rounded-lg bg-emerald-deep/10 flex items-center justify-center shrink-0 mt-0.5">
-                        <Icon className="w-5 h-5 text-emerald-deep" />
-                      </div>
-                      <div>
-                        <h3
-                          className="text-lg text-emerald-deep mb-0.5"
-                          style={{ fontFamily: "'DM Serif Display', serif" }}
-                        >
-                          {topic.title}
-                        </h3>
-                        <p
-                          className="text-[#7a5230] font-semibold mb-2 italic"
-                          style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1rem" }}
-                        >
-                          {topic.subtitle}
-                        </p>
-                        <p className="text-foreground/75 leading-relaxed">
-                          {topic.description}
-                        </p>
-                      </div>
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              );
-            })}
-          </div>
+      <section className="st-close" aria-labelledby="st-close-title">
+        <p className="jr-eyebrow">Dates and availability</p>
+        <h2 id="st-close-title" className="mpe-display jr-h2">
+          Tell me your <em>date and city.</em>
+        </h2>
+        <p className="st-close-line">
+          I'll tell you if I can be there. I read every request myself and write back within a few business days. If you'd
+          like me on a screen, put "online" in the city box.
+        </p>
+        <div className="jr-actions">
+          <Link href={BOOKING_PATH} className="mpe-btn st-close-btn">
+            Book me to speak
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+          <p>
+            Press and interviews: <a href={`mailto:${BOOKING_EMAIL}`}>{BOOKING_EMAIL}</a>
+          </p>
         </div>
+        <p className="st-close-hi" aria-hidden="true">
+          see you there
+        </p>
+        <figure className="st-close-face">
+          <img src="/images/rye-portrait.webp" alt="" width={480} height={893} loading="lazy" decoding="async" />
+        </figure>
       </section>
-
-      {/* Formats */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-4xl">
-          <div className="text-center mb-12">
-            <GlassCard variant="light" className="inline-block px-8 py-4">
-              <h2
-                className="text-3xl md:text-4xl text-emerald-deep"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Available formats
-              </h2>
-            </GlassCard>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {formats.map((format, i) => (
-              <motion.div
-                key={format.title}
-                initial={{ opacity: 0, scale: 0.9 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.08, duration: 0.4 }}
-              >
-                <GlassCard variant="heavy" className="p-5 h-full">
-                  <h3
-                    className="text-emerald-deep font-semibold text-base mb-1"
-                    style={{ fontFamily: "'DM Serif Display', serif" }}
-                  >
-                    {format.title}
-                  </h3>
-                  <p className="text-[#7a5230] text-sm font-semibold mb-2">{format.duration}</p>
-                  <p className="text-foreground/75 text-sm leading-relaxed">{format.description}</p>
-                </GlassCard>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* What You Get */}
-      <section className="py-16 md:py-24">
-        <div className="container max-w-3xl">
-          <GlassCard variant="heavy" className="p-6 md:p-10">
-            <h2
-              className="text-2xl md:text-3xl text-emerald-deep mb-6 text-center"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              What organizers get
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                "Custom talk tailored to your audience and event theme",
-                "Pre-event call to align on goals and context",
-                "Slide deck and supporting materials",
-                "Post-event Q&A or workshop option",
-                "Social media promotion to my network",
-                "Recording rights negotiable per event",
-              ].map((item, i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <div className="w-5 h-5 rounded-full bg-emerald-deep/10 flex items-center justify-center shrink-0 mt-0.5">
-                    <div className="w-2 h-2 rounded-full bg-emerald-deep" />
-                  </div>
-                  <p className="text-foreground/80 leading-relaxed">{item}</p>
-                </div>
-              ))}
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="py-20 md:py-28 pb-32">
-        <div className="container max-w-2xl">
-          <GlassCard variant="dark" className="p-8 md:p-12 text-center">
-            <motion.div
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true }}
-            >
-              <motion.h2
-                variants={fadeUp}
-                custom={0}
-                className="text-3xl md:text-4xl text-cream mb-6"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Bring Regeneration
-                <br />
-                to Your Stage
-              </motion.h2>
-              <motion.p
-                variants={fadeUp}
-                custom={1}
-                className="text-cream mb-8 leading-relaxed max-w-lg mx-auto text-lg"
-              >
-                A conference keynote, a community workshop, a podcast conversation:
-                I'd love to share what a decade of building regenerative systems
-                has taught me, tuned to your audience.
-              </motion.p>
-              <motion.div variants={fadeUp} custom={2}>
-                <Button
-                  asChild
-                  size="lg"
-                  className="bg-[#f8f2e3] hover:bg-[#f8f2e3]/90 text-[#2f5236] font-semibold px-10 h-12 text-base"
-                >
-                  <Link href="/contact?path=stage">
-                    Book me to speak
-                    <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
-                  </Link>
-                </Button>
-              </motion.div>
-            </motion.div>
-          </GlassCard>
-        </div>
-      </section>
-
-      <div className="h-20" />
-    </ParallaxPage>
+    </JournalPage>
   );
 }

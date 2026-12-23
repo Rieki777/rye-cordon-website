@@ -10,7 +10,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
 import { describe, expect, it } from "vitest";
-import { KNOWN_ROUTES, LISTED_SETTLEMENT, isNightRoute, isPrivateSettlementPage, isWeddingPage, metaFor } from "../../shared/pageMeta";
+import { KNOWN_ROUTES, LISTED_SETTLEMENT, isPrivateSettlementPage, isWeddingPage, metaFor } from "../../shared/pageMeta";
 import { SETTLEMENT_PANEL } from "../../shared/wedding/canon";
 import { SETTLE_COPY } from "../../shared/wedding/settlementCopy";
 import type { Thumb } from "../../shared/wedding/commons";
@@ -28,7 +28,6 @@ describe("the settlement's routes", () => {
     expect(isWeddingPage("/space/settlement/new")).toBe(true);
     expect(isWeddingPage("/space/s/abcdefghijkl")).toBe(false);
     expect(LISTED_SETTLEMENT.test("/space/s/abcdefghijkl")).toBe(true);
-    expect(isNightRoute("/space/s/abcdefghijkl")).toBe(true);
     // a private page's head says nothing of the settlement
     expect(metaFor("/space/s").title).toBe("A private Space of Love · multiplayer.earth");
     expect(metaFor("/space/s/abcdefghijkl").title).toBe("A settlement · Space of Love");

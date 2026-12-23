@@ -8,6 +8,7 @@ import { Link } from "wouter";
 import { ArrowRight, Play } from "lucide-react";
 import YouTubeFacade from "@/components/YouTubeFacade";
 import { COURSE } from "@/data/course";
+import "@/styles/course.css";
 
 export default function FeaturedCourse({ compact = false }: { compact?: boolean }) {
   const [cur, setCur] = useState(0);

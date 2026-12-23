@@ -10,6 +10,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 import { GAMES, ROLES, type GameId, type Role } from "@/data/roles";
+import "@/styles/roles.css";
 
 const ACTION: Record<Role["kind"], string> = {
   Role: "Apply on the board",

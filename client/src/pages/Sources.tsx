@@ -9,6 +9,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 import { SOURCES } from "@/data/facts";
+import "@/styles/journal.css";
 
 export default function Sources() {
   useEffect(() => {

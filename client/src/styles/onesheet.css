@@ -1,0 +1,60 @@
+/* ==========================================================================
+   THE ONE-SHEET (/speaking/one-sheet) and the STORYTELLER'S QUICK BOOKING FORM
+   (/contact?path=stage)
+   ========================================================================== */
+/* the one-sheet on screen: a paper page on the desk */
+.os-wrap { position: relative; z-index: 2; min-height: 100vh; padding: 6.5rem 16px 4rem; background: #ece3cc; }
+.os-tools { max-width: 8.5in; margin: 0 auto 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.os-tool-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #2f5236; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.os-tool-link:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+.os-sheet { max-width: 8.5in; margin: 0 auto; padding: 0.55in 0.6in; background: #fffdf6; color: #24261d; border: 1.5px solid #24261d; border-radius: 6px; box-shadow: 8px 10px 0 rgba(201, 184, 143, 0.95); }
+.os-head { display: grid; grid-template-columns: 1.8in 1fr; gap: 0.38in; align-items: start; }
+.os-photo { display: block; width: 100%; height: auto; aspect-ratio: 480 / 893; object-fit: cover; border: 1.5px solid #24261d; border-radius: 6px; }
+.os-eyebrow { font: 500 0.75rem/1 'IBM Plex Mono', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: #7a5230; }
+.os-name { font-family: 'Newsreader', Georgia, serif; font-size: 2.4rem; line-height: 1.05; color: #2f5236; margin: 0.45rem 0 0.3rem; }
+.os-role { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.2rem; color: #7a5230; margin-bottom: 0.9rem; }
+.os-bio { font-size: 1rem; line-height: 1.6; }
+.os-h2 { font-family: 'Newsreader', Georgia, serif; font-size: 1.3rem; color: #2f5236; border-bottom: 1.5px solid #24261d; padding-bottom: 4px; margin: 0.32in 0 0.14in; }
+.os-talks ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.os-talk-title { font-family: 'Newsreader', Georgia, serif; font-size: 1.12rem; line-height: 1.2; }
+.os-talk-sub { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.02rem; color: #7a5230; margin: 2px 0 4px; }
+.os-talk-desc { font-size: 0.9rem; line-height: 1.5; }
+.os-contact dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 6px 32px; margin: 0; }
+.os-contact dt { font: 600 0.75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(36, 38, 29, 0.66); }
+.os-contact dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.os-contact dd a { color: #2f5236; text-decoration: underline; text-underline-offset: 2px; }
+.os-formats { margin-top: 12px; font-size: 0.88rem; color: rgba(36, 38, 29, 0.72); }
+@media (max-width: 640px) {
+  .os-sheet { padding: 24px 18px; }
+  .os-head { grid-template-columns: 1fr; gap: 18px; }
+  .os-photo { max-width: 200px; }
+  .os-name { font-size: 2rem; }
+  .os-contact dl { grid-template-columns: 1fr; }
+}
+@media print {
+  @page { margin: 0.45in; }
+  html.mpe-onesheet, html.mpe-onesheet body { background: #fff !important; }
+  html.mpe-onesheet header.fixed,
+    html.mpe-onesheet footer:not(.os-contact),
+    html.mpe-onesheet .skip-to-content,
+    html.mpe-onesheet .day-arc-layer,
+    html.mpe-onesheet [data-sonner-toaster],
+    html.mpe-onesheet .os-tools { display: none !important; }
+  html.mpe-onesheet main { padding: 0 !important; margin: 0 !important; animation: none !important; }
+  html.mpe-onesheet .min-h-screen { min-height: 0 !important; }
+  .os-wrap { min-height: 0; padding: 0; background: none; }
+  .os-sheet { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .os-head { grid-template-columns: 1.55in 1fr; gap: 0.3in; }
+  .os-name { font-size: 2.2rem; }
+  .os-bio { font-size: 0.95rem; line-height: 1.55; }
+  .os-h2 { margin: 0.24in 0 0.12in; }
+  .os-talks ol { gap: 10px; }
+  .os-talk-desc { font-size: 0.85rem; line-height: 1.45; }
+  .os-photo { max-width: none; }
+  .os-contact dl { grid-template-columns: repeat(3, auto); }
+  .os-sheet a { color: #24261d; text-decoration: none; }
+  .os-sheet, .os-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .os-talks li, .os-contact { break-inside: avoid; }
+}
+/* the one-sheet's contact links on a phone screen (paper keeps them as they print) */
+@media screen and (max-width: 767px) { .os-contact dd a { display: inline-flex; align-items: center; min-height: 44px; } }

@@ -13,7 +13,7 @@ import {
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
-import { atWord, injectMeta, isAppRoute, isNightRoute, longTitle, metaFor } from "../shared/pageMeta";
+import { atWord, injectMeta, isAppRoute, longTitle, metaFor } from "../shared/pageMeta";
 import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 
@@ -105,13 +105,12 @@ describe("the wedding rite's pages", () => {
     expect(metaFor("/games/wedding/sample/day").title).toBe("The wedding rite · Space of Love");
   });
 
-  it("gives /space its own title and description, in the night world, and lists it in the sitemap", () => {
+  it("gives /space its own title and description, and lists it in the sitemap", () => {
     const meta = metaFor("/space");
     expect(meta.title).toBe("Space of Love · multiplayer.earth");
     expect(meta.description).toContain("land you will love for life");
     expect(meta.canonical).toBe("https://multiplayer.earth/space");
     expect(metaFor("/space/").canonical).toBe("https://multiplayer.earth/space");
-    expect(isNightRoute("/space")).toBe(true);
     expect(isWeddingPage("/space")).toBe(false);
     const sitemap = readFileSync(path.resolve(import.meta.dirname, "../client/public/sitemap.xml"), "utf8");
     expect(sitemap).toContain("<loc>https://multiplayer.earth/space</loc>");
@@ -156,10 +155,9 @@ describe("the commons' public pages", () => {
     expect(unknown.canonical).toBe(`https://multiplayer.earth/space/d/${id}`);
   });
 
-  it("treats them as public, indexable pages in the night world, never as private wedding pages", () => {
+  it("treats them as public, indexable pages, never as private wedding pages", () => {
     for (const p of ["/space/library", `/space/d/${id}`]) {
       expect(isWeddingPage(p), p).toBe(false);
-      expect(isNightRoute(p), p).toBe(true);
     }
     // and the private pages stay private
     expect(isWeddingPage("/w")).toBe(true);

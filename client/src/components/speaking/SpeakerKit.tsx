@@ -1,13 +1,14 @@
 /*
- * The speaker kit on /speaking: copyable bios, press photos, the printable
- * one-sheet and a dates line. Built for the organizer putting a program
- * together at 11pm. Rye's voice, except the bios. No em-dashes.
+ * The speaker kit on /speaking: copyable bios, press photos and the printable
+ * one-sheet. Built for the organizer putting a program together at 11pm.
+ * Rye's voice, except the bios. No em-dashes. Styles: styles/stage.css.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, CalendarDays, Check, Copy, Download, FileText } from "lucide-react";
-import { BOOKING_PATH, LONG_BIO, PRESS_PHOTOS, SHORT_BIO } from "./speakerData";
+import { ArrowRight, Check, Copy, Download } from "lucide-react";
+import { JournalCard, Polaroid } from "@/components/journal/Journal";
+import { LONG_BIO, PRESS_PHOTOS, SHORT_BIO } from "./speakerData";
 
 const words = (s: string) => s.trim().split(/\s+/).length;
 
@@ -38,8 +39,10 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function BioCard({ id, label, text }: { id: string; label: string; text: string }) {
+function BioCard({ id, label, text, long = false }: { id: string; label: string; text: string; long?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  // a phone shows the start of the long one, and the rest when asked; Copy always takes all of it
+  const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -51,12 +54,12 @@ function BioCard({ id, label, text }: { id: string; label: string; text: string 
   };
 
   return (
-    <article className="sk-bio" aria-labelledby={`${id}-label`}>
+    <article className={`sk-bio${long ? " is-long" : ""}${open ? " is-open" : ""}`} aria-labelledby={`${id}-label`}>
       <div className="sk-bio-head">
-        <h4 id={`${id}-label`} className="sk-bio-label">
+        <h3 id={`${id}-label`} className="sk-bio-label">
           {label} <span className="sk-faint">· {words(text)} words</span>
-        </h4>
-        <button type="button" onClick={onCopy} className="sk-btn" aria-describedby={`${id}-status`}>
+        </h3>
+        <button type="button" onClick={onCopy} className={`sk-btn${state === "copied" ? " is-done" : ""}`} aria-describedby={`${id}-status`}>
           {state === "copied" ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
           {state === "copied" ? "Copied" : "Copy"}
           <span className="sr-only"> the {label.toLowerCase()}</span>
@@ -67,6 +70,11 @@ function BioCard({ id, label, text }: { id: string; label: string; text: string 
           <p key={i}>{p}</p>
         ))}
       </div>
+      {long && (
+        <button type="button" className="sk-more" aria-expanded={open} aria-controls={`${id}-text`} onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Read all of it"}
+        </button>
+      )}
       <p id={`${id}-status`} role="status" aria-live="polite" className={state === "failed" ? "sk-status-fail" : "sr-only"}>
         {state === "copied" ? `${label} copied` : state === "failed" ? "Your browser blocked copying. Select the text above and copy it by hand." : ""}
       </p>
@@ -76,65 +84,46 @@ function BioCard({ id, label, text }: { id: string; label: string; text: string 
 
 export default function SpeakerKit() {
   return (
-    <section id="speaker-kit" aria-labelledby="sk-title" className="py-16 md:py-24">
-      <div className="container max-w-4xl">
-        <div className="sp-paper sk px-5 py-7 md:px-10 md:py-10">
-          <p className="sk-eyebrow">For organizers</p>
-          <h2 id="sk-title" className="sk-title">
-            Speaker kit
-          </h2>
-          <p className="sk-lede">
-            Everything you need for your program, your posters and your printer. Copy a bio, grab a photo, or print the
-            one-sheet. The bios are in third person so you can paste them as they are.
-          </p>
-
-          <h3 className="sk-h3">Bios</h3>
-          <div className="sk-bios">
-            <BioCard id="sk-short" label="Short bio" text={SHORT_BIO} />
-            <BioCard id="sk-long" label="Long bio" text={LONG_BIO} />
-          </div>
-
-          <h3 className="sk-h3">Photos</h3>
-          <ul className="sk-photos" role="list">
-            {PRESS_PHOTOS.map((p) => (
-              <li key={p.src} className="sk-photo">
-                <img src={p.src} alt={p.alt} width={p.width} height={p.height} loading="lazy" decoding="async" />
-                <a href={p.src} download={p.file} className="sk-btn">
+    <JournalCard
+      id="speaker-kit"
+      width={1080}
+      eyebrow="For organizers"
+      title="Speaker kit"
+      intro={
+        <p>
+          Everything you need for your program, your posters and your printer. The bios are in third person, so you can paste
+          them as they are.
+        </p>
+      }
+    >
+      <div className="sk">
+        <div className="sk-col">
+          <BioCard id="sk-short" label="Short bio" text={SHORT_BIO} />
+          <ul className="sk-photos" aria-label="Photos">
+            {PRESS_PHOTOS.map((p, i) => (
+              <li key={p.src}>
+                <Polaroid src={p.src} alt={p.alt} width={p.width} height={p.height} tilt={i ? 1.4 : -1} />
+                <a href={p.src} download={p.file} className="sk-btn" title={`${p.width} x ${p.height} px`}>
                   <Download className="w-4 h-4" aria-hidden="true" />
-                  {p.label}, {p.width} x {p.height} px
+                  {p.label}
                 </a>
               </li>
             ))}
           </ul>
-
-          <div className="sk-row">
-            <FileText className="w-6 h-6 shrink-0 text-[#7a5230]" aria-hidden="true" />
-            <div className="sk-row-text">
-              <h3 className="sk-h3 !mt-0 !mb-1">One-sheet</h3>
-              <p className="sk-soft">My photo, short bio, signature talks and booking details on one printable page.</p>
+          <div className="sk-sheet">
+            <div>
+              <h3 className="jr-h3">One-sheet</h3>
+              <p>My photo, short bio, signature talks and booking details on one printable page.</p>
             </div>
-            <Link href="/speaking/one-sheet" className="sk-btn sk-btn-solid">
-              Print the one-sheet <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </Link>
-          </div>
-
-          {/* TODO(rye): spoke-at logos and organizer quotes */}
-
-          <div className="sk-row sk-dates">
-            <CalendarDays className="w-6 h-6 shrink-0 text-[#2f5236]" aria-hidden="true" />
-            <div className="sk-row-text">
-              <h3 className="sk-h3 !mt-0 !mb-1">Dates and availability</h3>
-              <p className="sk-soft">Tell me your date and city and I'll tell you if I can be there.</p>
-              <p className="sk-soft mt-1">
-                Press and interviews: <a href="mailto:rieki@pm.me" className="underline">rieki@pm.me</a>
-              </p>
-            </div>
-            <Link href={BOOKING_PATH} className="sk-btn sk-btn-solid">
-              Book me to speak <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            <Link href="/speaking/one-sheet" className="sk-btn">
+              Print it <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
+        <div className="sk-col">
+          <BioCard id="sk-long" label="Long bio" text={LONG_BIO} long />
+        </div>
       </div>
-    </section>
+    </JournalCard>
   );
 }

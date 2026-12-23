@@ -1,94 +1,33 @@
 /*
- * Layout: the site bar (see-through over the painting at the very top, solid once the page moves) + footer.
- * Works with parallax pages. Rye's voice. No em-dashes.
+ * Layout: the site bar (see-through over the painting at the very top, solid
+ * paper once the page moves), the menu, the page, the soil under it, and the
+ * footer. One look on every page. Rye's voice. No em-dashes.
  */
 
-import { useState, useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { Menu, X, Leaf, ArrowUp, Mail, CheckCircle } from "lucide-react";
-import { trpc } from "@/lib/trpc";
-import { games } from "@/components/games/gamesData";
-import { isAppRoute, isNightRoute, metaFor } from "@shared/pageMeta";
+import { ArrowUp, Menu, X } from "lucide-react";
+import { isAppRoute, metaFor } from "@shared/pageMeta";
+import { useScrollMemory } from "@/hooks/useScrollMemory";
 import BrandMark from "./BrandMark";
+import Footer from "./Footer";
+import "@/styles/frame.css";
 
-interface LayoutProps {
-  children: ReactNode;
-}
-
-const navLinks = [
-  { href: "/", label: "Home" },
-  { href: "/games", label: "Games" },
-  { href: "/space", label: "Space of Love" },
-  { href: "/journey", label: "Story" },
-  { href: "/reel", label: "Media" },
-  { href: "/book", label: "The Book" },
-  { href: "/speaking", label: "Speaking" },
+const NAV = [
+  { href: "/", label: "Home", wide: "The trail", note: "the trail, from the sky to the roots" },
+  { href: "/games", label: "Games", note: "the villages and ships I'm playing" },
+  { href: "/space", label: "Space of Love", note: "design the land you'll love for life" },
+  { href: "/journey", label: "Story", note: "how the Game found me" },
+  { href: "/reel", label: "Media", note: "talks, courses, every video" },
+  { href: "/book", label: "The Book", note: "a day in a village that works" },
+  { href: "/speaking", label: "Speaking", note: "bring me to your stage" },
 ];
 
-const footerLinks = [
-  ...navLinks.slice(0, 6),
-  { href: "/blog", label: "Writings" },
-  { href: "/resources", label: "Toolkit" },
-  ...navLinks.slice(6),
-  { href: "/work-with-me", label: "Work with me" },
-  { href: "/roles", label: "Explore open roles" },
-  { href: "/anastasia", label: "Anastasia" },
-  { href: "/sources", label: "Sources" },
-];
+/** the menu has room for the shelves the bar leaves to the footer */
+const MENU = [...NAV.slice(0, 5), { href: "/blog", label: "Writings", note: "a decade of thinking in public" }, ...NAV.slice(5)];
 
-
-
-function NewsletterForm() {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
-  const subscribe = trpc.newsletter.subscribe.useMutation({
-    onSuccess: () => setSubscribed(true),
-  });
-
-  if (subscribed) {
-    return (
-      <div className="flex items-center gap-2 text-gold-warm text-sm">
-        <CheckCircle className="w-4 h-4" />
-        <span>You are on the list. A letter comes now and then.</span>
-      </div>
-    );
-  }
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (email.trim()) subscribe.mutate({ email: email.trim() });
-      }}
-      className="flex flex-wrap gap-2"
-    >
-      <div className="relative flex-1">
-        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-cream/40" />
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Your email"
-          required
-          className="w-full min-h-11 md:min-h-0 pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-base md:text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
-        />
-      </div>
-      <button
-        type="submit"
-        disabled={subscribe.isPending}
-        className="min-h-11 md:min-h-0 px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-[#1d1406] text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
-      >
-        {subscribe.isPending ? "..." : "Join"}
-      </button>
-      {subscribe.isError && (
-        <p role="alert" className="w-full text-sm text-cream/80">
-          That did not go through. Try again later, or{" "}
-          <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">write to me</Link>.
-        </p>
-      )}
-    </form>
-  );
-}
+/** a page is where you are when its own address, or one under it, is open */
+const isHere = (href: string, location: string) => location === href || (href !== "/" && location.startsWith(`${href}/`));
 
 /**
  * Each page gets a fresh <main> so its entrance plays. A wedding is one page
@@ -101,199 +40,138 @@ function pageKey(location: string): string {
   return location;
 }
 
-export default function Layout({ children }: LayoutProps) {
+export default function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [showTop, setShowTop] = useState(false);
-  const night = isNightRoute(location);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("mpe-night", night);
-  }, [night]);
+  const [up, setUp] = useState(false);
+  useScrollMemory(location);
 
   // Blog posts and book editions set their own titles (BlogPost, BookReader); everything else follows the shared table.
   useEffect(() => {
     if (/^\/(blog|book)\/./.test(location)) return;
-    if (location === "/404") {
-      document.title = metaFor("/__not-found__").title;
-      return;
-    }
-    document.title = metaFor(location).title;
+    document.title = metaFor(location === "/404" ? "/__not-found__" : location).title;
   }, [location]);
 
+  useEffect(() => setMenu(false), [location]);
+
   useEffect(() => {
-    if (!mobileOpen) return;
+    document.documentElement.classList.toggle("menu-open", menu);
+    if (!menu) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      setMobileOpen(false);
+      setMenu(false);
       document.querySelector<HTMLElement>("header button[aria-expanded]")?.focus();
     };
     // tabbing out of the open menu closes it, so focus never hides behind it
     const onFocus = (e: FocusEvent) => {
-      const t = e.target as Node;
-      if (!document.querySelector("header")?.contains(t)) setMobileOpen(false);
+      if (!document.querySelector("header")?.contains(e.target as Node)) setMenu(false);
     };
+    // a wide window has the links in the bar: the menu has nothing left to do
+    const wide = window.matchMedia("(min-width: 1280px)");
+    const onWide = () => wide.matches && setMenu(false);
     window.addEventListener("keydown", onKey);
     document.addEventListener("focusin", onFocus);
+    wide.addEventListener("change", onWide);
     return () => {
+      document.documentElement.classList.remove("menu-open");
       window.removeEventListener("keydown", onKey);
       document.removeEventListener("focusin", onFocus);
+      wide.removeEventListener("change", onWide);
     };
-  }, [mobileOpen]);
+  }, [menu]);
 
   useEffect(() => {
+    let last = window.scrollY;
     const onScroll = () => {
+      const y = window.scrollY;
       // the bar turns solid as soon as the page moves, so no words ever show through it
-      setScrolled(window.scrollY > 8);
-      setShowTop(window.scrollY > 600);
+      setScrolled(y > 8);
+      // the way back up shows itself when you turn around, or reach the end, and stays out of the reading otherwise
+      const end = y + window.innerHeight > document.documentElement.scrollHeight - 260;
+      if (y < 700) setUp(false);
+      else if (end || y < last - 6) setUp(true);
+      else if (y > last + 6) setUp(false);
+      last = y;
     };
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    setMobileOpen(false);
-    // "instant" so html { scroll-behavior: smooth } can't animate (or get
-    // cancelled) on a route change. Deep links like /#amora land on their
-    // section once the page has rendered.
-    const hash = window.location.hash.slice(1);
-    if (hash) {
-      let tries = 0;
-      const seek = () => {
-        const el = document.getElementById(hash);
-        if (el) el.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
-        else if (tries++ < 20) window.setTimeout(seek, 50);
-      };
-      window.setTimeout(seek, 0);
-    } else {
-      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
-    }
-  }, [location]);
-
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Skip to content for accessibility */}
-      <a href="#main-content" className="skip-to-content">Skip to content</a>
+      <a href="#main-content" className="skip-to-content">
+        Skip to content
+      </a>
 
-      {/* Navigation */}
-      <header
-        data-site-bar=""
-        className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-          night
-            ? scrolled
-              ? "bg-[#f8f2e3] border-b-[1.5px] border-[#24261d]"
-              : "bg-[#f8f2e3]/70 backdrop-blur-sm"
-            : scrolled
-              ? "bg-white dark:bg-background shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
-              : "bg-white/80 dark:bg-transparent backdrop-blur-sm"
-        }`}
-      >
-        <nav className="container flex items-center justify-between h-16 md:h-20">
-          <Link href="/" className="flex items-center gap-2 group min-w-0 min-h-11" aria-label="multiplayer.earth, home">
+      <header data-site-bar="" className={`bar${scrolled || menu ? " is-solid" : ""}`}>
+        <nav className="container bar-in" aria-label="Site">
+          <Link href="/" className="bar-home" aria-label="multiplayer.earth, home">
             <BrandMark />
           </Link>
 
-          {/* Desktop nav */}
-          <div className={`hidden xl:flex items-center ${night ? "gap-5 2xl:gap-6" : "gap-7 2xl:gap-8"}`}>
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={`${night ? "font-['IBM_Plex_Mono'] uppercase tracking-[0.1em] text-[0.75rem]" : "text-sm"} font-medium transition-colors duration-300 relative group ${
-                  night
-                    ? location === link.href
-                      ? "text-[#24261d]"
-                      : "text-[#24261d]/70 hover:text-[#7a5230]"
-                    : location === link.href
-                      ? "text-emerald-deep"
-                      : "text-foreground/85 hover:text-emerald-deep"
-                }`}
-              >
-                {night && link.href === "/" ? (
-                  "The trail"
-                ) : (
-                  link.label
-                )}
-                <span
-                  className={`absolute -bottom-1 left-0 h-0.5 ${night ? "bg-[#7a5230]" : "bg-gold-warm"} transition-all duration-300 ${
-                    location === link.href ? "w-full" : "w-0 group-hover:w-full"
-                  }`}
-                />
+          <div className="bar-wide">
+            {NAV.map((l) => (
+              <Link key={l.href} href={l.href} className="bar-link" aria-current={isHere(l.href, location) ? "page" : undefined}>
+                {l.wide ?? l.label}
               </Link>
             ))}
-            <span className="flex items-center gap-2.5 pl-1">
-              <Link href="/work-with-me" className="nav-btn nav-btn-ghost" aria-current={location === "/work-with-me" ? "page" : undefined}>
+            <span className="bar-doors">
+              <Link href="/work-with-me" className="nav-btn nav-btn-ghost" aria-current={isHere("/work-with-me", location) ? "page" : undefined}>
                 Work with me
               </Link>
-              <Link href="/roles" className="nav-btn nav-btn-solid" aria-current={location === "/roles" ? "page" : undefined}>
+              <Link href="/roles" className="nav-btn nav-btn-solid" aria-current={isHere("/roles", location) ? "page" : undefined}>
                 Explore open roles
               </Link>
             </span>
           </div>
 
-          {/* Mobile: Work With Me CTA + hamburger */}
           {/* with very large text the button gives way first, so the menu always stays on screen */}
-          <div className="xl:hidden flex items-center gap-2 min-w-0 pl-2">
-            <Link href="/roles" className="nav-btn nav-btn-solid hidden min-[375px]:inline-flex min-w-0 overflow-hidden">
+          <div className="bar-narrow">
+            <Link href="/roles" className="nav-btn nav-btn-solid bar-roles">
               Open roles
             </Link>
             <button
-              onClick={() => setMobileOpen(!mobileOpen)}
-              className={`p-3 -mr-1 min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center ${night ? "text-[#24261d]" : "text-emerald-deep"}`}
+              type="button"
+              onClick={() => setMenu(!menu)}
+              className="bar-menu"
               aria-label="Toggle menu"
-              aria-expanded={mobileOpen}
+              aria-expanded={menu}
               aria-controls="mobile-menu"
             >
-              {mobileOpen ? (
-                <X className="w-6 h-6" />
-              ) : (
-                <Menu className="w-6 h-6" />
-              )}
+              {menu ? <X className="w-6 h-6" aria-hidden="true" /> : <Menu className="w-6 h-6" aria-hidden="true" />}
             </button>
           </div>
         </nav>
 
-        {/* Mobile menu */}
-        {mobileOpen && (
-            <div
-              id="mobile-menu"
-              className={`mobile-menu xl:hidden border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3] border-[#24261d]" : "bg-background border-gold-warm/20"}`}
-            >
-              <div className="container py-4 flex flex-col gap-1">
-                {navLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={() => setMobileOpen(false)}
-                    className={`py-3 px-4 rounded-lg text-base font-medium transition-colors ${
-                      night
-                        ? location === link.href
-                          ? "bg-[#24261d]/10 text-[#24261d]"
-                          : "text-[#24261d]/75 hover:bg-[#24261d]/5 hover:text-[#24261d]"
-                        : location === link.href
-                          ? "bg-sage-light text-emerald-deep"
-                          : "text-foreground/70 hover:bg-sage-light/50 hover:text-emerald-deep"
-                    }`}
-                  >
-                    {link.label}
+        {menu && (
+          <div id="mobile-menu" className="menu">
+            <ul className="container menu-list">
+              {MENU.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} onClick={() => setMenu(false)} aria-current={isHere(l.href, location) ? "page" : undefined}>
+                    <span className="menu-name">{l.label}</span>
+                    <span className="menu-note">{l.note}</span>
                   </Link>
-                ))}
-                <div className="flex flex-wrap gap-2.5 pt-3 px-1">
-                  <Link href="/work-with-me" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-ghost">
-                    Work with me
-                  </Link>
-                  <Link href="/contact" onClick={() => setMobileOpen(false)} className="nav-btn nav-btn-solid">
-                    Write to me
-                  </Link>
-                </div>
-              </div>
+                </li>
+              ))}
+            </ul>
+            <div className="menu-doors">
+              <Link href="/work-with-me" onClick={() => setMenu(false)} className="nav-btn nav-btn-ghost">
+                Work with me
+              </Link>
+              <Link href="/contact" onClick={() => setMenu(false)} className="nav-btn nav-btn-solid">
+                Write to me
+              </Link>
             </div>
-          )}
+          </div>
+        )}
       </header>
 
-      {/* Main content */}
-      <main id="main-content" className="flex-1 page-enter" key={pageKey(location)}>{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex-1 page-enter" key={pageKey(location)}>
+        {children}
+      </main>
 
       {/* the underground: on painted pages, open soil above the footer for growing mycelium */}
       <div className="lg-underground" aria-hidden="true">
@@ -303,179 +181,21 @@ export default function Layout({ children }: LayoutProps) {
         </p>
       </div>
 
-      {/* Footer */}
-      <footer className={`text-cream/90 relative z-10 ${night ? "bg-[#24261d] border-t-[1.5px] border-[#24261d]" : "bg-emerald-deep"}`}>
-        {/* the bottom padding keeps the last line clear of the field guide chip and the back-to-top button */}
-        <div className="container pt-12 pb-24 md:pt-16 md:pb-24">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-10 md:gap-12">
-            {/* Brand */}
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <Leaf className="w-5 h-5 text-gold-warm" />
-                <span
-                  className="text-xl text-cream"
-                  style={{ fontFamily: "'DM Serif Display', serif" }}
-                >
-                  multiplayer.earth
-                </span>
-              </div>
-              <p className="text-cream/70 text-sm leading-relaxed mb-4">
-                Earth is a multiplayer game. I design infinite games, grounded in
-                real economics, governance and finance, for civilizations built
-                on love, truth and freedom.
-              </p>
-              <div className="flex gap-4">
-                <a
-                  href="https://www.linkedin.com/in/rieki-cordon777/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center min-h-11 md:min-h-0 text-cream/60 hover:text-gold-warm transition-colors text-sm"
-                >
-                  LinkedIn
-                </a>
-                <a
-                  href="https://www.youtube.com/@SEEDSRegenerativeEconomies"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center min-h-11 md:min-h-0 text-cream/60 hover:text-gold-warm transition-colors text-sm"
-                >
-                  YouTube
-                </a>
-                <a
-                  href="mailto:rieki@pm.me"
-                  className="inline-flex items-center min-h-11 md:min-h-0 text-cream/60 hover:text-gold-warm transition-colors text-sm"
-                >
-                  Email
-                </a>
-              </div>
-            </div>
+      <Footer />
 
-            {/* Quick Links */}
-            <div>
-              <h2
-                className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-4"
-                style={{ fontFamily: "'DM Sans', sans-serif" }}
-              >
-                Explore
-              </h2>
-              {/* a phone gets two columns of rows a finger can hit (44px), a wider screen one list */}
-              <div className="grid grid-cols-2 gap-x-6 md:flex md:flex-col md:gap-2">
-                {footerLinks.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="inline-block py-3 md:py-2 text-cream/70 hover:text-cream transition-colors text-sm"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            {/* Newsletter */}
-            <div>
-              <h2
-                className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-4"
-                style={{ fontFamily: "'DM Sans', sans-serif" }}
-              >
-                Field notes
-              </h2>
-              <p className="text-cream/70 text-sm leading-relaxed mb-3">
-                Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
-              </p>
-              <NewsletterForm />
-              <div className="flex flex-col md:gap-2 mt-6">
-                <h2
-                  className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-2"
-                  style={{ fontFamily: "'DM Sans', sans-serif" }}
-                >
-                  Games in Play
-                </h2>
-                {games.map((g) => (
-                  <a
-                    key={g.id}
-                    href={g.links[0].href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block py-3 md:py-2 text-cream/70 hover:text-cream transition-colors text-sm"
-                  >
-                    {g.name}
-                  </a>
-                ))}
-                <Link href="/roles" className="inline-block py-3 md:py-0 text-cream hover:text-[#e8b04a] transition-colors text-sm font-semibold">
-                  Explore open roles across the games
-                </Link>
-                <Link
-                  href="/contact"
-                  className="inline-block py-3 md:py-2 text-cream/70 hover:text-cream transition-colors text-sm"
-                >
-                  Start a conversation
-                </Link>
-              </div>
-            </div>
-          </div>
-
-          <div className="sunbeam-line mt-10 mb-6 opacity-30" />
-
-          {/* About This Site */}
-          <div className="mb-8 text-center max-w-2xl mx-auto">
-            <h2
-              className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-3"
-              style={{ fontFamily: "'DM Sans', sans-serif" }}
-            >
-              About This Site
-            </h2>
-            <p className="text-cream/75 text-sm leading-relaxed mb-4">
-              This is the home of Rye (Rieki) Cordon: game designer for real life, builder of
-              regenerative village games, holistic health coach, and father. The games in play,
-              writings, and invitations from more than a decade of building games that serve life.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-4">
-              <Link href="/contact" className="inline-flex items-center min-h-11 md:min-h-0 text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Get in touch
-              </Link>
-              <span className="text-cream/30" aria-hidden="true">|</span>
-              <Link href="/work-with-me" className="inline-flex items-center min-h-11 md:min-h-0 text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Work with me
-              </Link>
-              <span className="text-cream/30" aria-hidden="true">|</span>
-              <Link href="/speaking" className="inline-flex items-center min-h-11 md:min-h-0 text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
-                Book a talk
-              </Link>
-            </div>
-          </div>
-
-          <div className="sunbeam-line mb-6 opacity-20" />
-
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <p className="text-cream/65 text-sm">
-              &copy; {new Date().getFullYear()} Rye (Rieki) Cordon. Crafted with
-              love for the Regenerative Renaissance.
-            </p>
-            <p
-              className="text-cream/60 text-sm italic"
-              style={{ fontFamily: "'Cormorant Garamond', serif" }}
-            >
-              "Lead with Heart. Manage with Mind. Know with Gut."
-            </p>
-          </div>
-        </div>
-      </footer>
-
-      {/* Back to top, but not in the app, where it would cover a phone's item sheet and tab bar */}
-        {showTop && !isAppRoute(location) && (
-          <button
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            className={`to-top fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full shadow-lg transition-colors flex items-center justify-center ${
-              night ? "bg-[#24261d] text-[#f8f2e3] border-[1.5px] border-[#e2b457] shadow-[0_0_0_3px_rgba(248,242,227,0.25)] hover:bg-[#7a5230]" : "bg-emerald-deep/80 backdrop-blur-sm text-cream hover:bg-emerald-deep"
-            }`}
-            aria-label="Back to top"
-          >
-            <ArrowUp className="w-5 h-5" />
-          </button>
-        )}
-
-
+      {/* back to the sky, but not in the app, where it would cover a phone's item sheet and tab bar */}
+      {!isAppRoute(location) && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          className={`to-top${up ? " is-up" : ""}`}
+          aria-label="Back to top"
+          aria-hidden={!up || undefined}
+          tabIndex={up ? undefined : -1}
+        >
+          <ArrowUp className="w-5 h-5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

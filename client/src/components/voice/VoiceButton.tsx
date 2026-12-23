@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Volume2 } from "lucide-react";
 import type { Voice } from "./useVoices";
+import "@/styles/contact.css";
 
 let current: HTMLAudioElement | null = null;
 

@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Play, X, ArrowUpRight } from "lucide-react";
 import { SPRITES, ZEPPELINS, type Zeppelin } from "@/data/zeppelins";
+import "@/styles/trail.css";
 
 /* films seen, remembered on this device, for the field guide's counter */
 export const FILM_COUNT = ZEPPELINS.filter((z) => z.youtubeId).length;

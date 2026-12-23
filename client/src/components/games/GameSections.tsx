@@ -10,6 +10,7 @@ import { ArrowUpRight, ArrowRight, Sun, Anchor, Sprout, Scale, Eye, Heart, Users
 import { games, gameById, type Game } from "./gamesData";
 import { trpc } from "@/lib/trpc";
 import { FACTS } from "@/data/facts";
+import "@/styles/games.css";
 
 /* ---------- small building blocks ---------- */
 

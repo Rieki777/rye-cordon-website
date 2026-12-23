@@ -16,6 +16,7 @@ import { PAINT_V, publishPaint } from "@/components/living/forest";
 import { FieldGuide } from "@/components/living/LivingGround";
 import { gardenFor } from "@shared/gardens";
 import { useLocation } from "wouter";
+import "@/styles/living.css";
 
 export { PAINT_V };
 

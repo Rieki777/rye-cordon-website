@@ -11,6 +11,7 @@ import { ArrowUpRight, Play, Share2, ChevronUp, ChevronDown } from "lucide-react
 import ScrollPainting from "@/components/ScrollPainting";
 import { useReel, isVideo, when, PINNED, type ReelEntry } from "@/components/reel/useReel";
 import { LITE, SLOW } from "@/lib/lite";
+import "@/styles/reel.css";
 
 type Filter = "all" | "video" | "writing";
 const FILTERS: Array<[Filter, string, string]> = [

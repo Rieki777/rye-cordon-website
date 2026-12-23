@@ -1,0 +1,88 @@
+/* =====================================================================
+ * The field journal's page kit (components/journal/Journal.tsx): title
+ * cards, cards, taped photos, painted plates, films, lists of rows.
+ * A page's own drawings live in its own stylesheet; what two pages share
+ * lives here.
+ * ===================================================================== */
+
+/* the page: cards with open land between them, to plant in */
+.jr { padding-top: 6.25rem; padding-bottom: 4rem; display: flow-root; }
+.jr > * + * { margin-top: clamp(4.5rem, 11vw, 8rem); }
+.jr > .lg-clearing, .jr > .lg-clearing + * { margin-top: 0; }
+@media (min-width: 860px) { .jr > .lg-clearing + * { margin-top: clamp(4.5rem, 11vw, 8rem); } }
+@media (min-width: 768px) { .jr { padding-top: 8rem; padding-bottom: 6rem; } }
+
+/* ---------- words ---------- */
+.jr-eyebrow { margin: 0 0 1rem; font: 500 .75rem/1.45 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .11em; text-transform: uppercase; color: var(--teal); text-wrap: balance; }
+.jr-h1 { margin: 0; font-size: clamp(2.7rem, 8.6vw, 5rem); line-height: .97; overflow-wrap: normal; }
+.jr-h2 { margin: 0; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.02; }
+.jr-h3 { margin: 0; font: 500 clamp(1.3rem, 2.4vw, 1.55rem)/1.18 'Newsreader', serif; letter-spacing: -.012em; color: var(--ink); text-wrap: balance; }
+.jr-lede { margin: 1.15rem 0 0; max-width: 34em; font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.3; color: var(--ink); }
+.jr-body { max-width: 64ch; font-size: 1.0625rem; line-height: 1.68; color: var(--ink-soft); }
+.jr-body > * { margin: 0; text-wrap: pretty; }
+.jr-body > * + * { margin-top: .95em; }
+.jr-head .jr-body { margin-top: 1.15rem; font-size: clamp(1.0625rem, 1.5vw, 1.1875rem); }
+.jr-card-head { margin-bottom: clamp(1.5rem, 3vw, 2.25rem); }
+.jr-card-head .jr-body { margin-top: .9rem; }
+.jr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.75rem; }
+.jr-hand { font: 600 1.4rem/1.15 'Caveat', cursive; color: #2c6464; }
+@media (max-width: 479px) { .jr-actions > .mpe-btn { width: 100%; } }
+
+/* ---------- the title card ---------- */
+.jr-head { padding: 2.5rem 1.25rem 2.1rem; }
+.jr-tape { position: absolute; left: 2.25rem; top: -13px; width: 108px; height: 26px; transform: rotate(-3deg); background: rgba(232, 214, 160, .9); box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.jr-tape::before, .jr-tape::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; background: linear-gradient(135deg, transparent 50%, rgba(232, 214, 160, .9) 50%) 0 0 / 5px 5px, linear-gradient(45deg, rgba(232, 214, 160, .9) 50%, transparent 50%) 0 0 / 5px 5px; }
+.jr-tape::before { right: 100%; }
+.jr-tape::after { left: 100%; transform: scaleX(-1); }
+.jr-head.has-art { display: grid; gap: 1.75rem; }
+.jr-head-art { order: -1; min-width: 0; }
+@media (min-width: 640px) { .jr-head { padding: 3rem 2.5rem 2.75rem; } }
+@media (min-width: 960px) {
+  .jr-head { padding: 3.6rem 3.5rem 3.4rem; }
+  .jr-head.has-art { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 3.25rem; align-items: center; }
+  .jr-head-art { order: 0; }
+}
+
+/* ---------- cards ---------- */
+@media (min-width: 860px) {
+  .jr-card { width: min(var(--ex-w, 980px), 100%); }
+  .jr-card.ex-left { margin-right: auto; }
+  .jr-card.ex-right { margin-left: auto; }
+  .jr-card.ex-center { margin-left: auto; margin-right: auto; }
+  .jr-card { padding: 3rem 3.1rem 3rem; }
+}
+
+/* ---------- pictures ---------- */
+.jr-polaroid { position: relative; margin: 0; padding: 9px 9px 0; background: #fffdf6; border: 1.5px solid #24261d; box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); transform: rotate(var(--tilt, -2deg)); }
+.jr-polaroid::before { content: ""; position: absolute; z-index: 1; left: 50%; top: -12px; width: 86px; height: 22px; margin-left: -43px; transform: rotate(-3deg); background: rgba(232, 214, 160, .9); box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.jr-polaroid img { display: block; width: 100%; height: auto; background: #e9dcbf; }
+.jr-polaroid figcaption { padding: .5rem .35rem .6rem; font: 600 1.4rem/1.1 'Caveat', cursive; color: #2c6464; text-align: center; text-wrap: balance; }
+.jr-polaroid:not(:has(figcaption)) { padding-bottom: 9px; }
+
+.jr-plate { position: relative; margin: 0; overflow: hidden; border-radius: 8px; background: #f8f2e3; isolation: isolate; }
+.jr-plate img { display: block; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; transform: scale(1.025); }
+
+/* ---------- films ---------- */
+.jr-film { margin: 0; }
+.jr-film-screen { aspect-ratio: 16 / 9; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; background: #24261d; box-shadow: 5px 7px 0 rgba(201, 184, 143, .95); }
+.jr-film figcaption { display: grid; gap: .2rem; padding: .85rem .15rem 0; }
+.jr-film-title { margin: 0; font: 500 1.2rem/1.25 'Newsreader', serif; letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.jr-film-note { font: 500 .75rem/1.45 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; color: #5b5a48; }
+
+/* ---------- lists ---------- */
+.jr-ticks { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.jr-ticks li { display: grid; grid-template-columns: 18px 1fr; gap: .7rem; align-items: start; line-height: 1.5; color: var(--ink-soft); }
+.jr-ticks svg { margin-top: .2em; }
+
+@media (forced-colors: active) { .jr-tape, .jr-polaroid::before { display: none; } .jr-plate img { mix-blend-mode: normal; } }
+
+/* sources */
+.sources-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.sources-list li { padding: 16px 0; border-top: 1px solid var(--line, rgba(36,38,29,.18)); }
+/* the Anastasia page */
+.an-list, .an-books { margin: 0; padding-left: 1.25rem; display: grid; gap: .85rem; font-size: 1.08rem; line-height: 1.55; color: var(--ink); }
+.an-list { list-style: disc; }
+.an-books { list-style: decimal; gap: .3rem; }
+.an-list strong { font-weight: 600; }
+.an-cite { font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; letter-spacing: .04em; color: #6b6a58; white-space: nowrap; }
+.an cite { font-style: italic; }

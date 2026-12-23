@@ -17,6 +17,7 @@ import QuickBookingForm from "@/components/quest/QuickBookingForm";
 import { EMPTY_QUICK, quickAnswers, type QuickBooking } from "@/components/quest/quickBooking";
 import { Eyebrow } from "@/components/games/GameSections";
 import ScrollPainting from "@/components/ScrollPainting";
+import "@/styles/contact.css";
 
 type Step = "choose" | "sheet" | "quests" | "review" | "sent";
 

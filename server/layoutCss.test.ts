@@ -1,22 +1,26 @@
 /*
- * Layout rules in index.css that pages lean on.
- * index.css is plain CSS outside Tailwind's layers, so a `padding` shorthand
+ * Layout rules in the site's stylesheets (index.css and styles/*.css) that pages lean on.
+ * They are plain CSS outside Tailwind's layers, so a `padding` shorthand
  * there beats a page's pt-/pb- utilities. .ex-wrap lost its top padding that
  * way once, and /roles and /sources slid under the fixed header.
  */
 
-import { readFileSync } from "fs";
+import { readFileSync, readdirSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 
 // comments out, so a note above a rule never hides it from the checks below
-const CSS = readFileSync(path.resolve(import.meta.dirname, "../client/src/index.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+const SRC = path.resolve(import.meta.dirname, "../client/src");
+const CSS = ["index.css", ...readdirSync(path.join(SRC, "styles")).map((f) => `styles/${f}`)]
+  .map((f) => readFileSync(path.join(SRC, f), "utf8"))
+  .join("\n")
+  .replace(/\/\*[\s\S]*?\*\//g, "");
 
 /** every declaration block whose selector list is exactly `selector` */
 const blocks = (selector: string) =>
   [...CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].trim() === selector).map((m) => m[2]);
 
-describe("index.css", () => {
+describe("the stylesheets", () => {
   it(".ex-wrap sets only side padding, so a page's own top and bottom padding stays", () => {
     const found = blocks(".ex-wrap");
     expect(found.length).toBeGreaterThan(0);
@@ -37,7 +41,7 @@ describe("index.css", () => {
   });
 
   it("the body paints no ground of its own, so the fixed paintings behind the page show (html carries the canvas colour)", () => {
-    // an opaque body is a box over ParallaxPage's painting, and the Story, Book and Speaking pages went flat cream for ten days
+    // an opaque body is a box over the paintings: the Story, Book and Speaking pages went flat cream for ten days that way
     const found = blocks("body");
     expect(found.length).toBeGreaterThan(0);
     for (const b of found) {
@@ -45,9 +49,6 @@ describe("index.css", () => {
     }
     const html = readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8");
     expect(html).toMatch(/<style>\s*html\s*\{\s*background:\s*#[0-9a-f]{3,8}/i);
-    // nothing in night mode puts a colour back on html or body
-    expect(CSS).not.toMatch(/html\.mpe-night(,\s*html\.mpe-night body)?\s*\{[^}]*background/);
-    expect(CSS).not.toMatch(/html\.mpe-night body\s*\{[^}]*background/);
   });
 
   it("the reel keeps a heading on phones, where its side card is hidden", () => {

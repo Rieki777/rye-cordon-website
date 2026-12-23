@@ -11,6 +11,7 @@ import { Inbox as InboxIcon, Lock, Mail, Check, Headphones } from "lucide-react"
 import { characterById, type PathId } from "@/components/quest/questData";
 import ScrollPainting from "@/components/ScrollPainting";
 import NarrationStudio from "@/components/voice/NarrationStudio";
+import "@/styles/contact.css";
 
 interface Msg {
   id: string;

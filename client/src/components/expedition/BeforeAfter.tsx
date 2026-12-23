@@ -5,6 +5,7 @@
  */
 import { Check, X, ArrowRight } from "lucide-react";
 import { Link } from "wouter";
+import "@/styles/trail.css";
 
 const RUST = "#7a5230";
 const SAP = "#4b6b3a";

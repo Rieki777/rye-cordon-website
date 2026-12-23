@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LITE } from "@/lib/lite";
 import { PLANTS } from "./forest";
+import "@/styles/living.css";
 
 const FRAG = `#version 300 es
 precision mediump float;

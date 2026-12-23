@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import "@/styles/trail.css";
 
 type Pt = { x: number; y: number; dir: number };
 

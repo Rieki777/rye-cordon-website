@@ -10,6 +10,7 @@ import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
+import "@/styles/journal.css";
 
 const BOOKS = [
   "Anastasia",

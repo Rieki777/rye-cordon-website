@@ -1,0 +1,18 @@
+/* the roles board */
+.roles-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+.roles-filter button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--ink); background: rgba(248,242,227,.96); font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
+.roles-filter button i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.roles-filter button span { font: 600 .9rem 'Newsreader', serif; letter-spacing: 0; color: var(--gold); }
+.roles-filter button[aria-pressed="true"] { background: #2f5236; color: #f8f2e3; border-color: #2f5236; }
+.roles-filter button[aria-pressed="true"] span { color: #e8b04a; }
+.roles-filter button:focus-visible { outline: 2px solid #2c6464; outline-offset: 3px; }
+.roles-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.roles-card { display: flex; flex-direction: column; background: rgba(248,242,227,.97); border: 1.5px solid var(--ink); border-left: 7px solid var(--c); border-radius: 10px; box-shadow: 6px 8px 0 rgba(201,184,143,.95); padding: 20px 22px 22px; }
+.roles-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; }
+.roles-game { background: var(--c); color: #f8f2e3; border-radius: 4px; padding: 2px 7px; }
+.roles-status { font: 600 1.25rem 'Caveat', cursive; color: var(--c); }
+/* the roles board: where and how much time, from the game's own role page */
+.roles-facts { display: grid; gap: 4px; margin: 12px 0 0; font-size: .9rem; }
+.roles-facts > div { display: grid; grid-template-columns: 4.2rem 1fr; gap: 8px; }
+.roles-facts dt { font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: #5b5a48; padding-top: 3px; }
+.roles-facts dd { margin: 0; }

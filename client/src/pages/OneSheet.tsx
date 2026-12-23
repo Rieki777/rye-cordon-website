@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Printer } from "lucide-react";
 import { BOOKING_EMAIL, BOOKING_PATH, SHORT_BIO, SIGNATURE_TALKS } from "@/components/speaking/speakerData";
+import "@/styles/onesheet.css";
 
 const SITE = "https://multiplayer.earth";
 

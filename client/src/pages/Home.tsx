@@ -28,6 +28,9 @@ import { Eyebrow, Reveal, AMORA_FACTS, ROLES, DECK, TRIAD, PILLARS, LiveSeasonLi
 import { gameById } from "@/components/games/gamesData";
 import { characters } from "@/components/quest/questData";
 import { TrailMap, Waypoint, Coord, LegendStrip, TrailIndex } from "@/components/expedition/Trail";
+import "@/styles/trail.css";
+import "@/styles/reel.css";
+import "@/styles/games.css";
 
 const PROFILE = "/images/rye-profile.webp";
 
