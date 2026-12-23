@@ -1500,6 +1500,54 @@ async function shapes({ ctx, page, sid, tag }) {
     }
   });
 
+  // lane 4: on a slow connection the server keeps a swale drawn by hand before the page hears so. A person goes on tapping
+  // the next one meanwhile; the late answer cleared those taps (the line said "Point 1" twice, and the swale kept 2 points
+  // of 3) and selected the drawn swale, whose sheet on a phone rose over Done. Found as a flake under load; held here on
+  // purpose: the page hears the answer to the drawn swale 4 s after the server has it
+  await check(`shapes ${tag}: taps made while a swale drawn by hand is still on its way are kept, and Done stays in reach`, page, async () => {
+    const before = await ids();
+    const HOLD = 4000;
+    let held = 0;
+    let heardAt = 0;
+    const hold = async (route) => {
+      if (held || !(route.request().postData() ?? "").includes("item.add")) return route.fallback();
+      held++;
+      const answer = await route.fetch();
+      await new Promise((r) => setTimeout(r, HOLD));
+      heardAt = Date.now();
+      return route.fulfill({ response: answer });
+    };
+    try {
+      await fresh(page, sid);
+      await custom(page, "A swale of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 10);
+      const stroke = Array.from({ length: 30 }, (_, i) => ({ x: c.x - 10 + (20 * i) / 29, y: c.y + 2.5 * Math.sin(i / 5) }));
+      await page.route("**/api/w/**", hold);
+      await dragThrough(page, stroke);
+      // the server has it; the page has not heard yet
+      const [one] = await newItems(ctx, sid, before, 1, "the swale drawn by hand to be stored");
+      const taps = [{ x: c.x - 8, y: c.y + 6 }, { x: c.x, y: c.y + 7 }, { x: c.x + 8, y: c.y + 6 }];
+      const heardAfter = [];
+      for (const p of taps) {
+        await tapShape(page, p);
+        heardAfter.push(await said(page));
+      }
+      const tapsDone = Date.now();
+      if (!heardAt || heardAt > tapsDone) await until(async () => heardAt > 0, HOLD + WAIT, "the page to hear the late answer");
+      must(tapsDone < heardAt, `the three taps took past the held answer (${HOLD} ms), so this check tested nothing: the line said ${heardAfter.map((h) => `"${h}"`).join(", ")}`);
+      await painted(page);
+      await painted(page);
+      const lineBeforeDone = await said(page);
+      await done(page);
+      const [two] = await newItems(ctx, sid, new Set([...before, one.id]), 1, `the tapped swale to be stored on Done (the line said after each tap: ${heardAfter.map((h) => `"${h}"`).join(", ")}; once the late answer came: "${lineBeforeDone}"; nothing stored means the late answer took the taps)`);
+      must(two.role === "swale" && two.path?.length === 3 && taps.every((p, i) => near(two.path[i], p, 1)), `the tapped swale goes through ${two.path?.map(fmt).join(" ") ?? "none"}, tapped at ${taps.map(fmt).join(" ")}; the line said after each tap: ${heardAfter.map((h) => `"${h}"`).join(", ")}`);
+    } finally {
+      await page.unroute("**/api/w/**", hold).catch(() => {});
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`shapes ${tag}: a patch of plants of your own shape is of the plant picked beside the map, as many as its ground holds`, page, async () => {
     const before = await ids();
     try {
