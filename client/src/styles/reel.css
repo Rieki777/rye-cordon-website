@@ -1,92 +1,339 @@
 /* =====================================================================
- * Media: the reel
+ * Media (/reel): one piece to a screen. The room is the scroller; the
+ * title strip (a panel beside the film on a wide screen) stands still in it.
+ * --h is the height of one screen of the feed, --words what a film's words
+ * need under it, so the film is as large as it can be with its buttons in view.
  * ===================================================================== */
-.reel-wrap { display: grid; grid-template-columns: 1fr; padding-top: 80px; min-height: 100svh; }
-@media (min-width: 1024px) { .reel-wrap { grid-template-columns: 300px minmax(0, 520px); justify-content: center; gap: 48px; } }
-.reel-side { display: none; }
-@media (min-width: 1024px) {
-  .reel-h1-phone { display: none; }
-  .reel-side { display: block; align-self: start; position: sticky; top: 120px; background: rgba(248,242,227,.96); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 22px; }
+.reel { --bar: 4rem; --strip: 56px; --words: 236px; --h: calc(100svh - var(--bar) - var(--strip)); padding-top: var(--bar); padding-bottom: 5.5rem; /* open land under the last card, where the footer's soil begins */ }
+.reel-room { position: relative; height: calc(100svh - var(--bar)); overflow-y: auto; overflow-anchor: none; scroll-snap-type: y mandatory; scroll-padding-top: var(--strip); scrollbar-width: none; }
+.reel-room::-webkit-scrollbar { display: none; }
+@media (min-width: 768px) { .reel { --bar: 5rem; } }
+
+/* ---------- the strip: what this is, and what to show ---------- */
+.reel-top { position: sticky; top: 0; z-index: 3; height: var(--strip); background: #f8f2e3; border-bottom: 1.5px solid #24261d; }
+.reel-panel { position: relative; display: flex; align-items: center; justify-content: space-between; gap: .75rem; height: 100%; max-width: 760px; margin: 0 auto; padding: 0 14px; }
+.reel-wide { display: none; }
+.reel-h1 { margin: 0; font-size: 1.7rem; }
+.reel-filters { display: flex; gap: 2px; }
+.reel-filters button { min-width: 44px; height: 44px; padding: 0 .7rem; border: 0; border-radius: 6px; background: none; color: #24261d; font: 500 .75rem/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+.reel-filters button[aria-pressed="true"] { position: relative; isolation: isolate; color: #f8f2e3; }
+.reel-filters button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 6px 0; z-index: -1; border-radius: 6px; background: #2f5236; }
+.reel-filters button:active { transform: scale(.97); }
+/* how far through you are */
+.reel-way { position: absolute; left: 0; right: 0; bottom: -1.5px; height: 3px; background: #7a5230; transform-origin: left; transition: transform .3s ease; }
+
+/* the strip hangs from the site bar, so on a phone the bar is paper from the start */
+@media (max-width: 1023px), (max-height: 599px) { html:has(.reel-room) .bar { background-color: #f8f2e3; } html:has(.reel-room) .bar::before { opacity: 0; } }
+
+/* ---------- one screen ---------- */
+.reel-slide { position: relative; height: var(--h); padding: 14px 20px 22px 12px; display: grid; place-content: center; grid-template-columns: minmax(0, 100%); justify-items: center; scroll-snap-align: start; scroll-snap-stop: always; }
+.reel-slide:focus { outline: none; }
+.reel-slide:focus-visible > .reel-card { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+.reel-card { position: relative; z-index: 1; width: 100%; max-height: calc(var(--h) - 36px); overflow: hidden; background: #f8f2e3; color: #24261d; border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 7px 9px 0 #c9b88f; }
+
+/* ---------- a film ---------- */
+.reel-card.is-film { --film: min(760px, 100%, calc((var(--h) - 36px - var(--words)) * 16 / 9)); width: var(--film); min-width: min(100%, 340px); display: flex; flex-direction: column; }
+.reel-screen { position: relative; flex: none; aspect-ratio: 16 / 9; overflow: hidden; background: #24261d; border-bottom: 1.5px solid #24261d; }
+.reel-screen :is(iframe, video) { display: block; width: 100%; height: 100%; border: 0; background: #14150f; object-fit: contain; }
+.reel-poster { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+.reel-poster img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.reel-poster:focus-visible { outline: 3px solid #f6ce80; outline-offset: -7px; box-shadow: none; }
+.reel-poster:focus-visible::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 4px #24261d; }
+.reel-play { position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px; display: grid; place-items: center; border: 1.5px solid #24261d; border-radius: 50%; background: #f8f2e3; color: #2f5236; box-shadow: 4px 5px 0 rgba(201, 184, 143, .95); transition: transform .18s ease, box-shadow .18s ease; }
+.reel-play svg { width: 26px; height: 26px; margin-left: 3px; }
+@media (hover: hover) { .reel-poster:hover .reel-play { transform: translate(-1px, -2px) scale(1.05); box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); } }
+.reel-poster:active .reel-play { transform: translate(3px, 4px); box-shadow: 1px 1px 0 rgba(201, 184, 143, .95); }
+/* a Short keeps its own tall shape */
+.reel-card.is-tall { width: min(100%, 440px); height: calc(var(--h) - 36px); }
+.is-tall .reel-screen { flex: 1 1 auto; min-height: 0; aspect-ratio: auto; }
+
+.is-tall .reel-words { flex-shrink: 0; }
+.reel-words { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 1rem 1rem 1.15rem; }
+/* the count keeps the corner, whatever else the line holds */
+.reel-meta { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0; padding-right: 4rem; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .03em; color: #5b5a48; }
+.reel-lane { padding: .05rem .45rem; border-radius: 4px; background: #2f5236; color: #f8f2e3; }
+.reel-kind { display: inline-flex; align-items: center; gap: .35rem; }
+.reel-kind svg { width: 13px; height: 13px; color: #7a5230; }
+.reel-n { position: absolute; right: 0; top: .05rem; color: #7a5230; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reel-title { margin: .6rem 0 0; font: 500 1.6rem/1.12 'Newsreader', Georgia, serif; letter-spacing: -.016em; text-wrap: balance; }
+.reel-line { margin: .5rem 0 0; font-size: 1rem; line-height: 1.5; color: rgba(36, 38, 29, .8); text-wrap: pretty; }
+.reel-title.is-longer { font-size: 1.3rem; }
+.reel-ask { margin: .55rem 0 0; }
+.reel-ask .mpe-link { color: #1f5757; }
+.reel-actions { display: flex; gap: .65rem; margin-top: 1.05rem; padding-bottom: 5px; }
+.reel-actions .mpe-btn-gold { flex: 1 1 auto; }
+.reel-share { flex: none; width: 50px; padding: 0; }
+
+/* the way past the list waits above the strip until a keyboard comes to it (the strip is too low for the site's own rule to hide it) */
+.reel-skip { top: -9rem; white-space: nowrap; }
+.reel-skip:focus { top: 0; }
+
+/* on the first card: there is more under it */
+.reel-more { position: absolute; left: 50%; bottom: 18px; display: none; align-items: center; gap: .4rem; min-height: 44px; padding: .2rem 1rem .35rem; transform: translateX(-50%) rotate(-1.2deg); border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; color: #1f5757; box-shadow: 3px 4px 0 #c9b88f; font: 600 1.4rem/1.1 'Caveat', cursive; white-space: nowrap; cursor: pointer; }
+.reel-more svg { width: 17px; height: 17px; }
+@media (max-width: 1023px) and (min-height: 740px) { .reel-more { display: inline-flex; } }
+
+/* ---------- a writing: a page of its own ---------- */
+.reel-card.is-page { max-width: 760px; height: calc(var(--h) - 36px); max-height: 860px; display: flex; flex-direction: column; padding: 14px 1rem 1rem; }
+.reel-page { flex: none; min-width: 0; }
+.reel-page-b { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.reel-cover { display: block; margin-bottom: .9rem; }
+.reel-cover .jr-plate { aspect-ratio: 16 / 9; max-height: calc((var(--h) - 36px) * .34); margin: 0 auto; }
+.is-page .reel-title { font-size: clamp(1.45rem, 6.4vw, 2.1rem); overflow-wrap: normal; }
+.reel-first { margin: .5rem 0 0; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .03em; color: #4b6b3a; }
+.reel-lead { flex: none; margin: .7rem 0 0; font: italic 400 1.17rem/1.4 'Newsreader', Georgia, serif; color: #2f5236; text-wrap: pretty; }
+/* its first lines, fading where the page goes on */
+.reel-opening { flex: 1 1 0; min-height: 0; margin-top: .8rem; overflow: hidden; opacity: 0; font: 400 1.09rem/1.58 'Newsreader', Georgia, serif; color: #24261d; -webkit-mask-image: linear-gradient(#000 calc(100% - 4.2rem), transparent); mask-image: linear-gradient(#000 calc(100% - 4.2rem), transparent); transition: opacity .5s ease; }
+.reel-opening.is-in { opacity: 1; }
+.reel-opening p { margin: 0; text-wrap: pretty; }
+.reel-opening p + p { margin-top: .75em; }
+.is-page .reel-actions { flex: none; margin-top: .8rem; }
+/* a post from somewhere else has no first lines to show */
+.reel-card.is-brief { height: auto; }
+
+@media (min-width: 700px) and (min-height: 600px) { .reel-card.is-page { padding: 1.4rem 1.6rem 1.4rem; } .reel-words { padding: 1.2rem 1.4rem 1.4rem; } }
+
+/* ---------- the last card ---------- */
+.reel-card.is-end { max-width: 760px; padding: 1.75rem 1.25rem 1.5rem; display: grid; gap: 1.75rem; overflow-y: auto; }
+.is-end .jr-hand { margin: 0 0 .5rem; }
+.is-end .reel-line { margin-top: .9rem; }
+.is-end .reel-actions { flex-wrap: wrap; }
+.is-end .reel-actions .mpe-btn { flex: 1 1 auto; }
+.reel-end-links { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; margin: .8rem 0 0; }
+.is-end .jr-polaroid { order: -1; width: min(100%, 220px); margin: .5rem auto 0; }
+
+/* ---------- the lights go down when you press play ---------- */
+.reel-dusk { position: fixed; inset: 0; z-index: 0; background: #14180f; opacity: 0; pointer-events: none; transition: opacity .9s ease; }
+.reel.is-dark .reel-dusk { opacity: .72; }
+
+/* a word from the page, at the foot of the screen */
+.reel-note { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: grid; gap: .25rem; width: max-content; max-width: min(520px, calc(100vw - 28px)); padding: .7rem 1rem; transform: translateX(-50%); border: 1.5px solid #24261d; border-radius: 8px; background: #fffdf6; color: #24261d; box-shadow: 4px 5px 0 #c9b88f; font-size: 1rem; line-height: 1.4; }
+.reel-note:empty { display: none; }
+.reel-note a { color: #1f5757; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; user-select: all; }
+
+.reel :is(.reel-filters, .reel-next) button:focus-visible, .reel-more:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 2px; }
+
+/* phones and short windows: the cards keep the corner the field guide's button would take */
+@media (max-width: 767px), (max-height: 599px) { html:has(.reel-room) .lg-guide { display: none; } }
+@media (max-width: 767px) and (max-height: 739px) {
+  .reel { --words: 214px; }
+  .reel-title { font-size: 1.4rem; }
+  .reel-words { padding: .8rem .9rem .8rem; }
+  .is-film .reel-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 3px; }
+  .reel-ask { margin-top: .2rem; }
+  .reel-ask + .reel-actions { margin-top: .4rem; }
+  /* a smaller picture and name, so a writing still opens with a few of its own lines */
+  .reel-cover { margin-bottom: .7rem; }
+  .reel-cover .jr-plate { max-height: calc((var(--h) - 36px) * .22); }
+  .is-page .reel-title { margin-top: .45rem; font-size: 1.35rem; }
+  .is-page .reel-lead { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: .5rem; font-size: 1.05rem; }
+  .is-page .reel-opening { margin-top: .5rem; font-size: 1.02rem; line-height: 1.5; -webkit-mask-image: linear-gradient(#000 calc(100% - 2.6rem), transparent); mask-image: linear-gradient(#000 calc(100% - 2.6rem), transparent); }
+  .is-page .reel-actions { margin-top: .6rem; }
+  /* the last card: every way on in view, without the picture */
+  .reel-card.is-end { gap: 0; padding: 1.1rem 1rem 1rem; }
+  .is-end .jr-polaroid { display: none; }
+  .is-end .jr-h2 { font-size: 1.7rem; }
+  .is-end .reel-line { margin-top: .5rem; }
+  .reel-end-links { margin-top: .4rem; }
 }
-.reel-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
-.reel-filters button { font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; padding: 7px 10px; border-radius: 999px; border: 1.5px solid var(--ink); background: #fbf7ec; color: var(--ink); cursor: pointer; }
-.reel-filters button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.reel-nav { display: flex; gap: 8px; margin-top: 16px; }
-.reel-nav button { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--ink); background: #fbf7ec; display: grid; place-items: center; cursor: pointer; }
-.reel-nav button:disabled { opacity: .35; cursor: default; }
-.reel-filters button:focus-visible, .reel-nav button:focus-visible, .reel-feed:focus-visible { outline: 2px solid var(--sea); outline-offset: 3px; }
-.reel-feed { position: relative; height: calc(100svh - 80px); overflow-y: auto; overflow-anchor: none; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
-.reel-feed::-webkit-scrollbar { display: none; }
-.reel-slide { height: calc(100svh - 80px); scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; padding: 12px 10px 16px; }
-.reel-card { width: min(520px, 100%); height: 100%; max-height: 900px; display: flex; flex-direction: column; overflow: hidden; background: rgba(248,242,227,.98); border: 1.5px solid var(--ink); border-radius: 12px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); }
-.reel-media { position: relative; flex: 1 1 auto; min-height: 0; background: #1b1c16; overflow: hidden; }
-.reel-blur { position: absolute; inset: -20px; width: calc(100% + 40px); height: calc(100% + 40px); object-fit: cover; filter: blur(22px) saturate(1.2); opacity: .55; }
-.reel-frame { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 100%; aspect-ratio: 16 / 9; border: 0; }
-.reel-card.is-video .reel-media .reel-frame[src*="shorts"] { aspect-ratio: 9 / 16; height: 100%; width: auto; left: 50%; transform: translate(-50%, -50%); }
-.reel-poster { position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; background: none; border: 0; padding: 0; }
-.reel-poster img { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
-.reel-play { position: relative; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: rgba(248,242,227,.95); color: #7a5230; border: 1.5px solid var(--ink); box-shadow: 4px 5px 0 rgba(201,184,143,.95); }
-.reel-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.reel-page { background: #efe4cc; display: grid; place-items: center; }
-.reel-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.reel-scroll-icon { font-size: 5rem; filter: drop-shadow(4px 5px 0 rgba(201,184,143,.95)); }
-.reel-card.is-writing .reel-media { flex: 0 1 42%; }
-.reel-info { flex: none; padding: 14px 16px 16px; border-top: 1.5px solid var(--ink); }
-.reel-card.is-writing .reel-info { flex: 1 1 auto; overflow: auto; }
-.reel-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: #5b5a48; }
-.reel-lane { background: var(--ink); color: var(--paper); border-radius: 4px; padding: 2px 6px; }
-.reel-title { font: 500 1.35rem/1.15 'Newsreader', serif; letter-spacing: -0.01em; margin-top: 8px; text-wrap: balance; }
-.reel-card.is-writing .reel-title { font-size: 1.7rem; }
-.reel-caption { margin-top: 6px; font-size: .92rem; line-height: 1.45; color: rgba(36,38,29,.8); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.reel-card.is-writing .reel-caption { -webkit-line-clamp: 6; }
-.reel-actions { display: flex; gap: 8px; margin-top: 12px; }
-/* the home page strip */
-.reel-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 168px; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 4px 14px; }
-.reel-strip li { scroll-snap-align: start; }
-.reel-tile { display: block; text-decoration: none; color: var(--ink); }
-.reel-tile-img { position: relative; display: block; aspect-ratio: 9 / 13; border-radius: 8px; overflow: hidden; border: 1.5px solid var(--ink); background: #e9dcbf; box-shadow: 4px 5px 0 rgba(201,184,143,.95); transition: transform .25s; }
-.reel-tile:hover .reel-tile-img, .reel-tile:focus-visible .reel-tile-img { transform: translateY(-3px); }
-.reel-tile-img img { width: 100%; height: 100%; object-fit: cover; }
-.reel-tile-scroll { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.6rem; }
-.reel-tile-play { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(248,242,227,.95); color: #7a5230; border: 1.5px solid var(--ink); }
-.reel-tile-meta { display: block; margin-top: 8px; font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: #5b5a48; }
-.reel-tile-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font: 500 .98rem/1.2 'Newsreader', serif; }
-@media (prefers-reduced-motion: reduce) { .reel-tile-img { transition: none; } }
-.reel-mbar { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(248,242,227,.95); border: 1.5px solid var(--ink); box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
-.reel-mbar button { min-width: 44px; height: 44px; padding: 0 10px; border-radius: 999px; border: 0; background: transparent; font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
-.reel-mbar button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-@media (min-width: 1024px) { .reel-mbar { display: none; } }
-@media (max-width: 1023px) { .reel-slide { padding-top: 52px; } }
-/* field notes: highlights and the latest feed */
-.fn-top { display: grid; gap: 10px; }
-.fn-top-card { display: grid; grid-template-columns: 148px 1fr; gap: 14px; align-items: center; padding: 8px; border: 1.5px solid var(--ink); border-radius: 8px; background: #fbf7ec; box-shadow: 4px 5px 0 rgba(201,184,143,.95); text-decoration: none; color: var(--ink); transition: transform .2s; }
-.fn-top-card:hover { transform: translateY(-2px); }
-.fn-top-img { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 5px; overflow: hidden; background: #24261d; }
-.fn-top-img img { width: 100%; height: 100%; object-fit: cover; }
-.fn-top-rank { position: absolute; left: 6px; top: 6px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #7a5230; color: #f8f2e3; font: 600 .85rem 'Newsreader', serif; border: 2px solid #f8f2e3; }
-.fn-latest-img { flex: none; width: 76px; aspect-ratio: 16 / 10; border-radius: 5px; overflow: hidden; border: 1px solid var(--line); background: #efe4cc; display: grid; place-items: center; font-size: 1.4rem; }
-.fn-latest-img img { width: 100%; height: 100%; object-fit: cover; }
-@media (max-width: 480px) { .fn-top-card { grid-template-columns: 110px 1fr; gap: 10px; } }
-@media (prefers-reduced-motion: reduce) { .fn-top-card { transition: none; } }
-/* reel: loading skeleton, the closing card, a share toast, reachable footer */
-.reel-feed { overscroll-behavior: auto; }
-.reel-feed:focus { outline: none; }
-.reel-skeleton .reel-media { background: linear-gradient(100deg, #e9dcbf 30%, #f3ead4 50%, #e9dcbf 70%) 0 0 / 200% 100%; animation: reel-shimmer 1.4s linear infinite; }
-.reel-skeleton .reel-info span { display: block; height: 12px; border-radius: 6px; background: #e9dcbf; margin: 8px 0; }
-.reel-skeleton .reel-info span:nth-child(2) { width: 70%; height: 20px; }
-.reel-skeleton .reel-info span:nth-child(3) { width: 45%; }
-.reel-end { justify-content: center; }
-.reel-end .reel-info { border-top: 0; padding: 28px 24px; }
-.reel-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; background: #2f5236; color: #f8f2e3; font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; padding: 10px 16px; border-radius: 999px; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
-@media (prefers-reduced-motion: reduce) { .reel-skeleton .reel-media { animation: none; } }
-/* the reel's phone feed fills the screen, so its captions keep the corner */
-@media (max-width: 767px) { html:has(.reel-wrap) .lg-guide { display: none; } }
-/* end of the builder block */
-/* the reel on a phone held sideways: the film and its words side by side */
-@media (orientation: landscape) and (max-height: 500px) {
-  .reel-slide { padding-top: 8px; padding-bottom: 8px; }
-  .reel-card { flex-direction: row; width: min(860px, 100%); }
-  .reel-media, .reel-card.is-writing .reel-media { flex: 1 1 60%; }
-  .reel-info { flex: 0 0 40%; overflow: auto; border-top: 0; border-left: 1.5px solid var(--ink); }
+/* a small phone with its browser's bars showing: the name, the caption and the buttons all stay whole */
+@media (max-width: 559px) and (min-height: 520px) and (max-height: 599px) {
+  .is-film .reel-words { padding: .7rem .9rem; }
+  .is-film .reel-title { margin-top: .4rem; font-size: 1.25rem; }
+  .is-film .reel-title.is-long { font-size: 1.12rem; }
+  .is-film .reel-title.is-longer { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .is-film .is-longer + .reel-line { display: none; }
+  .reel-lane { display: none; }
+  .is-film .reel-line { -webkit-line-clamp: 2; margin-top: .35rem; font-size: .95rem; line-height: 1.42; }
+  .is-film .reel-line:has(+ .reel-ask) { display: none; }
+  .is-film .reel-actions { margin-top: .6rem; }
+  .reel-cover .jr-plate { max-height: calc((var(--h) - 36px) * .13); }
+  .is-end .jr-hand { display: none; }
 }
-@keyframes reel-shimmer { to { background-position: -200% 0; } }
+@media (max-width: 559px) and (min-height: 520px) and (max-height: 549px) { .is-film .reel-line { display: none; } .reel-ask { margin-top: 0; } .reel-ask + .reel-actions { margin-top: .2rem; } }
+@media (max-width: 359px) { .reel-actions .mpe-btn { padding-inline: .7rem; letter-spacing: .03em; } .reel-actions .mpe-btn.reel-share { padding: 0; } .is-end .jr-h2 { font-size: 1.5rem; } }
+/* where a card's column is narrow, the line of small print still keeps to one row */
+@media (max-width: 429px), (min-width: 1024px) and (max-width: 1179px), (orientation: landscape) and (max-width: 739px) and (max-height: 599px), (orientation: landscape) and (max-height: 480px) { .reel-meta { padding-right: 3.4rem; letter-spacing: 0; } .is-page .reel-meta { column-gap: .6rem; } .reel-kind { gap: .3rem; } }
+@media (max-width: 429px) { .is-film .reel-meta { column-gap: .5rem; } .reel-lane { padding-inline: .3rem; } }
+@media (max-width: 387px) { .reel-lane { display: none; } .is-film .reel-meta { column-gap: .8rem; } }
+
+/* ---------- a wide screen: the screening room ---------- */
+@media (min-width: 1024px) and (min-height: 600px) {
+  /* the panel and every card start on one line (--top) and share their edges, so nothing shifts as the feed moves */
+  .reel { --strip: 0px; --words: 190px; --top: max(18px, calc((var(--h) - 720px) / 2)); --col: max(780px, min(920px, calc((var(--h) - 36px - var(--words)) * 16 / 9))); }
+  .reel-room { display: grid; grid-template-columns: 296px minmax(0, calc(var(--col) + 18px)); justify-content: center; column-gap: 36px; padding: 0 28px; }
+  /* the site bar's light ends where the cards begin, so it never lies on a film */
+  html:has(.reel-room) .bar::before { bottom: -18px; }
+  .reel-wide { display: block; }
+  .reel-top { height: var(--h); padding: var(--top) 8px 0 0; border: 0; background: none; }
+  .reel-panel { display: block; height: auto; max-height: calc(var(--h) - var(--top) - 18px); margin: 0; padding: 1.5rem 1.35rem 1rem; overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; background: #f8f2e3; box-shadow: 7px 9px 0 #c9b88f; transition: opacity .9s ease; }
+  .reel-panel .jr-eyebrow { margin: 0 0 .7rem; }
+  .reel-h1 { font-size: 3.1rem; }
+  .reel-intro { margin: .85rem 0 0; font-size: 1rem; line-height: 1.55; color: rgba(36, 38, 29, .8); }
+  .reel-count { margin: .7rem 0 0; }
+  .reel-filters { gap: 6px; margin-top: .55rem; }
+  .reel-filters button { height: 40px; }
+  .reel-filters button[aria-pressed="false"] { background: none; box-shadow: inset 0 0 0 1.5px rgba(36, 38, 29, .45); }
+  .reel-filters button[aria-pressed="true"]::before { inset: 0; }
+  .reel-way { position: static; display: block; margin-top: 1.1rem; }
+  .reel-slide { padding: var(--top) 14px 0 4px; place-content: start stretch; justify-items: start; }
+  .reel-card { max-height: calc(var(--h) - var(--top) - 18px); }
+  /* in a low window the words stay wider than the film, which then sits in the dark like a screen */
+  .reel-card.is-film { --film: min(920px, 100%, calc((var(--h) - 36px - var(--words)) * 16 / 9)); min-width: min(100%, 780px); }
+  .reel-card.is-film:not(.is-tall) { background: #24261d; }
+  .is-film:not(.is-tall) .reel-screen { width: var(--film); margin-inline: auto; }
+  /* the words to the left, what you can do to the right */
+  .is-film:not(.is-tall) .reel-words { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1.75rem; align-content: start; padding: 1.1rem 1.4rem 1.2rem; border-top: 1.5px solid #24261d; margin-top: -1.5px; background: #f8f2e3; }
+  .is-film:not(.is-tall) .reel-meta { grid-column: 1 / -1; }
+  .is-film:not(.is-tall) .reel-title { grid-column: 1; font-size: 1.75rem; }
+  .is-film:not(.is-tall) .reel-title.is-longer { font-size: 1.4rem; }
+  .is-film:not(.is-tall) :is(.reel-line, .reel-ask) { grid-column: 1; }
+  .is-film:not(.is-tall) .reel-actions { grid-column: 2; grid-row: 2 / span 2; align-self: start; margin-top: .75rem; }
+  /* a Short stands beside its words */
+  .reel-card.is-tall { width: auto; min-width: 0; height: min(calc(var(--h) - var(--top) - 18px), 820px); flex-direction: row; }
+  .is-tall .reel-lane { display: none; }
+  .is-tall .reel-screen { flex: none; height: 100%; aspect-ratio: 9 / 16; border-bottom: 0; border-right: 1.5px solid #24261d; }
+  .is-tall .reel-words { width: 350px; align-self: end; padding: 1.6rem 1.6rem 1.7rem; }
+  .is-tall .reel-title { font-size: 2rem; }
+  /* a writing lies open: the picture and its name on the left page, its first lines on the right */
+  .reel-card.is-page { max-width: 920px; height: min(calc(var(--h) - var(--top) - 18px), 580px); display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); padding: 0; }
+  .is-page .reel-page { padding: 1.6rem 1.75rem 0; }
+  .is-page .reel-page-b { grid-area: 1 / 2 / span 2; padding-bottom: 1.5rem; border-left: 1px dashed rgba(36, 38, 29, .34); }
+  .is-page .reel-actions { margin: 1rem 1.75rem 1.5rem; }
+  .reel-cover .jr-plate { max-height: none; }
+  .is-page .reel-title { font-size: clamp(1.7rem, 2.3vw, 2.15rem); }
+  .is-page .reel-lead { margin-top: 0; font-size: 1.3rem; }
+  .is-page .reel-actions .mpe-btn-gold { flex: 0 1 auto; padding-inline: 1.8rem; }
+  .reel-card.is-end { max-width: 920px; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); align-items: center; gap: 2.5rem; padding: 2.75rem 2.75rem 2.6rem; }
+  .is-end .jr-polaroid { order: 0; width: 100%; margin: 0; }
+  .is-end .reel-actions .mpe-btn { flex: 0 1 auto; padding-inline: 1.1rem; }
+  .reel-card.is-brief { height: auto; }
+  .is-brief .reel-page-b { justify-content: center; }
+  .reel.is-dark .reel-panel:not(:hover, :focus-within) { opacity: .28; }
+
+  .reel-next { margin-top: .9rem; }
+  .reel-next-head { display: flex; align-items: center; gap: .4rem; }
+  .reel-next-head h2 { flex: 1; margin: 0; font: 500 1.3rem/1.2 'Newsreader', Georgia, serif; letter-spacing: -.012em; }
+  .reel-next-head button { display: grid; place-items: center; width: 36px; height: 36px; border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; color: #24261d; cursor: pointer; }
+  .reel-next-head button svg { width: 18px; height: 18px; }
+  .reel-next-head button[aria-disabled="true"] { opacity: .35; cursor: default; }
+  .reel-next-head button:not([aria-disabled="true"]):active { background: #e7efd9; transform: translate(1px, 1px); }
+  /* the list keeps its height when it runs out, so the arrows stay under your mouse to the very end */
+  .reel-next ol { height: calc(var(--rows, 6) * 72px); margin: .55rem 0 0; padding: 0; list-style: none; }
+  .reel-next li { height: 72px; border-top: 1px dashed rgba(36, 38, 29, .34); }
+  .reel-next li button { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: .7rem; align-items: center; width: calc(100% + .8rem); height: 100%; margin: 0 -.4rem; padding: 0 .4rem; border: 0; border-radius: 6px; background: none; color: #24261d; text-align: left; cursor: pointer; }
+  .reel-thumb { display: block; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid #24261d; border-radius: 4px; background: #e9dcbf; }
+  .reel-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .reel-next-words { display: grid; gap: .1rem; min-width: 0; }
+  .reel-next-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: 500 .98rem/1.2 'Newsreader', Georgia, serif; }
+  .reel-again-mark { display: grid; place-items: center; aspect-ratio: 16 / 9; border: 1px solid #24261d; border-radius: 4px; background: #e7efd9; color: #2f5236; }
+  .reel-again-mark svg { width: 18px; height: 18px; }
+  .reel-next-kind { font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; color: #7a5230; }
+}
+/* a laptop's height: the words take a little less, the film keeps the rest */
+@media (min-width: 1024px) and (min-height: 600px) and (max-height: 829px) {
+  .reel { --words: 167px; }
+  .is-film:not(.is-tall) .reel-words { padding: .75rem 1.25rem .85rem; }
+  .is-film:not(.is-tall) .reel-title { margin-top: .4rem; font-size: 1.45rem; }
+  .is-film:not(.is-tall) .reel-title.is-longer { font-size: 1.2rem; }
+  .is-film:not(.is-tall) .reel-line { margin-top: .35rem; font-size: .95rem; line-height: 1.42; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .is-film:not(.is-tall) .reel-ask { margin-top: .3rem; }
+  .is-film:not(.is-tall) .reel-actions { margin-top: .5rem; }
+}
+@media (min-width: 1180px) and (min-height: 600px) and (max-height: 829px) {
+  /* room for its two buttons side by side */
+  .reel-card.is-end { grid-template-columns: minmax(0, 1fr) 205px; gap: 1.75rem; padding: 2.25rem 2.25rem 2.1rem; }
+}
+/* a narrower one: the buttons go under the words, which take the whole width */
+@media (min-width: 1024px) and (max-width: 1179px) and (min-height: 600px) {
+  .reel { --words: 250px; }
+  .is-film:not(.is-tall) .reel-words { display: block; }
+  .is-film:not(.is-tall) .reel-actions { margin-top: .9rem; }
+}
+/* as many rows of what comes next as the window is tall for */
+@media (max-height: 1139px) { .reel { --rows: 5; } .reel-next li:nth-child(n + 6) { display: none; } }
+@media (max-height: 959px) { .reel { --rows: 4; } .reel-next li:nth-child(n + 5) { display: none; } }
+@media (max-height: 819px) { .reel { --rows: 3; } .reel-next li:nth-child(n + 4) { display: none; } .reel-panel .reel-count { display: none; } }
+@media (max-height: 699px) { .reel { --rows: 2; } .reel-next li:nth-child(n + 3) { display: none; } }
+@media (hover: hover) {
+  .reel-filters button[aria-pressed="false"]:hover { color: #7a5230; }
+  .reel-next li button:hover { background: #efe4cc; }
+  .reel-next-head button:not([aria-disabled="true"]):hover { background: #efe4cc; }
+  .reel-more:hover { background: #fffdf6; }
+}
+
+/* ---------- a phone on its side, or a page at 200%: the film and its words side by side ---------- */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 599px) {
+  .reel { --strip: 48px; }
+  .reel-panel { max-width: none; padding: 0 20px; }
+  .reel-slide { padding-top: 10px; padding-bottom: 16px; }
+  .reel-card, .reel-card.is-page { max-height: calc(var(--h) - 26px); }
+  .reel-card.is-film { width: min(100%, 940px); height: auto; flex-direction: row; }
+  .is-film .reel-screen { width: min(58%, calc((var(--h) - 29px) * 16 / 9)); border-bottom: 0; border-right: 1.5px solid #24261d; align-self: stretch; aspect-ratio: auto; min-height: 9rem; }
+  /* the buttons hold the foot of the card; it is the caption that gives way */
+  .is-film .reel-words { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: .8rem 1rem; }
+  .is-film .reel-words > * { flex: none; }
+  .is-film .reel-poster img { object-fit: contain; }
+  .is-film .reel-line { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .is-film .reel-actions { margin-top: auto; padding-top: .6rem; }
+  .is-film .reel-actions .mpe-btn-gold { padding-inline: .8rem; letter-spacing: .04em; white-space: nowrap; }
+  .reel-card.is-tall { width: min(100%, 700px); height: calc(var(--h) - 26px); }
+  .is-tall .reel-screen { flex: none; width: auto; height: 100%; aspect-ratio: 9 / 16; }
+  .reel-title, .is-page .reel-title { font-size: 1.3rem; }
+  .reel-card.is-page { height: calc(var(--h) - 26px); max-width: 940px; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.25fr); column-gap: 1.4rem; padding: .9rem 1rem; }
+  .is-page .reel-page-b { grid-area: 1 / 2 / span 2; }
+  .is-page .reel-page:not(.reel-page-b) { overflow-y: auto; }
+  .reel-cover { display: none; }
+  .is-page .reel-lead { margin-top: 0; font-size: 1.05rem; }
+  .is-page .reel-opening { visibility: visible; margin-top: .5rem; }
+  .is-page .reel-actions { margin-top: .7rem; }
+  .reel-card.is-end { max-width: 940px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); align-items: center; padding: .7rem 1.25rem .5rem; }
+  .is-end .jr-polaroid { order: 0; max-width: 240px; }
+  .is-end .jr-hand { display: none; }
+  .is-end .jr-h2 { font-size: 1.7rem; }
+  .is-end .reel-line { margin-top: .4rem; }
+  .reel-end-links { margin-top: .2rem; }
+}
+
+/* the narrower ones: a film's name and its buttons, and a last card without its picture */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 480px) { .is-film .reel-lane { display: none; } }
+@media (orientation: landscape) and (min-width: 560px) and (max-width: 739px) and (max-height: 599px), (orientation: landscape) and (min-width: 560px) and (max-height: 379px) {
+  .is-film :is(.reel-lane, .reel-line) { display: none; }
+  .is-film:not(.is-tall) .reel-screen { width: min(53%, calc((var(--h) - 29px) * 16 / 9)); }
+  .is-film .reel-title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 2px; font-size: 1.15rem; }
+  .reel-card.is-end { grid-template-columns: minmax(0, 1fr); }
+  .is-end .jr-polaroid { display: none; }
+  .is-end .reel-actions { flex-wrap: nowrap; }
+  .is-end .reel-actions .mpe-btn { padding-inline: .7rem; letter-spacing: .04em; }
+}
+/* lower still, with the browser's own bars showing */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 379px) { .is-end .reel-line { display: none; } .is-film .reel-words { padding-block: .6rem; } .reel-ask { margin-top: 0; } }
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 335px) { .reel-ask { display: none; } }
+
+/* the site bar is lower on a phone held sideways (frame.css) */
+@media (max-height: 480px) and (orientation: landscape) { .reel { --bar: 3.25rem; } }
+
+/* ---------- a page at 400%: the cards one after another, nothing pinned over them (the same query as LAID_OUT in Reel.tsx) ---------- */
+@media (max-width: 559px) and (max-height: 519px) {
+  .reel-room { height: auto; overflow: visible; scroll-snap-type: none; }
+  .reel-top { position: relative; }
+  .reel-slide { height: auto; padding-block: 14px 18px; }
+  .reel-card, .reel-card.is-film, .reel-card.is-page, .reel-card.is-tall { width: 100%; min-width: 0; height: auto; max-height: none; }
+  .is-tall .reel-screen { aspect-ratio: 9 / 16; }
+  .reel-words, .reel-card.is-end { overflow: visible; }
+  .reel-cover .jr-plate { max-height: none; }
+  .is-page .reel-opening { visibility: visible; flex: none; max-height: 12rem; }
+  .reel-actions { flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-way, .reel-dusk, .reel-panel, .reel-opening, .reel-play { transition: none !important; }
+  .reel-filters button:active { transform: none; }
+}
+@media (forced-colors: active) {
+  .reel-filters button { border: 1px solid ButtonText; }
+  .reel-filters button[aria-pressed="true"] { forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText; }
+  .reel-filters button[aria-pressed="true"]::before { display: none; }
+  .reel-way { forced-color-adjust: none; background: Highlight; }
+  .reel-play { border: 2px solid ButtonText; }
+}
