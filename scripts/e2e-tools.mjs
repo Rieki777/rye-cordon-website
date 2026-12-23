@@ -1919,16 +1919,20 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
         const panel = s.getByRole("tabpanel", { name: "Details", exact: true });
         const name = panel.getByLabel(/^(What we call it|Its name)/).first();
         await name.waitFor({ timeout: WAIT });
+        // an input method's Escape: it ends the composition, and nothing else (the thing stays, full screen stays)
+        await name.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true })));
+        await painted(page);
+        must(await name.isVisible(), `an Escape that ends a composition let go of ${it.label} or closed full screen`);
+        // then an Escape of the person's own while typing: it leaves the field, so what was typed is kept, and goes no
+        // further: the thing stays selected and full screen stays open (one level at a time)
         const typed = `${it.label} renamed`;
         await name.fill(typed);
         await page.keyboard.press("Escape");
         await painted(page);
         await until(async () => (await itemsOf(ctx, sid)).find((i) => i.id === it.id)?.label === typed, WAIT, `the name typed before Escape ("${typed}") to be kept; it is "${(await itemsOf(ctx, sid)).find((i) => i.id === it.id)?.label}"`);
-        must(await name.isVisible(), `Escape in the name field let go of ${it.label}`);
-        // an input method's Escape: it ends the composition, and nothing else
-        await name.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true })));
-        await painted(page);
-        must(await name.isVisible(), `an Escape that ends a composition let go of ${it.label}`);
+        const still = page.getByRole("tabpanel", { name: "Details", exact: true }).getByLabel(/^(What we call it|Its name)/).first();
+        must((await still.isVisible().catch(() => false)) && (await still.inputValue()) === typed, `after Escape in the name field ${it.label} is no longer selected`);
+        must((await slot(page).count()) === 1, "Escape in the name field closed full screen, a level too far");
       } finally {
         await closeFull(page).catch(() => {});
         if (it) await apiDo(ctx, sid, { step: "item.update", id: it.id, patch: { label: it.label } }).catch(() => {});

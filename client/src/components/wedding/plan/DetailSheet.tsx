@@ -155,11 +155,14 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
     // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
     // (never while a map is full screen: the page behind it stays where it was)
-    // Every scroll the sheet makes is instant: the site's page glides ("auto" follows its smooth scrolling), and a glide
-    // had not moved anything yet when the sheet looked again, so it lifted twice or took its scroll back (lane 4, CP-F1)
+    // The lift glides as the page's own scrolls do ("auto" follows the site's smooth scrolling, and a person who asked
+    // for less motion gets none), to one place on the page: asked again while it glides (the settling passes below), it
+    // goes to the same place, never a second lift on top of the first (lane 4, CP-F1 and the read of PR 101: an instant
+    // lift jumped the page 300 px in a frame). What brings a focused stop out from under the sheet stays instant.
     const lift = () => {
       const a0 = anchor.current?.getBoundingClientRect();
-      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "instant" });
+      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM + 1 && !document.documentElement.hasAttribute("data-wr-map-full"))
+        window.scrollTo({ top: Math.round(window.scrollY + a0.bottom - (window.innerHeight - SHEET_ROOM)), behavior: "auto" });
     };
     lift();
     // and again while the page settles: full screen closing puts the tabs and the page's scroll back over the next moments

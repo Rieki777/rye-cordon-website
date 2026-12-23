@@ -1663,6 +1663,10 @@ describe("a map drawn as a window on the land keeps the keyboard to what it show
     expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5 }), win)).toBe(true);
     expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5, angle: 90 }), win)).toBe(false);
     expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5, angle: 30 }), win)).toBe(true);
+    // a long thin thing at a slant reaches as far as it does, no further: a 30 m swale at 45 degrees whose half diagonal
+    // (15 m) would reach 3 m into the window, while its turned box stops 0.7 m short of it (the read of PR 101)
+    expect(footInWindow(foot({ cx: 28, cy: 50, rx: 15, ry: 1, angle: 45 }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 30, cy: 50, rx: 15, ry: 1, angle: 45 }), win)).toBe(true);
   });
   it("a shape of its own is read by its ring, not its box", () => {
     const ring = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }];

@@ -922,9 +922,18 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!full || !wide || !selectedId || tool !== "select") return;
     const id = selectedId;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // an input method's Escape (ending a composition) is the input method's
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest("dialog, [role=dialog]") || document.querySelector("dialog[open]")) return;
+      // Escape while typing in the thing's own fields first leaves the field, which keeps what was typed, and stops there:
+      // letting go of the thing (or closing full screen) took the field away before it could keep it, and a field moved
+      // or taken away is never left (the read of PR 101: a name typed and Escape, and the old name stayed)
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+        e.preventDefault();
+        t.blur();
+        return;
+      }
       e.preventDefault();
       setSelectedId(null);
       setDetails(false);
