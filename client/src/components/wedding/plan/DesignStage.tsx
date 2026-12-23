@@ -63,7 +63,7 @@ import { BoundaryControls, LineControls, ScaleControls, StampControls } from "./
 import { AreaGhost, BoundaryEditor, DraftLine, MeasurePins, SuggestionMarks, Welcome } from "./LandOverlays";
 import ShapeDraw from "./ShapeDraw";
 import ShapeHandles from "./ShapeHandles";
-import { RING_WORDS, cleanDrawn, cleanOpen, outlineAllowed, ringArea, ringOf, ringTrouble, toOutline } from "@shared/wedding/outline";
+import { RING_WORDS, cleanDrawn, cleanOpen, cleanTapped, outlineAllowed, ringArea, ringOf, ringTrouble, toOutline } from "@shared/wedding/outline";
 import SunPanel, { type MapMarks } from "./SunPanel";
 import WhatIsIt from "./WhatIsIt";
 import GuildSheet, { GuildOffer } from "./GuildSheet";
@@ -1458,7 +1458,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     // every point the hand drew is kept on the land, as a tap is
     const raw = drawnRaw.map((q) => clampPoint(q, p.land));
     if (c.role === "swale") {
-      const pts = cleanOpen(raw, LIMITS.pathPoints);
+      const pts = stroke ? cleanOpen(raw, LIMITS.pathPoints) : cleanTapped(raw, LIMITS.pathPoints);
       const item = pts.length >= 2 ? lineItem("swale", pts, p) : null;
       if (!item) return setSaid("That line is too short to be a swale. Draw it longer, along the contour.");
       return guard(pts, async () => {

@@ -128,6 +128,14 @@ export function cleanOpen(raw: Point[], most = 60): Point[] {
   return line;
 }
 
+/**
+ * Points tapped one by one for a line that stays open (a swale tapped point by point), as the points the line keeps.
+ * (For now, as before: the same as a line drawn by hand.)
+ */
+export function cleanTapped(raw: Point[], most = 60): Point[] {
+  return cleanOpen(raw, most);
+}
+
 /** Whether the segments a b and c d cross (touching at an end does not count). */
 function crosses(a: Point, b: Point, c: Point, d: Point): boolean {
   const side = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
