@@ -65,6 +65,23 @@ export function GateName({ gate, unit, name = "The gate", ink = false }: { gate:
   );
 }
 
+/**
+ * Where the gate's marker and its name lie, in meters, as GateName draws them: on paper the numbers keep clear of
+ * both (lane 4, CP-F12: spot 1 lay under the marker and 44 under the name). The name's width is read generously, a
+ * written hand's letters at about half their size each, and its pale edge on top.
+ */
+export function gateNameBoxes(gate: Point, unit: number, name = "The gate"): { x0: number; y0: number; x1: number; y1: number }[] {
+  const size = unit * 3.4;
+  const edge = size * 0.14;
+  const half = (name.length * size * 0.5) / 2 + edge;
+  const base = gate.y - unit * 2.4;
+  const ring = unit * 1.3 + unit * 0.35;
+  return [
+    { x0: gate.x - ring, y0: gate.y - ring, x1: gate.x + ring, y1: gate.y + ring },
+    { x0: gate.x - half, y0: base - size * 0.8 - edge, x1: gate.x + half, y1: base + size * 0.25 + edge },
+  ];
+}
+
 /** The walk from the gate: a dark bark (more than 3 to 1 against the map's greens) on warm paper. */
 export const WALK_BARK = "#4a2c12";
 export const WALK_CASING = "#fffaf0";

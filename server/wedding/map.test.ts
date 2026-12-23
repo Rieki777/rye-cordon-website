@@ -1674,3 +1674,35 @@ describe("a map drawn as a window on the land keeps the keyboard to what it show
     expect(footInWindow(foot({ cx: 10, cy: 10, ring: ring.map((p) => ({ x: p.x + 30, y: p.y + 30 })) }), win)).toBe(true);
   });
 });
+
+import { gateNameBoxes } from "../../client/src/components/wedding/map/where";
+describe("on paper the numbers keep clear of the gate and its name (lane 4, CP-F12)", () => {
+  const gate = { x: 50, y: 90 };
+  const keep = gateNameBoxes(gate, 1);
+  const clear = (p: { x: number; y: number }, r: number) => keep.every((b) => Math.hypot(Math.max(b.x0 - p.x, 0, p.x - b.x1), Math.max(b.y0 - p.y, 0, p.y - b.y1)) >= r);
+  it("a stake on the gate, and one under its name, are moved off them on a leader line", () => {
+    const wishes = [
+      { id: "on", x: 50, y: 90 },
+      { id: "name", x: 52, y: 86 },
+      { id: "far", x: 20, y: 20 },
+    ];
+    const m = planSpots(wishes, 1.8, "print", { w: 100, d: 100 }, keep);
+    for (const id of ["on", "name"]) {
+      const p = m.get(id)!;
+      expect(clear(p, 1.8)).toBe(true);
+      expect(p.from).toBeDefined();
+    }
+    // what is not near the gate stays on its stake
+    expect(m.get("far")).toMatchObject({ x: 20, y: 20, from: undefined });
+  });
+  it("with nothing to keep clear, the same stakes print as before", () => {
+    const wishes = [{ id: "on", x: 50, y: 90 }];
+    expect(planSpots(wishes, 1.8, "print", { w: 100, d: 100 }).get("on")).toMatchObject({ x: 50, y: 90 });
+  });
+  it("the name's box is above the marker, about as wide as its letters", () => {
+    const [ring, name] = keep;
+    expect(ring.x0).toBeLessThan(gate.x);
+    expect(name.y1).toBeLessThan(gate.y);
+    expect(name.x1 - name.x0).toBeGreaterThan(8 * 3.4 * 0.45);
+  });
+});

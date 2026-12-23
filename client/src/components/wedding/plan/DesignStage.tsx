@@ -2161,7 +2161,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   );
 
   const seeAs = (
-    <div className="flex flex-none items-center gap-2" data-design-see-as>
+    <div className="flex flex-none items-center gap-2 print:hidden" data-design-see-as>
       <Segmented label="See the design as" hideLabel value={mode} onChange={setMode} options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} className="flex-none [&_.wr-seg-btn]:!min-h-11" />
       {wide || mode === "list" ? more : null}
     </div>
@@ -2286,7 +2286,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     );
     // the rails stay under the site's bar while the page moves, each with its own scroll and a soft fade at its foot
     const rail = (
-      <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col gap-3" data-design-rail="right">
+      <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col gap-3 print:hidden" data-design-rail="right">
         {/* the tabs stay put; only what is under them scrolls */}
         <TabBar tabs={SIDE_TABS} value={sideTab} onChange={setSideTab} label="Beside the map" look="rail" idBase="side" className="flex-none" />
         <ScrollFade bodyRef={railBody} className="pb-6 pr-1">
@@ -2307,7 +2307,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               {inFull ? (
                 <div data-design-rail="left" />
               ) : (
-                <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col" data-design-rail="left">
+                <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col print:hidden" data-design-rail="left">
                   <ScrollFade className="pb-6 pr-1">
                     <div className="flex flex-col gap-3">
                       <MovableSpot box={paletteBox}>
@@ -2319,17 +2319,25 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
                 </div>
               )}
               <div className="flex min-w-0 flex-col gap-3">
-                {inFull ? null : <MemoView {...viewProps} look="bar" />}
+                {inFull ? null : (
+                  <div className="print:hidden">
+                    <MemoView {...viewProps} look="bar" />
+                  </div>
+                )}
                 {/* what just happened, the tool that is on, Undo and Done: above the map, and held under the site's bar when the
                     page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4). In full
                     screen it lives in the layer instead, and nothing of it is left here */}
                 {inFull ? null : (
-                  <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2" data-design-status>
+                  <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2 print:hidden" data-design-status>
                     <MovableSpot box={statusBox}>{statusRow}</MovableSpot>
                   </div>
                 )}
                 {map}
-                {inFull || !toolBox ? null : <MovableSpot box={toolsBox}>{toolBox}</MovableSpot>}
+                {inFull || !toolBox ? null : (
+                  <div className="print:hidden">
+                    <MovableSpot box={toolsBox}>{toolBox}</MovableSpot>
+                  </div>
+                )}
               </div>
               {inFull ? <div data-design-rail="right" /> : rail}
               {/* full screen: the line and Done first, a running tool's buttons, then the tabs beside the map (Details first, so
@@ -2412,12 +2420,16 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               className={`${pin ? "sticky top-16 z-20 md:top-20" : "relative"} -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1`}
             >
               {map}
-              {inFull ? null : <MovableSpot box={statusBox}>{statusRow}</MovableSpot>}
-              {pin && !inFull ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} /> : null}
+              {inFull ? null : (
+                <div className="print:hidden">
+                  <MovableSpot box={statusBox}>{statusRow}</MovableSpot>
+                </div>
+              )}
+              {pin && !inFull ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} className="print:hidden" /> : null}
               {pin ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" /> : null}
             </div>
             {pin || inFull ? null : (
-              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20">
+              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20 print:hidden">
                 <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
               </div>
@@ -2464,7 +2476,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
             <div
               ref={content}
               data-design-panels
-              className="flex min-w-0 flex-col gap-3 pb-24 pt-3 [&_*]:[scroll-margin-top:var(--wr-pin)]"
+              className="flex min-w-0 flex-col gap-3 pb-24 pt-3 [&_*]:[scroll-margin-top:var(--wr-pin)] print:hidden"
               style={{ minHeight: `calc(100dvh - ${stuck}px)`, ["--wr-pin" as string]: `${stuck + 12}px` }}
             >
               {startOverAsk}

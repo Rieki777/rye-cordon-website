@@ -245,6 +245,96 @@ async function sample(opts, label) {
     });
   }
 
+  if (!page.__phone) {
+    // Ctrl+P on a page that is not the print pack prints what is read, never the editing chrome (CP-F13, the closing proof:
+    // the tools, the fields and a palette cut mid-word were printed)
+    for (const path of ["design", "elders?as=elder", "invitation?as=household"]) {
+      await check(`sample ${path}: printed, the page shows no button, field or tab, only what is read`, page, async () => {
+        // at a printed page's width: Letter, less half an inch each side
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: 720, height: 900 });
+        await page.goto(`${BASE}/games/wedding/sample/${path}`);
+        await ready(page);
+        await page.emulateMedia({ media: "print" });
+        try {
+          const shown = await page.evaluate(() =>
+            Array.from(document.querySelectorAll("#main-content button, #main-content a.wr-btn, #main-content input, #main-content select, #main-content textarea, #main-content [role=tab]"))
+              .filter((el) => !el.closest("svg") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")
+              .map((el) => (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || el.tagName).trim().replace(/\s+/g, " ").slice(0, 30)),
+          );
+          must(!shown.length, `printed, the page shows ${shown.length}: ${[...new Set(shown)].slice(0, 12).join("; ")}`);
+        } finally {
+          await page.emulateMedia({ media: "screen" });
+          if (size) await page.setViewportSize(size);
+        }
+      });
+    }
+
+    // the print pack on paper, at the narrower page (A4's width) and the shorter one (Letter's height), less the 12 mm
+    // margins: each page of cards fits a page and takes as many as fit, the eve checklist is never split, and the line that
+    // ends who stands where never heads a page of its own (CP-F11, the closing proof: "8 to a page" printed 4 to 6, the
+    // eve checklist split, and "No email address..." headed page 4)
+    await check("sample print pack: each page of cards fits a sheet of paper and takes every card that fits, the eve checklist stays whole, and no line is left to head a page", page, async () => {
+      const size = page.viewportSize();
+      const mm = 96 / 25.4;
+      await page.setViewportSize({ width: Math.floor((210 - 24) * mm), height: 900 });
+      await page.goto(`${BASE}/games/wedding/sample/print`);
+      await ready(page);
+      await page.emulateMedia({ media: "print" });
+      try {
+        await page.locator(".wp-cardpage").first().waitFor({ timeout: 30000 });
+        const H = (279.4 - 24) * mm;
+        const r = await page.evaluate((H) => {
+          const pages = Array.from(document.querySelectorAll(".wp-cardpage"));
+          const head = document.getElementById("wp-cards-h");
+          const gap = parseFloat(getComputedStyle(pages[0].parentElement).rowGap) || 0;
+          const tall = (el) => el.getBoundingClientRect().height;
+          const firstRow = (pg) => Math.max(...Array.from(pg.children).slice(0, 2).map(tall));
+          const used = pages.map((pg, k) => tall(pg) + (k === 0 && head ? tall(head) + gap : 0));
+          const over = used.map((u, k) => (u > H ? `page ${k + 1} of cards is ${Math.round(u)} px, a sheet holds ${Math.round(H)}` : "")).filter(Boolean);
+          // a page that is not the last, with room left for the next page's first row
+          const room = used.slice(0, -1).map((u, k) => (u + gap + firstRow(pages[k + 1]) <= H && pages[k].children.length < 8 ? `page ${k + 1} of cards has ${pages[k].children.length} cards and room for the next row` : "")).filter(Boolean);
+          const eve = document.getElementById("wp-eve-h")?.closest(".wp-part");
+          const foot = document.querySelector(".wp-foot");
+          return {
+            counts: pages.map((pg) => pg.children.length),
+            over,
+            room,
+            eve: eve ? { whole: getComputedStyle(eve).breakInside, tall: Math.round(tall(eve)) } : null,
+            foot: foot ? getComputedStyle(foot).breakBefore : null,
+            says: head?.textContent ?? "",
+          };
+        }, H);
+        must(!r.over.length && !r.room.length, `cards a page ${r.counts.join(", ")}: ${[...r.over, ...r.room].join("; ")}`);
+        must(/up to 8 to a page/i.test(r.says), `the cards' heading promises "${r.says}", but pages hold ${r.counts.join(", ")}`);
+        must(r.eve && r.eve.whole === "avoid" && r.eve.tall <= H, `the eve checklist can be split across pages (break-inside ${r.eve?.whole}, ${r.eve?.tall} px tall)`);
+        must(r.foot === "avoid", `the line under who stands where can head a page of its own (break-before ${r.foot})`);
+      } finally {
+        await page.emulateMedia({ media: "screen" });
+        if (size) await page.setViewportSize(size);
+      }
+    });
+
+    // the pack's map: no number sits on the gate or its name, so the way in and every spot can be read (CP-F12, the closing
+    // proof: spot 1 lay under the gate's marker and 44 under "The gate")
+    await check("sample print pack: on the map no number covers the gate or its name", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/print`);
+      await ready(page);
+      const gate = page.locator(".wp-mapbox [data-gate-name]").first();
+      await gate.waitFor({ timeout: 30000 });
+      const hits = await gate.evaluate((g) => {
+        const svg = g.closest("svg");
+        const boxes = Array.from(g.children).map((el) => el.getBoundingClientRect());
+        const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        return Array.from(svg.querySelectorAll("g"))
+          .filter((d) => !d.closest("[data-gate-name]") && d.children.length === 2 && d.children[0].tagName === "circle" && d.children[1].tagName === "text")
+          .filter((d) => boxes.some((b) => hit(d.children[0].getBoundingClientRect(), b)))
+          .map((d) => d.children[1].textContent);
+      });
+      must(!hits.length, `numbers over the gate or its name: ${hits.join(", ")}`);
+    });
+  }
+
   // the design stage's code holds the partners' own words, so only a partner's page ever fetches it
   for (const [path, who, ahead] of [
     ["day?as=household", "household", ["FestivitiesStage", "LivingStage"]],

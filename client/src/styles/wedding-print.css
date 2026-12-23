@@ -167,7 +167,7 @@
   font-size: 12pt;
 }
 
-/* guest cards: eight to a page, two across */
+/* guest cards: two across, cut into pages by their own heights (PrintPack), up to eight to a page */
 .wp-sheet-cards,
 .wp-sheet-stakes {
   display: flex;
@@ -239,7 +239,7 @@
 .wp-card-strong {
   font-weight: 600;
 }
-/* the books' seed line on a card for a seed or a bare root plant: smaller, so eight cards still fit a page */
+/* the books' seed line on a card for a seed or a bare root plant: smaller, so the card stays short */
 .wp-card-seed {
   font-size: 9.5pt;
   line-height: 1.15;
@@ -532,6 +532,14 @@
   html.wr-on .wp-eyebrow,
   html.wr-on .wp-head {
     break-after: avoid;
+  }
+  /* a short part (the eve checklist) goes to the next page whole rather than split, and the line that ends who stands
+     where stays with it rather than heading a page of its own (lane 4, CP-F11) */
+  html.wr-on .wp-keep {
+    break-inside: avoid;
+  }
+  html.wr-on .wp-foot {
+    break-before: avoid;
   }
   html.wr-on .wp-sheet {
     max-width: none;

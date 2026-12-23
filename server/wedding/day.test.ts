@@ -838,3 +838,20 @@ describe("places are not plants", () => {
     expect(countWords({ plants: 1, places: 0 })).toBe("1 plant");
   });
 });
+
+import { packCardPages } from "../../client/src/components/wedding/day/PrintPack";
+describe("the pack's cards are cut into pages by their own heights (lane 4, CP-F11)", () => {
+  it("fills a page with as many rows as fit, two across, the first page a little shorter under its heading", () => {
+    // six rows of 200, gap 10: a page of 650 holds three rows (620), the first (600 under the heading) two
+    const h = Array(12).fill(200);
+    expect(packCardPages(h, 650, 600, 10)).toEqual([[0, 1, 2, 3], [4, 5, 6, 7, 8, 9], [10, 11]]);
+  });
+  it("reads a row as tall as its taller card, and short cards share a page with the long ones before them", () => {
+    expect(packCardPages([300, 100, 100, 100, 100, 100, 100, 100], 650, 650, 10)).toEqual([[0, 1, 2, 3, 4, 5, 6, 7]]);
+    expect(packCardPages([400, 100, 300, 100, 100], 650, 650, 10)).toEqual([[0, 1], [2, 3, 4]]);
+  });
+  it("never puts more than eight on a page, and a card taller than a page still gets one of its own", () => {
+    expect(packCardPages(Array(10).fill(10), 1000, 1000, 1)).toEqual([[0, 1, 2, 3, 4, 5, 6, 7], [8, 9]]);
+    expect(packCardPages([2000, 50, 50], 900, 900, 10)).toEqual([[0, 1], [2]]);
+  });
+});
