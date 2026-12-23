@@ -117,7 +117,7 @@ describe("the wedding rite's pages", () => {
 
   it("gives /space its own title and description, and lists it in the sitemap", () => {
     const meta = metaFor("/space");
-    expect(meta.title).toBe("Space of Love · multiplayer.earth");
+    expect(meta.title).toBe("Space of Love: wedding and land designer · multiplayer.earth");
     expect(meta.description).toContain("land you will love for life");
     expect(meta.canonical).toBe("https://multiplayer.earth/space");
     expect(metaFor("/space/").canonical).toBe("https://multiplayer.earth/space");

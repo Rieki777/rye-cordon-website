@@ -89,7 +89,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     ...card("sources", "The numbers, and where they live."),
   },
   "/reel": {
-    title: "Talks, videos and writings by Rye Cordon",
+    title: "Media: talks, courses and writings by Rye Cordon",
     description: "Every video Rye Cordon publishes and everything he has written, in one scroll.",
     ...card("media", "Talks, courses, every video."),
   },
@@ -100,7 +100,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     ...card("games", "Games that grow real villages."),
   },
   "/space": {
-    title: "Space of Love · multiplayer.earth",
+    title: "Space of Love: wedding and land designer · multiplayer.earth",
     description: "Design the land you will love for life, and marry it. Plan a wedding, or design a piece of land together or on your own. Private by default.",
     ...card("space", "Design the land you'll love for life."),
   },
