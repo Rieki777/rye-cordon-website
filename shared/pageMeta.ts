@@ -51,6 +51,8 @@ export interface PageMeta {
   type?: "article" | "book";
   /** the day a piece of writing was published, as YYYY-MM-DD */
   published?: string;
+  /** who wrote it, when that isn't Rye */
+  by?: string;
   /** an address with no page behind it */
   notFound?: true;
 }
@@ -185,7 +187,7 @@ export function longTitle(title: string): string {
 export const cardDescription = (text: string) => atWord(text, 160);
 
 export interface MetaLookups {
-  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; imageAlt?: string; date?: string } | undefined;
+  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; imageAlt?: string; date?: string; by?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
   /** a shared design's public title and words, by its public id */
   sharedDesign?: (id: string) => { title: string; about?: string } | undefined;
@@ -242,6 +244,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         canonical,
         type: "article",
         ...(post.date ? { published: post.date } : {}),
+        ...(post.by ? { by: post.by } : {}),
         // its own link-preview picture (1200x630, made from its cover), else the site's
         // (?v=2: two were painted over in December 2026, and chat apps keep an old one for as long as its address stays)
         ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg?v=2`, imageAlt: post.imageAlt ?? post.title } : {}),
@@ -286,7 +289,7 @@ export function injectMeta(html: string, meta: PageMeta, page: { words?: string;
     `<title>${t}</title>`,
     `<link rel="canonical" href="${meta.canonical}" />`,
     ...(meta.type === "article" && meta.published
-      ? [`<meta property="article:published_time" content="${esc(meta.published)}" />`, `<meta property="article:author" content="${SITE}/journey" />`]
+      ? [`<meta property="article:published_time" content="${esc(meta.published)}" />`, ...(meta.by ? [] : [`<meta property="article:author" content="${SITE}/journey" />`])]
       : []),
     ...(page.code ?? []),
     ...(page.jsonLd ? [`<script type="application/ld+json">${page.jsonLd}</script>`] : []),

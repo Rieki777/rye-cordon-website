@@ -88,7 +88,8 @@ function pieceHtml(x: Piece): string {
 export function postBody(slug: string): string | null {
   const it = blogPosts.find((b) => b.slug === slug);
   if (!it) return null;
-  const more = it.cut && it.sourceUrl ? `<p>My copy stops here. ${a(it.sourceUrl, `Read the rest on ${sourceName[it.source]}`)}.</p>` : "";
+  const rest = it.cut === "members" ? `${a(it.sourceUrl ?? "", `The rest is on ${sourceName[it.source]}`)}, for its members.` : `${a(it.sourceUrl ?? "", `Read the rest on ${sourceName[it.source]}`)}.`;
+  const more = it.cut && it.sourceUrl ? `<p>My copy stops here. ${rest}</p>` : "";
   return (it.subtitle ? `<p><em>${esc(it.subtitle)}</em></p>` : "") + readPiece(it.content, it.title).map(pieceHtml).join("") + more;
 }
 
@@ -96,7 +97,7 @@ export function postBody(slug: string): string | null {
 function post(slug: string): string | null {
   const it = blogPosts.find((b) => b.slug === slug);
   if (!it) return null;
-  return `<article>${h(1, it.title)}<p>By Rye (Rieki) Cordon, <time datetime="${esc(it.date)}">${day(it.date)}</time></p>${p(it.excerpt)}${postBody(slug)}</article>`;
+  return `<article>${h(1, it.title)}<p>By ${esc(it.by ?? "Rye (Rieki) Cordon")}, <time datetime="${esc(it.date)}">${day(it.date)}</time></p>${p(it.excerpt)}${postBody(slug)}</article>`;
 }
 
 /** a paragraph of the story, with the links it carries */
@@ -171,7 +172,7 @@ const PAGES: Record<string, () => string> = {
     `<p>Or write to ${a("mailto:rieki@pm.me", "rieki@pm.me")}.</p>`,
   "/blog": () =>
     h(1, "A decade of thinking in public.") +
-    p("Essays and dispatches on regenerative economics, village design, governance, and health.") +
+    p("Essays and short notes on regenerative economics, village design, governance and health.") +
     ul(
       [...blogPosts]
         .sort((x, y) => y.date.localeCompare(x.date))

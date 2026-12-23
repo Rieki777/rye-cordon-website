@@ -3,8 +3,10 @@
  * too); only the layout is ours. A piece is written in a loose markdown, see
  * lib/blogHeadings.ts: blank lines between paragraphs, "## " and "### " for
  * headings, "- " and "1. " for lists, "> " or a pair of straight quotes for a
- * quotation, "..." alone for a pause. data/blogIndex.ts is the light list the
- * other pages read: keep the two in step (server/blogIndex.test.ts does).
+ * quotation, "..." alone for a pause, "_[our note] ..._" for a line that is ours.
+ * Headings, stress, links and hyphens stand as they do in his originals.
+ * data/blogIndex.ts is the light list the other pages read: keep the two in
+ * step (server/blogIndex.test.ts does).
  */
 
 import type { Source, Topic } from "./blogIndex";
@@ -16,15 +18,18 @@ export interface BlogPost {
   title: string;
   /** the line his own first title carried, when it says more than ours */
   subtitle?: string;
+  /** a line of his own from the piece (server/blogPosts.test.ts names the four that aren't) */
   excerpt: string;
-  /** the day it was first posted (a LinkedIn post's id holds it, see server/blogIndex.test.ts) */
+  /** the day it was first posted: LinkedIn's is in the post's id, Steemit and Medium print theirs */
   date: string;
   category: Topic;
   source: Source;
   /** where it was first posted; empty for a piece written for this site */
   sourceUrl: string;
-  /** our copy stops before his does: the page says so and links to the rest */
-  cut?: boolean;
+  /** who the original names as its author, when that isn't Rye */
+  by?: string;
+  /** our copy stops before the original does: the page says so and links to the rest ("members": only Medium's paying members can read it there) */
+  cut?: boolean | "members";
   /** the text opens with a note about our copy, not with the piece itself: drawn small, with the file it speaks of beside it */
   note?: { href: string; label: string };
   content: string;
@@ -33,9 +38,9 @@ export interface BlogPost {
   imageAlt?: string;
 }
 
-/** Calculate reading time in minutes based on word count (200 wpm average) */
+/** Calculate reading time in minutes based on word count (200 wpm average). A mark standing alone, like " - ", is not a word. */
 export function getReadingTime(content: string): number {
-  const words = content.trim().split(/\s+/).length;
+  const words = content.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   return Math.max(1, Math.ceil(words / 200));
 }
 
@@ -230,7 +235,7 @@ If you're building in this space or want to explore what a regenerative economic
     slug: "neighbourgood-blueprint",
     title: "Our NeighbourGood: A Blueprint for Co-Creating Societies Designed for the 21st Century and Beyond",
     excerpt: "The original inspiration and blueprint for regenerative village organizing that started it all.",
-    date: "2017-06-15",
+    date: "2017-07-14",
     category: "village-design",
     source: "steemit",
     sourceUrl: "https://steemit.com/permaculture/@rieki/our-neighbourgood-a-blueprint-for-co-creating-societies-designed-for-the-21st-century-and-beyond",
@@ -278,7 +283,7 @@ The full document covers governance structures, land stewardship models, communi
   {
     slug: "greatest-gift",
     title: "The Greatest Gift I Could Ever Give: A Gift That Cannot Be Bought Nor Paid For",
-    excerpt: "A deeply personal reflection on the most valuable things we can offer each other and the world.",
+    excerpt: "The gift I will give my children will be a space of love on their own piece of mother earth.",
     date: "2017-08-27",
     category: "philosophy",
     source: "steemit",
@@ -335,7 +340,7 @@ Our NeighbourGood and The HEART Collaborative`
     slug: "overpopulation-myth",
     title: "Overpopulation: A Dangerous Myth: Why Population Growth Is Wonderful News",
     subtitle: "Over-Population: A Dangerous Myth or Benevolent Mass Suicide? Why Population Growth Is Wonderful News! A Short Thought Exercise.",
-    excerpt: "Challenging the narrative that there are too many people on Earth, and why more humans means more potential for regeneration.",
+    excerpt: "I once believed that human population growth was one of the greatest threats to our species (and others') survival. I now believe the exact opposite!",
     date: "2017-09-08",
     category: "philosophy",
     source: "steemit",
@@ -346,6 +351,8 @@ Our NeighbourGood and The HEART Collaborative`
 
 ## The Facts of Population Growth
 
+_[our note] The chart that stood here, of the world's population and its growth rate, came from [Our World in Data](https://ourworldindata.org/population-growth)._
+
 As we see here the growth rate is declining. We went through a period of intense growth and we are starting to reach maturity. In fact this pattern is extremely common in our natural world. It is one of the most common patterns all of us humans have personally experienced. The growth pattern of a baby...
 
 ## The Meta-Human
@@ -354,9 +361,11 @@ The weight (population) of a baby (meta-human) over time before birth.
 
 The growth rate of a baby (meta-human).
 
+_[our note] A chart stood under each of these two lines. Both are still in [the original on Steemit](https://steemit.com/philosophy/@rieki/or-or-over-population-or-or-a-dangerous-myth-or-benevolent-mass-suicide-why-population-growth-is-wonderful-news-a-short-thought)._
+
 As we see these charts are nearly identical to the charts we see for population growth rates and overall size.
 
-I discuss the idea of all of humanity birthing into a meta-human (as in a higher/second order human, formed by a merging of potential of all of humanity), if this interests you I go into more detail here.. Given my premises, and if we continue to follow these same trends; I believe we will be creating the "birth" of the meta-human around 2040-2060 (or possibly sooner)!
+I discuss the idea of all of humanity birthing into a meta-human (as in a higher/second order human, formed by a merging of potential of all of humanity), if this interests you I go into more detail [here](https://steemit.com/curation/@rieki/a-mother-and-her-children-the-birth-of-humanity). Given my premises, and if we continue to follow these same trends; I believe we will be creating the "birth" of the meta-human around 2040-2060 (or possibly sooner)!
 
 So, this assumes humanity should soon find homeostasis around 11-12 billion people.
 
@@ -374,9 +383,9 @@ I received a comment:
 
 I responded with something to this effect (this is also an inspiration for this post):
 
-There are ~4.9 Billion Hectares of presently cultivated arable land
-There are 4 Billion Hectares of forest.
-There are 12 Billion Hectares of "usable land" on earth
+- There are ~4.9 Billion Hectares of presently cultivated arable land
+- There are 4 Billion Hectares of forest.
+- There are 12 Billion Hectares of "usable land" on earth
 
 We are developing methods to reverse desertification. If we re-green many of our earths deserts we would be able to claim these lands for our living as well! Many of our deserts today were once lush tropical paradises until humans mistreated the landscape (often cutting down whole forests to build navies that end up at the bottom of the ocean). If we are able to create the desert, we are able to create the forest again! Just for fun, how humans created the Sahara desert!
 
@@ -390,9 +399,9 @@ This proposal would not only create forests covering half the land mass 25 Billi
 
 ## The Problem Is The Solution
 
-How do we replant our deserts into forests?
-How do we clean up all the plastic and pollution littering the landscape?
-How do we create majestic paradise gardens covering our planet?
+- How do we replant our deserts into forests?
+- How do we clean up all the plastic and pollution littering the landscape?
+- How do we create majestic paradise gardens covering our planet?
 
 We give land to people to make a paradise on. To do this, we're going to need people, billions and billions of people! If every inch of our planet had a ecologically-minded steward focused on increasing diversity, growing abundance and creating more beauty. Our world would within a few short years be transformed into a global paradise!
 
@@ -400,7 +409,7 @@ With a myopic perspective we can view population growth as a problem, and if we 
 
 Similar to the growth and consumption patterns of a growing baby, if the patterns didn't change the baby would die, taking its mother along. Fortunately, the patterns do evolve, and a birth occurs. This evolution is happening! Millions of people are beginning to realize that our present system has played out its role and is in need of a transition. That is what Our NeighbourGood is about, transitioning us into the new paradigm!
 
-So, population growth isn't a problem to our ecological crisis. Population growth is a solution, as long as we implement it correctly!
+**So, population growth isn't a problem to our ecological crisis. Population growth is a solution, as long as we implement it correctly!**
 
 ## What's This About Benevolent Suicide?
 
@@ -411,56 +420,10 @@ Well, many of these people are too kind at heart to commit murder, so I guess th
 As people die others can sit back and consider it a benefit to humanity as a whole. As if we're trimming off the cancer cells... That is not the case, and this idea has to be replaced so that we can continue on our path to birthing a new paradigm!`
   },
   {
-    slug: "lead-with-heart",
-    title: "Lead with Heart, Manage with Mind: If You Feel Lost, This May Help",
-    excerpt: "A guide to navigating life's challenges by leading with heart, managing with mind, and knowing with gut.",
-    date: "2017-06-29",
-    category: "philosophy",
-    source: "steemit",
-    sourceUrl: "https://steemit.com/spirituality/@rieki/lead-with-heart-manage-with-mind-if-you-feel-lost-this-may-help-you-as-much-as-it-helped-me",
-    image: "/images/covers/vrGAIidDzIkJxQyR-960.webp",
-    imageAlt: "People and animals holding hands in a ring around a glowing heart with roots and branches",
-    content: `Lead with Heart, Manage with Mind
-
-This phrase for me has been one of my greatest insight this year. Learning to listen to my Heart, employing tools to let it speak louder, and making Heart-based decisions has given my life a calm, lucid, clarity, while simultaneously existing in a state of unknowing. This state of unknowing used to be a source of stress, until I realized that I would never conquer that state of unknowing, I discovered that the stress was caused by my Minds's desire to know in order to decide.
-
-There are too many decisions to be made in our lives; often times choices have seemingly countless alternatives. I have spent hours/days/weeks/years logically mulling over decisions and still finding myself without a sure answer.
-
-When I employ my Mind to logically try to deduce a decision, I can never obtain 100% clarity; it's always a ratio (think, 'ratio'nal decisions) of certainty. Due to this, I never fully got behind any of my rational decisions; I could never fully commit to choices because I spent so much time thinking of all the alternatives. When becoming exhausted, I believed the answer was to make a Mind-less decision and rely on simply guessing, which also turned out to be unsuccessful.
-
-As such, what I found was that I was employing my Mind to the wrong task: Mind is not a leader, Mind is a manager!
-
-Imagine, the stress I was feeling before, it was simply the Mind stressing out about being in the wrong job! I am now learning to make decisions through Heart! Heart has a higher source connection it pulls its' wisdom from: one which is incomprehensible to the Mind, beyond ration and reason, and beyond the realm of the Mind. I believe this is also why we have so much trouble explaining love.
-
-Physiologically speaking, we have a massive amount of neurons in the heart and there is a two-way communication stream from the heart to the brain. The heart can scientifically (reductionistly) speaking, communicate with the brain. The Heart is not merely some organ designed to just pump blood (though it actually doesn't) it is the source of our desires, our passions, and our true purpose.
-
-As I'm learning to follow Heart-based directions, I no longer feel that uneasiness (buyers remorse, second guessing, etc) that I felt with Mind-directed decisions.
-
-Now, when the decision is made I employ the power of the Mind to bring that decision into the realm of reality. The Heart is unequipped to deductively break down decisions into obtainable pieces, but the Mind is magnificent at this! Heart speaks Holistically, Mind speaks reductionistly. The Heart may say, I want to go to the moon, but it will be the Mind that will get us there.
-
-However, I have found our Minds' have obtained far too much power over our lives, which is why I believe we see our culture making such short-sighted (reductionist) decisions. Our culture gives our Minds' way too much credit as the seat of our being.
-
-If you're finding yourself uncommitted in life, constantly uncertain of decisions, and a bit lost on where you're headed, try demoting the Mind and giving your Heart a promotion!
-
-...
-
-Some ways I have found to listen to the Heart more, have been through meditation (my choice is the art of consciously defocussing on the Mind's chatter), eating/drinking copious amounts of pure cacao, natural medicines, and fasting.
-
-Fasting, I have found to be the most effective method of quieting the Mind and letting the Heart speak. It is no coincidence that many extraordinary people had their greatest revelations while fasting, why in many cultures you find fasting to be an integral part of a coming-to-age ceremony (the point in one's life where you decide your next major decisions).
-
-I'm presently in the middle of a fast, have done several 3-4 day fasts and one 14 day fast this last year; and they have been the most transformational short periods of my life.
-
-If you are feeling that you want to transform your life and struggling with your Mind on where you want to be, or who you want to become; I highly recommend a fast, intentionally designed to bring out your Heart's voice!
-
-If this resignates with you, there are a few nuances involved to get the most out of a fast (you can find many books on the subject) or if you're interested, just ask and I would be willing to share some articles/books and information that has helped me, or some personal insights I have experienced.
-
-*I intentionally wrote Mind and Heart as nouns, when they represent more than organs.`
-  },
-  {
     slug: "food-rediscoveries",
     title: "Little-Known Rediscoveries and Thoughts on Food That Continue to Amaze Me",
     subtitle: "♪Would The Real Paleo Please Stand Up, Please Stand Up♪!",
-    excerpt: "Exploring the terrain model of health and rediscovering our relationship with food and nature.",
+    excerpt: "Our culture encourages us to look at our world (nature and our food) as if it is a machine, dead and lifeless.",
     date: "2017-06-29",
     category: "health",
     source: "steemit",
@@ -468,9 +431,9 @@ If this resignates with you, there are a few nuances involved to get the most ou
     cut: true,
     image: "/images/covers/jpujVgHDsYEmLklA-960.webp",
     imageAlt: "A woman gathering mushrooms in a forest full of figs, pears and berries",
-    content: `Before we get started, did you know plants can see?!
+    content: `Before we get started, [did you know plants can see](https://www.youtube.com/watch?v=couHXnRdIc4)?!
 
-Fad diets, why do they always come up short?!
+## Fad diets, why do they always come up short?!
 
 Our relationship with our food goes far deeper than the few functions our culture recognizes. Our culture encourages us to look at our world (nature and our food) as if it is a machine, dead and lifeless. We tend to forget to remember that it is all alive, fluid, intelligent and conscious.
 
@@ -488,7 +451,7 @@ All of life, including plants contain life promoting energy, connected to the en
 
 (fungi, bacteria, mitochondria, etc)
 
-A single teaspoon (1 gram) of rich garden soil can hold up to one billion bacteria, several yards of fungal filaments, several thousand protozoa, and scores of nematodes. -Kathy Merrifield
+> A single teaspoon (1 gram) of rich garden soil can hold up to one billion bacteria, several yards of fungal filaments, several thousand protozoa, and scores of nematodes. -Kathy Merrifield
 
 Living (soil not sprayed with poison) soil contains an abundance of life! These other beings are not only for keeping healthy soil and plants they are essential for digesting and breaking down our food.
 
@@ -553,6 +516,52 @@ For meat eaters, our ancestors didn't go on a hunt, just to come back and mash s
 Our food was Inevitably local, inevitably in season, inevitably high in qi (energetically alive, within a few hours of gathering), inevitably from healthy and diverse ecosystems. So, the only reason it's "complicated" today, is because our culture made it so!`
   },
   {
+    slug: "lead-with-heart",
+    title: "Lead with Heart, Manage with Mind: If You Feel Lost, This May Help",
+    excerpt: "I was employing my Mind to the wrong task: Mind is not a leader, Mind is a manager!",
+    date: "2017-06-29",
+    category: "philosophy",
+    source: "steemit",
+    sourceUrl: "https://steemit.com/spirituality/@rieki/lead-with-heart-manage-with-mind-if-you-feel-lost-this-may-help-you-as-much-as-it-helped-me",
+    image: "/images/covers/vrGAIidDzIkJxQyR-960.webp",
+    imageAlt: "People and animals holding hands in a ring around a glowing heart with roots and branches",
+    content: `Lead with Heart, Manage with Mind
+
+This phrase for me has been one of my greatest insight this year. Learning to listen to my Heart, employing tools to let it speak louder, and making Heart-based decisions has given my life a calm, lucid, clarity, while simultaneously existing in a state of unknowing. This state of unknowing used to be a source of stress, until I realized that I would never conquer that state of unknowing, I discovered that the stress was caused by my Minds's desire to know in order to decide.
+
+There are too many decisions to be made in our lives; often times choices have seemingly countless alternatives. I have spent hours/days/weeks/years logically mulling over decisions and still finding myself without a sure answer.
+
+When I employ my Mind to logically try to deduce a decision, I can never obtain 100% clarity; it's always a ratio (think, 'ratio'nal decisions) of certainty. Due to this, I never fully got behind any of my rational decisions; I could never fully commit to choices because I spent so much time thinking of all the alternatives. When becoming exhausted, I believed the answer was to make a Mind-less decision and rely on simply guessing, which also turned out to be unsuccessful.
+
+As such, what I found was that I was employing my Mind to the wrong task: Mind is not a leader, Mind is a manager!
+
+Imagine, the stress I was feeling before, it was simply the Mind stressing out about being in the wrong job! I am now learning to make decisions through Heart! Heart has a higher source connection it pulls its' wisdom from: one which is incomprehensible to the Mind, beyond ration and reason, and beyond the realm of the Mind. I believe this is also why we have so much trouble explaining love.
+
+Physiologically speaking, we have a massive amount of neurons in the heart and there is a two-way communication stream from the heart to the brain. The heart can scientifically (reductionistly) speaking, communicate with the brain. The Heart is not merely some organ designed to just pump blood (though it actually doesn't) it is the source of our desires, our passions, and our true purpose.
+
+As I'm learning to follow Heart-based directions, I no longer feel that uneasiness (buyers remorse, second guessing, etc) that I felt with Mind-directed decisions.
+
+Now, when the decision is made I employ the power of the Mind to bring that decision into the realm of reality. The Heart is unequipped to deductively break down decisions into obtainable pieces, but the Mind is magnificent at this! Heart speaks Holistically, Mind speaks reductionistly. The Heart may say, I want to go to the moon, but it will be the Mind that will get us there.
+
+However, I have found our Minds' have obtained far too much power over our lives, which is why I believe we see our culture making such short-sighted (reductionist) decisions. Our culture gives our Minds' way too much credit as the seat of our being.
+
+If you're finding yourself uncommitted in life, constantly uncertain of decisions, and a bit lost on where you're headed, try demoting the Mind and giving your Heart a promotion!
+
+## Heart Tools
+
+Some ways I have found to listen to the Heart more, have been through meditation (my choice is the art of consciously defocussing on the Mind's chatter), eating/drinking copious amounts of pure cacao, natural medicines, and fasting.
+
+Fasting, I have found to be the most effective method of quieting the Mind and letting the Heart speak. It is no coincidence that many extraordinary people had their greatest revelations while fasting, why in many cultures you find fasting to be an integral part of a coming-to-age ceremony (the point in one's life where you decide your next major decisions).
+
+I'm presently in the middle of a fast, have done several 3-4 day fasts and one 14 day fast this last year; and they have been the most transformational short periods of my life.
+
+If you are feeling that you want to transform your life and struggling with your Mind on where you want to be, or who you want to become; I highly recommend a fast, intentionally designed to bring out your Heart's voice!
+
+If this resignates with you, there are a few nuances involved to get the most out of a fast (you can find many books on the subject) or if you're interested, just ask and I would be willing to share some articles/books and information that has helped me, or some personal insights I have experienced.
+
+*I intentionally wrote Mind and Heart as nouns, when they represent more than organs.`
+  },
+  {
     slug: "onc-new-coin",
     title: "ONC: A New Coin for a New Society: A Solution for UBI, Decentralization, and Ecological Destruction",
     subtitle: "Challenging the Old Money Gods (Including Bitcoin)! A New Crypto-Currency for a New Society!",
@@ -582,7 +591,7 @@ Looking down from Olympian heights, the financiers called themselves “masters 
 
 But money soon proved to be a capricious god. As I write these words, it seems that the increasingly frantic rituals that the financial priesthood uses to placate the god Money are in vain. Like the clergy of a dying religion, they exhort their followers to greater sacrifices while blaming their misfortunes either on sin (greedy bankers, irresponsible consumers) or on the mysterious whims of God (the financial markets). But some are already blaming the priests themselves." -Charles Eisenstein Sacred Economics
 
-This is the world where the "revolution" of Bitcoin began. However, this new god initially claimed to bring freedom from tyranny. But, it is proving to have allied with the gods' of old, the god it was purported to overthrow, 'money'. More here
+This is the world where the "revolution" of Bitcoin began. However, this new god initially claimed to bring freedom from tyranny. But, it is proving to have allied with the gods' of old, the god it was purported to overthrow, 'money'. [More here](https://steemit.com/bitcoin/@rieki/thought-exercise-is-bitcoin-just-a-quicker-path-to-destruction-long-medium-term-destroying-angel-short-term-possible-saviour)
 
 I personally believe I was not destined to this earth to serve money. I have devoted too much of my life in the service of money. Slaving away to increase a number in a machine. Doing tasks I normally wouldn't do.
 
@@ -638,7 +647,7 @@ As the new god's power grew it began to permeate every aspect of Mans life. Wher
 
 The god of money has so infiltrated our lives that many of us find it difficult to imagine the world could possibly exist without it. As if humanity hadn't been here for millions of years before its introduction.
 
-The god's powers are evolving!
+*The god's powers are evolving!*
 
 There was a time in our history where many things were 'priceless' or gifts, were the mere notion of suggesting a monetary value may have been insulting. What do you find more valuable? A song that was sung by a singer who you paid $10 to, or a song from someone who did it for free; because they just felt like giving you a gift... The best things in life are free!
 
@@ -649,19 +658,20 @@ So, what do we do?
   {
     slug: "bitcoin-revolution",
     title: "The Bitcoin Revolution and Why We Don't Want It",
-    subtitle: "The Bitcoin Revolution: and why it won’t solve humanity’s crises",
-    excerpt: "A critical examination of Bitcoin's promise and why we need a different kind of economic revolution.",
-    date: "2019-06-15",
+    subtitle: "The Bitcoin Revolution - and why it won’t solve humanity’s crises",
+    excerpt: "Bitcoin is a revolution and like any revolution (rotation) it’s a revolving from one harmful (to most people and our planet) power structure to another.",
+    date: "2020-04-08",
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://rieki.medium.com/the-bitcoin-revolution-and-why-we-dont-want-it-6de8fcf19e90",
+    cut: "members",
     image: "/images/covers/MCXttAQrXWjbrZwu-960.webp",
     imageAlt: "Blue circuit lines and digits turning into vines, leaves and flowers",
     content: `Bitcoin is a revolution and like any revolution (rotation) it’s a revolving from one harmful (to most people and our planet) power structure to another.
 
 ## TL;DR
 
-Bitcoin:
+### Bitcoin:
 
 Concentrates wealth into the “haves” and “have-nots”.
 
@@ -669,14 +679,14 @@ Doesn’t track any form of contribution to the network outside of energy consum
 
 Having money that, just by virtue of holding it, is better than investing in real-world (working) or natural assets, further accelerates our economic and ecological crises. If it’s better for me to clear cut my forest (which I could sustainably harvest indefinitely for 3% return each year) and turn it into Bitcoin (which is gaining significantly more each year) then the homo economicus “rational man” will (same with productive assets).
 
-Is too volatile, difficult, and costly to spend as a day-to-day currency: it’s not better than cash.
+Is too volatile, difficult, and costly to spend as a day-to-day currency - it’s not better than cash.
 
-Bitcoin created a superior version to gold: but we need something else to replace fiat money.`
+Bitcoin created a superior version to gold - but we need something else to replace fiat money.`
   },
   {
     slug: "financing-regenerative-renaissance",
     title: "Financing, Subsidizing, and Rewarding the Regenerative Renaissance",
-    excerpt: "How SEEDS creates a new economic paradigm that finances and rewards regenerative action at every level.",
+    excerpt: "We’re setting out to build new financial systems where the people govern how money is spent.",
     date: "2021-02-24",
     category: "regenerative-economics",
     source: "medium",
@@ -704,10 +714,10 @@ What’s important is that our system remain economically stable and financially
 
 Alliance shares are Seeds in escrow (not available for spending now! These Seeds will be slowly released to your org after “Go-Live”) for aligned organisations.
 
-Alliance shares are providing an asset (Seeds) to organisations to tie their financial success to that of the whole SEEDS movement: and to give them an asset to back further investment into their cause or organisation (e.g. a new organisation may raise investments that are backed by the Seeds they hold in escrow).
+Alliance shares are providing an asset (Seeds) to organisations to tie their financial success to that of the whole SEEDS movement - and to give them an asset to back further investment into their cause or organisation (e.g. a new organisation may raise investments that are backed by the Seeds they hold in escrow).
 
 **Example:**  
-Let’s say \[Movement Making X\]: an organisation focused on movement building: asked for $100k USD in Seeds as an alliance share.
+Let’s say \[Movement Making X\] - an organisation focused on movement building - asked for $100k USD in Seeds as an alliance share.
 
 If successful this would justify the valuation for X of **at least $100k** (as on-paper X is valued at $100k+ USD and can use these assets to raise funds from Hypha and others). This is helpful for Hypha investing in organisations (see Hypha incubator below, as it backs Hypha’s investment in Seeds).
 
@@ -754,7 +764,7 @@ It’s important to discuss the potential harm in pursuing funding proposals wit
 
 Funding proposal (donation campaigns carry this to a degree as well) disproportionately benefits the person, project or region making the proposal.
 
-Whereas an invite campaign doesn’t contain the same self-interested motivations and rewards. A campaign to pay anyone for planting a tree is something anyone, anywhere can participate in: it doesn’t (by default) benefit one person, region or group more than another (a proposal to create a community garden, only benefits that community).
+Whereas an invite campaign doesn’t contain the same self-interested motivations and rewards. A campaign to pay anyone for planting a tree is something anyone, anywhere can participate in - it doesn’t (by default) benefit one person, region or group more than another (a proposal to create a community garden, only benefits that community).
 
 Where a proposal to fund a project in a particular region or organization only benefits that region (sowing competition between regional proposals and organizations).
 
@@ -772,18 +782,19 @@ A premise remains that we can avoid this competition if we focus on funding prop
 1.  help grow the movement by inviting new people in;
 2.  don’t require Seeds to be sold to fiat to have a regenerative impact;
 3.  are global and non-competitive;
-4.  are easy to run and manage. A campaign runner can earn a lot in referrals simply by scanning for the right hashtags on social media for their campaign and sending invites: low effort, high upside (all baked into the current design).
+4.  are easy to run and manage. A campaign runner can earn a lot in referrals simply by scanning for the right hashtags on social media for their campaign and sending invites - low effort, high upside (all baked into the current design).
 
 ### Campaigns for donations`
   },
   {
     slug: "pledge-global-regeneration",
     title: "Join the Pledge for Global Regeneration",
-    excerpt: "An invitation to join a global movement pledging to regenerate our planet through economic transformation.",
+    excerpt: "We can redirect humanity’s collective wealth to more worthy causes, such as regenerating our planet, setting up more resilient local food systems and supporting the myriad of organizations building a Regenerative Civilization.",
     date: "2020-02-23",
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/joinseeds/join-the-pledge-for-global-regeneration-36233c460e2c",
+    by: "Franz Josef Allmayer",
     cut: true,
     image: "/images/covers/umIbylPmPoShBQOU-960.webp",
     imageAlt: "Many hands around the Earth, offering a seedling, water, sun, a mushroom and a feather",
@@ -827,13 +838,13 @@ Since the 2008 financial crisis, our global financial systems have only become m
 
 ## A Regenerative Financial Model
 
-What we need is a financial model that’s not only aligned with sustaining the planet, its beauty, diversity, people or resources: but in regenerating it and increasing our global diversity and health.
+What we need is a financial model that’s not only aligned with sustaining the planet, its beauty, diversity, people or resources - but in regenerating it and increasing our global diversity and health.
 
 **SEEDS is a financial system that rewires incentives and rewards towards global regeneration.**
 
 > SEEDS unites the regenerative projects, movements, organisations and people together into a decentralized whole. It redistributes value to those who are working hard to heal the people, our planet and our communities.
 
-SEEDS is a financial system that gets more decentralized and equitable over time: reversing the trend of inequality and concentration of power of today’s dominant systems.
+SEEDS is a financial system that gets more decentralized and equitable over time - reversing the trend of inequality and concentration of power of today’s dominant systems.
 
 **Now organisations who take the extra steps to choose more sustainable and ethical practices can finally receive more income for those choices!**
 
@@ -879,7 +890,7 @@ More here: [“An Economic Renaissance”]()
 
 SEEDS plays the role of an evolutionary and decentralized governance and financial system.
 
-This means that SEEDS is governed, evolved and controlled directly by all the Citizens of SEEDS: not by the organisations building SEEDS.
+This means that SEEDS is governed, evolved and controlled directly by all the Citizens of SEEDS - not by the organisations building SEEDS.
 
 This means that every person reading this has the opportunity to become a Citizen and take part in the direct governance and evolution of this new model. This is designed for all of humanity to be a direct part of.
 
@@ -930,7 +941,7 @@ They grow bamboo for use as food and raw material. Bamboo draws carbon dioxide f
   {
     slug: "decentralizing-economies-gratitude",
     title: "Decentralizing Our Economies with Gratitude",
-    excerpt: "How gratitude-based economics can transform our relationship with money and each other.",
+    excerpt: "Money is here to serve humanity, humanity is not here to serve money!",
     date: "2021-06-01",
     category: "regenerative-economics",
     source: "medium",
@@ -940,6 +951,8 @@ They grow bamboo for use as food and raw material. Bamboo draws carbon dioxide f
     imageAlt: "Small villages along branching rivers, with baskets of food passed from hand to hand",
     content: `Introducing the SEEDS Gratitude Token! Unlocking economies where Gratitude may direct the flows of value over primarily impersonal and unconscious market forces…
 
+## TL;DR
+
 This article:
 1. Explores the transformational power of creating new economic realities.
 2. Frames what we’re doing at SEEDS (redesigning economies for regenerative civilization’s) and what tools have been built to start doing this.
@@ -947,7 +960,7 @@ This article:
 4. Explores the limitations and strengths of new economic tools (Proposals, Contribution Scores, Gratitude, and Gift Economies) and frame the various tools we’re using.
 5. Introduces Gratitude and how to participate.
 
-One purpose of SEEDS is to…
+## One purpose of SEEDS is to…
 
 provide humanity with open-source, transparent and regenerative economies to reverse the degeneration of our planet.
 
@@ -957,7 +970,7 @@ Further, it requires that we create new types of currencies to coordinate (signa
 
 ## Scaling coordination…
 
-When we look at first principles; the primary (net-beneficial) objective of any economy is about scaling human coordination across time and space.
+When we look at first principles; the primary (net-beneficial) objective of any economy is about **scaling human coordination across time and space.**
 
 Our *dominant economic systems have primarily used markets and money to scale our coordination.
 
@@ -967,7 +980,7 @@ Additionally, the limitations of markets and money alone have been devastating a
 
 As such, not only does the market system poorly coordinate and service those needs, but marketable services that actively destroy them are rewarded. E.g. it’s much more rewarding to degrade mental health and sell a placating pill, than it is to truly heal people. It’s more rewarding to poison our rivers and sell bottled water than it is to restore our rivers etc.
 
-Markets and money are still powerful tools (just 2 tools of many), and may still have a role (albeit a much smaller one) to play in healthy economies. However, regenerative civilizations would do well to not have the market be the primary coordinating force.
+Markets and money are still powerful tools (just 2 tools of many), and may still have a role (albeit a much smaller one) to play in healthy economies. However, **regenerative civilizations would do well to not have the market be the primary coordinating force.**
 
 So, understanding the primary objective of an economy is to scale coordination across time and space we can begin to redesign new tools to better achieve this aim.
 
@@ -975,9 +988,11 @@ Further, we need to do this in a decentralised (as central planning also doesn�
 
 For this, SEEDS has built 3 (and working on building more) new tools for coordinating and distributing value within new (and regenerative) economies.
 
+_*Dominant = not including the immense diversity of indigenous and alternative economic systems that once existed/and still exist on our planet._
+
 ## Our Challenge and Opportunity (Why Gratitude?)
 
-There are endless courses aimed at artists, teachers, healers, and more: designed to help folks “transform their relationship with money”.
+There are endless courses aimed at artists, teachers, healers, and more - designed to help folks “transform their relationship with money”.
 
 What’s happening here is that many folks don’t like charging people for their gifts. It feels wrong to take, when the authentic desire was to give.
 
@@ -985,25 +1000,25 @@ Yet, the market economy requires people to earn money to meet their needs. So, t
 
 Somehow we lost our way…
 
-Money is here to serve humanity, humanity is not here to serve money!
+> Money is here to serve humanity, humanity is not here to serve money!
 
-So, let’s forge a different route: why don’t we change our economies to better support thriving human relationships (support the authentic desire to give AND to be able to meet our needs) opposed to changing humans to better fit the market economy?
+So, let’s forge a different route - why don’t we change our economies to better support thriving human relationships (support the authentic desire to give AND to be able to meet our needs) opposed to changing humans to better fit the market economy?
 
-Why don’t we get our financial systems to change, so that they better fit how we want to relate to each-other?
+> Why don’t we get our financial systems to change, so that they better fit how we want to relate to each-other?
 
 ## The call for Gratitude!
 
 Gratitude came about as a challenge to redesign how we can relate and coordinate with each other to distribute value throughout our economy.
 
-Imagine an economy where it’s common for people to lead thriving lives by simply giving gifts to those who most need it (opposed to just those that can afford it), never needing to ask for payment (to take) in return…
+> Imagine an economy where it’s common for people to lead thriving lives by simply giving gifts to those who most need it (opposed to just those that can afford it), never needing to ask for payment (to take) in return…
 
 How can we create economies where all human needs can be met, not just the needs of those who can afford it?
 
-When we give deep gratitude to another being, when we give long hugs of appreciation, we’re both filled with joy. We don’t have to remove part of our joy to give joy to another.
+> When we give deep gratitude to another being, when we give long hugs of appreciation, we’re both filled with joy. We don’t have to remove part of our joy to give joy to another.
 
 Giving appreciation and receiving a gift is not a zero-sum affair (like money and markets).
 
-Knowing this, how can we create economies that follow the principles of gratitude and gifting?
+> Knowing this, how can we create economies that follow the principles of gratitude and gifting?
 
 Money and markets have transformed ancient gift economies into zero-sum games. Where in order for me to pay you, I have to take from myself. It also concentrates humanity’s gifts towards a minority of “wealthy” people.
 
@@ -1019,7 +1034,9 @@ So, a gift economy becomes another tool in our economic toolkit optimally design
 
 ## Scaling REGENERATIVE coordination…
 
-SEEDS exists to provide tools that help us scale our coordination, in the most generative, regenerative and joyful ways - to distribute value towards achieving our *shared aims.
+> SEEDS exists to provide tools that help us scale our coordination, in the most generative, regenerative and joyful ways - to distribute value towards achieving our *shared aims.
+
+_*Over the course of 24 months SEEDS established a constitution for aligning on what our shared aims are, providing a template for regions and local communities to evolve from._
 
 ## 3 tools for regeneratively scaling coordination
 
@@ -1048,7 +1065,7 @@ Contribution Scores are most suited for trackable and quantitative metrics (such
   {
     slug: "rainbow-seeds",
     title: "Rainbow Seeds V1.0: Combining the Best of Local and Global Currencies for a Regenerative Economy",
-    excerpt: "The technical and philosophical framework behind SEEDS' multi-token economic system.",
+    excerpt: "What if we could harness and cultivate all the benefits of a local currency (Rainbow Seeds) and combine them with all the benefits of a global currency (Seeds)?",
     date: "2021-11-02",
     category: "regenerative-economics",
     source: "medium",
@@ -1066,11 +1083,11 @@ To start, lets set the stage by quickly touching on the best parts of local and 
 
 ### Keeps value local
 
-Local communities prefer local currencies because they keep value local!
+Local communities prefer local currencies **because they keep value local!**
 
 ### Builds community
 
-They build connection, support, and trust between people in the local community, enhancing community spirit: very valuable where community has been breaking down.
+They build connection, support, and trust between people in the local community, enhancing community spirit - very valuable where community has been breaking down.
 
 ### Promotes resilience
 
@@ -1082,15 +1099,21 @@ They encourage us to think more about our purchases and who the currency is bene
 
 ### Promotes creativity
 
-They promote creativity and resourcefulness in the local community, utilising and developing our untapped skills, enthusiasm, and potential: even when austerity is called for in national and global economies.
+They promote creativity and resourcefulness in the local community, utilising and developing our untapped skills, enthusiasm, and potential - even when austerity is called for in national and global economies.
 
 ### Localised risks and rewards
 
+Communities creating their own currency carry all the risks and capture all the rewards by themselves.
+
 ### More flexibility for radical experimentation
 
-Community currencies provides space and flexibility for more radical experimentation in currency design to meet a cultural needs.
+Communities creating their own currency have much more freedom and flexibility to design their currency in radically new ways without needing to build consensus or agreement amongst other communities.
+
+> Community currencies provides space and flexibility for more radical experimentation in currency design to meet a cultural needs.
 
 ## The best parts of a global currency
+
+### Shared overhead
 
 Creating new currencies requires enormous effort to build tools, spread awareness, create educational material, build liquidity/adoption, establish trust, etc. SEEDS has required the concerted effort of hundreds of people over 4+ years to get to where it is in 2021. Any new currency will take similar time and dedication to be effective and this effort is one of the primary reasons why local currencies are scarce or fail.
 
@@ -1114,19 +1137,19 @@ When someone wants to spend their value outside their local community they’ll 
 
 While local currencies are effective at isolating communities from the exploitation of global currencies (a potent step in the right direction), they aren’t able to reverse inequalities as they further isolate “poor communities” with “poor currencies” from “rich communities” with “rich currencies”.
 
-Global currencies could reverse inequality through redistributing global surpluses more equitably in a way that is both beneficial to the “rich” and “poor” communities that comprise the global currency.
+> Global currencies could reverse inequality through redistributing global surpluses more equitably in a way that is both beneficial to the “rich” and “poor” communities that comprise the global currency.
 
 ### Required to address global challenges and coordinate across communities
 
 A local currency is inept at solving global challenges like the great Pacific garbage patch, healing ocean dead zones, and regenerating whole ecosystems that aren’t “owned” by a particular community, or other global challenges that don’t fall under the domain of a specific “local community”.
 
-Global challenges require global coordination that can be mediated, amplified, and organized with global currencies.
+> Global challenges require global coordination that can be mediated, amplified, and organized with global currencies.
 
 ## Rainbow Seeds: A rainbow bridge uniting the best of both designs
 
-What if we could harness and cultivate all the benefits of a local currency (Rainbow Seeds) and combine them with all the benefits of a global currency (Seeds)?
+> What if we could harness and cultivate all the benefits of a local currency (Rainbow Seeds) and combine them with all the benefits of a global currency (Seeds)?
 
-Enter, Rainbow Seeds!
+### Enter, Rainbow Seeds!
 
 Rainbow Seeds are their own unique tokens/currencies that are backed 1 to 1 by Seeds.
 
@@ -1140,9 +1163,9 @@ This:
 
 One of the primary benefits of a local currency is that it doesn’t cost you anything to create it. This need and benefit can be met with each community requesting an “Alliance Share” (a distribution of dSeeds) from the Citizens of SEEDS to back their community currency with.
 
-Of course, whether this proposal passes or not depends on what the Citizens want to support and will likely need to have a net-positive impact for people and planet to work.
+_Of course, whether this proposal passes or not depends on what the Citizens want to support and will likely need to have a net-positive impact for people and planet to work._
 
-Rainbow Seeds are backed 1 to 1 by Seeds and redeemable in Seeds when dSeeds are released (after Go-Live).
+**Rainbow Seeds are backed 1 to 1 by Seeds and redeemable in Seeds when dSeeds are released (after Go-Live).**
 
 In this way communities who’ve earned or been awarded an alliances share can access immediate liquidity for their tokens (be able to start using them), without creating the potential for the community to sell those Seeds themselves (such as taking them to exchanges to sell for other tokens).
 
@@ -1150,28 +1173,28 @@ In this way communities who’ve earned or been awarded an alliances share can a
 
 If someone has earned or been awarded 100k dSeeds they would be able to “send” these dSeeds to somebody else by first creating their own “Rainbow Seed” (which can be called anything) and then sending those tokens to another account. The owner of the Rainbow Seed tokens would then have a claim (1 to 1) for your dSeeds and will be able to claim them after go-live when your dSeeds are converted into Seeds.
 
-The beauty here is that “Rainbow Seeds” combines the best features of local currencies (currencies that are unique to a community) and global currencies (Seeds).
+**The beauty here is that “Rainbow Seeds” combines the best features of local currencies (currencies that are unique to a community) and global currencies (Seeds).**
 
 ## Backed by Seeds
 
-All Rainbow Seeds are backed by Seeds!
+**All Rainbow Seeds are backed by Seeds!**
 
-That means all the Rainbow Seeds’ token holders and users benefit when Seeds increase in value. Because, this increases the value that backs each unique token. So, your Rainbow Seeds may start off backed by $0.10 in value (if Seeds are worth $0.10): but if Seeds increase to $1 then your backing increases to $1 (thus increasing the value that backs every Rainbow Seed in every community that uses them).
+That means all the Rainbow Seeds’ token holders and users benefit when Seeds increase in value. Because, this increases the value that backs each unique token. So, your Rainbow Seeds may start off backed by $0.10 in value (if Seeds are worth $0.10) - but if Seeds increase to $1 then your backing increases to $1 (thus increasing the value that backs every Rainbow Seed in every community that uses them).
 
 Tying our success together creates incentives to collaborate and increase the overall well being and value of Seeds as a whole global community.
 
-This means that all local communities have an incentive (and are rewarded) when another local community grows adoption and use of their own local currency: this provides that incentive:`
+This means that all local communities have an incentive (and are rewarded) when another local community grows adoption and use of their own local currency - this provides that incentive:`
   },
   {
     slug: "join-hypha-going-long-on-civilization",
     title: "Join Hypha: Going Long on Civilization",
     subtitle: "Hypha’s Going Long on Civilization",
-    excerpt: "An invitation to join Hypha DAO and invest in the long-term future of human civilization.",
+    excerpt: "Wouldn’t it make sense if our economic systems behaved more like healthy ecosystems?",
     date: "2021-10-21",
     category: "regenerative-economics",
     source: "medium",
     sourceUrl: "https://medium.com/hyphadao/and-others-join-hypha-going-long-on-civilization-3a3af27e220",
-    cut: true,
+    cut: "members",
     image: "/images/covers/gdGzKcqoQSnYsHDQ-960.webp",
     imageAlt: "A forest above ground and, below it, roots joined by a glowing web of mycelium",
     content: `Hypha’s building tools and conducting practical experiments in Web3 that are helping us coordinate and scale our efforts to solve systemic challenges like climate breakdown, political instability, depression, and poverty.
@@ -1191,7 +1214,7 @@ Ask almost anyone if they would like these crises to be solved and you’d get a
   {
     slug: "worldview-shifted-chestnut-trees",
     title: "My Entire Worldview Just Shifted: Nature's Food Production vs Ours",
-    excerpt: "Comparing human-designed food production vs nature's systems. A single tree species in half the US produced 9-12x more food than ALL US agriculture combined.",
+    excerpt: "A single tree species in only half the US and taking up no farmland, provided 9-12 TIMES MORE than ALL the food the US currently produces.",
     date: "2023-06-03",
     category: "health",
     source: "linkedin",
@@ -1257,7 +1280,7 @@ I'm currently under the opinion that any other way won't actually work and is a 
   {
     slug: "biological-capabilities",
     title: "Our Biological Capabilities Beyond What We're Told",
-    excerpt: "Thinking out loud about how our biological capabilities extend far beyond what mainstream narratives suggest.",
+    excerpt: "What biological capacities have we traded for their technological counterparts?",
     date: "2023-11-22",
     category: "health",
     source: "linkedin",
@@ -1323,7 +1346,7 @@ What worlds does AI hinder us in creating (what do we give up)?
   {
     slug: "crowdpooling-money",
     title: "Do We Really Need Money to Co-Create Our Dreams?",
-    excerpt: "Exploring crowdpooling as an alternative to traditional funding models for community projects.",
+    excerpt: "There's a universe of potential that we unlock when we stop seeking the permission of money to create reality together!",
     date: "2023-11-26",
     category: "regenerative-economics",
     source: "linkedin",
@@ -1362,7 +1385,7 @@ What if we've advanced beyond the benefits that banks, investors, and money purp
 
 Here's an attempt at mapping a way towards creating an alternative story.
 
-I'm currently calling it "Crowdpooling": and contrasted with "Crowdfunding" that's just focused on pooling money: Crowdpooling includes money and expands to include all the things we **actually need**.
+I'm currently calling it "Crowdpooling" - and contrasted with "Crowdfunding" that's just focused on pooling money - Crowdpooling includes money and expands to include all the things we **actually need**.
 
 It's about pooling together all the 8+ forms of capital (resources, time/roles, land, equipment, knowledge, etc) that our projects actually need into a shared organization for coordinating together.
 
@@ -1372,7 +1395,7 @@ We can instead ask our communities to pool together all the things we **actually
 
 We can pool together all our available time, tools, land, vehicles, etc, etc, AND money that our community has, and see if we already have everything we need to create our shared projects and realities together.
 
-Maybe we find we only needed $1m and not the $10m we originally thought: as we already had everything else we needed!
+Maybe we find we only needed $1m and not the $10m we originally thought - as we already had everything else we needed!
 
 There's a universe of potential that we unlock when we stop seeking the permission of money to create reality together!
 
@@ -1381,7 +1404,7 @@ That's what "Crowdpooling" is all about.`
   {
     slug: "capitalism-shelter",
     title: "How Does Capitalism Help Us Build Shelter?",
-    excerpt: "Questioning how our economic system serves (or fails) our most basic need for shelter.",
+    excerpt: "Actually we have many, many times more empty homes than homeless... what's going on here...",
     date: "2023-12-10",
     category: "regenerative-economics",
     source: "linkedin",
@@ -1408,7 +1431,7 @@ But wait, there's more!
 
 So, ~1 million empty vacation homes at any given time to add to the 15-18 million full-time vacant homes.
 
-We're told we have a "supply crisis" and that we must keep chopping down our forests, tearing apart ecosystems in search of materials to build homes as fast as we can: you know to meet the demand for homes.
+We're told we have a "supply crisis" and that we must keep chopping down our forests, tearing apart ecosystems in search of materials to build homes as fast as we can - you know to meet the demand for homes.
 
 "The US housing market is short 6.5 million homes": CNN 2023
 
@@ -1425,7 +1448,7 @@ Any examples that inspire you or ideas for how we could better house ourselves?`
   {
     slug: "parenthood-modern-society",
     title: "Can We Talk About Parenthood in Today's Society?",
-    excerpt: "A raw reflection on the challenges and beauty of raising children in a system not designed for families.",
+    excerpt: "Where is the time for new parents to do the work required to become healthy parents?",
     date: "2024-06-30",
     category: "philosophy",
     source: "linkedin",
@@ -1442,9 +1465,9 @@ I can't speak for other parents.
 
 But my experience from the last 2.5 years of fatherhood and 9 months with a pregnant woman. It's a LOT of work.
 
-Personally (and I suspect this is true for all of us) I have a lot of work to do on myself to be a healthy father: programming that I need to consciously identify and rewire so that I don't unconsciously pass on *all* my traumas to my son.
+Personally (and I suspect this is true for all of us) I have a lot of work to do on myself to be a healthy father - programming that I need to consciously identify and rewire so that I don't unconsciously pass on *all* my traumas to my son.
 
-For example; For the first few months after he was born my son would go into "random fits". After a lot of conscious observation my wife and I began to understand the various reasons for them. One being whenever I let myself think of a "poisonous idea": for example, I was thinking about some work drama and I was examining it from every angle and each time I'd start thinking about the problem: he'd start crying.
+For example; For the first few months after he was born my son would go into "random fits". After a lot of conscious observation my wife and I began to understand the various reasons for them. One being whenever I let myself think of a "poisonous idea" - for example, I was thinking about some work drama and I was examining it from every angle and each time I'd start thinking about the problem - he'd start crying.
 
 My current understanding is that he can feel my pain, and when I was poisoning myself with toxic thoughts he'd feel the pain and cry.
 
@@ -1485,7 +1508,7 @@ Or some other way... As I believe it's imperative to design a sustainable cultur
   {
     slug: "schmachtenberger-betterment",
     title: "Daniel Schmachtenberger: A Vision for Betterment",
-    excerpt: "Reflections on Daniel Schmachtenberger's work and its relevance to the regenerative movement.",
+    excerpt: "By responding to the needs of children we're naturally driven to create a more harmonious, peaceful, abundant, playful, and fun reality.",
     date: "2024-07-17",
     category: "philosophy",
     source: "linkedin",
@@ -1504,7 +1527,7 @@ I remembered a few years ago before my son was born.
 
 He started showing up in my dreams in the form of a typical 1950s CEO and I was the pin-up skirt secretary...
 
-I had a series of dreams like this... my ultimate understanding of them now is he was telling me that I didn't know how to be part of creating "the more beautiful world my heart knows is possible": to quote Friends of Charles Eisenstein.
+I had a series of dreams like this... my ultimate understanding of them now is he was telling me that I didn't know how to be part of creating "the more beautiful world my heart knows is possible" - to quote Friends of Charles Eisenstein.
 
 All my efforts weren't succeeding in the way my heart felt was right... I didn't know what to do.
 
@@ -1524,7 +1547,7 @@ What if we oriented our focus towards building ideal situations for the biologic
 
 One aspect I'm positive the More Beautiful World contains is the ability for new parents to FULLY focus on the task of parenthood, for at least the first 5 years of any new human we ensure that there's at least 2 full-time humans loving that new Being and having the time themselves to do the work to become parents.
 
-Giving the next generation the welcome into this world they're going to need if they're going to succeed in fixing any of our messes: instead of just being really good at making bigger messes (like we all seem to be addicted to).
+Giving the next generation the welcome into this world they're going to need if they're going to succeed in fixing any of our messes - instead of just being really good at making bigger messes (like we all seem to be addicted to).
 
 What do you think?
 
@@ -1533,7 +1556,7 @@ Should we re-orient society around the needs of children?`
   {
     slug: "olympics-cooperation",
     title: "The Olympics: A Mirror for Human Cooperation",
-    excerpt: "What the Olympics reveal about our capacity for cooperation and collective achievement.",
+    excerpt: "What might an evolution of the Olympics look like for a culture focused on love, peace, compassion, and collective well-being?",
     date: "2024-07-28",
     category: "philosophy",
     source: "linkedin",
@@ -1542,7 +1565,7 @@ Should we re-orient society around the needs of children?`
     imageAlt: "Athletes planting a tree and sharing a meal beneath five rings made of flowers",
     content: `Remember the #Olympics were designed by and for war-based civilizations. To prepare a population to be:
 
-1. Physically prepared (literally all the original sports were based on warfare: from sprinting & rowing to spear throwing & archery) for war...
+1. Physically prepared (literally all the original sports were based on warfare - from sprinting & rowing to spear throwing & archery) for war...
 2. Mentally prepared ("my country is better than your country") for war...
 3. Emotionally prepared ("I hate that other country for beating us in ABC sport") for war...
 
@@ -1563,16 +1586,16 @@ What "ReGen Olympic" events would you like to see and/or participate in?`
   {
     slug: "businesses-myth-individuality",
     title: "All Our Businesses Will Continue to Fail: The Myth of Individuality",
-    excerpt: "Why the myth of rugged individualism is destroying our businesses and our communities.",
+    excerpt: "We are as connected to each other as the cells in our body.",
     date: "2024-08-25",
     category: "regenerative-economics",
     source: "linkedin",
     sourceUrl: "https://www.linkedin.com/posts/rieki-cordon777_all-our-businesses-will-continue-to-fail-activity-7233480894911508480-X8BK",
     image: "/images/covers/ZwenuiulUZRUCcvr-960.webp",
     imageAlt: "One man bent under a ruined house, while a crowd lifts a bright one together",
-    content: `All our businesses will continue to fail: in all the ways that matter: if we continue to design our efforts around a false myth.
+    content: `All our businesses will continue to fail - in all the ways that matter - if we continue to design our efforts around a false myth.
 
-Capitalism: and its living ancestors: nationalism and colonialism share this myth.
+Capitalism - and its living ancestors - nationalism and colonialism share this myth.
 
 A myth that's in direct opposition to views held by many and ancient wisdom traditions.
 
@@ -1610,17 +1633,17 @@ Ruiz speaks from Vedic and Toltec perspectives though this analogy is common amo
 
 We are as connected to each other as the cells in our body.
 
-If we got heart cancer. Then from our perspective: It would be ridiculous for the cells of our liver to be like "oh goodness, thankfully it's only the heart cells that are dying, we're fine". Because we know that our Liver can't live without our Heart.
+If we got heart cancer. Then from our perspective - It would be ridiculous for the cells of our liver to be like "oh goodness, thankfully it's only the heart cells that are dying, we're fine". Because we know that our Liver can't live without our Heart.
 
 It would be even more ridiculous for the Liver to wage war on the Heart.
 
-Yet, just as the cells may be unaware of this, our dominant culture seems to be unaware: as we routinely destroy vital organs of Earth.
+Yet, just as the cells may be unaware of this, our dominant culture seems to be unaware - as we routinely destroy vital organs of Earth.
 
 It's likely no coincidence that the more cancerous humans behave as a species the more cancers we find within each of us.
 
 ---
 
-I say our businesses will fail if we continue to play the game prescribed by Capitalism and Colonialism: where "success" means becoming more cancerous cells (better at exploiting others and hoarding resources).
+I say our businesses will fail if we continue to play the game prescribed by Capitalism and Colonialism - where "success" means becoming more cancerous cells (better at exploiting others and hoarding resources).
 
 We need to radically redesign mainstream business to view life as it is. Interconnected.
 
@@ -1633,7 +1656,7 @@ To realize:
   {
     slug: "kins-domain-life-trajectory",
     title: "My Life Trajectory Changed When I Discovered Kin's Domains",
-    excerpt: "How discovering the concept of Kin's Domains transformed my entire life path and vision.",
+    excerpt: "A \"Kins Domain\" is a 2-4 acre \"Space of Love\" designed by a couple falling in love.",
     date: "2023-12-14",
     category: "village-design",
     source: "linkedin",
@@ -1648,7 +1671,7 @@ This concept was shared by an indigenous woman named Anastasia who lives deep in
 
 A Bear, Wolf, etc help nanny & raise her children, offer protection, warmth, friendship, help gardening, and so much more.
 
-She trained squirrels to gather mushrooms and shell nuts for them: so that her children need only click their tongues a certain way & squirrels would rush to bring them food (just as we love to train horses, dogs, etc today) eager to receive a pat of approval.
+She trained squirrels to gather mushrooms and shell nuts for them - so that her children need only click their tongues a certain way & squirrels would rush to bring them food (just as we love to train horses, dogs, etc today) eager to receive a pat of approval.
 
 In her culture they're taught to seek understanding of the roles of all living beings (plants, animals, etc) and to create "Spaces of Love" designed to optimize life, for all of life, in co-creation with all of life.
 
@@ -1668,13 +1691,13 @@ When a new couple decides they're going to get married their first task while fa
 
 Then to go about designing extremely detailed plans for their future home.
 
-From our PoV this rite also doubles as their 'highschool graduation' where growing up they'd be studying and learning all the things it takes to co-create a successful design: knowing they'll be put to use/test on their wedding day. Including:
+From our PoV this rite also doubles as their 'highschool graduation' where growing up they'd be studying and learning all the things it takes to co-create a successful design - knowing they'll be put to use/test on their wedding day. Including:
 - What plants go where and why in order to produce food and beauty with minimal effort (we call this Permaculture today) 350 edible plants minimum.
 - Water, air, sunlight, etc patterns & flow.
 - Homes/roles for other animals.
 - SO much more
 
-This process happens in deep relationship with the land and could take up to 1-2 years to complete: every design is unique to the couple & land. They put an incredible amount of thought and passion into their design.
+This process happens in deep relationship with the land and could take up to 1-2 years to complete - every design is unique to the couple & land. They put an incredible amount of thought and passion into their design.
 
 Once their design is complete they go to each of the couples villages or "Kins Settlements" and visit each domain to invite their community to their special day. This is a simple ritual where they comment on something they love at each place (something that's part of their design).
 

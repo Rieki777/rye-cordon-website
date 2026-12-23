@@ -2,7 +2,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
 import { blogPosts } from "../client/src/data/blogPosts";
-import { blockHeading, headingLevels, inline, opensAlike, plain, postBlocks, readPiece, repeatsTitle, saysMore, type Inline } from "../client/src/lib/blogHeadings";
+import { blockHeading, headingLevels, inline, opensAlike, plain, postBlocks, readPiece, repeatsTitle, saysMore, typeset, type Inline } from "../client/src/lib/blogHeadings";
 
 const read = blogPosts.map((post) => ({ post, pieces: readPiece(post.content, post.title) }));
 
@@ -76,6 +76,23 @@ describe("the words inside a post", () => {
     }
   });
 
+  it("typed quote marks are set the way a printer sets them, in pairs, in every piece and title, and no address changes", () => {
+    expect(typeset(`"So it is," he said, 'don't' and '14.`)).toBe("\u201cSo it is,\u201d he said, \u2018don\u2019t\u2019 and \u201914.");
+    expect(typeset(`(think, 'ratio'nal decisions) our Minds' chatter **"loud"**`)).toBe("(think, \u2018ratio\u2019nal decisions) our Minds\u2019 chatter **\u201cloud\u201d**");
+    // a hyphen that stands for a pause stays with the word before it
+    expect(typeset("to fail - in all the ways")).toBe("to fail\u00a0- in all the ways");
+    const addresses = (s: string) => s.match(/\]\([^)]*\)/g) ?? [];
+    for (const { post, pieces } of read) {
+      const said = pieces.flatMap((p) => (p.kind === "heading" || p.kind === "para" ? [p.text] : p.kind === "quote" ? p.paras : p.kind === "list" ? p.items : p.kind === "table" ? p.rows.flat() : []));
+      for (const s of [post.title, post.excerpt, post.subtitle ?? "", ...said]) {
+        const c = typeset(s);
+        expect((c.match(/\u201c/g) ?? []).length, `${post.slug}: ${s.slice(0, 60)}`).toBe((c.match(/\u201d/g) ?? []).length);
+        expect(c, post.slug).not.toMatch(/["']|[\p{L}\p{N}]\u201c|(?:^|\s)\u201d/u);
+        expect(addresses(c)).toEqual(addresses(s));
+      }
+    }
+  });
+
   it("the links that work still work", () => {
     const links = (parts: Inline[]): string[] => parts.flatMap((p) => (p.kind === "link" ? [p.href] : "children" in p ? links(p.children) : []));
     const gov = read.find((r) => r.post.slug === "governance-without-hierarchy")!;
@@ -89,6 +106,18 @@ describe("the pieces of a post", () => {
     expect(readPiece('Before it.\n\n"One.\n\nTwo.": Someone\n\nAfter it.', "T")).toMatchObject([{ kind: "para" }, { kind: "quote", paras: ["One.", "Two."], by: "Someone" }, { kind: "para" }]);
     // a paragraph that only begins with a quoted word is a paragraph
     expect(readPiece('"Yes" is what I said, and then we went on to talk about the land until the sun went down.', "T")).toMatchObject([{ kind: "para" }]);
+  });
+  it("a \"> \" quotation knows who said it, and a line of ours is never taken for his", () => {
+    expect(readPiece("Before.\n\n> Rich soil is alive. -Kathy Merrifield\n\n> No name here - only a pause.", "T")).toMatchObject([
+      { kind: "para" },
+      { kind: "quote", paras: ["Rich soil is alive."], by: "Kathy Merrifield" },
+      { kind: "quote", paras: ["No name here - only a pause."], by: undefined },
+    ]);
+    expect(readPiece("His first words.\n\n_[our note] A chart stood [here](https://a.earth)._\n\n_His own slanted words._", "T")).toMatchObject([
+      { kind: "para", opens: "line" },
+      { kind: "para", opens: "note", text: "A chart stood [here](https://a.earth)." },
+      { kind: "para", text: "_His own slanted words._" },
+    ]);
   });
   it("numbered and dash lines become lists, with the line before them left as a paragraph", () => {
     expect(readPiece("To realize:\n- one\n- two\n\n3. three\n4. four", "T")).toMatchObject([
@@ -105,12 +134,21 @@ describe("the pieces of a post", () => {
     expect(repeatsTitle("The greatest gift I could ever give...", "The Greatest Gift I Could Ever Give: A Gift")).toBe(false);
     for (const { post, pieces } of read) for (const p of pieces) if (p.kind === "heading") expect(repeatsTitle(p.text, post.title), `${post.slug}: ${p.text}`).toBe(false);
   });
-  it("the header doesn't repeat itself: a subtitle has to add a word, and a lead the text opens with is left out", () => {
-    const post = (slug: string) => blogPosts.find((p) => p.slug === slug)!;
+  it("the header doesn't repeat itself: a subtitle is mostly new words, and a lead the text says at once is left out", () => {
     const shown = blogPosts.filter((p) => p.subtitle && saysMore(p.subtitle, p.title)).map((p) => p.slug);
-    expect(shown.sort()).toEqual(["bitcoin-revolution", "food-rediscoveries", "onc-new-coin", "overpopulation-myth"]);
-    expect(post("join-hypha-going-long-on-civilization").subtitle).toBeTruthy();
-    expect(blogPosts.filter((p) => opensAlike(p.excerpt, p.content)).map((p) => p.slug)).toEqual(["biological-capabilities"]);
+    expect(shown).toEqual(["food-rediscoveries", "onc-new-coin"]);
+    // five carried a first title of their own; the other three say ours again
+    expect(blogPosts.filter((p) => p.subtitle)).toHaveLength(5);
+    const bareHeaded = blogPosts.filter((p) => !shown.includes(p.slug) && opensAlike(p.excerpt, p.content)).map((p) => p.slug);
+    expect(bareHeaded.sort()).toEqual([
+      "biological-capabilities",
+      "bitcoin-revolution",
+      "financing-regenerative-renaissance",
+      "greatest-gift",
+      "join-hypha-going-long-on-civilization",
+      "kins-domain-life-trajectory",
+      "overpopulation-myth",
+    ]);
   });
   it("a note about our copy isn't the piece's opening: the drop cap goes to his first words", () => {
     const noted = blogPosts.filter((p) => p.note);

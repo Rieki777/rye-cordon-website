@@ -11,6 +11,7 @@ import { Clearing, Eyebrow, JournalCard, JournalHead, JournalPage } from "@/comp
 import LetterForm from "@/components/LetterForm";
 import { newestFirst, topics, type BlogIndexEntry, type Topic } from "@/data/blogIndex";
 import { cover, thumbClass } from "@/data/covers";
+import { typeset } from "@/lib/blogHeadings";
 import "@/styles/writings.css";
 
 const LINKEDIN = "https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/";
@@ -48,8 +49,8 @@ function Row({ piece }: { piece: BlogIndexEntry }) {
           </div>
         )}
         <div className="wt-row-words">
-          <h3 className="wt-row-title">{piece.title}</h3>
-          <p className="wt-row-lead">{piece.excerpt}</p>
+          <h3 className="wt-row-title">{typeset(piece.title)}</h3>
+          <p className="wt-row-lead">{typeset(piece.excerpt)}</p>
           <p className="wt-meta">
             <span>{month(piece.date)}</span>
             <span>{piece.minutes} min</span>
@@ -102,10 +103,10 @@ export default function Blog() {
           <Eyebrow>The newest</Eyebrow>
           <h2 id="wt-newest" className="mpe-display wt-lead-title">
             <Link href={`/blog/${newest.slug}`} className="wt-cover-link">
-              {newest.title}
+              {typeset(newest.title)}
             </Link>
           </h2>
-          <p className="mpe-serif-italic wt-lead-line">{newest.excerpt}</p>
+          <p className="mpe-serif-italic wt-lead-line">{typeset(newest.excerpt)}</p>
           <p className="wt-lead-go" aria-hidden="true">
             Read it, {newest.minutes} min
             <ArrowRight className="w-4 h-4" />

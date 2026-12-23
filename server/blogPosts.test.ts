@@ -108,6 +108,36 @@ describe("the archive is his words, without the leftovers of the import", () => 
     }
   });
 
+  it("the others carry the day their originals print (Steemit and Medium, read in December 2026)", () => {
+    const printed: Record<string, string> = {
+      "food-rediscoveries": "2017-06-29",
+      "lead-with-heart": "2017-06-29",
+      // the first edition; the one it links to is from June 2018
+      "neighbourgood-blueprint": "2017-07-14",
+      "onc-new-coin": "2017-08-20",
+      "greatest-gift": "2017-08-27",
+      "overpopulation-myth": "2017-09-08",
+      "pledge-global-regeneration": "2020-02-23",
+      "bitcoin-revolution": "2020-04-08",
+      "financing-regenerative-renaissance": "2021-02-24",
+      "decentralizing-economies-gratitude": "2021-06-01",
+      "join-hypha-going-long-on-civilization": "2021-10-21",
+      "rainbow-seeds": "2021-11-02",
+    };
+    const elsewhere = blogPosts.filter((p) => p.source === "steemit" || p.source === "medium");
+    expect(Object.fromEntries(elsewhere.map((p) => [p.slug, p.date]))).toEqual(printed);
+  });
+
+  it("a lead is a line of his own from the piece, all but four", () => {
+    const flat = (s: string) => s.replace(/[*_>\\]/g, "").replace(/\s+/g, " ").toLowerCase();
+    const others = blogPosts.filter((p) => !flat(p.content).includes(flat(p.excerpt).replace(/\.$/, ""))).map((p) => p.slug);
+    expect(others).toEqual(["governance-without-hierarchy", "designing-crypto-regenerative-lens", "neighbourgood-blueprint", "onc-new-coin"]);
+  });
+
+  it("a piece its original credits to someone else says who", () => {
+    expect(blogPosts.filter((p) => p.by).map((p) => [p.slug, p.by])).toEqual([["pledge-global-regeneration", "Franz Josef Allmayer"]]);
+  });
+
   it("a cover says what it shows, and never only the title again", () => {
     for (const post of blogPosts) {
       expect(post.imageAlt, post.slug).toBeTruthy();

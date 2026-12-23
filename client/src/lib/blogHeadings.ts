@@ -89,10 +89,25 @@ export function inline(text: string): Inline[] {
 export const plain = (parts: Inline[]): string =>
   parts.map((p) => (p.kind === "text" ? p.text : p.kind === "br" ? " " : plain(p.children))).join("");
 
+/**
+ * Typed marks the way a printer sets them: “so” and ‘so’, don’t and ’14, and a hyphen that stands
+ * for a pause never starts a line. For the page only: the data keeps the marks he typed, and
+ * some pieces already have the printer's.
+ */
+export const typeset = (s: string): string =>
+  s
+    .replace(/ - /g, "\u00a0- ")
+    .replace(/'(?=\d\d(?!\d))/g, "\u2019")
+    .replace(/(^|[\s([{\u201c"/*_-])'(?=[\p{L}\p{N}[(*_.\u2026])/gu, "$1\u2018")
+    .replace(/'/g, "\u2019")
+    .replace(/(^|[\s([{\u2018/*_-])"(?=[\p{L}\p{N}[($#~*_.\u2026\u2018])/gu, "$1\u201c")
+    .replace(/"/g, "\u201d");
+
 /* ---------- a whole piece ---------- */
 
 export type Piece =
   | { kind: "heading"; level: 2 | 3; look: HeadingLook; id: string; text: string }
+  /** "note" is a line of ours about this copy, never his own words */
   | { kind: "para"; text: string; opens?: "cap" | "line" | "note" }
   | { kind: "quote"; paras: string[]; by?: string }
   | { kind: "list"; ordered: boolean; start: number; items: string[] }
@@ -110,17 +125,24 @@ export function repeatsTitle(line: string, title: string) {
   return t === l || t.startsWith(`${l} `);
 }
 
-/** does a second line under the title say anything the title doesn't? (words of one letter don't count) */
+/** is a second line under the title mostly new, or is it the title over again? (words of one letter don't count) */
 export function saysMore(line: string, title: string) {
   const said = new Set(bare(title).split(" "));
-  return bare(line).split(" ").some((w) => w.length > 1 && !said.has(w));
+  const words = bare(line).split(" ").filter((w) => w.length > 1);
+  return words.filter((w) => !said.has(w)).length > words.length / 2;
 }
 
-/** a lead that opens with the text's own first words would have the reader start twice */
+/** a lead the text opens with, or says in its first lines, would have the reader start twice */
 export function opensAlike(lead: string, content: string, words = 5) {
   const start = (s: string) => bare(s).split(" ").slice(0, words).join(" ");
-  return start(lead) === start(content.slice(0, 200));
+  return start(lead) === start(content.slice(0, 200)) || bare(content.slice(0, 600)).includes(bare(lead));
 }
+
+/** a line of ours inside a piece, where our copy lost something: "_[our note] The chart that stood here_" */
+const OURS = /^_\[our note\]\s+([\s\S]+)_$/;
+
+/** who said a "> " quotation, when its last line ends with "-Somebody" */
+const SAID_BY = /\s-\s?(\p{Lu}[\p{L}.' ]{2,50})$/u;
 
 const isTable = (b: string) => b.includes("\n") && b.split("\n").every((l) => l.includes("|") || l.includes("\t") || !l.trim());
 const marks = (s: string) => (s.match(/"/g) ?? []).length;
@@ -185,7 +207,11 @@ export function readPiece(content: string, title: string, noted = false): Piece[
     else if (quote) {
       out.push({ kind: "quote", paras: quote.paras, by: quote.by });
       i += quote.used - 1;
-    } else if (b.startsWith(">")) out.push({ kind: "quote", paras: [b.replace(/^>\s?/gm, "")] });
+    } else if (b.startsWith(">")) {
+      const said = b.replace(/^>\s?/gm, "");
+      const by = said.match(SAID_BY);
+      out.push({ kind: "quote", paras: [by ? said.slice(0, by.index) : said], by: by?.[1] });
+    } else if (OURS.test(b)) out.push({ kind: "para", text: b.match(OURS)![1], opens: "note" });
     else if (isTable(b)) out.push({ kind: "table", rows: b.split("\n").filter((r) => r.trim()).map((r) => r.split(/[|\t]/).map((c) => c.trim())) });
     else out.push(...linesAndLists(b));
   }

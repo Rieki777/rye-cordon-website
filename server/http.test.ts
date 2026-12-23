@@ -252,6 +252,19 @@ describe("the page without JavaScript", () => {
     expect(served(`/blog/${blogPosts[0].slug}`)).toContain('<meta property="og:type" content="article"');
   });
 
+  it("credits a piece someone else wrote to them, everywhere a reader or a search engine looks", () => {
+    const theirs = blogPosts.filter((b) => b.by);
+    expect(theirs.map((b) => b.slug)).toContain("pledge-global-regeneration");
+    for (const b of theirs) {
+      const html = served(`/blog/${b.slug}`);
+      expect(html).toContain(`<p>By ${b.by}, <time`);
+      expect(html).toContain(`"author":{"@type":"Person","name":"${b.by}"}`);
+      expect(html).not.toContain('property="article:author"');
+      expect(html).not.toContain("By Rye (Rieki) Cordon");
+    }
+    expect(served(`/blog/${blogPosts.find((b) => !b.by)!.slug}`)).toContain('property="article:author"');
+  });
+
   it("keeps a dollar sign in a title a dollar sign", () => {
     expect(injectMeta(template, { title: "US$21,000 $& $1", description: "$'", canonical: "https://multiplayer.earth/x" })).toContain("<title>US$21,000 $&amp; $1</title>");
   });

@@ -54,7 +54,7 @@ export const CHAPTERS: Chapter[] = [
     era: "The search",
     title: "The Awakening",
     paragraphs: [
-      "I came home from the Marine Corps in 2014 and went looking for people organized around love. I found them in Guatemala, in Bali and in more than thirty other places and intentional communities, and I studied permaculture, natural building and indigenous wisdom traditions along the way.",
+      "I came home from the Marine Corps in 2014. The way back to my heart led through Guatemala, Bali and more than thirty other places and intentional communities. I studied permaculture, natural building and indigenous wisdom traditions, and tasted what I'd been missing: people organized around love.",
       "Somewhere in those years I saw it clearly: human systems can be designed to work with nature. Once I saw that, I couldn't unsee it. Everything since has been building toward it.",
     ],
     links: [],
@@ -148,7 +148,7 @@ export const CHAPTERS: Chapter[] = [
     id: "return",
     pin: "'26",
     year: "2026",
-    period: "2026",
+    period: "2026 to now",
     era: "The synthesis",
     title: "ReGen Civics: The Return",
     paragraphs: [
@@ -184,15 +184,16 @@ export type ArtPiece = { src: string; thumb: string; width: number; height: numb
 
 export const SEEDS_ART: ArtPiece[] = [
   {
-    src: "/storage/multiplayer/legacy/LaGaarzvjhAPrdwr.jpg",
+    src: "/images/legacy/LaGaarzvjhAPrdwr-1280.webp",
     thumb: "/images/legacy/LaGaarzvjhAPrdwr-480.webp",
     width: 1280,
     height: 659,
-    caption: "Over the mountains",
+    // his signature is in its corner
+    caption: "Over the mountains. Painting by Jeremy Fenske",
     alt: "The SEEDS emblem, four green leaves around a seed, hangs in a beam of light over two mountain peaks and wide green meadows",
   },
   {
-    src: "/storage/multiplayer/legacy/RDkAhLQDZBrUQpuk.jpg",
+    src: "/images/legacy/RDkAhLQDZBrUQpuk-512.webp",
     thumb: "/images/legacy/RDkAhLQDZBrUQpuk-480.webp",
     width: 512,
     height: 288,
@@ -200,7 +201,7 @@ export const SEEDS_ART: ArtPiece[] = [
     alt: "The SEEDS emblem in mossy stone at the foot of a huge old tree, with misty light falling through the forest",
   },
   {
-    src: "/storage/multiplayer/legacy/VehvzGPGLJKWyUxX.jpg",
+    src: "/images/legacy/VehvzGPGLJKWyUxX-1280.webp",
     thumb: "/images/legacy/VehvzGPGLJKWyUxX-480.webp",
     width: 1280,
     height: 715,
@@ -226,24 +227,24 @@ export const SEEDS_ART: ArtPiece[] = [
 ];
 
 /**
- * The SEEDS films, titled as they were published. Seven are from 2020 and
- * 2021, the history is from 2025: the line over them says so. `still` is the largest
- * picture YouTube keeps for each: asking for one it lacks is a 404 in every
- * visitor's console.
+ * The SEEDS films, under the names the Media page gives them
+ * (components/reel/useReel.ts). Seven are from 2020 and 2021, the history is
+ * from 2025: the line over them says so. `still` is the largest picture
+ * YouTube keeps for each: asking for one it lacks is a 404 in every visitor's console.
  */
-export type StoryFilm = { id: string; title: string; note?: string; still: "hq" | "sd" | "max" };
+export type StoryFilm = { id: string; title: string; note?: string; minutes: number; still: "hq" | "sd" | "max" };
 
 export const SEEDS_FILMS_INTRO = "Seven films from those years, and one looking back: the vision, the technology, and the people who made it happen.";
 
 export const SEEDS_FILMS: StoryFilm[] = [
-  { id: "WXWBSffxT88", title: "What is SEEDS?", still: "max" },
-  { id: "h2K_f-E4hJM", title: "A Brief History of SEEDS & The Regenerative Renaissance", note: "Documentary teaser from the dStudio DAO, 2025", still: "sd" },
-  { id: "A4wkSnXnNdU", title: "How to do a DHO/DAO: Guide for groups building new paradigm organizations", still: "sd" },
-  { id: "rJolxcG7lj4", title: "Regenerative Villages", note: "Journey to Regenerative Civilizations, episode 11", still: "sd" },
-  { id: "QoPxiz0iq50", title: "What If We Owned Our Financial System Directly?", still: "max" },
-  { id: "2I5GCXk5igY", title: "SEEDS: A New Currency Rewarding Good Deeds", still: "hq" },
-  { id: "ybuzVmtQ4Rw", title: "Enter the Regenerative Renaissance", still: "sd" },
-  { id: "3MounsvZFPk", title: "Global Green New Deal!", still: "max" },
+  { id: "WXWBSffxT88", title: "What is SEEDS?", minutes: 2, still: "max" },
+  { id: "h2K_f-E4hJM", title: "A brief history of SEEDS and the ReGenerative Renaissance", note: "Documentary teaser from the dStudio DAO, 2025", minutes: 13, still: "sd" },
+  { id: "A4wkSnXnNdU", title: "How to do a DHO or DAO: a guide for new paradigm organizations", minutes: 79, still: "sd" },
+  { id: "rJolxcG7lj4", title: "Regenerative villages", note: "Journey to Regenerative Civilizations, episode 11", minutes: 39, still: "sd" },
+  { id: "QoPxiz0iq50", title: "What if we owned our financial system directly?", minutes: 4, still: "max" },
+  { id: "2I5GCXk5igY", title: "SEEDS: a new currency rewarding good deeds", minutes: 3, still: "hq" },
+  { id: "ybuzVmtQ4Rw", title: "Enter the Regenerative Renaissance", minutes: 71, still: "sd" },
+  { id: "3MounsvZFPk", title: "Global Green New Deal", minutes: 25, still: "max" },
 ];
 
 export const STORY_END = {

@@ -15,7 +15,7 @@ import LetterForm from "@/components/LetterForm";
 import { getBlogPostBySlug, getReadingTime, type BlogPost as Post } from "@/data/blogPosts";
 import { readNext, sourceName, topics, type BlogIndexEntry } from "@/data/blogIndex";
 import { cover, hasTornEdge, thumbClass } from "@/data/covers";
-import { inline, opensAlike, readPiece, saysMore, type Inline, type Piece } from "@/lib/blogHeadings";
+import { inline, opensAlike, readPiece, saysMore, typeset, type Inline, type Piece } from "@/lib/blogHeadings";
 import NotFound from "@/pages/NotFound";
 import "@/styles/writings.css";
 
@@ -41,7 +41,10 @@ function draw(parts: Inline[]): ReactNode {
     );
   });
 }
-const words = (text: string) => draw(inline(text));
+const words = (text: string) => draw(inline(typeset(text)));
+
+/* YouTube keeps no full-size still of this film: asking for one is a 404 in every reader's console */
+const STILL: Record<string, "sd"> = { A4wkSnXnNdU: "sd" };
 
 function drawPiece(p: Piece, i: number, post: Post): ReactNode {
   switch (p.kind) {
@@ -54,11 +57,12 @@ function drawPiece(p: Piece, i: number, post: Post): ReactNode {
       );
     }
     case "para":
+      // a line of ours: about the whole copy at its start (with the file it speaks of), or where a picture is missing
       if (p.opens === "note") {
         return (
           <p key={i} className="wt-note">
             {words(p.text)}{" "}
-            {post.note && (
+            {post.note && i === 0 && (
               <a href={post.note.href} target="_blank" rel="noopener noreferrer">
                 {post.note.label}
               </a>
@@ -67,10 +71,11 @@ function drawPiece(p: Piece, i: number, post: Post): ReactNode {
         );
       }
       if (p.opens === "cap" && /^[A-Za-z]['\u2019]/.test(p.text)) {
+        const text = typeset(p.text);
         return (
           <p key={i}>
-            <span className="wt-cap">{p.text[0]}</span>
-            {words(p.text.slice(1))}
+            <span className="wt-cap">{text[0]}</span>
+            {draw(inline(text.slice(1)))}
           </p>
         );
       }
@@ -115,7 +120,7 @@ function drawPiece(p: Piece, i: number, post: Post): ReactNode {
     case "film":
       return (
         <Fragment key={i}>
-          <Film id={p.id} title={p.caption ?? post.title} hd />
+          <Film id={p.id} title={typeset(p.caption ?? post.title)} still={STILL[p.id] ?? "max"} />
           <p className="wt-on-paper">{`https://www.youtube.com/watch?v=${p.id}`}</p>
         </Fragment>
       );
@@ -262,8 +267,8 @@ function NextCard({ piece, large = false }: { piece: BlogIndexEntry; large?: boo
         </div>
       )}
       <div className="wt-next-words">
-        <h3 className="wt-row-title">{piece.title}</h3>
-        {large && <p className="wt-row-lead">{piece.excerpt}</p>}
+        <h3 className="wt-row-title">{typeset(piece.title)}</h3>
+        {large && <p className="wt-row-lead">{typeset(piece.excerpt)}</p>}
         <p className="wt-meta">
           <span>{shortDate(piece.date)}</span>
           <span>{piece.minutes} min</span>
@@ -300,10 +305,15 @@ function Writing({ post }: { post: Post }) {
               <time dateTime={post.date}>{dayOf(post.date)}</time>
               <span>{minutes} min</span>
             </p>
-            <p className="wt-on-paper">By Rye (Rieki) Cordon</p>
-            <h1 className="mpe-display wt-h1">{post.title}</h1>
-            {subtitle && <p className="wt-subtitle">{subtitle}</p>}
-            {lead && <p className="mpe-serif-italic wt-lede">{lead}</p>}
+            <p className="wt-on-paper">By {post.by ?? "Rye (Rieki) Cordon"}</p>
+            <h1 className="mpe-display wt-h1">{typeset(post.title)}</h1>
+            {subtitle && <p className="wt-subtitle">{typeset(subtitle)}</p>}
+            {lead && <p className="mpe-serif-italic wt-lede">{typeset(lead)}</p>}
+            {post.by && (
+              <p className="wt-credit">
+                Posted on {original} by {post.by}
+              </p>
+            )}
           </header>
 
           {post.image && <Plate {...cover(post.image)} sizes="(min-width: 860px) 730px, 92vw" alt={post.imageAlt ?? ""} eager className={`wt-plate${hasTornEdge(post.image) ? " is-torn" : ""}`} />}
@@ -314,9 +324,9 @@ function Writing({ post }: { post: Post }) {
               <p className="wt-cut">
                 My copy stops here.{" "}
                 <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">
-                  Read the rest on {original}
+                  {post.cut === "members" ? `The rest is on ${original}` : `Read the rest on ${original}`}
                 </a>
-                .
+                {post.cut === "members" ? ", for its members." : "."}
               </p>
             )}
           </div>
@@ -333,19 +343,21 @@ function Writing({ post }: { post: Post }) {
                 </a>
               </p>
             )}
-            <div className="wt-by">
-              <span className="wt-by-face">
-                <img src="/images/rye-portrait.webp" alt="" width={480} height={893} loading="lazy" decoding="async" />
-              </span>
-              <p>
-                <strong>Rye (Rieki) Cordon</strong>
-                Game designer for real-life regenerative villages, and father.
-                <Link href="/games" className="mpe-link mpe-link-solo">
-                  See the games in play
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
-              </p>
-            </div>
+            {!post.by && (
+              <div className="wt-by">
+                <span className="wt-by-face">
+                  <img src="/images/rye-portrait.webp" alt="" width={480} height={893} loading="lazy" decoding="async" />
+                </span>
+                <p>
+                  <strong>Rye (Rieki) Cordon</strong>
+                  Game designer for real-life regenerative villages, and father.
+                  <Link href="/games" className="mpe-link mpe-link-solo">
+                    See the games in play
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                </p>
+              </div>
+            )}
           </div>
         </article>
 

@@ -14,6 +14,7 @@ import { Clearing, Eyebrow, JournalCard, JournalHead, JournalPage, Polaroid } fr
 import Lightbox from "@/components/Lightbox";
 import YouTubeFacade from "@/components/YouTubeFacade";
 import { CHAPTERS, KEEP_READING, SEEDS_ART, SEEDS_FILMS, SEEDS_FILMS_INTRO, STORY, STORY_END, type Chapter, type Paragraph, type StoryLink } from "@/data/story";
+import { typeset } from "@/lib/blogHeadings";
 import "@/styles/story.css";
 
 /** where each chapter stands, and its pin's colour */
@@ -24,10 +25,10 @@ const PLACE: Record<string, { side: "left" | "right" | "center"; width: number; 
   hypha: { side: "right", width: 660, color: "#7a5312", logo: "/images/legacy/hypha-icon-96.webp" },
   fatherhood: { side: "center", width: 540, color: "#5a4426" },
   return: { side: "left", width: 640, color: "#2f5236", logo: "/images/legacy/regencivics-logo-96.webp" },
-  now: { side: "right", width: 800, color: "#7a5230" },
+  now: { side: "right", width: 740, color: "#7a5230" },
 };
 
-const STOPS = CHAPTERS.map((c) => ({ id: c.id, n: c.pin, name: c.title.split(":")[0] }));
+const STOPS = CHAPTERS.map((c) => ({ id: c.id, n: typeset(c.pin), name: c.title.split(":")[0] }));
 
 const isOut = (href: string) => /^https?:/.test(href);
 
@@ -44,15 +45,15 @@ function Go({ href, className, children }: { href: string; className?: string; c
 }
 
 function Para({ words }: { words: Paragraph }) {
-  if (typeof words === "string") return <p>{words}</p>;
+  if (typeof words === "string") return <p>{typeset(words)}</p>;
   return (
     <p>
       {words.map((w, i) =>
         typeof w === "string" ? (
-          w
+          typeset(w)
         ) : (
           <Go key={i} href={w.href}>
-            {w.text}
+            {typeset(w.text)}
           </Go>
         ),
       )}
@@ -66,7 +67,7 @@ function Doors({ links }: { links: StoryLink[] }) {
     <div className="sy-doors">
       {links.map((l) => (
         <Go key={l.href} href={l.href} className="mpe-link mpe-link-solo">
-          {l.label}
+          {typeset(l.label)}
           {isOut(l.href) ? <ArrowUpRight className="w-4 h-4" aria-hidden="true" /> : <ArrowRight className="w-4 h-4" aria-hidden="true" />}
         </Go>
       ))}
@@ -85,7 +86,7 @@ function Then({ posts }: { posts: Chapter["posts"] }) {
           <li key={p.href}>
             <Link href={p.href}>
               <span className="sy-then-year">{p.later ? `${p.year}, looking back` : p.year}</span>
-              <span className="sy-then-title">{p.title}</span>
+              <span className="sy-then-title">{typeset(p.title)}</span>
             </Link>
           </li>
         ))}
@@ -104,7 +105,7 @@ function Stop({ chapter: c, children }: { chapter: Chapter; children?: ReactNode
         {c.yearNote && <small>{c.yearNote}</small>}
         {c.year}
       </p>
-      <Waypoint id={c.id} n={c.pin} color={color} side={side} width={width} label={`${c.period}: ${c.title}`}>
+      <Waypoint id={c.id} n={typeset(c.pin)} color={color} side={side} width={width} label={`${c.period}: ${c.title}`}>
         <header className="sy-head">
           <div>
             <Eyebrow>
@@ -204,6 +205,7 @@ function Films() {
                   {f.title}
                   {f.note && <small>{f.note}</small>}
                 </span>
+                <span className="sy-min">{f.minutes} min</span>
               </button>
             </li>
           ))}
@@ -265,7 +267,7 @@ export default function Journey() {
               {STORY.title[0]} <span className="mpe-gold-text">{STORY.title[1]}</span>
             </>
           }
-          lede={STORY.lede}
+          lede={typeset(STORY.lede)}
           actions={
             <>
               <a href="#awakening" className="mpe-btn mpe-btn-gold">
@@ -286,7 +288,7 @@ export default function Journey() {
             </figure>
           }
         >
-          <p>{STORY.intro}</p>
+          <p>{typeset(STORY.intro)}</p>
           <span className="sy-start" data-pin="center" aria-hidden="true" />
         </JournalHead>
 

@@ -72,7 +72,7 @@ export function jsonLdFor(pathname: string, meta: PageMeta): string | null {
         description: post.excerpt,
         image: meta.image,
         datePublished: post.date,
-        author: RYE,
+        author: post.by ? { "@type": "Person", name: post.by } : RYE,
         publisher: RYE,
         inLanguage: "en",
         articleSection: topics[post.category].label,

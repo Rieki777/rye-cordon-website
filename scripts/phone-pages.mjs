@@ -241,6 +241,9 @@ for (const route of ["/", "/speaking"]) {
 for (const route of TAP_ROUTES) {
   const { ctx, page } = await open(route);
   await scrollThrough(page);
+  // with the book's own panels open: the note on the village picture, and the reader's contents
+  if (route === "/book") await page.locator(".bk-spot").first().click();
+  if (route === "/book/neighborgood") await page.locator(".bk-top button").click();
   const small = await page.evaluate(() => {
     const visible = (e) => {
       const r = e.getBoundingClientRect();
@@ -341,6 +344,11 @@ for (const route of TAP_ROUTES) {
   for (const b of log.bad) fail(`/journey request failed: ${b}`);
   // YouTube keeps no full-size picture for this one: asking for it is a 404 in every visitor's console
   for (const u of log.requests.filter((u) => /\/vi\/h2K_f-E4hJM\/maxresdefault/.test(u))) fail(`/journey asks for a picture that does not exist: ${u}`);
+  // the picture viewer: one tap on Next is one picture
+  await page.locator(".sy-print").first().tap();
+  await page.locator(".lb-next").tap();
+  const count = (await page.locator(".lb-count").innerText()).trim();
+  if (count !== "2 / 5") fail(`/journey: one tap on Next in the picture viewer shows ${count}`);
   for (const e of log.errors) fail(`/journey console error: ${e}`);
   await ctx.close();
 }

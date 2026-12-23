@@ -77,17 +77,20 @@ export default function Lightbox({ images, initialIndex, onClose, label = "Pictu
       (el): el is HTMLElement => el instanceof HTMLElement && el !== me && !el.inert && !/^(SCRIPT|STYLE)$/.test(el.tagName),
     );
     const html = document.documentElement;
-    const { overflow } = html.style;
+    const { overflow, scrollbarGutter } = html.style;
     const { paddingRight } = document.body.style;
-    // the scrollbar goes with the scrolling: keep its room, so the page behind doesn't shift
-    const bar = window.innerWidth - html.clientWidth;
+    // the scrollbar goes with the scrolling, and so does the room the site keeps for it (a pale strip beside
+    // the dark). The body takes that room over, so the page behind doesn't shift
+    const bar = Math.round(window.innerWidth - html.getBoundingClientRect().width);
     closeButton.current?.focus({ preventScroll: true });
     for (const el of others) el.inert = true;
     html.style.overflow = "hidden";
+    html.style.scrollbarGutter = "auto";
     if (bar > 0) document.body.style.paddingRight = `${bar}px`;
     return () => {
       for (const el of others) el.inert = false;
       html.style.overflow = overflow;
+      html.style.scrollbarGutter = scrollbarGutter;
       document.body.style.paddingRight = paddingRight;
       before?.focus({ preventScroll: true });
     };
