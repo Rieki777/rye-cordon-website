@@ -18,9 +18,15 @@ export function signalUrl(env: NodeJS.ProcessEnv = process.env): string {
   return env.SIGNAL_URL ?? DEFAULT_SIGNAL_URL;
 }
 
-/** A form sent faster than a person could fill it in. */
+/** Sent faster than a person could fill it in, by the server's clock and the time the form says it opened. */
 export function isTooFast(startedAt: number | undefined, now = Date.now()): boolean {
-  return startedAt !== undefined && now - startedAt < MIN_FILL_MS;
+  // a start in the future is a visitor's clock that runs ahead of ours
+  return startedAt !== undefined && now >= startedAt && now - startedAt < MIN_FILL_MS;
+}
+
+/** Does it look like a robot's? The form says how long it was open; an older copy of it only says when it opened. */
+export function looksAutomatic(form: { openMs?: number; startedAt?: number }, now = Date.now()): boolean {
+  return form.openMs !== undefined ? form.openMs < MIN_FILL_MS : isTooFast(form.startedAt, now);
 }
 
 /** The reply to a submission that was stored: the only one that carries the messaging links. */
@@ -35,7 +41,7 @@ export function questSuccessBody(id: string, env: NodeJS.ProcessEnv = process.en
   };
 }
 
-/** The reply to a bot we quietly drop. It looks like success and carries nothing. */
+/** The reply to a message held as a possible robot's. It looks like success and carries no messaging links. */
 export function quietDropBody() {
   return { ok: true as const, id: "x" };
 }

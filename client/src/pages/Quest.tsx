@@ -125,7 +125,9 @@ export default function Quest() {
   // only a stored, real message gets Rye's WhatsApp and Signal links back from the server
   const [whatsapp, setWhatsapp] = useState<string | null>(null);
   const [signal, setSignal] = useState<string | null>(null);
-  const startedAt = useRef(Date.now());
+  const openedAt = useRef(performance.now());
+  // each character keeps what was said to them, so a look at another one loses nothing
+  const said = useRef<Partial<Record<PathId, typeof answers>>>({});
   const topRef = useRef<HTMLDivElement>(null);
 
   const c = path ? characterById(path) : null;
@@ -142,8 +144,9 @@ export default function Quest() {
   }, [step, reduce]);
 
   const pick = (id: PathId) => {
+    if (path) said.current[path] = answers;
     setPath(id);
-    setAnswers(characterById(id).prompts.map(() => ({})));
+    setAnswers(said.current[id] ?? characterById(id).prompts.map(() => ({})));
     setStep("sheet");
   };
 
@@ -184,7 +187,7 @@ export default function Quest() {
         place: place.trim() || undefined,
         link: link.trim() || undefined,
         company,
-        startedAt: startedAt.current,
+        openMs: Math.round(performance.now() - openedAt.current),
         answers: viaQuick
           ? quickAnswers(quick)
           : await Promise.all(

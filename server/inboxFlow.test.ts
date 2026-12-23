@@ -1,0 +1,192 @@
+/*
+ * A message's whole way, against a stand-in for the storage bucket: sent from
+ * the form, kept, listed in the inbox, its recording played back; one that
+ * looks like a robot's kept apart; and a plain "try again" when nothing could
+ * be saved, never a thank-you.
+ */
+
+import express from "express";
+import { createServer, type Server } from "http";
+import type { AddressInfo } from "net";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ENV } from "./_core/env";
+import { makeInboxToken } from "./inboxKey";
+import { heldTooLong, registerVoiceQuestRoutes, tidyInbox } from "./voiceQuest";
+
+/** just enough of S3 for this: put, get (with a range), list by prefix, delete */
+const files = new Map<string, { body: Buffer; type: string }>();
+let down = false;
+const bucketServer = createServer((req, res) => {
+  const url = new URL(req.url!, "http://x");
+  const key = decodeURIComponent(url.pathname.replace(/^\/box\/?/, ""));
+  const parts: Buffer[] = [];
+  req.on("data", (d) => parts.push(d));
+  req.on("end", () => {
+    if (down) return void res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
+    if (req.method === "PUT") {
+      files.set(key, { body: Buffer.concat(parts), type: String(req.headers["content-type"]) });
+      return void res.writeHead(200).end();
+    }
+    if (req.method === "DELETE") return void (files.delete(key), res.writeHead(204).end());
+    if (url.searchParams.get("list-type") === "2") {
+      const prefix = url.searchParams.get("prefix") ?? "";
+      const keys = Array.from(files.keys()).filter((k) => k.startsWith(prefix)).sort();
+      return void res
+        .writeHead(200, { "Content-Type": "application/xml" })
+        .end(`<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${keys.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}</ListBucketResult>`);
+    }
+    const f = files.get(key);
+    if (!f) return void res.writeHead(404, { "Content-Type": "application/xml" }).end("<Error><Code>NoSuchKey</Code></Error>");
+    const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
+    if (!range) return void res.writeHead(200, { "Content-Type": f.type, "Content-Length": f.body.length }).end(f.body);
+    const [from, to] = [Number(range[1]), range[2] ? Number(range[2]) : f.body.length - 1];
+    res.writeHead(206, { "Content-Type": f.type, "Content-Length": to - from + 1, "Content-Range": `bytes ${from}-${to}/${f.body.length}` }).end(f.body.subarray(from, to + 1));
+  });
+});
+
+const at = (s: Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
+const listen = (s: { listen: (p: number, f: () => void) => unknown }) => new Promise<void>((done) => void s.listen(0, () => done()));
+
+describe("a message to Rye", () => {
+  const env = { AWS_ENDPOINT_URL: "", AWS_REGION: "auto", AWS_ACCESS_KEY_ID: "made-up", AWS_SECRET_ACCESS_KEY: "made-up", AWS_BUCKET_NAME: "box", WHATSAPP_URL: "https://wa.me/15555550100", SIGNAL_URL: "" };
+  const was: Record<string, string | undefined> = {};
+  const mails: Array<{ subject: string; attachments?: unknown[] }> = [];
+  let mailWorks = true;
+  const real = globalThis.fetch;
+  const wasKey = ENV.resendApiKey;
+  let app: Server;
+  let cookie = "";
+
+  beforeAll(async () => {
+    await listen(bucketServer);
+    env.AWS_ENDPOINT_URL = at(bucketServer);
+    for (const [k, v] of Object.entries(env)) {
+      was[k] = process.env[k];
+      process.env[k] = v;
+    }
+    ENV.resendApiKey = "made-up-for-this-test";
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (!String(url).startsWith("https://api.resend.com")) return real(url, init);
+      const mail = JSON.parse(String(init!.body));
+      if (mailWorks) mails.push(mail);
+      return Promise.resolve(new Response("{}", { status: mailWorks ? 200 : 500 }));
+    });
+    const x = express();
+    x.use(express.json({ limit: "45mb" }));
+    registerVoiceQuestRoutes(x);
+    await new Promise<void>((done) => (app = x.listen(0, () => done())));
+    cookie = `mpe_inbox=${await makeInboxToken()}`;
+  });
+  afterAll(async () => {
+    for (const [k, v] of Object.entries(was)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+    ENV.resendApiKey = wasKey;
+    vi.unstubAllGlobals();
+    await Promise.all([new Promise((d) => app.close(d)), new Promise((d) => bucketServer.close(d))]);
+  });
+  beforeEach(() => {
+    files.clear();
+    mails.length = 0;
+    down = false;
+    mailWorks = true;
+  });
+
+  const sound = Buffer.from("not really sound, but every byte of it matters");
+  const words = (over: object = {}) => ({
+    path: "village",
+    name: "Marisol",
+    email: "marisol@example.com",
+    company: "",
+    openMs: 95_000,
+    answers: [{ prompt: "Tell me about your land.", text: "Forty hectares and a river." }, { prompt: "What do you dream of?", audio: { mime: "audio/webm;codecs=opus", base64: sound.toString("base64"), seconds: 42 } }],
+    ...over,
+  });
+  const send = async (body: object) => {
+    const r = await fetch(`${at(app)}/api/quest`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const inbox = async () => (await fetch(`${at(app)}/api/inbox`, { headers: { cookie } })).json() as Promise<{ messages: any[]; held: any[] }>;
+
+  it("is kept, mailed with its recording, listed, and played back byte for byte, whole or in part", async () => {
+    const sent = await send(words());
+    expect(sent.status).toBe(200);
+    expect(sent.body.whatsapp).toBe(env.WHATSAPP_URL);
+    expect(mails).toHaveLength(1);
+    expect(mails[0].attachments).toHaveLength(1);
+    const { messages, held } = await inbox();
+    expect(held).toEqual([]);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ id: sent.body.id, name: "Marisol", emailed: true, answers: [{ text: "Forty hectares and a river." }, { clip: 2 }] });
+    const clip = `${at(app)}/api/inbox/clip/${sent.body.id}/2`;
+    expect(Buffer.from(await (await fetch(clip, { headers: { cookie } })).arrayBuffer())).toEqual(sound);
+    const part = await fetch(clip, { headers: { cookie, Range: "bytes=4-9" } });
+    expect(part.status).toBe(206);
+    expect(Buffer.from(await part.arrayBuffer())).toEqual(sound.subarray(4, 10));
+    expect((await fetch(`${at(app)}/api/inbox/${sent.body.id}/heard`, { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: "{}" })).status).toBe(200);
+    expect((await inbox()).messages[0].heard).toBe(true);
+  });
+
+  it("is kept from a visitor whose clock runs five minutes ahead", async () => {
+    const sent = await send(words({ openMs: undefined, startedAt: Date.now() + 5 * 60_000 }));
+    expect(sent.body.whatsapp).toBeTruthy();
+    expect((await inbox()).messages).toHaveLength(1);
+  });
+
+  it("is kept apart when it was sent faster than anyone types: no email, no messaging links, still readable", async () => {
+    const sent = await send(words({ openMs: 900 }));
+    expect(sent.status).toBe(200);
+    expect(sent.body).not.toHaveProperty("whatsapp");
+    expect(mails).toHaveLength(0);
+    const { messages, held } = await inbox();
+    expect(messages).toEqual([]);
+    expect(held).toHaveLength(1);
+    expect(held[0]).toMatchObject({ name: "Marisol", held: true });
+    expect((await fetch(`${at(app)}/api/inbox/clip/${held[0].id}/2`, { headers: { cookie } })).status).toBe(200);
+  });
+
+  it("has arrived when the email holds all of it, though the bucket is down", async () => {
+    down = true;
+    expect((await send(words())).status).toBe(200);
+    expect(mails[0].attachments).toHaveLength(1);
+  });
+
+  it("says so when nothing could be saved, and never thanks anyone for it", async () => {
+    down = true;
+    mailWorks = false;
+    const sent = await send(words());
+    expect(sent.status).toBe(500);
+    expect(sent.body).toEqual({ error: expect.stringContaining("couldn't save your message") });
+  });
+
+  it("says so when a held message could not be saved either", async () => {
+    down = true;
+    expect((await send(words({ openMs: 900 }))).status).toBe(500);
+  });
+
+  it("sends a failed email within the hour, once, past one that can't be read, and clears what was held too long", async () => {
+    mailWorks = false;
+    const sent = await send(words());
+    expect(sent.status).toBe(200); // the bucket has it
+    const key = `inbox/${sent.body.id}/meta.json`;
+    const meta = JSON.parse(files.get(key)!.body.toString());
+    const day = new Date().toISOString().slice(0, 10);
+    files.set(key, { type: "application/json", body: Buffer.from(JSON.stringify({ ...meta, createdAt: new Date(Date.now() - 3_600_000).toISOString() })) });
+    files.set(`inbox/${day}-0broken/meta.json`, { type: "application/json", body: Buffer.from("{ not json") });
+    files.set("held/2020-01-01-old/meta.json", { type: "application/json", body: Buffer.from("{}") });
+    files.set(`held/${day}-new/meta.json`, { type: "application/json", body: Buffer.from("{}") });
+    mailWorks = true;
+    await tidyInbox();
+    expect(mails).toHaveLength(1);
+    expect(JSON.parse(files.get(key)!.body.toString()).emailed).toBe(true);
+    expect(files.has("held/2020-01-01-old/meta.json")).toBe(false);
+    expect(files.has(`held/${day}-new/meta.json`)).toBe(true);
+    await tidyInbox();
+    expect(mails).toHaveLength(1);
+  });
+
+  it("clears a held message after thirty days, and never touches the inbox", () => {
+    const now = Date.parse("2026-12-23T12:00:00Z");
+    expect(heldTooLong("held/2026-11-20-abc/meta.json", now)).toBe(true);
+    expect(heldTooLong("held/2026-12-01-abc/clip-1.webm", now)).toBe(false);
+    for (const k of ["inbox/2020-01-01-abc/meta.json", "multiplayer/held/2020-01-01-abc/meta.json", "held/whatever/meta.json"]) expect(heldTooLong(k, now), k).toBe(false);
+  });
+});
