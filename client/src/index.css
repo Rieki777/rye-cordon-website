@@ -56,6 +56,7 @@
 }
 /* one measure for the whole site: the bar, the cards and the footer share their left and right edges on any screen
    (in rem, so the page grows with its type on a very large one) */
+@media (max-width: 1023.98px) { .container { max-width: none; } }
 @media (min-width: 1024px) { .container { max-width: 80rem; } }
 
 /* =====================================================================
