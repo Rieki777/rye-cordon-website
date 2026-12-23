@@ -1604,7 +1604,10 @@ html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: no
 /* any width: the chip steps aside while the home page's hello card has a button or its "New here?" box in the chip's corner */
 .lg-guide { transition: opacity .3s, transform .3s; }
 .lg-guide.is-aside { opacity: 0; transform: translateY(12px); }
-.lg-guide.is-aside > * { pointer-events: none; }
+.lg-guide.is-aside > :not(.lg-toast):not(.lg-hint) { pointer-events: none; }
+/* a keyboard that Tabs to the stepped-aside chip sees it where focus is, and can use it (on a phone's top too) */
+.lg-guide.is-aside:focus-within, .lg-guide.is-top:focus-within { opacity: 1; transform: none; }
+.lg-guide.is-aside:focus-within > :not(.lg-toast):not(.lg-hint), .lg-guide.is-top:focus-within > :not(.lg-toast):not(.lg-hint) { pointer-events: auto; }
 
 /* very large text: the older pages' buttons never wrapped and their grid
    columns wouldn't shrink, so the page spilled sideways. Inside the page,

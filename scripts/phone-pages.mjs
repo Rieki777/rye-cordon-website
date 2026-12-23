@@ -1,7 +1,8 @@
 /*
  * The public pages on a small phone (360 by 640, touch), checked the way the closing review found them wanting:
  *   - the home page's floating hint chip: solid, readable, and never over the hello card's "New here?" box
- *     (and on a desktop, at 1280 by 800 and 1440 by 900, never over the middle of a hero button or that box)
+ *     (and on a desktop, at 1280 by 800 and 1440 by 900, never over the middle of a hero button or that box;
+ *     and a keyboard that Tabs to it while it has stepped aside sees it where focus is)
  *   - the site bar and the opened menu: opaque, so no page text shows through them
  *   - tap targets: every button, field and standalone link at least 44 px tall
  *     (a link inside a sentence is left to read as part of the sentence)
@@ -150,6 +151,44 @@ for (const [width, height] of [[1280, 800], [1440, 900]]) {
   }
   notes.push(`desktop ${width}x${height}: the hint showed at ${hinted} of the scroll depths`);
   if (!hinted) fail(`/ at ${width}x${height}: the hint chip never showed while scrolling down`);
+  await ctx.close();
+}
+
+// ---------- 1c. a keyboard reaches the chip while it steps aside, and sees it where focus is ----------
+{
+  const { ctx, page } = await open("/", { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+  await page.waitForFunction(() => !!document.querySelector(".lg-chip"), null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  // while it has stepped aside (and nothing has focus) the hidden chip must not catch a click either
+  const hidden = await page.evaluate(() => {
+    const chip = document.querySelector(".lg-chip:not(.lg-build-chip)");
+    if (!chip?.closest(".is-aside")) return null;
+    const r = chip.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!at && chip.contains(at);
+  });
+  if (hidden === null) fail("/ at 1280x800: at load the chip has not stepped aside from the hello card");
+  if (hidden) fail("/ at 1280x800: the chip has stepped aside (unseen) but still catches a click at its middle");
+  let reached = false;
+  for (let i = 0; i < 80 && !reached; i++) {
+    await page.keyboard.press("Tab");
+    reached = await page.evaluate(() => document.activeElement?.matches(".lg-chip:not(.lg-build-chip)") ?? false);
+  }
+  if (!reached) fail("/ at 1280x800: Tab never reaches the field guide's chip");
+  else {
+    await page.waitForTimeout(600); // the guide's fade is 0.3 s
+    const m = await page.evaluate(() => {
+      const chip = document.activeElement;
+      const r = chip.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      let op = 1;
+      for (let e = chip; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+      return { painted: !!at && chip.contains(at), op: +op.toFixed(2), aside: !!chip.closest(".is-aside"), scroll: Math.round(scrollY) };
+    });
+    notes.push(`keyboard at 1280x800: the chip has focus at scroll ${m.scroll}, opacity ${m.op}, painted where focus is ${m.painted}`);
+    await shot(page, "desktop-1280-chip-focused");
+    if (!m.painted || m.op < 0.97) fail(`/ at 1280x800: Tab lands on the chip but it is not shown there (opacity ${m.op}, the point at its middle ${m.painted ? "is" : "is not"} the chip)`);
+  }
   await ctx.close();
 }
 
