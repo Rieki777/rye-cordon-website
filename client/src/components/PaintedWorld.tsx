@@ -30,12 +30,14 @@ function Watercolor({ painting, onShown }: { painting: PaintingId; onShown: () =
     const t = window.setTimeout(() => shown.current(), 700);
     return () => window.clearTimeout(t);
   }, [ready]);
-  const file = (size: "mobile" | "full", type: "avif" | "webp") => `/images/paintings/${painting}-${size}.${type}?v=${PAINT_V}`;
+  const file = (size: "mobile" | "full" | "xl", type: "avif" | "webp") => `/images/paintings/${painting}-${size}.${type}?v=${PAINT_V}`;
   return (
     <picture>
       {/* phones: the same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
       <source media="(max-width: 767px)" type="image/avif" srcSet={file("mobile", "avif")} />
       <source media="(max-width: 767px)" srcSet={file("mobile", "webp")} />
+      {/* a wide or very sharp screen: the same painting at 2400 wide (scripts/enlarge-painting.py) */}
+      <source media="(min-width: 1600px), (min-width: 1024px) and (min-resolution: 1.5dppx)" type="image/avif" srcSet={file("xl", "avif")} />
       {/* wider screens: about 40% fewer bytes as AVIF, the same picture to the eye */}
       <source type="image/avif" srcSet={file("full", "avif")} />
       <img
