@@ -3,6 +3,7 @@ import {
   DEFAULT_SIGNAL_URL,
   DEFAULT_WHATSAPP_URL,
   isTooFast,
+  looksAutomatic,
   questErrorBody,
   questSuccessBody,
   quietDropBody,
@@ -14,7 +15,8 @@ const noLinks = (body: object) => {
   const s = JSON.stringify(body);
   expect(s).not.toContain("wa.me");
   expect(s).not.toContain("signal.me");
-  expect(s).not.toContain("3853703537");
+  // no phone number of any kind
+  expect(s).not.toMatch(/\d{7,}/);
 };
 
 describe("messaging links on /api/quest", () => {
@@ -64,5 +66,15 @@ describe("messaging links on /api/quest", () => {
     expect(isTooFast(now - 3999, now)).toBe(true);
     expect(isTooFast(now - 4000, now)).toBe(false);
     expect(isTooFast(undefined, now)).toBe(false);
+    expect(isTooFast(now + 5 * 60_000, now)).toBe(false); // a clock that runs ahead of ours
+  });
+
+  it("goes by how long the form was open when the form says so, whatever the visitor's clock reads", () => {
+    const now = 1_000_000_000;
+    expect(looksAutomatic({ openMs: 3999 }, now)).toBe(true);
+    expect(looksAutomatic({ openMs: 4000 }, now)).toBe(false);
+    expect(looksAutomatic({ openMs: 32_000, startedAt: now - 2000 }, now)).toBe(false);
+    expect(looksAutomatic({ startedAt: now - 2000 }, now)).toBe(true);
+    expect(looksAutomatic({}, now)).toBe(false);
   });
 });

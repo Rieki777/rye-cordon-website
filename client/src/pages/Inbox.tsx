@@ -1,13 +1,14 @@
 /*
- * Rye's private voice inbox. Unlocked by the signed "Listen in your inbox"
- * link in each message email (sets an httpOnly cookie for 60 days). Lists
+ * Rye's private voice inbox. Unlocked by a sign-in link the locked page sends
+ * to his own address (it sets an httpOnly cookie for 60 days). Lists
  * every voice quest, newest first, with each recording playable in place.
- * Not linked anywhere public; robots.txt keeps it out of search.
+ * Not linked anywhere public, and it asks search engines to stay out.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { Inbox as InboxIcon, Lock, Mail, Check, Headphones } from "lucide-react";
+import { Lock, Mail, Check, Headphones, RotateCcw } from "lucide-react";
+import { JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
 import { characterById, type PathId } from "@/components/quest/questData";
 import NarrationStudio from "@/components/voice/NarrationStudio";
 import "@/styles/contact.css";
@@ -24,6 +25,8 @@ interface Msg {
   answers: Array<{ prompt: string; text?: string; transcript?: string; clip?: number }>;
   clips: Array<{ n: number; seconds: number }>;
   heard?: boolean;
+  /** kept apart for thirty days because it looks like a robot's */
+  held?: boolean;
 }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -31,25 +34,57 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 export default function Inbox() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [locked, setLocked] = useState(false);
-  const [filter, setFilter] = useState<"all" | "new">("all");
+  const [failed, setFailed] = useState(false);
+  /** the sign-in link: not asked for yet, on its way, or opened too late */
+  const [link, setLink] = useState<"none" | "sent" | "old">("none");
+  const [held, setHeld] = useState<Msg[]>([]);
+  const [filter, setFilter] = useState<"all" | "new" | "held">("all");
 
   useEffect(() => {
     const meta = document.createElement("meta");
     meta.name = "robots";
     meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
-    fetch("/api/inbox", { credentials: "same-origin" })
-      .then(async (r) => {
-        if (r.status === 401) {
-          setLocked(true);
-          return;
-        }
-        const body = await r.json();
-        setMsgs(body.messages ?? []);
-      })
-      .catch(() => setMsgs([]));
     return () => meta.remove();
   }, []);
+
+  /** Hand in the key a sign-in link carries after its "#", if there is one, then read the messages. */
+  const load = useCallback(async () => {
+    setFailed(false);
+    try {
+      const key = window.location.hash.match(/^#key=(.+)$/)?.[1];
+      if (key) {
+        // out of the address at once, so it never stays in the history
+        window.history.replaceState(null, "", "/inbox");
+        const r = await fetch("/api/inbox/enter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ key: decodeURIComponent(key) }),
+        });
+        if (r.status === 401) setLink("old");
+        else if (!r.ok) throw new Error(String(r.status));
+      }
+      const r = await fetch("/api/inbox", { credentials: "same-origin" });
+      setLocked(r.status === 401);
+      if (r.status === 401) return;
+      if (!r.ok) throw new Error(String(r.status));
+      const body = (await r.json()) as { messages?: Msg[]; held?: Msg[] };
+      setMsgs(body.messages ?? []);
+      setHeld(body.held ?? []);
+    } catch {
+      setFailed(true); // an inbox that can't be read must never look like an empty one
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // it goes to Rye's own address, whoever presses this, and the page says the same thing to everyone
+  const askForLink = () => {
+    setLink("sent");
+    fetch("/api/inbox/link", { method: "POST", credentials: "same-origin" }).catch(() => setLink("none"));
+  };
 
   useEffect(() => {
     if (!msgs) return;
@@ -57,65 +92,78 @@ export default function Inbox() {
     if (id) window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }, [msgs]);
 
-  const shown = useMemo(() => (msgs ?? []).filter((m) => filter === "all" || !m.heard), [msgs, filter]);
+  const shown = useMemo(() => (filter === "held" ? held : (msgs ?? []).filter((m) => filter === "all" || !m.heard)), [msgs, held, filter]);
 
   const markHeard = async (id: string, heard: boolean) => {
-    setMsgs((list) => list?.map((m) => (m.id === id ? { ...m, heard } : m)) ?? null);
-    await fetch(`/api/inbox/${id}/heard`, {
+    const mark = (v: boolean) => setMsgs((list) => list?.map((m) => (m.id === id ? { ...m, heard: v } : m)) ?? null);
+    mark(heard);
+    const saved = await fetch(`/api/inbox/${id}/heard`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
       body: JSON.stringify({ heard }),
-    }).catch(() => {});
+    })
+      .then((r) => r.ok)
+      .catch(() => false);
+    if (!saved) mark(!heard); // it didn't stick, so the mark goes back to the truth
   };
 
   return (
-    <>
-    <div className="mpe min-h-screen">
-      <section className="pt-28 pb-24">
-        <div className="fj-page container !max-w-4xl">
-          <p className="mpe-mono text-[0.75rem] mpe-gold mb-4 flex items-center gap-2">
-            <InboxIcon className="w-4 h-4" /> Private
-          </p>
-          <h1 className="mpe-display text-5xl md:text-6xl mb-4">Voice inbox</h1>
-
-          {locked && (
-            <div className="mpe-card p-7 mt-8 flex gap-4 items-start">
-              <Lock className="w-6 h-6 mpe-gold shrink-0 mt-1" />
-              <div>
-                <p className="text-lg">This inbox is locked.</p>
-                <p className="mpe-soft mt-1 leading-relaxed">
-                  Open the "Listen in your inbox" link from any voice message email. It unlocks this page on that device
-                  for 60 days.
-                </p>
-                <Link href="/" className="mpe-link mt-4">
-                  Back to the village
-                </Link>
-              </div>
+    <JournalPage className="inbox">
+      <JournalHead eyebrow="Private" title="Voice inbox" />
+      <JournalCard width={980} aria-label="Messages">
+        {locked && (
+          <div className="flex gap-4 items-start">
+            <Lock className="w-6 h-6 mpe-gold shrink-0 mt-1" aria-hidden="true" />
+            <div>
+              <p className="text-lg">This inbox is locked.</p>
+              <p className="mpe-soft mt-1 leading-relaxed" role="status">
+                {link === "sent"
+                  ? "If this is your inbox, a sign-in link is on its way to your email. It works once, for fifteen minutes."
+                  : link === "old"
+                    ? "That link has run out, or it was used before. Send yourself a new one."
+                    : "Send yourself a sign-in link. It unlocks this page on this device for 60 days."}
+              </p>
+              {link !== "sent" && (
+                <button type="button" onClick={askForLink} className="mpe-btn mpe-btn-gold mt-4">
+                  <Mail className="w-4 h-4" aria-hidden="true" /> Email me a sign-in link
+                </button>
+              )}
+              <br />
+              <Link href="/" className="mpe-link mpe-link-solo mt-4">
+                Back to the trail
+              </Link>
             </div>
-          )}
+          </div>
+        )}
 
-          {!locked && msgs === null && <p className="mpe-soft mt-8">Opening the inbox...</p>}
+        {failed && (
+          <div role="alert">
+            <p className="text-lg">I couldn't open the inbox just now. Your messages are safe.</p>
+            <button type="button" onClick={() => void load()} className="mpe-btn mpe-btn-ghost mt-4">
+              <RotateCcw className="w-4 h-4" aria-hidden="true" /> Try again
+            </button>
+          </div>
+        )}
+
+          {!locked && !failed && msgs === null && <p className="mpe-soft">Opening the inbox...</p>}
 
           {!locked && msgs && (
             <>
-              <div className="mt-8">
-                <NarrationStudio />
-              </div>
+              <NarrationStudio />
               <div className="flex flex-wrap items-center gap-3 mt-6 mb-10">
                 <p className="mpe-soft mr-2">
                   {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
                 </p>
-                {(["all", "new"] as const).map((f) => (
+                {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
                     aria-pressed={filter === f}
                     onClick={() => setFilter(f)}
-                    className={`mpe-chip mpe-mono ${filter === f ? "" : "opacity-60"}`}
-                    style={{ color: "var(--gold)" }}
+                    className="narr-pick"
                   >
-                    {f === "all" ? "All" : "New only"}
+                    {f === "all" ? "All" : f === "new" ? "New only" : `Held, maybe robots (${held.length})`}
                   </button>
                 ))}
               </div>
@@ -129,7 +177,7 @@ export default function Inbox() {
                   return (
                     <article key={m.id} id={m.id} className="mpe-card overflow-hidden scroll-mt-24">
                       <header className="flex flex-wrap gap-5 items-center p-6 border-b border-[color:var(--line)]">
-                        <img src={ch.image} alt="" className="w-16 h-16 rounded-2xl object-cover" />
+                        <img src={ch.image} alt="" width={64} height={64} className="w-16 h-16 rounded-lg object-cover border-[1.5px] border-[color:var(--ink)]" />
                         <div className="flex-1 min-w-0">
                           <p className="mpe-mono text-[0.75rem]" style={{ color: ch.accent }}>
                             {ch.name} · {new Date(m.createdAt).toLocaleString()}
@@ -151,12 +199,14 @@ export default function Inbox() {
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold min-h-[42px] text-sm">
+                          <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold text-sm">
                             <Mail className="w-4 h-4" /> Reply
                           </a>
-                          <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost min-h-[42px] text-sm">
-                            <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
-                          </button>
+                          {!m.held && (
+                            <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost text-sm">
+                              <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
+                            </button>
+                          )}
                         </div>
                       </header>
                       <div className="p-6 space-y-6">
@@ -169,12 +219,13 @@ export default function Inbox() {
                                 preload="none"
                                 src={`/api/inbox/clip/${m.id}/${a.clip}`}
                                 className="w-full my-2"
-                                onPlay={() => !m.heard && markHeard(m.id, true)}
+                                aria-label={`Voice note, ${fmt(m.clips.find((x) => x.n === a.clip)?.seconds ?? 0)}`}
+                                onPlay={() => !m.heard && !m.held && markHeard(m.id, true)}
                               />
                             )}
                             {a.transcript && <p className="mpe-soft leading-relaxed whitespace-pre-wrap">{a.transcript}</p>}
                             {a.text && <p className="leading-relaxed mt-2 whitespace-pre-wrap">{a.text}</p>}
-                            {!a.clip && !a.transcript && !a.text && <p className="mpe-faint text-sm">Skipped</p>}
+                            {a.clip === undefined && !a.transcript && !a.text && <p className="mpe-faint text-sm">Skipped</p>}
                           </div>
                         ))}
                       </div>
@@ -184,9 +235,7 @@ export default function Inbox() {
               </div>
             </>
           )}
-        </div>
-      </section>
-    </div>
-    </>
+      </JournalCard>
+    </JournalPage>
   );
 }

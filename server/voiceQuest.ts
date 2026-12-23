@@ -7,34 +7,35 @@
  *                             (never under multiplayer/, so the public /storage
  *                             proxy can't serve it), mirrored to the contact
  *                             table, and emailed to Rye with the audio attached.
- * GET  /inbox/enter?t=...     a signed link from those emails; sets Rye's inbox
- *                             cookie and opens /inbox.
+ * POST /api/inbox/link         the locked page's button: a sign-in link to Rye's own address (inboxKey.ts)
+ * POST /api/inbox/enter        that link's key, handed in by the page: once, for fifteen minutes; sets the cookie
  * GET  /api/inbox            the messages, newest first (inbox cookie only).
  * GET  /api/inbox/clip/:id/:n one recording (inbox cookie only).
  * POST /api/inbox/:id/heard  marks a message as listened to.
  */
 
-import { ryeSecretBytes, verifyRyeToken } from "./wedding/secret";
+import { INBOX_DAYS, isInboxToken, LINK_MINUTES, makeInboxToken, makeSignInKey, signInLimit, useSignInKey } from "./inboxKey";
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import type { Express, Request, Response } from "express";
-import { SignJWT } from "jose";
 import { nanoid } from "nanoid";
-import type { Readable } from "stream";
+import { pipeline, type Readable } from "stream";
 import { z } from "zod";
 import { ENV } from "./_core/env";
 import { createContactSubmission } from "./db";
-import { isTooFast, questErrorBody, questSuccessBody, quietDropBody } from "./questReply";
+import { looksAutomatic, questErrorBody, questSuccessBody, quietDropBody } from "./questReply";
 
 const SITE = "https://multiplayer.earth";
 const INBOX_COOKIE = "mpe_inbox";
-const INBOX_DAYS = 60;
 const MAX_CLIP_BYTES = 12 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
+/** more sound than this and the email goes without it, so a long message is never the one that fails to arrive */
+const MAX_ATTACHED_BYTES = 15 * 1024 * 1024;
 
 export const QUEST_PATHS = {
   stage: { label: "The Storyteller: bring Rye to your stage", inquiryType: "speaking" },
@@ -90,6 +91,9 @@ export const questSchema = z.object({
   link: z.string().trim().max(500).optional().transform(questLink),
   answers: z.array(answerSchema).min(1).max(4),
   company: z.string().max(0).optional(), // honeypot: must stay empty
+  /** how long the form was open, in milliseconds */
+  openMs: z.number().min(0).optional(),
+  /** an older copy of the form: when it opened, by the visitor's clock */
   startedAt: z.number().optional(),
 });
 
@@ -116,6 +120,8 @@ export interface StoredMessage {
   clips: StoredClip[];
   heard?: boolean;
   emailed?: boolean;
+  /** kept apart for thirty days because it looks like a robot's */
+  held?: boolean;
 }
 
 /* ---------------- storage ---------------- */
@@ -145,31 +151,45 @@ export async function getText(key: string): Promise<string> {
   return (await out.Body?.transformToString("utf-8")) ?? "";
 }
 
-const metaKey = (id: string) => `inbox/${id}/meta.json`;
+/** a message lives in the inbox, or for thirty days in the held folder when it looks like a robot's */
+type Folder = "inbox" | "held";
+const metaKey = (id: string, folder: Folder = "inbox") => `${folder}/${id}/meta.json`;
+const HELD_DAYS = 30;
+
+/** every key under a prefix, in order (ids begin with their day, so that is oldest first) */
+async function keysUnder(prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let next: string | undefined;
+  do {
+    const out = await s3().send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: prefix, ContinuationToken: next }));
+    for (const o of out.Contents ?? []) if (o.Key) keys.push(o.Key);
+    next = out.IsTruncated ? out.NextContinuationToken : undefined;
+  } while (next && keys.length < 50_000);
+  return keys;
+}
+
+/** a folder's messages, newest first; one that can't be read is left out */
+async function readFolder(folder: Folder): Promise<StoredMessage[]> {
+  const keys = (await keysUnder(`${folder}/`)).filter((k) => k.endsWith("/meta.json")).slice(-1000);
+  const msgs = await Promise.all(
+    keys.map((k) =>
+      getText(k)
+        .then((x) => JSON.parse(x) as StoredMessage)
+        .catch(() => null),
+    ),
+  );
+  return (msgs.filter(Boolean) as StoredMessage[]).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Is a key in the held folder past its thirty days? Its day is in its name; a key anywhere else never is. */
+export function heldTooLong(key: string, now = Date.now()): boolean {
+  const day = key.match(/^held\/(\d{4}-\d{2}-\d{2})-/)?.[1];
+  return !!day && now - Date.parse(day) > (HELD_DAYS + 1) * 86_400_000;
+}
 
 /* ---------------- auth for Rye's inbox ---------------- */
 
-// the one signing secret of the site: it refuses to run in production without a real one
-// Fix-S (QA2-08): Rye's own secret when it is set, JWT_SECRET until then
-const secret = () => ryeSecretBytes();
-
-export async function makeInboxToken(days = INBOX_DAYS) {
-  return new SignJWT({ scope: "inbox" })
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${days}d`)
-    .sign(secret());
-}
-
-async function isInboxToken(token: string | undefined) {
-  if (!token) return false;
-  try {
-    const payload = await verifyRyeToken(token);
-    return payload.scope === "inbox";
-  } catch {
-    return false;
-  }
-}
+export { makeInboxToken };
 
 /** A cookie's value, or undefined. A malformed escape reads as no cookie, never a throw. */
 export function readCookie(req: Pick<Request, "headers">, name: string) {
@@ -202,10 +222,38 @@ export const extFor = (mime: string) =>
 
 const fmtSecs = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
-async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; base64: string }>) {
+type Mail = { subject: string; html: string; text: string; replyTo?: string; attachments?: Array<{ filename: string; base64: string }> };
+
+/** One email to Rye's own address. True once the mail service has taken it. */
+async function mailRye(mail: Mail): Promise<boolean> {
   if (!ENV.resendApiKey) return false;
-  const token = await makeInboxToken();
-  const listen = `${SITE}/inbox/enter?t=${encodeURIComponent(token)}&m=${encodeURIComponent(msg.id)}`;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ENV.resendApiKey}`, "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(60_000),
+    body: JSON.stringify({
+      from: ENV.emailFrom,
+      to: [ENV.ownerEmail],
+      ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
+      subject: mail.subject,
+      html: mail.html,
+      text: mail.text,
+      ...(mail.attachments?.length ? { attachments: mail.attachments.map((a) => ({ filename: a.filename, content: a.base64 })) } : {}),
+    }),
+  });
+  if (!res.ok) {
+    console.warn("[Quest] Resend rejected the email:", res.status, await res.text().catch(() => ""));
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The email about one message. It holds no key to the inbox (see inboxKey.ts): the button opens the inbox on a
+ * device that is already signed in, and a new device asks for its own link there. Exported for its test.
+ */
+export function questMail(msg: StoredMessage, attached: boolean): Mail {
+  const listen = `${SITE}/inbox#${encodeURIComponent(msg.id)}`;
   const totalSecs = msg.clips.reduce((a, c) => a + c.seconds, 0);
 
   const blocks = msg.answers
@@ -215,7 +263,7 @@ async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; bas
       <div style="margin:0 0 22px">
         <p style="margin:0 0 6px;font:600 13px/1.4 Arial,sans-serif;color:#7a5a1a;letter-spacing:.06em;text-transform:uppercase">Quest ${i + 1}</p>
         <p style="margin:0 0 8px;font:italic 17px/1.5 Georgia,serif;color:#2f3f24">${esc(a.prompt)}</p>
-        ${clip ? `<p style="margin:0 0 6px;font:13px Arial,sans-serif;color:#555">Voice note attached (${fmtSecs(clip.seconds)})</p>` : ""}
+        ${clip ? `<p style="margin:0 0 6px;font:13px Arial,sans-serif;color:#555">Voice note ${attached ? "attached" : "waiting in your inbox"} (${fmtSecs(clip.seconds)})</p>` : ""}
         ${a.transcript ? `<p style="margin:0 0 6px;font:15px/1.6 Arial,sans-serif;color:#222;white-space:pre-wrap"><b>Transcript:</b> ${esc(a.transcript)}</p>` : ""}
         ${a.text ? `<p style="margin:0;font:15px/1.6 Arial,sans-serif;color:#222;white-space:pre-wrap"><b>Typed:</b> ${esc(a.text)}</p>` : ""}
       </div>`;
@@ -234,7 +282,7 @@ async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; bas
     </p>
     <p style="margin:0 0 22px"><a href="${listen}" style="display:inline-block;background:#3e5c33;color:#fbf6ea;text-decoration:none;font:700 15px Arial,sans-serif;padding:12px 20px;border-radius:999px">Listen in your inbox</a></p>
     ${blocks}
-    <p style="margin:18px 0 0;font:12px/1.5 Arial,sans-serif;color:#777">Reply to this email to answer ${esc(msg.name)} directly. The inbox link keeps you signed in on that device for ${INBOX_DAYS} days.</p>
+    <p style="margin:18px 0 0;font:12px/1.5 Arial,sans-serif;color:#777">Reply to this email to answer ${esc(msg.name)} directly. On a new device the inbox asks you to sign in first.</p>
   </div>`;
 
   const text = [
@@ -252,24 +300,53 @@ async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; bas
     .filter((x) => x !== null)
     .join("\n");
 
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ENV.resendApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: ENV.emailFrom,
-      to: [ENV.ownerEmail],
-      reply_to: msg.email,
-      subject: `${msg.clips.length ? "[Voice] " : ""}${msg.name} chose ${msg.pathLabel.split(":")[0]}`,
-      html,
-      text,
-      attachments: audio.map((a) => ({ filename: a.filename, content: a.base64 })),
-    }),
-  });
-  if (!res.ok) {
-    console.warn("[Quest] Resend rejected the email:", res.status, await res.text().catch(() => ""));
-    return false;
+  return {
+    subject: `${msg.clips.length ? "[Voice] " : ""}${msg.name} chose ${msg.pathLabel.split(":")[0]}`,
+    html,
+    text,
+    replyTo: msg.email,
+  };
+}
+
+/** The email with a sign-in link. Exported for its test. */
+export function signInMail(key: string): Mail {
+  const link = `${SITE}/inbox#key=${encodeURIComponent(key)}`;
+  const note = `It works once, for ${LINK_MINUTES} minutes. If you didn't ask for it, leave it be: nobody else has it.`;
+  return {
+    subject: "Your sign-in link for the voice inbox",
+    text: `Open your voice inbox: ${link}\n\n${note}`,
+    html: `<div style="max-width:560px;margin:0 auto;padding:24px;background:#f8f2e3"><h1 style="margin:0 0 14px;font:500 26px/1.2 Georgia,serif;color:#24261d">Your voice inbox</h1><p style="margin:0 0 20px"><a href="${esc(link)}" style="display:inline-block;background:#2f5236;color:#f8f2e3;text-decoration:none;font:700 15px Arial,sans-serif;padding:13px 20px;border-radius:6px">Open my inbox</a></p><p style="margin:0;font:14px/1.6 Arial,sans-serif;color:#4a4a3c">${note}</p></div>`,
+  };
+}
+
+/** Tell Rye about a message, with its recordings when they are small enough, and once more without them if that fails. */
+async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; base64: string }>): Promise<{ sent: boolean; withAudio: boolean }> {
+  const bytes = msg.clips.reduce((n, c) => n + c.bytes, 0);
+  if (audio.length && bytes <= MAX_ATTACHED_BYTES) {
+    const sent = await mailRye({ ...questMail(msg, true), attachments: audio }).catch((e) => {
+      console.warn("[Quest] email with the recordings failed, trying without:", e);
+      return false;
+    });
+    if (sent) return { sent, withAudio: true };
   }
-  return true;
+  return { sent: await mailRye(questMail(msg, false)), withAudio: !audio.length };
+}
+
+const RESEND_DAYS = 7;
+/** Every hour: send the email of any message of the last week that hasn't had one, and clear what was held for more than thirty days. */
+async function tidyInbox() {
+  if (!bucket()) return;
+  for (let d = 0; d < RESEND_DAYS && ENV.resendApiKey; d++) {
+    const day = new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
+    for (const key of await keysUnder(`inbox/${day}-`)) {
+      if (!key.endsWith("/meta.json")) continue;
+      const msg = JSON.parse(await getText(key)) as StoredMessage;
+      // one just written may still be on its way through the first try
+      if (msg.emailed || msg.heard || Date.now() - Date.parse(msg.createdAt) < 10 * 60_000) continue;
+      if (await mailRye(questMail(msg, false))) await put(key, JSON.stringify({ ...msg, emailed: true }, null, 2), "application/json");
+    }
+  }
+  for (const key of await keysUnder("held/")) if (heldTooLong(key)) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
 }
 
 /* ---------------- abuse limits ---------------- */
@@ -290,7 +367,7 @@ export function questGate(req: Request, res: Response, next: () => void) {
   // the address the one trusted proxy saw: a header a visitor sends is never believed
   const ip = req.ip || "?";
   if (rateLimited(ip)) {
-    res.status(429).json({ error: "Too many messages from here in the last hour. Please email rieki@pm.me." });
+    res.status(429).json({ error: "That's a lot of messages from one place in an hour. Every word is still here. Email me at rieki@pm.me and I'll read it there." });
     return;
   }
   next();
@@ -302,26 +379,26 @@ export function registerVoiceQuestRoutes(app: Express) {
   app.post("/api/quest", async (req: Request, res: Response) => {
     const parsed = questSchema.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json(questErrorBody("Something in the form didn't come through. Please check and try again."));
+      res.status(400).json(questErrorBody("Something in there didn't come through. Every word is still here. Check your email address and try again, or write to me at rieki@pm.me."));
       return;
     }
     const input = parsed.data;
-    if (isTooFast(input.startedAt)) {
-      res.json(quietDropBody()); // too fast to be a person; quietly drop, no messaging links
-      return;
-    }
     const hasContent = input.answers.some((a) => a.audio || a.text?.trim() || a.transcript?.trim());
     if (!hasContent) {
-      res.status(400).json(questErrorBody("Answer at least one quest, by voice or in writing."));
+      res.status(400).json(questErrorBody("Answer at least one question, out loud or in writing."));
       return;
     }
 
     const now = new Date();
     const id = `${now.toISOString().slice(0, 10)}-${nanoid(10)}`;
     const path = input.path;
+    const held = looksAutomatic(input);
+    const folder: Folder = held ? "held" : "inbox";
     const clips: StoredClip[] = [];
     const attach: Array<{ filename: string; base64: string }> = [];
     let total = 0;
+    // it has arrived once the bucket or the email holds all of it
+    let stored = !!bucket();
 
     try {
       const answers: StoredMessage["answers"] = [];
@@ -331,18 +408,21 @@ export function registerVoiceQuestRoutes(app: Express) {
         if (a.audio) {
           const mime = a.audio.mime.split(";")[0].trim().toLowerCase();
           if (!AUDIO_TYPES.includes(mime)) {
-            res.status(400).json(questErrorBody("That recording format isn't supported. Please try typing instead."));
+            res.status(400).json(questErrorBody("I can't open the kind of recording this browser makes. Write it to me instead, or send the recording to rieki@pm.me."));
             return;
           }
           const buf = Buffer.from(a.audio.base64, "base64");
           total += buf.length;
           if (buf.length > MAX_CLIP_BYTES || total > MAX_TOTAL_BYTES) {
-            res.status(413).json(questErrorBody("The recordings are too long. Keep each one under about ten minutes."));
+            res.status(413).json(questErrorBody("The recordings are too big to send together. Make one of them shorter, or email it to me at rieki@pm.me."));
             return;
           }
           const ext = extFor(mime);
-          const key = `inbox/${id}/clip-${i + 1}.${ext}`;
-          await put(key, buf, mime);
+          const key = `${folder}/${id}/clip-${i + 1}.${ext}`;
+          await put(key, buf, mime).catch((e) => {
+            stored = false;
+            console.error("[Quest] recording not stored:", e);
+          });
           clips.push({ n: i + 1, key, mime, seconds: Math.round(a.audio.seconds), bytes: buf.length });
           attach.push({ filename: `${input.name.replace(/[^\w-]+/g, "-").slice(0, 40)}-quest-${i + 1}.${ext}`, base64: a.audio.base64 });
           clipN = i + 1;
@@ -361,13 +441,22 @@ export function registerVoiceQuestRoutes(app: Express) {
         link: input.link || undefined,
         answers,
         clips,
+        ...(held ? { held } : {}),
       };
-      await put(metaKey(id), JSON.stringify(msg, null, 2), "application/json");
+      if (stored)
+        await put(metaKey(id, folder), JSON.stringify(msg, null, 2), "application/json").catch((e) => {
+          stored = false;
+          console.error("[Quest] message not stored:", e);
+        });
+      if (held) {
+        res.json(quietDropBody()); // kept apart: no email, no messaging links, and Rye finds it at the end of the inbox
+        return;
+      }
 
-      const [emailed] = await Promise.all([
+      const [mail] = await Promise.all([
         emailRye(msg, attach).catch((e) => {
           console.error("[Quest] email failed:", e);
-          return false;
+          return { sent: false, withAudio: false };
         }),
         createContactSubmission({
           name: msg.name,
@@ -384,58 +473,63 @@ export function registerVoiceQuestRoutes(app: Express) {
           goals: msg.place ?? null,
         }).catch((e) => console.error("[Quest] db mirror failed:", e)),
       ]);
-      if (emailed) {
+      if (!stored && !(mail.sent && mail.withAudio)) throw new Error("neither the bucket nor the email holds the whole message");
+      if (stored && mail.sent) {
         msg.emailed = true;
         await put(metaKey(id), JSON.stringify(msg, null, 2), "application/json").catch(() => {});
       }
       res.json(questSuccessBody(id)); // a real, stored message: the only reply that carries WhatsApp and Signal
     } catch (e) {
       console.error("[Quest] store failed:", e);
-      res.status(500).json(questErrorBody("Something went wrong saving your message. Please email rieki@pm.me directly."));
+      res.status(500).json(questErrorBody("Something broke on my side and I couldn't save your message. Every word is still here. Try again, or email me at rieki@pm.me."));
     }
   });
 
-  app.get("/inbox/enter", async (req: Request, res: Response) => {
-    const t = typeof req.query.t === "string" ? req.query.t : undefined;
-    const m = typeof req.query.m === "string" ? req.query.m.replace(/[^\w-]/g, "") : "";
-    if (!(await isInboxToken(t))) {
-      res.redirect("/inbox?locked=1");
+  const maySend = signInLimit();
+  /** The locked page's button: a sign-in link to Rye's own address. The answer is the same for everyone. */
+  app.post("/api/inbox/link", async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store").json({ ok: true });
+    // only the inbox page itself may ask: another site's page can't have a visitor's browser press the button
+    const from = req.headers["sec-fetch-site"];
+    if ((from && from !== "same-origin") || !maySend(req.ip || "?")) return;
+    try {
+      await mailRye(signInMail(await makeSignInKey()));
+    } catch (e) {
+      console.error("[Inbox] sign-in link not sent:", e);
+    }
+  });
+
+  /** The page hands in the key from a sign-in link, once, and gets the cookie. */
+  app.post("/api/inbox/enter", async (req: Request, res: Response) => {
+    res.set("Cache-Control", "no-store");
+    const cookie = await useSignInKey(req.body?.key);
+    if (!cookie) {
+      res.status(401).json({ error: "That link has run out, or it was used before." });
       return;
     }
     const secure = req.protocol === "https" || String(req.headers["x-forwarded-proto"] ?? "").includes("https");
-    res.cookie(INBOX_COOKIE, t, {
+    res.cookie(INBOX_COOKIE, cookie, {
       httpOnly: true,
       secure,
       sameSite: "lax",
       path: "/",
       maxAge: INBOX_DAYS * 24 * 60 * 60 * 1000,
     });
+    res.json({ ok: true });
+  });
+
+  // the address earlier emails used: it opens the message it was about
+  app.get("/inbox/enter", (req: Request, res: Response) => {
+    const m = typeof req.query.m === "string" ? req.query.m.replace(/[^\w-]/g, "") : "";
     res.redirect(m ? `/inbox#${m}` : "/inbox");
   });
 
   app.get("/api/inbox", async (req: Request, res: Response) => {
     if (!(await requireInbox(req, res))) return;
     try {
-      const keys: string[] = [];
-      let token: string | undefined;
-      do {
-        const out = await s3().send(
-          new ListObjectsV2Command({ Bucket: bucket(), Prefix: "inbox/", ContinuationToken: token }),
-        );
-        for (const o of out.Contents ?? []) if (o.Key?.endsWith("/meta.json")) keys.push(o.Key);
-        token = out.IsTruncated ? out.NextContinuationToken : undefined;
-      } while (token && keys.length < 1000);
-      const msgs = await Promise.all(
-        keys.map((k) =>
-          getText(k)
-            .then((t) => JSON.parse(t) as StoredMessage)
-            .catch(() => null),
-        ),
-      );
-      const list = msgs.filter(Boolean) as StoredMessage[];
-      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      const [messages, held] = await Promise.all([readFolder("inbox"), readFolder("held")]);
       res.set("Cache-Control", "no-store");
-      res.json({ messages: list });
+      res.json({ messages, held });
     } catch (e) {
       console.error("[Inbox] list failed:", e);
       res.status(500).json({ error: "Couldn't read the inbox." });
@@ -447,7 +541,7 @@ export function registerVoiceQuestRoutes(app: Express) {
     const id = String(req.params.id).replace(/[^\w-]/g, "");
     const n = Number(req.params.n);
     try {
-      const msg = JSON.parse(await getText(metaKey(id))) as StoredMessage;
+      const msg = JSON.parse(await getText(metaKey(id)).catch(() => getText(metaKey(id, "held")))) as StoredMessage;
       const clip = msg.clips.find((c) => c.n === n);
       if (!clip) {
         res.status(404).end();
@@ -462,7 +556,7 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.set("Accept-Ranges", "bytes");
       if (out.ContentLength !== undefined) res.set("Content-Length", String(out.ContentLength));
       if (out.ContentRange) res.set("Content-Range", out.ContentRange);
-      (out.Body as Readable).pipe(res);
+      pipeline(out.Body as Readable, res, () => {}); // closes the bucket's side too when the listener leaves
     } catch (e) {
       console.error("[Inbox] clip failed:", e);
       res.status(404).end();
@@ -481,4 +575,6 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.status(404).json({ error: "not found" });
     }
   });
+
+  setInterval(() => void tidyInbox().catch((e) => console.warn("[Inbox] the hourly tidying failed:", e)), 60 * 60_000).unref();
 }
