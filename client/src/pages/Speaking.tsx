@@ -118,7 +118,7 @@ export default function Speaking() {
         art={
           <Polaroid
             src="/images/rye-speaking.webp"
-            srcSet="/images/rye-speaking-sm.webp 720w, /images/rye-speaking.webp 1440w"
+            srcSet="/images/rye-speaking-sm.webp 720w, /images/rye-speaking-1080.webp 1080w, /images/rye-speaking.webp 1440w"
             sizes="(min-width: 960px) 480px, 92vw"
             width={1440}
             height={966}
