@@ -240,6 +240,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     };
   }, []);
   const [px, setPx] = useState(390);
+  // its drawn width over its height, once measured: a map held to a height (the day's map on a phone) shows more land
+  // beside its box than the box itself (lane 4, the read of PR 101)
+  const [aspect, setAspect] = useState<number | null>(null);
   // true once the map has really been measured on a screen (never on a page rendered to a string)
   const [seen, setSeen] = useState(false);
   // the thing whose name card is open, and the one thing that holds the map's place in the tab order
@@ -261,6 +264,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       if (width > 0) {
         setPx(Math.round(width / 20) * 20 || 20);
         setSeen(true);
+        if (el.clientHeight > 0) setAspect(Math.round((width / el.clientHeight) * 100) / 100);
       }
     };
     read();
@@ -453,10 +457,17 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // pins take part in the arrow keys too, as small things at their own place
   // a map drawn as a window on the land (zoomed to the walk, or around one spot) keeps the keyboard to what it shows: a thing
   // with no part inside the window takes no Tab and no arrow key, so focus never lands on nothing visible (lane 4, CP-F2)
-  const winX = props.focus ? props.focus.at.x - props.focus.radiusM : props.box?.x;
-  const winY = props.focus ? props.focus.at.y - props.focus.radiusM : props.box?.y;
-  const winW = props.focus ? props.focus.radiusM * 2 : props.box?.w;
-  const winH = props.focus ? props.focus.radiusM * 2 : props.box?.h;
+  // (what the map shows: its view box, widened to the map's own shape as the drawing is centered in it)
+  const vbX = props.focus ? props.focus.at.x - props.focus.radiusM : props.box?.x;
+  const vbY = props.focus ? props.focus.at.y - props.focus.radiusM : props.box?.y;
+  const vbW = props.focus ? props.focus.radiusM * 2 : props.box?.w;
+  const vbH = props.focus ? props.focus.radiusM * 2 : props.box?.h;
+  const wider = aspect && vbW && vbH ? Math.max(0, vbH * aspect - vbW) : 0;
+  const taller = aspect && vbW && vbH ? Math.max(0, vbW / aspect - vbH) : 0;
+  const winX = vbX === undefined ? undefined : vbX - wider / 2;
+  const winY = vbY === undefined ? undefined : vbY - taller / 2;
+  const winW = vbW === undefined ? undefined : vbW + wider;
+  const winH = vbH === undefined ? undefined : vbH + taller;
   const navFeet = useMemo(() => {
     const all = [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))];
     if (winX === undefined || winY === undefined || !winW || !winH) return all;
@@ -468,8 +479,18 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     const on = new Set(navFeet.map((f) => f.id));
     return model.order.filter((o) => on.has(o.id));
   }, [model, navFeet]);
+  // where the page starts the keyboard, and where Home and End go: the first and last things whose middle is in sight
+  // (a long thing at a slant can reach into the window with its middle far outside it: the read of PR 101's 30 m swale)
+  const navEnds = useMemo(() => {
+    if (winX === undefined || winY === undefined || !winW || !winH) return navOrder;
+    const mid = navOrder.filter((o) => {
+      const f = model.byId.get(o.id);
+      return !!f && f.cx >= winX && f.cx <= winX + winW && f.cy >= winY && f.cy <= winY + winH;
+    });
+    return mid.length ? mid : navOrder;
+  }, [navOrder, model, winX, winY, winW, winH]);
   // one thing on the map holds its place in the tab order; the arrow keys move from there
-  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (navOrder[0]?.id ?? null);
+  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (navEnds[0]?.id ?? null);
 
   const choose = (id: string, at?: Point) => {
     if (id.startsWith("pin:")) {
@@ -524,7 +545,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       focusOn(stepFocus(id, ARROWS[e.key][0], ARROWS[e.key][1], navFeet));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      focusOn(e.key === "Home" ? (navOrder[0]?.id ?? null) : (navOrder[navOrder.length - 1]?.id ?? null));
+      focusOn(e.key === "Home" ? (navEnds[0]?.id ?? null) : (navEnds[navEnds.length - 1]?.id ?? null));
     } else if (e.key === "Escape" && open) {
       e.preventDefault();
       setOpen(null);

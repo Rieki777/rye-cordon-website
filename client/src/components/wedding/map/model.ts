@@ -809,7 +809,7 @@ export function stepFocus(from: string, dx: number, dy: number, feet: Foot[]): s
 /**
  * lane 4 (CP-F2): whether any of a thing's room lies inside a window on the land (a map drawn zoomed to the walk), so the
  * keyboard reaches only what the map shows. A shape of its own is read by its ring; any other by its box, turned at its
- * angle (its half diagonal, at any angle but a square one).
+ * angle.
  */
 export function footInWindow(f: Foot, win: { x: number; y: number; w: number; h: number }): boolean {
   let x0: number, x1: number, y0: number, y1: number;
@@ -819,10 +819,13 @@ export function footInWindow(f: Foot, win: { x: number; y: number; w: number; h:
     y0 = Math.min(...f.ring.map((p) => p.y));
     y1 = Math.max(...f.ring.map((p) => p.y));
   } else {
-    const square = f.angle % 90 === 0;
-    const turned = square && f.angle % 180 !== 0;
-    const hx = !square ? Math.hypot(f.rx, f.ry) : turned ? f.ry : f.rx;
-    const hy = !square ? Math.hypot(f.rx, f.ry) : turned ? f.rx : f.ry;
+    // its box turned at its angle, held tight: a long thin thing at a slant reaches no further than it does (the read of
+    // PR 101: the half diagonal took a 30 m swale outside the window in)
+    const a = (f.angle * Math.PI) / 180;
+    const c = Math.abs(Math.cos(a));
+    const n = Math.abs(Math.sin(a));
+    const hx = f.rx * c + f.ry * n;
+    const hy = f.rx * n + f.ry * c;
     x0 = f.cx - hx;
     x1 = f.cx + hx;
     y0 = f.cy - hy;
