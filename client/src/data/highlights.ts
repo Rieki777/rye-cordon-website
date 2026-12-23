@@ -1,5 +1,6 @@
 /*
- * Rye's known top performers, for the "Highlights" in Field notes.
+ * Rye's known top performers, for "Most watched" at base camp, under the names
+ * the Media page gives them (components/reel/useReel.ts).
  * Views are a snapshot (refreshed live when YOUTUBE_API_KEY is set on the
  * server). Newer videos from the reel compete by their live view counts.
  * LinkedIn posts can join with { platform: "LinkedIn", impressions } once
@@ -28,16 +29,17 @@ const yt = (id: string, title: string, views: number): Highlight => ({
 
 export const TOP: Highlight[] = [
   yt("WXWBSffxT88", "What is SEEDS?", 10056),
-  yt("A4wkSnXnNdU", "How to do a DHO/DAO: Guide for groups building new paradigm organizations", 3632),
+  yt("A4wkSnXnNdU", "How to do a DHO or DAO: a guide for new paradigm organizations", 3632),
   yt("rJolxcG7lj4", "Regenerative villages: Journey to Regenerative Civilizations, episode 11", 3558),
-  yt("QoPxiz0iq50", "What If We Owned Our Financial System Directly?", 2800),
-  yt("2I5GCXk5igY", "SEEDS: A New Currency Rewarding Good Deeds", 1700),
+  yt("QoPxiz0iq50", "What if we owned our financial system directly?", 2800),
+  yt("2I5GCXk5igY", "SEEDS: a new currency rewarding good deeds", 1700),
   yt("ybuzVmtQ4Rw", "Enter the Regenerative Renaissance", 1700),
-  yt("3MounsvZFPk", "Global Green New Deal!", 1600),
+  yt("3MounsvZFPk", "Global Green New Deal", 1600),
 ];
 
+/** 10,056 is "10K" and 3,558 is "3.5K": rounded down, so a count is never more than it is */
 export function compact(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K`;
+  if (n >= 1_000_000) return `${Math.floor(n / 100_000) / 10}M`;
+  if (n >= 1000) return `${Math.floor(n / 100) / 10}K`;
   return String(n);
 }

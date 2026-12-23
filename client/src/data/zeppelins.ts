@@ -13,9 +13,10 @@ export type Zeppelin = {
   from: "left" | "right"; // where it flies in from
   dock?: "left" | "right"; // where it parks beside the card on wide screens (default right)
   width?: number; // its width on wide screens, in px (default 510)
+  card?: number; // how wide the card is that it parks beside, in px: where the land beside it is narrow, it shrinks to fit
   sprite: SpriteId;
   title: string;
-  caption: string;
+  caption: string; // on the slip of paper under it; a long one says where its line breaks
   youtubeId: string | null;
   poster: string;
   link?: { label: string; href: string };
@@ -40,6 +41,7 @@ export const ZEPPELINS: Zeppelin[] = [
     from: "left",
     dock: "left",
     width: 400,
+    card: 900,
     sprite: "zep4",
     title: "ReGen Civics Episode 5: Launching your village",
     caption: "how a village launches",
@@ -51,6 +53,7 @@ export const ZEPPELINS: Zeppelin[] = [
     id: "ship",
     section: "ship",
     from: "left",
+    card: 760,
     sprite: "zep1",
     // the ship's own film replaces this when Rye sends it (set youtubeId and title)
     title: "SEEDS Equinox Gathering: bioregional tools for a regenerative world",
@@ -66,7 +69,7 @@ export const ZEPPELINS: Zeppelin[] = [
     from: "left",
     sprite: "zep5",
     title: "Helping humans birth healthy organizations",
-    caption: "a podcast on healthy organizations",
+    caption: "a podcast on\nhealthy organizations",
     youtubeId: "-y4dZd8nPAo",
     poster: yt("-y4dZd8nPAo"),
   },
@@ -84,6 +87,7 @@ export const ZEPPELINS: Zeppelin[] = [
     id: "regencivics",
     section: "regencivics",
     from: "right",
+    card: 700,
     sprite: "zep2",
     title: "Intro: ReGen Civics quests and games",
     caption: "how the civic game works",
@@ -97,9 +101,10 @@ export const ZEPPELINS: Zeppelin[] = [
     from: "left",
     dock: "left",
     width: 310,
+    card: 700,
     sprite: "zep3",
     title: "Journey to regenerative civilization: the incubator",
-    caption: "open source games for land projects",
+    caption: "open source games\nfor land projects",
     youtubeId: "JS8YoJE1PUI",
     poster: yt("JS8YoJE1PUI"),
     link: { label: "About Village OS", href: "https://regencivics.earth/village-os" },
@@ -107,3 +112,14 @@ export const ZEPPELINS: Zeppelin[] = [
 ];
 
 export const zeppelin = (id: string) => ZEPPELINS.find((z) => z.id === id)!;
+
+/** The films someone has watched, from what their browser kept: each once, and only films still in the fleet, whatever was saved. */
+export function filmsFrom(raw: string | null): string[] {
+  let kept: unknown;
+  try {
+    kept = JSON.parse(raw ?? "[]");
+  } catch {
+    return [];
+  }
+  return ZEPPELINS.filter((z) => z.youtubeId && Array.isArray(kept) && kept.includes(z.id)).map((z) => z.id);
+}

@@ -5,21 +5,19 @@
  * planted. Reduced motion: it's simply there, no flight.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Play, X, ArrowUpRight } from "lucide-react";
-import { SPRITES, ZEPPELINS, type Zeppelin } from "@/data/zeppelins";
+import { SPRITES, ZEPPELINS, filmsFrom, type Zeppelin } from "@/data/zeppelins";
 import "@/styles/trail.css";
 
 /* films seen, remembered on this device, for the field guide's counter */
 export const FILM_COUNT = ZEPPELINS.filter((z) => z.youtubeId).length;
 export function filmsSeen(): string[] {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem("mpe-films") ?? "[]");
-    // only films that are still in the fleet, whatever an older visit saved
-    return Array.isArray(raw) ? raw.filter((id): id is string => ZEPPELINS.some((z) => z.id === id && z.youtubeId)) : [];
+    return filmsFrom(localStorage.getItem("mpe-films"));
   } catch {
-    return [];
+    return []; // storage blocked
   }
 }
 function markSeen(id: string) {
@@ -37,7 +35,7 @@ function markSeen(id: string) {
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The theater. It grows out of the screen that was pressed and folds back into it. The phone's Back button closes it. */
-function Theater({ z, from, onClosed }: { z: Zeppelin; from: DOMRect; onClosed: () => void }) {
+function Theater({ z, from, opener, onClosed }: { z: Zeppelin; from: DOMRect; opener: RefObject<HTMLButtonElement | null>; onClosed: () => void }) {
   const back = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
@@ -99,6 +97,8 @@ function Theater({ z, from, onClosed }: { z: Zeppelin; from: DOMRect; onClosed: 
       document.removeEventListener("keydown", onKey);
       root.classList.remove("film-open");
       app?.removeAttribute("inert");
+      // back to the screen it was opened from, now that the page can take focus again
+      opener.current?.focus({ preventScroll: true });
     };
     // opened once per film: the handlers only touch refs and this film
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,6 +145,7 @@ function Theater({ z, from, onClosed }: { z: Zeppelin; from: DOMRect; onClosed: 
             <a href={z.link.href} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost">
               {z.link.label}
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           )}
         </div>
@@ -161,8 +162,17 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   const opener = useRef<HTMLButtonElement>(null);
   const [inView, setInView] = useState(false);
   const [away, setAway] = useState(true);
+  // its pictures are asked for as you come near. The browser's own lazy loading can't do it: an airship waiting off
+  // the side of the page is never in view, so it was never loaded, and it never flew.
+  const [near, setNear] = useState(false);
   // the screen waits for its airship: a film hanging alone in the sky looked broken on a slow phone
   const [built, setBuilt] = useState(false);
+  // arrived, and decoded too, so it can be drawn the moment it flies
+  const ready = (img: HTMLImageElement) => {
+    const go = () => setBuilt(true);
+    if (img.decode) img.decode().then(go, go);
+    else go();
+  };
   const [lifting, setLifting] = useState(false);
   const [open, setOpen] = useState<DOMRect | null>(null);
   const sp = SPRITES[z.sprite];
@@ -173,6 +183,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
+    if (calm()) setInView(true); // no flight: it is there as soon as it is drawn
     const arrive = new IntersectionObserver(
       ([e]) => {
         if (!e.isIntersecting) return;
@@ -181,13 +192,19 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
       },
       { rootMargin: "0px 0px -18% 0px" },
     );
-    // it only bobs while someone can see it
-    const near = new IntersectionObserver(([e]) => setAway(!e.isIntersecting), { rootMargin: "300px 0px" });
+    // it only bobs while someone can see it (its place in the page is watched, not the airship: that waits off to the side)
+    const around = new IntersectionObserver(
+      ([e]) => {
+        setAway(!e.isIntersecting);
+        if (e.isIntersecting) setNear(true);
+      },
+      { rootMargin: "900px 0px" },
+    );
     arrive.observe(el);
-    near.observe(craft.current ?? el);
+    around.observe(el);
     return () => {
       arrive.disconnect();
-      near.disconnect();
+      around.disconnect();
     };
   }, []);
 
@@ -215,27 +232,28 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
     <div
       ref={wrap}
       className={`zep zep-from-${z.from} zep-dock-${z.dock ?? "right"} zep-at-${z.id}${inView && built ? " is-in" : ""}${away ? " is-away" : ""}${lifting ? " is-lifting" : ""}`}
-      style={{ ["--zep-w" as string]: `${z.width ?? 510}px` }}
+      style={{ ["--zep-w" as string]: `${z.width ?? 510}px`, ["--zep-card" as string]: `${(z.card ?? 700) / 16}rem` }}
     >
       <div className="zep-flight">
         <div ref={craft} className="zep-craft" style={{ aspectRatio: `${sp.w} / ${sp.h}` }}>
-          <picture>
-            <source type="image/avif" srcSet={sp.src.replace(/\.webp$/, ".avif")} />
-            <img
-              ref={(img) => {
-                if (img?.complete && img.naturalWidth > 0) setBuilt(true);
-              }}
-              src={sp.src}
-              alt=""
-              width={sp.w}
-              height={sp.h}
-              className="zep-art"
-              style={flip ? { transform: "scaleX(-1)" } : undefined}
-              loading="lazy"
-              decoding="async"
-              onLoad={() => setBuilt(true)}
-            />
-          </picture>
+          {near && (
+            <picture>
+              <source type="image/avif" srcSet={sp.src.replace(/\.webp$/, ".avif")} />
+              <img
+                ref={(img) => {
+                  if (!built && img?.complete && img.naturalWidth > 0) ready(img);
+                }}
+                src={sp.src}
+                alt=""
+                width={sp.w}
+                height={sp.h}
+                className="zep-art"
+                style={flip ? { transform: "scaleX(-1)" } : undefined}
+                decoding="async"
+                onLoad={(e) => ready(e.currentTarget)}
+              />
+            </picture>
+          )}
           <button
             ref={opener}
             type="button"
@@ -247,7 +265,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
             }}
             aria-label={z.youtubeId ? `Play the film: ${z.title}` : `${z.title}: the film is landing soon`}
           >
-            <img src={z.poster} alt="" loading="lazy" decoding="async" />
+            {near && <img src={z.poster} alt="" decoding="async" />}
             {z.youtubeId ? (
               <span className="zep-play" aria-hidden="true">
                 <Play className="w-5 h-5" fill="currentColor" />
@@ -263,17 +281,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
           </span>
         </div>
       </div>
-      {open && (
-        <Theater
-          z={z}
-          from={open}
-          onClosed={() => {
-            setOpen(null);
-            // the button is still behind the closing theater for this frame
-            requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
-          }}
-        />
-      )}
+      {open && <Theater z={z} from={open} opener={opener} onClosed={() => setOpen(null)} />}
     </div>
   );
 }

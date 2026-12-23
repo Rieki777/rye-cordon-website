@@ -9,11 +9,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { ArrowDown, ArrowRight, ArrowUpRight, FileText, Play } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, FileText, Play, Sprout } from "lucide-react";
 import { Eyebrow, JournalCard, Plate } from "@/components/journal/Journal";
 import SacredSeed from "@/components/living/SacredSeed";
 import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
-import { forestSummary, forestTally } from "@/components/living/forestStore";
+import { forestSummary, forestTally, loadForest } from "@/components/living/forestStore";
 import { zeppelin } from "@/data/zeppelins";
 import { FACTS, OFFERS } from "@/data/facts";
 import { COURSE } from "@/data/course";
@@ -63,7 +63,7 @@ function PlantHint() {
 /** a waypoint's name, where it stands today, and its one line */
 function StopHead({ title, status, line, color, children }: { title: string; status: ReactNode; line: string; color: string; children?: ReactNode }) {
   return (
-    <div className="hm-stop-head" style={{ ["--c" as string]: color }}>
+    <div style={{ ["--c" as string]: color }}>
       {children}
       <div className="hm-stop-title">
         <h2 className="mpe-display">{title}</h2>
@@ -74,17 +74,39 @@ function StopHead({ title, status, line, color, children }: { title: string; sta
   );
 }
 
-const Status = ({ children, live = false }: { children: ReactNode; live?: boolean }) => (
+const Status = ({ children }: { children: ReactNode }) => (
   <span className="mpe-chip mpe-mono hm-status">
-    <span className={`mpe-dot${live ? " mpe-breathe" : ""}`} />
+    <span className="mpe-dot" />
     {children}
   </span>
 );
 
+/** "US$21,000+ · 3 months" breaks at the dot, never inside a price or a length */
+const whole = (s: string) =>
+  s
+    .split(" · ")
+    .map((part) => part.replace(/ /g, "\u00a0"))
+    .join("\u00a0· ");
+
+/** for someone who has planted here before: a word that it's all still growing (the forest lives in this browser) */
+function WelcomeBack() {
+  const [was] = useState(() => ({ n: forestSummary().n, here: loadForest().plants.length > 0 }));
+  if (!was.n) return null;
+  return (
+    <p className="hm-back">
+      <Sprout className="w-5 h-5" aria-hidden="true" />
+      <span>
+        Welcome back. Your forest is still growing: {was.n === 27 ? "all 27 plants." : `${was.n} of 27 plants.`}{" "}
+        {was.here && <a href="#lookout">Look out over it</a>}
+      </span>
+    </p>
+  );
+}
+
 function Trailhead() {
   return (
     <section className="hm-head" aria-labelledby="trailhead-title">
-      <SacredSeed className="hm-sun" />
+      <SacredSeed className="hm-sun" sky />
       <p className="hm-ticks" aria-hidden="true">
         27 ticks, one for every plant below
       </p>
@@ -123,6 +145,7 @@ function Trailhead() {
             </a>
           </div>
         </div>
+        <WelcomeBack />
         {/* the two people who come here with a question already in hand */}
         <div className="hm-doors">
           <div className="hm-door is-stage">
@@ -133,7 +156,7 @@ function Trailhead() {
                 Book me to speak <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
               <Link href="/speaking" className="mpe-link mpe-link-solo">
-                Talks and formats
+                See my talks
               </Link>
             </p>
           </div>
@@ -144,7 +167,8 @@ function Trailhead() {
               online, with visits when your land calls for them.
             </p>
             <p className="hm-door-links">
-              <Link href="/work-with-me#village" className="mpe-link mpe-link-solo">
+              {/* the card's title, not its top: that is a picture as tall as a laptop's screen */}
+              <Link href="/work-with-me#village-title" className="mpe-link mpe-link-solo">
                 How it works <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </Link>
               <Link href="/contact?path=village" className="mpe-link mpe-link-solo">
@@ -179,6 +203,34 @@ function Trailhead() {
   );
 }
 
+const SUNSETS = [
+  { n: 1, alt: "Acro yoga silhouetted against the sun setting over the ocean at Amora", at: "center 30%" },
+  { n: 2, alt: "A child on a parent's shoulders under a pink sunset sky at Amora", at: "center" },
+  { n: 3, alt: "Two acro yoga poses silhouetted on the ridge at dusk at Amora", at: "center 40%" },
+];
+
+/** the old way in, drawn: a form with nobody behind it yet */
+const FormSketch = () => (
+  <svg className="hm-ba-pic" viewBox="0 0 368 201.6" fill="none" aria-hidden="true">
+    <g fill="#c9b88f">
+      <rect x="22" y="21" width="62" height="7" rx="3.5" />
+      <rect x="22" y="74" width="98" height="7" rx="3.5" />
+      <rect x="22" y="127" width="78" height="7" rx="3.5" />
+      <rect x="256" y="154" width="90" height="28" rx="4" />
+    </g>
+    <g stroke="#c9b88f" strokeWidth="1.6">
+      <rect x="22" y="36" width="324" height="24" rx="4" />
+      <rect x="22" y="89" width="324" height="24" rx="4" />
+      <rect x="22" y="142" width="218" height="40" rx="4" />
+    </g>
+    <g fill="#7a5230">
+      <circle cx="288" cy="168" r="2.6" />
+      <circle cx="301" cy="168" r="2.6" />
+      <circle cx="314" cy="168" r="2.6" />
+    </g>
+  </svg>
+);
+
 function AmoraStop() {
   return (
     <Waypoint id="amora" n="I" color="#44702f" side="right" width={900} label="Waypoint one: Amora">
@@ -197,39 +249,45 @@ function AmoraStop() {
         <Coord>9.2°N · 83.8°W · Dominicalito, Costa Rica</Coord>
       </StopHead>
       <div className="hm-shots">
-        <img src="/images/games/amora-sunset-1.webp" alt="Acro yoga silhouetted against the sun setting over the ocean at Amora" width={800} height={1000} style={{ objectPosition: "center 30%" }} loading="lazy" decoding="async" />
-        <img src="/images/games/amora-sunset-2.webp" alt="A child on a parent's shoulders under a pink sunset sky at Amora" width={800} height={1000} loading="lazy" decoding="async" />
-        <img src="/images/games/amora-sunset-3.webp" alt="Two acro yoga poses silhouetted on the ridge at dusk at Amora" width={800} height={1000} style={{ objectPosition: "center 40%" }} loading="lazy" decoding="async" />
+        {SUNSETS.map((s) => (
+          <img
+            key={s.n}
+            src={`/images/games/amora-sunset-${s.n}.webp`}
+            srcSet={`/images/games/amora-sunset-${s.n}-sm.webp 480w, /images/games/amora-sunset-${s.n}.webp 800w`}
+            sizes="(max-width: 639px) 88vw, 280px"
+            alt={s.alt}
+            width={800}
+            height={1000}
+            style={{ objectPosition: s.at }}
+            loading="lazy"
+            decoding="async"
+          />
+        ))}
       </div>
       <p className="hm-shots-note">sunsets on the ridge at Amora</p>
 
-      <div className="hm-two">
-        <div className="hm-text">
-          <p>
-            Amora is a multigenerational village we're building in Dominicalito, a ten-minute walk from the beach. Homes aren't
-            open yet, so families join the waitlist at amora.cr. They'll own their homes, and every resident will be a
-            co-steward of the land, which we hold as a whole.
-          </p>
-          <p>
-            <strong>The Amora Game</strong> is how we organize ourselves. Each person finds where what they love, what they're
-            good at, and what the village needs all meet. Then they take up roles in circles, take quests, and plan their part
-            each season. Decisions move by proposal and consent, and every member can read the ledger.
-          </p>
-        </div>
-        <div className="hm-inset">
-          <h3 className="hm-label">Roles I hold (filled)</h3>
-          <ul className="hm-roles">
-            {ROLES.map(({ Icon, title, body }) => (
-              <li key={title}>
-                <Icon className="w-4 h-4" aria-hidden="true" />
-                <p>
-                  <strong>{title}</strong>
-                  {body}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <div className="hm-text hm-pair">
+        <p>
+          Amora is a multigenerational village we're building in Dominicalito, a ten-minute walk from the beach. Homes aren't
+          open yet, so families join the waitlist at amora.cr. They'll own their homes, and every resident will be a co-steward
+          of the land, which we hold as a whole.
+        </p>
+        <p>
+          <strong>The Amora Game</strong> is how we organize ourselves. Each person finds where what they love, what they're good
+          at, and what the village needs all meet. Then they take up roles in circles, take quests, and plan their part each
+          season. Decisions move by proposal and consent, and every member can read the ledger.
+        </p>
+      </div>
+      <div className="hm-seats">
+        <h3 className="hm-label">Roles I hold (filled)</h3>
+        <ul>
+          {ROLES.map(({ Icon, title }) => (
+            <li key={title}>
+              <Icon className="w-4 h-4" aria-hidden="true" />
+              {title}
+            </li>
+          ))}
+        </ul>
       </div>
       <dl className="hm-facts">
         {AMORA_FACTS.map((f) => (
@@ -246,6 +304,7 @@ function AmoraStop() {
         <div className="hm-ba-before">
           <p className="hm-label">Before I got involved</p>
           <p className="mpe-display hm-ba-t">A contact form.</p>
+          <FormSketch />
           <p>
             You proposed a venture on amora.cr and waited to hear back. What the village needed, and where you'd fit, lived in a
             few people's heads.
@@ -256,14 +315,18 @@ function AmoraStop() {
           <p className="hm-label">With me</p>
           <p className="mpe-display hm-ba-t">A living roles board, inside the Amora Game.</p>
           <img
-            src="/images/games/amora-onboarding-roles.webp"
-            alt="The Join the founding team page in the Amora Game, showing open and filled roles"
-            width={1600}
-            height={900}
+            className="hm-ba-pic"
+            src="/images/games/amora-onboarding-roles-crop.webp"
+            alt="The Join the founding team page in the Amora Game, with its count of open and filled roles"
+            width={920}
+            height={504}
             loading="lazy"
             decoding="async"
           />
-          <p>Every role with its purpose and powers, who holds it, and what's open, live. You read a role card, see where you fit, and apply.</p>
+          <p>
+            Every role with its purpose and powers, who holds it, and what's open, live. You read a role card, see where you fit,
+            and apply. I built this board, and the Amora Game around it.
+          </p>
         </div>
       </div>
       <div className="hm-actions">
@@ -296,9 +359,11 @@ function ShipStop() {
       </StopHead>
       <img
         src="/images/games/ship-crater-lake-day.webp"
+        srcSet="/images/games/ship-crater-lake-day-sm.webp 640w, /images/games/ship-crater-lake-day.webp 1280w"
+        sizes="(max-width: 859px) 92vw, 680px"
         alt="The ReGen Ship parked above Crater Lake on a clear summer day"
         className="hm-photo"
-        style={{ objectPosition: "50% 72%" }}
+        style={{ objectPosition: "50% 96%" }}
         width={1280}
         height={960}
         loading="lazy"
@@ -338,8 +403,11 @@ function RestStop() {
     <Waypoint id="play" n="III" color="#7a5230" side="center" width={1120} label="Waypoint three: a rest stop, before and after">
       <div className="hm-rest-head">
         <Eyebrow>Rest stop · before and after</Eyebrow>
-        <h2 className="mpe-display hm-h2">
-          One founder used to carry it all. Now the whole village <span className="mpe-gold-text">plays.</span>
+        <h2 className="mpe-display hm-h2 hm-lines">
+          <span>One founder used to carry it all.</span>{" "}
+          <span>
+            Now the whole village <span className="mpe-gold-text">plays.</span>
+          </span>
         </h2>
         <p>
           Here's the same village, run two ways. First, one founder writes everything down and answers every question. Then the
@@ -356,7 +424,7 @@ function BoardStop() {
   const g = gameById("regencivics");
   return (
     <Waypoint id="regencivics" n="IV" color="#4b6b3a" side="left" width={700} label="Waypoint four: ReGen Civics">
-      <StopHead title="ReGen Civics" color="#4b6b3a" line={g.tagline} status={<Status live>{g.statusLabel}</Status>}>
+      <StopHead title="ReGen Civics" color="#4b6b3a" line={g.tagline} status={<Status>{g.statusLabel}</Status>}>
         <Coord>Online, everywhere · the civic game board</Coord>
       </StopHead>
       <Plate
@@ -393,7 +461,18 @@ function EngineStop() {
       <StopHead title="Village OS" color="#7a5312" line="The engine underneath. Power you can always hand back." status={<Status>{g.statusLabel}</Status>}>
         <Coord>Free and open source · runs anywhere</Coord>
       </StopHead>
-      <img src={g.image} alt={g.imageAlt ?? ""} className="hm-photo is-screen" width={1600} height={900} loading="lazy" decoding="async" />
+      {/* the middle of the living map, near enough to read on a phone */}
+      <img
+        src="/images/games/village-os-map.webp"
+        srcSet="/images/games/village-os-map-sm.webp 640w, /images/games/village-os-map.webp 1224w"
+        sizes="(max-width: 859px) 92vw, 620px"
+        alt="The Living Map of Amora in Village OS: the village's districts drawn over satellite imagery of the land in Dominicalito"
+        className="hm-photo is-screen"
+        width={1224}
+        height={689}
+        loading="lazy"
+        decoding="async"
+      />
       <div className="hm-text">
         <p>{g.blurb}</p>
       </div>
@@ -433,7 +512,7 @@ function SidePath() {
         <img
           src="/images/space/sample-land.webp"
           srcSet="/images/space/sample-land-sm.webp 640w, /images/space/sample-land.webp 1280w"
-          sizes="(max-width: 859px) 92vw, 360px"
+          sizes="(max-width: 699px) 92vw, 360px"
           alt="A hectare drawn from above in Space of Love: a pond, orchards, garden beds and a living fence of trees"
           width={1280}
           height={1012}
@@ -449,12 +528,18 @@ function SidePath() {
 /* At the lookout: the cards fade away and the view drifts back up the trail,
    so you can see every plant you grew on the way down. */
 function LookoutFlyover() {
+  // how many of the 27 you've found, once something of yours stands on this land (every page is a garden of its own)
   const [n, setN] = useState(0);
   const [flying, setFlying] = useState(false);
   const stopRef = useRef<() => void>(() => {});
   const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const on = (e: Event) => setN((e as CustomEvent<{ n: number }>).detail.n);
+    let first = -1; // the first word from the land is what earlier visits left, in every garden
+    const on = (e: Event) => {
+      const found = (e as CustomEvent<{ n: number }>).detail.n;
+      if (first < 0 || !found) first = found;
+      setN(found > first || loadForest().plants.length ? found : 0);
+    };
     window.addEventListener("forest:change", on);
     return () => {
       window.removeEventListener("forest:change", on);
@@ -506,9 +591,9 @@ function LookoutFlyover() {
     };
     timer = window.setTimeout(() => (raf = requestAnimationFrame(step)), 700);
   };
-  if (!n) return <p className="mpe-hand hm-look-hand">plant something on the way down, and you can look out over it from here.</p>;
+  if (!n) return <p id="lookout" className="mpe-hand hm-look-hand">plant something on the way down, and you can look out over it from here.</p>;
   return (
-    <div className="hm-look">
+    <div id="lookout" className="hm-look">
       <button ref={btnRef} type="button" className="mpe-btn mpe-btn-gold" onClick={fly} aria-disabled={flying}>
         Look out over the {n} {n === 1 ? "plant" : "plants"} you grew
       </button>
@@ -521,7 +606,6 @@ function Lookout() {
   return (
     <section className="ex-card ex-off ex-stop ex-center" style={{ ["--ex-w" as string]: "61.25rem" }} aria-labelledby="lookout-title">
       <p className="mpe-hand hm-side-hand">a lookout over the whole trail</p>
-      <LookoutFlyover />
       <h2 id="lookout-title" className="mpe-display hm-h2">
         The most joyful way I know to build a <span className="mpe-gold-text">new civilization.</span>
       </h2>
@@ -548,6 +632,7 @@ function Lookout() {
           </li>
         ))}
       </ul>
+      <LookoutFlyover />
     </section>
   );
 }
@@ -563,8 +648,8 @@ function GrownOnTheWay() {
   return (
     <p className="mpe-hand hm-grown">
       {g.n === 27
-        ? "You grew all 27 on the way down. That's a whole food forest, and it's how every village I love began."
-        : `You grew ${g.n} of the 27 plants, across ${g.layers} of the 9 layers, on the way down. That's how villages start: one planting at a time.`}
+        ? "You've grown all 27. That's a whole food forest, and it's how every village I love began."
+        : `You've grown ${g.n} of the 27 plants so far, across ${g.layers} of the 9 layers. That's how villages start: one planting at a time.`}
     </p>
   );
 }
@@ -596,7 +681,7 @@ function YourPath() {
                 <span className="hm-cast-name">{c.name}</span>
                 <span className="hm-cast-line">{c.calling}</span>
                 {/* the price where there is one, else what kind of door it is */}
-                <span className="hm-cast-tag">{c.tags.find((t) => /\$/.test(t)) ?? c.tags[0]}</span>
+                <span className="hm-cast-tag">{whole(c.tags.find((t) => /\$/.test(t)) ?? c.tags[0])}</span>
               </span>
             </Link>
             {voices[c.id] && <VoiceButton voice={voices[c.id]} name={c.name} className="voice-on-card" />}
@@ -605,7 +690,7 @@ function YourPath() {
       </ul>
       <div className="hm-actions">
         <Link href="/work-with-me" className="mpe-btn mpe-btn-gold">
-          Ways to work with me
+          How each one works
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
         <Link href="/contact" className="mpe-btn mpe-btn-ghost">
@@ -656,11 +741,14 @@ function TrailScore() {
     { k: `${plants.n}/27`, v: "plants grown", sub: plants.n === 27 ? "the whole food forest" : plants.n ? `${plants.layers} of 9 layers` : "tap the ground" },
     ...(LITE ? [] : [{ k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" }]),
     { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films >= FILM_COUNT ? "every film in the fleet" : films ? "from the airships" : "tap an airship's screen" },
-    { k: `${fungi}/3`, v: "networks grown", sub: fungi >= 3 ? "the underground is talking" : fungi ? "the soil is waking" : "tap the soil twice" },
-    { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : "open Food forest, bottom left" },
+    { k: `${fungi}/3`, v: "networks grown", sub: fungi >= 3 ? "the underground is talking" : fungi ? "the soil is waking" : "link two spots in the soil" },
+    { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : "tap the little plant, bottom left" },
   ];
   // the first airship of a visit launches by itself: it is met, and nobody played it
   const did = plants.n + Math.max(0, ships - 1) + films + fungi + village;
+  // some of it was played on another day
+  const [before] = useState(did > 0);
+  const title = !did ? "There's a whole trail left to play" : before ? "What you've played so far" : "What you played on the way down";
   const note = [
     "I walked the trail on multiplayer.earth.",
     plants.n ? `I grew ${plants.n} of the 27 plants.` : "",
@@ -673,13 +761,13 @@ function TrailScore() {
     .filter(Boolean)
     .join(" ");
   return (
-    <JournalCard width={980} className="hm-score" title={did ? "What you played on the way down" : "There's a whole trail left to play"} eyebrow="Base camp">
+    <JournalCard width={980} className="hm-score" title={title} eyebrow="Base camp">
       <p className="hm-score-line">
         {did
           ? shared && shared.plants > 0
             ? `The forest is shared: ${shared.travelers > 1 ? `${shared.travelers.toLocaleString("en-US")} travelers have` : "travelers have"} planted ${shared.plants.toLocaleString("en-US")} plants along this trail.`
             : "It all stays here, and it'll be waiting when you come back."
-          : "Nothing here is timed. Go back up and tap around, or start right here on this grass."}
+          : "Nothing here is timed. Go back up and tap around."}
       </p>
       <ul className="hm-tiles">
         {tiles.map((t) => (
@@ -704,10 +792,10 @@ function TrailScore() {
 }
 
 function Guide() {
-  const stats = [
-    { k: FACTS.seedsCitizens, v: "SEEDS citizens around the world" },
+  const stats: Array<{ k: string; v: ReactNode }> = [
+    { k: FACTS.seedsPeople, v: "people joined SEEDS" },
     { k: FACTS.moved, v: "of dollars moved toward regeneration" },
-    { k: FACTS.orgsBuilt, v: "organizations co-founded or built" },
+    { k: FACTS.orgsBuilt, v: <>organizations <span className="hm-keep">co-founded</span> or built</> },
   ];
   return (
     <JournalCard width={1080} side="right" className="hm-guide" aria-label="Your guide">
@@ -728,7 +816,7 @@ function Guide() {
         </div>
         <dl className="hm-stats">
           {stats.map((s) => (
-            <div key={s.v}>
+            <div key={s.k}>
               <dt className="mpe-display">{s.k}</dt>
               <dd>{s.v}</dd>
             </div>
@@ -763,7 +851,7 @@ function Course() {
       intro={
         <p>
           A DAO is an organization its members run together online, with the rules and the money where everyone can see them. I
-          look at each one as an organ in a larger living body. These are three workshops from my intro course, recorded with DAO
+          look at each one as an organ in a larger living body. Here are three workshops from my intro course, recorded with DAO
           Universe. Start with the role yours plays, then find out what its token is for.
         </p>
       }
@@ -828,9 +916,10 @@ function WatchAndRead() {
   const top = Array.from(pool.values())
     .sort((a, b) => b.views - a.views)
     .slice(0, 4);
-  // the newest pieces, without what this page already shows: the course above and the four beside it
+  // the two newest films and the two newest writings, without what this page already shows: the course above and the four beside it
   const shown = new Set([...top.map((t) => t.id), ...COURSE.map((c) => `yt:${c.youtubeId}`)]);
-  const latest = items.filter((i) => !shown.has(i.id)).slice(0, 4);
+  const rest = items.filter((i) => !shown.has(i.id));
+  const latest = [...rest.filter(isVideo).slice(0, 2), ...rest.filter((i) => !isVideo(i)).slice(0, 2)];
   return (
     <JournalCard id="read" width={1216} eyebrow="Watch and read" title="Something for the walk home">
       <div className="hm-shelf">

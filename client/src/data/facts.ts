@@ -5,13 +5,9 @@
  * a NeighborGood aims for 144 families; SEEDS experimented with UBI, it did not prove it.
  */
 
-/** everyone who joined SEEDS. "Citizen" was one step on the way in, so say people (the counter is on /sources) */
-const SEEDS_PEOPLE = "10,000+";
-
 export const FACTS = {
-  seedsPeople: SEEDS_PEOPLE,
-  /** the old name, for the pages that still read it */
-  seedsCitizens: SEEDS_PEOPLE,
+  /** everyone who joined SEEDS. "Citizen" was one step on the way in, so say people (the counter is on /sources) */
+  seedsPeople: "10,000+",
   moved: "Millions",
   orgsBuilt: "4",
   hyphaStart: "2019",
