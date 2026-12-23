@@ -155,9 +155,10 @@ const eras = [
   { name: "The synthesis", tint: "60, 132, 104" }, // ReGen Civics: emerald + gold
 ];
 
-const youtubeVideos = [
+// noHd: YouTube keeps no full-size picture for this video, and asking for one logs a 404 in every visitor's console
+const youtubeVideos: Array<{ id: string; title: string; views: string; noHd?: boolean }> = [
   { id: "WXWBSffxT88", title: "What is SEEDS?", views: "9.9K" },
-  { id: "h2K_f-E4hJM", title: "A Brief History of SEEDS & The Regenerative Renaissance", views: "237" },
+  { id: "h2K_f-E4hJM", title: "A Brief History of SEEDS & The Regenerative Renaissance", views: "237", noHd: true },
   { id: "A4wkSnXnNdU", title: "How to do a DHO/DAO: Guide for New Paradigm Organizations", views: "3.6K" },
   { id: "rJolxcG7lj4", title: "Journey to Regenerative Civilizations", views: "3.5K" },
   { id: "QoPxiz0iq50", title: "What If We Owned Our Financial System Directly?", views: "2.8K" },
@@ -373,7 +374,7 @@ export default function Journey() {
                         </Button>
                       )}
                       {item.website && (
-                        <a href={item.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-deep hover:text-gold-ink transition-colors text-sm font-medium">
+                        <a href={item.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 text-emerald-deep hover:text-gold-ink transition-colors text-sm font-medium">
                           Visit Website <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
@@ -410,7 +411,7 @@ export default function Journey() {
               {/* Featured video */}
               <div className="md:col-span-2">
                 <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <YouTubeFacade id={youtubeVideos[0].id} title={youtubeVideos[0].title} hd />
+                  <YouTubeFacade id={youtubeVideos[0].id} title={youtubeVideos[0].title} hd={!youtubeVideos[0].noHd} />
                 </div>
                 <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[0].title}</p>
               </div>
@@ -418,7 +419,7 @@ export default function Journey() {
               {/* Documentary teaser - second prominent video */}
               <div className="md:col-span-2">
                 <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <YouTubeFacade id={youtubeVideos[1].id} title={youtubeVideos[1].title} hd />
+                  <YouTubeFacade id={youtubeVideos[1].id} title={youtubeVideos[1].title} hd={!youtubeVideos[1].noHd} />
                 </div>
                 <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[1].title}</p>
                 <p className="text-center mt-1 text-foreground/65">Documentary teaser from the dStudio DAO</p>

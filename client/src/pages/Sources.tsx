@@ -37,11 +37,11 @@ export default function Sources() {
                   <p className="mpe-soft leading-relaxed mt-1">{s.detail}</p>
                   {s.href &&
                     (s.href.startsWith("http") ? (
-                      <a href={s.href} target="_blank" rel="noopener noreferrer" className="mpe-link text-sm mt-2">
+                      <a href={s.href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo text-sm mt-2">
                         {s.where} <ArrowUpRight className="w-4 h-4" />
                       </a>
                     ) : (
-                      <Link href={s.href} className="mpe-link text-sm mt-2">
+                      <Link href={s.href} className="mpe-link mpe-link-solo text-sm mt-2">
                         {s.where} <ArrowRight className="w-4 h-4" />
                       </Link>
                     ))}

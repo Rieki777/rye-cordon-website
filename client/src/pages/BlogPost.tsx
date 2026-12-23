@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { getBlogPostBySlug, blogPosts, getReadingTime } from "@/data/blogPosts";
 import { metaFor } from "@shared/pageMeta";
 import { coverSrcSet } from "@/data/covers";
+import { blockHeading, headingLevels, postBlocks, type HeadingLook } from "@/lib/blogHeadings";
 import ParallaxPage from "@/components/ParallaxPage";
 import GlassCard from "@/components/GlassCard";
 import ReadingProgressBar from "@/components/ReadingProgressBar";
@@ -48,14 +49,14 @@ function BlogSubscribeForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Your email"
-          className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-base md:text-sm text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
+          className="w-full min-h-11 md:min-h-0 pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-base md:text-sm text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
           required
         />
       </div>
       <button
         type="submit"
         disabled={subscribe.isPending}
-        className="px-5 py-2.5 rounded-lg bg-emerald-deep text-cream text-sm font-medium hover:bg-emerald-deep/90 transition-colors disabled:opacity-50"
+        className="min-h-11 md:min-h-0 px-5 py-2.5 rounded-lg bg-emerald-deep text-cream text-sm font-medium hover:bg-emerald-deep/90 transition-colors disabled:opacity-50"
       >
         {subscribe.isPending ? "..." : "Subscribe"}
       </button>
@@ -72,63 +73,28 @@ function BlogSubscribeForm() {
 const BG = "/images/bg/paper-sky.webp";
 
 
-function isLikelyHeading(text: string, nextBlock?: string): boolean {
-  const stripped = text.replace(/[^a-zA-Z0-9\s]/g, "").trim();
-  if (!stripped) return false;
-  // Short lines (under 80 chars) that don't end with punctuation
-  // and are followed by longer content are likely headings
-  const noPunctEnd = !/[.!,;:\)\]]$/.test(text.trim());
-  const isShort = stripped.length < 80;
-  const hasCapitalStart = /^[A-Z]/.test(stripped);
-  const isNotSingleWord = stripped.split(/\s+/).length >= 2 || stripped.length > 15;
-  const nextIsLonger = nextBlock ? nextBlock.trim().length > text.trim().length * 1.5 : true;
-  // Check for title-case pattern (most words capitalized)
-  const words = stripped.split(/\s+/);
-  const capWords = words.filter(w => /^[A-Z]/.test(w)).length;
-  const isTitleCase = capWords >= Math.ceil(words.length * 0.5);
-
-  return isShort && noPunctEnd && hasCapitalStart && (isTitleCase || isNotSingleWord) && nextIsLonger;
-}
+const HEADING_LOOK: Record<HeadingLook, string> = {
+  major: "text-2xl text-emerald-deep mt-10 mb-4",
+  minor: "text-xl text-emerald-deep mt-8 mb-3",
+  bold: "text-lg font-bold text-emerald-deep mt-6 mb-2",
+};
 
 function renderContent(content: string) {
-  const blocks = content.split("\n\n").filter((b) => b.trim());
+  const blocks = postBlocks(content);
+  // each heading looks the way it was written, and sits at its place in the outline under the h1
+  const levels = headingLevels(blocks);
 
   return blocks.map((block, i) => {
     const trimmed = block.trim();
     const nextBlock = blocks[i + 1];
 
-    // Explicit markdown headers
-    if (trimmed.startsWith("### ")) {
+    const heading = blockHeading(trimmed, nextBlock);
+    if (heading) {
+      const Heading = `h${levels[i] ?? 2}` as "h2" | "h3";
       return (
-        <h3
-          key={i}
-          className="text-xl text-emerald-deep mt-8 mb-3"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
-        >
-          {trimmed.replace(/^### /, "")}
-        </h3>
-      );
-    }
-    if (trimmed.startsWith("## ")) {
-      return (
-        <h2
-          key={i}
-          className="text-2xl text-emerald-deep mt-10 mb-4"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
-        >
-          {trimmed.replace(/^## /, "")}
-        </h2>
-      );
-    }
-    if (trimmed.startsWith("# ")) {
-      return (
-        <h2
-          key={i}
-          className="text-2xl text-emerald-deep mt-10 mb-4"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
-        >
-          {trimmed.replace(/^# /, "")}
-        </h2>
+        <Heading key={i} className={HEADING_LOOK[heading.look]} style={{ fontFamily: "'DM Serif Display', serif" }}>
+          {heading.text}
+        </Heading>
       );
     }
 
@@ -174,19 +140,6 @@ function renderContent(content: string) {
       );
     }
 
-    // Bold-only lines as subheadings
-    if (/^\*\*[^*]+\*\*$/.test(trimmed)) {
-      return (
-        <h3
-          key={i}
-          className="text-lg font-bold text-emerald-deep mt-6 mb-2"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
-        >
-          {trimmed.replace(/\*\*/g, "")}
-        </h3>
-      );
-    }
-
     // Detect table-like content (lines with | separators or tab-separated columns)
     if (trimmed.includes("\n") && (trimmed.split("\n").every(l => l.includes("|") || l.includes("\t") || l.trim() === ""))) {
       const rows = trimmed.split("\n").filter(r => r.trim());
@@ -204,19 +157,6 @@ function renderContent(content: string) {
             </tbody>
           </table>
         </div>
-      );
-    }
-
-    // Detect implicit headings (short, title-case lines without ending punctuation)
-    if (!trimmed.includes("\n") && isLikelyHeading(trimmed, nextBlock)) {
-      return (
-        <h3
-          key={i}
-          className="text-xl text-emerald-deep mt-8 mb-3"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
-        >
-          {trimmed}
-        </h3>
       );
     }
 
@@ -330,11 +270,9 @@ export default function BlogPost() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
             >
-              <Link href="/blog">
-                <span className="inline-flex items-center gap-1.5 text-sm text-emerald-deep hover:text-gold-ink transition-colors mb-6 cursor-pointer">
-                  <ArrowLeft className="w-4 h-4" />
-                  Back to Writings
-                </span>
+              <Link href="/blog" className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 text-sm text-emerald-deep hover:text-gold-ink transition-colors mb-6">
+                <ArrowLeft className="w-4 h-4" />
+                Back to Writings
               </Link>
 
               <div className="flex items-center gap-3 mb-4">
@@ -416,7 +354,7 @@ export default function BlogPost() {
                 href={post.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 text-sm text-emerald-deep hover:text-gold-ink transition-colors"
+                className="inline-flex items-center gap-2 min-h-11 md:min-h-0 text-sm text-emerald-deep hover:text-gold-ink transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 Read original on{" "}
@@ -456,12 +394,12 @@ export default function BlogPost() {
       <section className="py-6 md:py-8">
         <div className="container max-w-3xl">
           <GlassCard variant="medium" className="p-6 md:p-8 text-center">
-            <h3
+            <h2
               className="text-xl md:text-2xl text-emerald-deep mb-3"
               style={{ fontFamily: "'DM Serif Display', serif" }}
             >
               Want More Like This?
-            </h3>
+            </h2>
             <p
               className="text-foreground/75 mb-5 max-w-md mx-auto"
               style={{ fontFamily: "'DM Sans', sans-serif" }}
@@ -478,12 +416,12 @@ export default function BlogPost() {
         <section className="py-12 md:py-16">
           <div className="container max-w-3xl">
             <GlassCard variant="light" className="p-6 md:p-8">
-              <h3
+              <h2
                 className="text-xl text-emerald-deep mb-6"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
                 Related Writings
-              </h3>
+              </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {related.map((r) => (
                   <Link key={r.slug} href={`/blog/${r.slug}`}>
@@ -491,12 +429,12 @@ export default function BlogPost() {
                       <p className="text-gold-ink text-sm font-semibold uppercase tracking-wider mb-1">
                         {r.category.replace(/-/g, " ")}
                       </p>
-                      <h4
+                      <h3
                         className="text-emerald-deep group-hover:text-gold-ink transition-colors line-clamp-2"
                         style={{ fontFamily: "'DM Serif Display', serif" }}
                       >
                         {r.title}
-                      </h4>
+                      </h3>
                     </div>
                   </Link>
                 ))}

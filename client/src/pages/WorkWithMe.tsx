@@ -329,7 +329,7 @@ function Crewmate() {
           <p className="mpe-soft text-sm leading-relaxed mt-1.5">
             A regenerative village on the South Pacific coast, organized as one infinite game. Most of my days go here.
           </p>
-          <Ext href="https://amora.regencivics.earth/roles" className="mpe-link text-sm mt-3">
+          <Ext href="https://amora.regencivics.earth/roles" className="mpe-link mpe-link-solo text-sm mt-3">
             See Amora's open roles
           </Ext>
         </div>
@@ -341,7 +341,7 @@ function Crewmate() {
           <p className="mpe-soft text-sm leading-relaxed mt-1.5">
             A 40-foot solar land yacht that carries seeds, spring water and compost to heal land wherever it rolls.
           </p>
-          <Ext href="https://regencivics.earth/ship" className="mpe-link text-sm mt-3">
+          <Ext href="https://regencivics.earth/ship" className="mpe-link mpe-link-solo text-sm mt-3">
             Board the ship
           </Ext>
         </div>

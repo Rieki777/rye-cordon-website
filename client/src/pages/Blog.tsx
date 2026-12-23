@@ -120,7 +120,7 @@ function LinkedInCard({ post }: { post: BlogPost }) {
             Load the post from LinkedIn
           </button>
         )}
-        <Link href={`/blog/${post.slug}`} className="text-center sm:text-left py-2 text-emerald-deep underline underline-offset-4 hover:text-gold-ink">
+        <Link href={`/blog/${post.slug}`} className="flex items-center justify-center sm:justify-start text-center sm:text-left py-2 min-h-11 md:min-h-0 md:block text-emerald-deep underline underline-offset-4 hover:text-gold-ink">
           Or read it here on my site
         </Link>
       </div>
@@ -363,7 +363,7 @@ export default function Blog() {
                   whileHover={{ scale: 1.05 }}
                   animate={activeCategory === cat.key ? { scale: [1, 1.08, 1] } : {}}
                   transition={{ duration: 0.3 }}
-                  className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
+                  className={`shrink-0 min-h-11 md:min-h-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
                     activeCategory === cat.key
                       ? "bg-emerald-deep text-cream shadow-sm"
                       : "bg-white/60 text-foreground/70 hover:text-emerald-deep hover:bg-white/80 border border-white/40"

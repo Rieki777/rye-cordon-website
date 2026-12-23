@@ -940,7 +940,7 @@ html:has(.mpe) { scroll-behavior: smooth; }
 /* the field guide chip and panel */
 .lg-guide { position: fixed; left: 14px; bottom: 14px; z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: calc(100vw - 88px); }
 @media (min-width: 768px) { .lg-guide { left: 22px; bottom: 22px; } }
-.lg-chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px 9px 11px; border-radius: 999px; background: rgba(248,242,227,.97); color: #24261d; border: 1.5px solid #24261d; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.lg-chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px 9px 11px; border-radius: 999px; background: #f8f2e3; color: #24261d; border: 1.5px solid #24261d; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: transform .2s, box-shadow .2s; }
 .lg-chip:hover { transform: translateY(-1px); box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
 .lg-chip:focus-visible, .lg-btn:focus-visible { outline: 2px solid #2c6464; outline-offset: 3px; }
 .lg-chip svg { color: #4b6b3a; }
@@ -1026,6 +1026,10 @@ html:has(.mpe) { scroll-behavior: smooth; }
   .lg-chip.is-hint .lg-chip-t { position: static; width: auto; height: auto; clip: auto; white-space: normal; text-align: left; line-height: 1.25; }
   .lg-chip.is-hint .lg-chip-n { display: none; }
 }
+/* the hint's second line says, in plain words, what a tap does */
+.lg-chip-sub { display: block; margin-top: 3px; font: 400 0.8rem/1.3 'Work Sans', system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: #4a4a3c; }
+.lg-chip:not(.is-hint) .lg-chip-sub { display: none; }
+@media (min-width: 768px) { .lg-chip-sub { display: none; } }
 
 /* over plantable land the cursor becomes a seed */
 html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%239a4a26' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
@@ -1135,8 +1139,8 @@ html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships.avif"
 .reel-tile-meta { display: block; margin-top: 8px; font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: #5b5a48; }
 .reel-tile-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font: 500 .98rem/1.2 'Newsreader', serif; }
 @media (prefers-reduced-motion: reduce) { .reel-tile-img { transition: none; } }
-.reel-mbar { position: fixed; top: 88px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(248,242,227,.95); border: 1.5px solid var(--ink); box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
-.reel-mbar button { min-width: 44px; height: 32px; padding: 0 10px; border-radius: 999px; border: 0; background: transparent; font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
+.reel-mbar { position: fixed; top: 76px; left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(248,242,227,.95); border: 1.5px solid var(--ink); box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
+.reel-mbar button { min-width: 44px; height: 44px; padding: 0 10px; border-radius: 999px; border: 0; background: transparent; font: 500 .75rem 'IBM Plex Mono', monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); cursor: pointer; }
 .reel-mbar button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 @media (min-width: 1024px) { .reel-mbar { display: none; } }
 @media (max-width: 1023px) { .reel-slide { padding-top: 52px; } }
@@ -1597,6 +1601,13 @@ html.lg-building body { cursor: crosshair; }
 .lg-toast, .lg-hint { pointer-events: none; }
 html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: none !important; }
 @media (max-width: 767px) { .lg-guide.is-top > * { pointer-events: none; } }
+/* any width: the chip steps aside while the home page's hello card has a button or its "New here?" box in the chip's corner */
+.lg-guide { transition: opacity .3s, transform .3s; }
+.lg-guide.is-aside { opacity: 0; transform: translateY(12px); }
+.lg-guide.is-aside > :not(.lg-toast):not(.lg-hint) { pointer-events: none; }
+/* a keyboard that Tabs to the stepped-aside chip sees it where focus is, and can use it (on a phone's top too) */
+.lg-guide.is-aside:focus-within, .lg-guide.is-top:focus-within { opacity: 1; transform: none; }
+.lg-guide.is-aside:focus-within > :not(.lg-toast):not(.lg-hint), .lg-guide.is-top:focus-within > :not(.lg-toast):not(.lg-hint) { pointer-events: auto; }
 
 /* very large text: the older pages' buttons never wrapped and their grid
    columns wouldn't shrink, so the page spilled sideways. Inside the page,
@@ -1664,3 +1675,14 @@ main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }
   .fc:not(.fc-compact) { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
   .fc:not(.fc-compact) > .flex { grid-column: 1 / -1; }
 }
+
+/* phones: every standalone tap target is at least 44px tall. A link inside a sentence keeps reading as part of it;
+   a flex or grid item never sits in a sentence, so it takes the room, and so does a link marked .mpe-link-solo. */
+@media (max-width: 767px) {
+  :is(.flex, .inline-flex, .grid) > a.mpe-link, a.mpe-link.mpe-link-solo { padding-block: 12px; }
+  :is(.flex, .inline-flex, .grid) > a.mpe-link::after, a.mpe-link.mpe-link-solo::after { bottom: 9px; }
+  a.mpe-chip { min-height: 44px; }
+  main [data-slot="button"].inline-flex { min-height: 44px; }
+}
+/* the one-sheet's contact links on a phone screen (paper keeps them as they print) */
+@media screen and (max-width: 767px) { .os-contact dd a { display: inline-flex; align-items: center; min-height: 44px; } }
