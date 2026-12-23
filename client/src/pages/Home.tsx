@@ -263,7 +263,7 @@ function AmoraStop() {
             loading="lazy"
             decoding="async"
           />
-          <p>Every role with its purpose and powers, who holds it, and what's open, live. You read a role card, see where you fit, and take it.</p>
+          <p>Every role with its purpose and powers, who holds it, and what's open, live. You read a role card, see where you fit, and apply.</p>
         </div>
       </div>
       <div className="hm-actions">
@@ -414,7 +414,7 @@ function SidePath() {
   return (
     <section className="ex-card ex-off ex-stop ex-left hm-side" style={{ ["--ex-w" as string]: "51.25rem" }} aria-labelledby="space-title">
       <div>
-        <p className="mpe-hand hm-side-hand">a side path</p>
+        <p className="mpe-hand hm-side-hand">a side path: the wedding & land designer</p>
         <h2 id="space-title" className="mpe-display hm-h2">
           Space of Love
         </h2>
@@ -659,7 +659,8 @@ function TrailScore() {
     { k: `${fungi}/3`, v: "networks grown", sub: fungi >= 3 ? "the underground is talking" : fungi ? "the soil is waking" : "tap the soil twice" },
     { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : "open Food forest, bottom left" },
   ];
-  const did = plants.n + ships + films + fungi + village;
+  // the first airship of a visit launches by itself: it is met, and nobody played it
+  const did = plants.n + Math.max(0, ships - 1) + films + fungi + village;
   const note = [
     "I walked the trail on multiplayer.earth.",
     plants.n ? `I grew ${plants.n} of the 27 plants.` : "",
