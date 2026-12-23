@@ -4,10 +4,10 @@
  * book. Rye's voice. No em-dashes.
  */
 
-import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowDown, ArrowRight } from "lucide-react";
 import { Clearing, Film, JournalCard, JournalHead, JournalPage, Polaroid, Ticks } from "@/components/journal/Journal";
+import FeaturedCourse from "@/components/FeaturedCourse";
 import SpeakerKit from "@/components/speaking/SpeakerKit";
 import { BOOKING_EMAIL, BOOKING_PATH, TALKS } from "@/components/speaking/speakerData";
 import "@/styles/stage.css";
@@ -32,39 +32,7 @@ const EVERY_TIME = [
 /** the booking form opens with the talk already written in */
 const bookTalk = (title: string) => `${BOOKING_PATH}&note=${encodeURIComponent(`I'd love your talk "${title}".`)}`;
 
-// JSON-LD structured data for search engines
-const jsonLd = {
-  "@context": "https://schema.org",
-  "@graph": [
-    {
-      "@type": "Person",
-      "@id": "https://multiplayer.earth/#rye-cordon",
-      name: "Rye (Rieki) Cordon",
-      jobTitle: "Game designer for regenerative villages",
-      description: "Game designer for regenerative villages, holistic health coach and speaker, with 15 years of building cryptocurrency systems, decentralized governance and village economies.",
-      knowsAbout: ["Cryptocurrency Design", "Regenerative Economics", "Decentralized Governance", "Village Economy Design", "Holistic Health", "Permaculture"],
-      sameAs: ["https://www.linkedin.com/in/rieki-cordon777/"],
-    },
-    {
-      "@type": "WebPage",
-      name: "Speaking: Rye Cordon",
-      description: "Book Rye (Rieki) Cordon to speak about cryptocurrency, regenerative economics, decentralized governance, village design, and holistic health.",
-      url: "https://multiplayer.earth/speaking",
-      mainEntity: { "@id": "https://multiplayer.earth/#rye-cordon" },
-    },
-  ],
-};
-
 export default function Speaking() {
-  useEffect(() => {
-    const script = document.createElement("script");
-    script.type = "application/ld+json";
-    script.id = "speaking-jsonld";
-    script.textContent = JSON.stringify(jsonLd);
-    document.head.appendChild(script);
-    return () => script.remove();
-  }, []);
-
   return (
     <JournalPage className="st">
       <JournalHead
@@ -114,6 +82,7 @@ export default function Speaking() {
         <div className="st-film">
           <Film id="XkWgO7bLJxA" title="Rye Cordon: Co-Creating a Global Renaissance" still="sd" silent />
           <p className="jr-hand st-film-note">a good place to start</p>
+          <p className="st-film-meta">14 minutes · published January 2020</p>
         </div>
       </JournalCard>
 
@@ -151,6 +120,17 @@ export default function Speaking() {
             </li>
           ))}
         </ol>
+      </JournalCard>
+
+      <JournalCard
+        id="course"
+        side="right"
+        width={980}
+        eyebrow="Teaching · with DAO Universe, November 2026"
+        title="See how I teach"
+        intro={<p>My intro course on DAO design and tokenomics, in three parts. This is what a workshop with me sounds like.</p>}
+      >
+        <FeaturedCourse compact />
       </JournalCard>
 
       <Clearing />

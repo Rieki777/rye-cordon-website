@@ -20,6 +20,7 @@
 .st-head .jr-head-words { display: flex; flex-direction: column; }
 
 .st-film { position: relative; }
+.st-film-meta { margin: .7rem 0 0; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .04em; color: #5b5a48; }
 .st-film-note { position: absolute; right: .5rem; bottom: -2.1rem; margin: 0; transform: rotate(-2deg); }
 @media (min-width: 860px) { .st-film-note { right: -1.4rem; bottom: -1.9rem; padding: .3rem .8rem .4rem; background: #fffdf6; border: 1.5px solid #24261d; border-radius: 6px; box-shadow: 3px 4px 0 rgba(201, 184, 143, .95); } }
 @media (max-width: 859px) { #talk { padding-bottom: 3.4rem; } }
@@ -89,6 +90,7 @@
 .sk-photos .jr-polaroid { width: 100%; padding: 6px 6px 0; }
 .sk-photos .jr-polaroid:not(:has(figcaption)) { padding-bottom: 6px; }
 .sk-photos .sk-btn { padding-inline: .7rem; font-size: .75rem; }
+.sk-size { margin: -.55rem 0 0; font: 400 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; color: #5b5a48; }
 .sk-sheet { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; padding: 1.1rem 1.25rem 1.25rem; border: 1.5px dashed #24261d; border-radius: 8px; background: rgba(251, 243, 220, .8); }
 .sk-sheet > div { flex: 1 1 14rem; min-width: 0; }
 .sk-sheet p { margin: .3rem 0 0; line-height: 1.5; color: var(--ink-soft); }

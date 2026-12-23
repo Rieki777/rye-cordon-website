@@ -82,7 +82,8 @@ export const LONG_BIO = [
 export const PRESS_PHOTOS = [
   {
     src: "/images/rye-speaking.webp",
-    file: "rye-cordon-on-stage.webp",
+    /** the same photo as a JPG, which every print shop and program can open */
+    file: "/images/press/rye-cordon-on-stage.jpg",
     label: "On stage",
     width: 1440,
     height: 966,
@@ -90,7 +91,7 @@ export const PRESS_PHOTOS = [
   },
   {
     src: "/images/rye-portrait.webp",
-    file: "rye-cordon-portrait.webp",
+    file: "/images/press/rye-cordon-portrait.jpg",
     label: "Portrait",
     width: 480,
     height: 893,

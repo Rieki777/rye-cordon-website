@@ -91,8 +91,8 @@ export default function SpeakerKit() {
       title="Speaker kit"
       intro={
         <p>
-          Everything you need for your program, your posters and your printer. The bios are in third person, so you can paste
-          them as they are.
+          Everything you need for your program and your website. The bios are in third person, so you can paste them as they
+          are. If you need a photo for a poster, write to me.
         </p>
       }
     >
@@ -103,10 +103,13 @@ export default function SpeakerKit() {
             {PRESS_PHOTOS.map((p, i) => (
               <li key={p.src}>
                 <Polaroid src={p.src} alt={p.alt} width={p.width} height={p.height} tilt={i ? 1.4 : -1} />
-                <a href={p.src} download={p.file} className="sk-btn" title={`${p.width} x ${p.height} px`}>
+                <a href={p.file} download className="sk-btn">
                   <Download className="w-4 h-4" aria-hidden="true" />
                   {p.label}
                 </a>
+                <p className="sk-size">
+                  JPG, {p.width} × {p.height}
+                </p>
               </li>
             ))}
           </ul>
