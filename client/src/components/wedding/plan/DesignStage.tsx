@@ -955,18 +955,22 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setGuildId(item.id);
   };
 
-  /** add one thing; it is selected and welcomed with a short gold halo */
+  /**
+   * add one thing; it is selected and welcomed with a short gold halo. `quiet`, asked once the server has answered, says
+   * the person has gone on since (a late answer): then it is selected without lifting its sheet over what they are doing
+   */
   const addItem = useCallback(
-    async (item: ReturnType<typeof singleItem>) => {
+    async (item: ReturnType<typeof singleItem>, quiet?: () => boolean) => {
       if (!item) return null;
       const r = await designAct({ step: "item.add", item });
       if (r?.id) {
-        setSelectedId(r.id);
+        if (quiet?.()) selectQuietly(r.id);
+        else setSelectedId(r.id);
         if (item.at) setWelcome({ id: r.id, n: Date.now() });
       }
       return r;
     },
-    [designAct],
+    [designAct, selectQuietly],
   );
 
   /** place something, but ask first when the spot is past the land's line */
@@ -1457,16 +1461,29 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!c || c.kind !== "shape") return;
     // every point the hand drew is kept on the land, as a tap is
     const raw = drawnRaw.map((q) => clampPoint(q, p.land));
+    // lane 4: the taps this shape was made from (or that a stroke was drawn over), as they are now. Once the server has
+    // answered only those go: on a slow connection the answer comes after the person has tapped on for the next one, and
+    // those taps stay, the line goes on counting them, and the shape is selected without lifting its sheet over them
+    const used = live.current.shapeTaps;
+    const usedFirst = (now: Point[]) => used.every((q, i) => now[i] === q);
+    const tappedOn = () => {
+      const now = live.current.shapeTaps;
+      return (usedFirst(now) ? now.length - used.length : now.length) > 0;
+    };
+    const kept = (drew: string, open: boolean) => {
+      const now = live.current.shapeTaps;
+      const left = usedFirst(now) ? now.slice(used.length) : now;
+      setShapeTaps(left);
+      if (!left.length) return setSaid(`${drew} Draw another, or press Done.`);
+      setSaid(`${drew} Point ${left.length}. ${open ? "Keep tapping, or press Done." : left.length >= 3 ? "Tap the first point to close the shape, or keep going." : "Keep tapping round it."}`);
+    };
     if (c.role === "swale") {
       const pts = stroke ? cleanOpen(raw, LIMITS.pathPoints) : cleanTapped(raw, LIMITS.pathPoints);
       const item = pts.length >= 2 ? lineItem("swale", pts, p) : null;
       if (!item) return setSaid("That line is too short to be a swale. Draw it longer, along the contour.");
       return guard(pts, async () => {
-        const r = await addItem(item);
-        if (r) {
-          setShapeTaps([]);
-          setSaid(`Drew ${item.label} along your line. Draw another, or press Done.`);
-        }
+        const r = await addItem(item, tappedOn);
+        if (r) kept(`Drew ${item.label} along your line.`, true);
       });
     }
     const ring = stroke ? cleanDrawn(raw) : raw;
@@ -1492,11 +1509,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const item = shapeItem(c.role, ring, p);
     if (!item) return setSaid("Pick the plant for the patch first, beside the map.");
     guard(ring, async () => {
-      const r = await addItem(item);
-      if (r) {
-        setShapeTaps([]);
-        setSaid(`Drew ${item.label}. Its edge follows your line.${drawnOver(ring, p)} Draw another, or press Done.`);
-      }
+      const r = await addItem(item, tappedOn);
+      if (r) kept(`Drew ${item.label}. Its edge follows your line.${drawnOver(ring, p)}`, false);
     });
   };
   /** the handles moved a point, added one or took one away: keep the new ring, or say why not */
