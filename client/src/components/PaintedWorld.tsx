@@ -88,13 +88,17 @@ export default function PaintedWorld({ painting, ground, path }: World & { path:
         ? foot.getBoundingClientRect().top + window.scrollY - window.innerHeight
         : document.documentElement.scrollHeight - window.innerHeight;
       const scrollable = Math.max(1, end);
-      const p = Math.min(1, Math.max(0, window.scrollY / scrollable));
+      const down = Math.min(1, Math.max(0, window.scrollY / scrollable));
+      // Media scrolls inside its own frame: there the painting follows the pieces, and the last of the way is the page's
+      const inner = document.querySelector<HTMLElement>("[data-journey]");
+      const run = inner ? inner.scrollHeight - inner.clientHeight : 0;
+      const p = inner && run > 0 ? 0.8 * (inner.scrollTop / run) + 0.2 * down : down;
       // on a short page the painting would rush from sky to soil in a few
       // hundred pixels and skip the meadows; it never moves more than three
       // times as fast as the page, and a short page stops before the roots
       // every page reaches at least the first meadow band, even a short one
       const meadow = Math.min(travel, Math.max(0, ih * 0.36 - window.innerHeight * 0.5));
-      const reach = Math.max(meadow, Math.min(travel, scrollable * 3));
+      const reach = run > 0 ? travel : Math.max(meadow, Math.min(travel, scrollable * 3));
       target = p * reach;
       document.documentElement.classList.toggle("paint-short", reach + window.innerHeight * 0.7 < ih * 0.8);
     };
@@ -135,7 +139,8 @@ export default function PaintedWorld({ painting, ground, path }: World & { path:
     current = target;
     apply(current);
     mq.addEventListener?.("change", onMotionPref);
-    window.addEventListener("scroll", kick, { passive: true });
+    // capture: a scroll inside a frame doesn't bubble
+    window.addEventListener("scroll", kick, { passive: true, capture: true });
     window.addEventListener("resize", kick);
     // content can grow (lazy sections, images) or change with the page; re-measure when it does
     const ro = new ResizeObserver(kick);
@@ -145,7 +150,7 @@ export default function PaintedWorld({ painting, ground, path }: World & { path:
       window.clearTimeout(settle);
       document.documentElement.classList.remove("paint-short");
       mq.removeEventListener?.("change", onMotionPref);
-      window.removeEventListener("scroll", kick);
+      window.removeEventListener("scroll", kick, true);
       window.removeEventListener("resize", kick);
       ro.disconnect();
     };

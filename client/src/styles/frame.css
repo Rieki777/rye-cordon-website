@@ -55,6 +55,8 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 @media (max-width: 367.98px) { .bar-narrow .bar-door { display: none; } }
 /* a very large screen: everything written in rem grows with the room there is */
 @media (min-width: 2200px) and (min-height: 1100px) { html { font-size: 112.5%; } }
+/* at 400% zoom the bar would be a third of what is left to read: it scrolls away with the page */
+@media (max-height: 320px) { .bar { position: absolute; } .rt { display: none; } }
 /* a phone on its side: the bar takes less of the little height there is */
 @media (max-height: 480px) and (orientation: landscape) {
   html { scroll-padding-top: 4rem; }
@@ -217,6 +219,7 @@ html:has(.fj-painting):not(.paint-short) .ft-roots { display: grid; justify-item
 .nav-btn[aria-current="page"] { box-shadow: 0 0 0 3px rgba(79,122,58,.3); }
 /* the brand: a living globe and the wordmark */
 .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+@media (min-width: 1024px) { .bar-home { flex: none; margin-right: .5rem; } }
 .brand-mark { flex: none; display: block; border-radius: 50%; filter: drop-shadow(0 2px 3px rgba(58,47,107,.28)); transition: transform .5s cubic-bezier(.2,1.4,.4,1); }
 a:hover .brand-mark, a:focus-visible .brand-mark { transform: scale(1.07); }
 /* the portal turns to its next world: the new one opens out of the light */

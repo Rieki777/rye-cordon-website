@@ -6,6 +6,7 @@
  * (client/index.html), and the app takes their place as soon as it starts.
  */
 
+import { sourceName } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions, getEdition, readingMinutes } from "../client/src/data/books";
 import { SOURCES } from "../client/src/data/facts";
@@ -85,7 +86,7 @@ function pieceHtml(x: Piece): string {
 export function postBody(slug: string): string | null {
   const it = blogPosts.find((b) => b.slug === slug);
   if (!it) return null;
-  const more = it.cut && it.sourceUrl ? `<p>My copy stops here. ${a(it.sourceUrl, `Read the rest on ${it.source}`)}.</p>` : "";
+  const more = it.cut && it.sourceUrl ? `<p>My copy stops here. ${a(it.sourceUrl, `Read the rest on ${sourceName[it.source]}`)}.</p>` : "";
   return (it.subtitle ? `<p><em>${esc(it.subtitle)}</em></p>` : "") + readPiece(it.content, it.title).map(pieceHtml).join("") + more;
 }
 
@@ -144,27 +145,27 @@ const PAGES: Record<string, () => string> = {
   "/journey": story,
   "/games": () => h(1, "Villages, ships and the engine underneath.") + p("Economic, governance and financial games that people play for real, to live in a civilization built on love, truth and freedom.") + gameList(),
   "/roles": () =>
-    h(1, "Explore open roles") +
+    h(1, "Find the role that's yours.") +
     p("Every game I'm building needs players: a village in Costa Rica, a regenerative pirate ship in Cascadia, a civic game played across bioregions, and the open engine underneath them all.") +
     ROLES.map((r) => h(2, r.title) + p(`${GAMES[r.game].name}. ${r.body}`) + `<p>${a(r.href, "See this role")}</p>`).join(""),
   "/speaking": () =>
-    h(1, "Bring me to your stage") +
+    h(1, "Bring me to your stage.") +
     p(SHORT_BIO) +
     p("I speak about governance, coordination, and how to design infinite Games for whatever beautiful thing you're trying to coordinate humans to do.") +
     h(2, "What I speak about") +
     TALKS.map((t) => h(3, t.title) + p(t.description)).join("") +
     `<p>${a("/contact?path=stage", "Book me to speak")}</p>`,
   "/work-with-me": () =>
-    h(1, "Work with me") +
+    h(1, "Five ways to work and play with me") +
     characters.map((c) => h(2, `${c.name}: ${c.calling}`) + p(c.blurb) + (c.tags.length ? p(c.tags.join(". ")) : "")).join("") +
     `<p>${a("/contact", "Start a conversation")}</p>`,
   "/contact": () =>
-    h(1, "Write to me, or talk") +
+    h(1, "Write to me, or talk.") +
     p("Pick what it's about and I'll ask you two or three questions, by voice or in writing. I listen to every voice note myself.") +
     ul(characters.map((c) => `${a(`/contact?path=${c.id}`, c.calling)}: ${esc(c.blurb)}`)) +
     `<p>Or write to ${a("mailto:rieki@pm.me", "rieki@pm.me")}.</p>`,
   "/blog": () =>
-    h(1, "Writings by Rye Cordon") +
+    h(1, "A decade of thinking in public.") +
     p("Essays and dispatches on regenerative economics, village design, governance, and health.") +
     ul(
       [...blogPosts]
@@ -172,8 +173,8 @@ const PAGES: Record<string, () => string> = {
         .map((b) => `${a(`/blog/${b.slug}`, b.title)}, <time datetime="${esc(b.date)}">${day(b.date)}</time>. ${esc(b.excerpt)}`),
     ),
   "/book": () =>
-    h(1, "A Day in the Life of a ReGen NeighborGood") +
-    p("One full day inside a village designed for life. Free to read.") +
+    h(1, "A day in a village that works.") +
+    p("A Day in the Life of a ReGen NeighborGood: one full day, sunrise to fire. Free to read.") +
     ul(
       editions.map((e) =>
         e.status === "published"
@@ -182,12 +183,12 @@ const PAGES: Record<string, () => string> = {
       ),
     ),
   "/reel": () =>
-    h(1, "Talks, videos and writings") +
+    h(1, "Media") +
     p("My latest videos, alongside everything I've written.") +
     `<p>${a("https://www.youtube.com/watch?v=XkWgO7bLJxA", "Co-Creating a Global Renaissance, my talk at The Conscious Society in Ubud, Bali")}</p>` +
     ul(blogPosts.map((b) => a(`/blog/${b.slug}`, b.title))),
   "/sources": () =>
-    h(1, "The numbers, and where they live") +
+    h(1, "The numbers, and where they live.") +
     SOURCES.map((s) => h(2, s.claim) + p(s.detail) + (s.href ? `<p>${a(s.href, s.where)}</p>` : p(s.where))).join(""),
   "/space": () => h(1, SPACE.title) + p(SPACE.lead) + `<p>${a("/games/wedding", "The wedding rite")}, ${a("/space/library", "the shared library")}</p>`,
   "/games/wedding": () => h(1, DOOR.title) + p(DOOR.lead) + `<p>${a("/space", "Space of Love")}</p>`,

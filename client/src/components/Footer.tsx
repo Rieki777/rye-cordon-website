@@ -139,7 +139,12 @@ export default function Footer({ quiet = false }: { quiet?: boolean }) {
               Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only
               when I have something worth your time.
             </p>
-            <LetterForm />
+            {/* the writings end with this form themselves: here it would be the second one in a row */}
+            {/^\/blog(?:\/|$)/.test(location) ? (
+              <p className="ft-letters-up">The form is just above, at the end of the page.</p>
+            ) : (
+              <LetterForm />
+            )}
           </div>
         </div>
 

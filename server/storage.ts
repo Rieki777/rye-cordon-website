@@ -67,6 +67,17 @@ export function singleRange(header: string | undefined): string | null {
   return m && (m[1] || m[2]) ? header! : null;
 }
 
+/** Our PDFs were stored under random letters: this is what each one is called once someone saves it. */
+export const PDF_NAMES: Record<string, string> = {
+  SYbsbMzlBalxPPVw: "a-day-in-the-life-of-a-regen-neighborgood",
+  QFfHxSeZHaGRfLsE: "a-day-in-the-life-illustrated",
+  RkIIOGRbRQxLbRuC: "our-neighbourgood-blueprint-2017",
+  iKjnhQwWfucduwbb: "hypha-handbook-v0.3",
+  tJDipmbuNVGCXHdm: "operation-life-hack",
+  KGuZbIegxKFTRAhi: "terrain-model-diet-lauren-whiteman",
+  ahfdIElWoYHzPtyh: "lead-with-heart",
+};
+
 const sniffed = new Map<string, string | null>();
 
 /**
@@ -113,6 +124,8 @@ export function registerStorageRoutes(app: Express) {
         "Content-Type",
         await pictureType(bucket, key, object.ContentType ?? "application/octet-stream")
       );
+      const pdf = PDF_NAMES[key.match(/([^/]+)\.pdf$/)?.[1] ?? ""];
+      if (pdf) res.setHeader("Content-Disposition", `inline; filename="${pdf}.pdf"`);
       // files are stored whole and never change: say they can be fetched in parts
       res.setHeader("Accept-Ranges", "bytes");
       if (range && object.ContentRange) {

@@ -5,6 +5,7 @@
  * into the head. Only facts the pages themselves state.
  */
 
+import { topics } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { getEdition } from "../client/src/data/books";
 import { SITE, type PageMeta } from "../shared/pageMeta";
@@ -74,6 +75,8 @@ export function jsonLdFor(pathname: string, meta: PageMeta): string | null {
         author: RYE,
         publisher: RYE,
         inLanguage: "en",
+        articleSection: topics[post.category].label,
+        wordCount: post.content.trim().split(/\s+/).length,
         ...(post.sourceUrl ? { isBasedOn: post.sourceUrl } : {}),
       },
       crumbs(["Writings", "/blog"], [post.title, path]),

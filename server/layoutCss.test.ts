@@ -46,8 +46,10 @@ describe("the stylesheets", () => {
     expect(html).toMatch(/<style>\s*html\s*\{\s*background:\s*#[0-9a-f]{3,8}/i);
   });
 
-  it("the reel keeps a heading on phones, where its side card is hidden", () => {
-    expect(CSS).toMatch(/\.reel-side \{ display: none; \}/);
-    expect(CSS).toMatch(/@media \(min-width: 1024px\) \{\s*\.reel-h1-phone \{ display: none; \}/);
+  it("the Media page has one heading, shown at every size", () => {
+    const page = readFileSync(path.join(SRC, "pages/Reel.tsx"), "utf8");
+    expect(page.match(/<h1\b/g)).toHaveLength(1);
+    expect(page).toMatch(/<h1 className="mpe-display reel-h1">Media<\/h1>/);
+    for (const b of blocks(".reel-h1")) expect(b).not.toMatch(/display:\s*none/);
   });
 });
