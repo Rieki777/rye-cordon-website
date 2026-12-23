@@ -18,7 +18,7 @@
  */
 
 import { mkdirSync, writeFileSync } from "fs";
-import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, detailSheet, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf } from "./e2e-kit.mjs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, detailSheet, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf, webkit } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1875,6 +1875,36 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
     }
   });
 
+  // on a phone Escape closes a thing's sheet before full screen; beside the map on a wide screen the first Escape lets go of
+  // the thing, as a person stepping back one level expects, and only the next closes full screen (CP-F9, the closing proof:
+  // with the pond selected, the first Escape closed full screen)
+  if (!page.__phone) {
+    await check(`full ${tag}: with a thing selected in full screen, the first Escape lets go of it and the second closes full screen`, page, async () => {
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        const it = (await itemsOf(ctx, sid)).find((i) => i.at && !i.row && !i.area);
+        await toolInFull(page, "Select a thing");
+        await tapFull(page, it.at);
+        const s = await detailsInFull(page);
+        const panel = s.getByRole("tabpanel", { name: "Details", exact: true });
+        await panel.getByText(it.label, { exact: false }).first().waitFor({ timeout: WAIT });
+        await page.keyboard.press("Escape");
+        await panel.getByText(it.label, { exact: false }).first().waitFor({ state: "hidden", timeout: WAIT }).catch(() => {});
+        await painted(page);
+        const still = (await slot(page).count()) === 1;
+        const kept = still && (await panel.getByText(it.label, { exact: false }).count()) > 0;
+        must(still && !kept, still ? `after one Escape, ${it.label} is still selected beside the map` : `the first Escape closed full screen with ${it.label} selected, instead of letting go of it`);
+        const on = await focusName(page);
+        must(on !== "the page itself (nothing)", "after letting go of the thing, focus is on nothing");
+        await page.keyboard.press("Escape");
+        await slot(page).waitFor({ state: "detached", timeout: WAIT });
+      } finally {
+        await closeFull(page).catch(() => {});
+      }
+    });
+  }
+
   await check(`full ${tag}: every More tool works in full screen: a row, an area, a line, a child's tree and a note`, page, async () => {
     const v0 = await viewOf(ctx, sid);
     const before = new Set(v0.plan.items.map((i) => i.id));
@@ -2739,6 +2769,8 @@ async function keyboardWay({ ctx, page, sid, tag }) {
         await tapAt(page, it.at);
         const sheet = detailSheet(page);
         await sheet.waitFor({ timeout: WAIT });
+        // (Playwright has no mouse wheel in mobile WebKit, and a scroll made by a script is not one of the person's own)
+        if (way === "a scroll" && page.__webkit) throw new NoCase("Playwright has no mouse wheel in mobile WebKit");
         if (way === "a scroll") await page.mouse.wheel(0, -300);
         else {
           const grow = sheet.getByRole("button", { name: "Show more of the details", exact: true });
@@ -2979,6 +3011,24 @@ export async function checkTools({ ctx, page, sid }, label) {
       await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await skipTheMap({ page: p.page, sid, tag });
       await keyboardWay({ ctx: p.ctx, page: p.page, sid, tag });
+    }
+    // E2E_WEBKIT=1: the keyboard's way once more on a phone in WebKit, the engine under every browser on an iPhone: its
+    // focus scrolling and its smooth page scrolling are its own (CP-F1, the closing proof's iPhone 13: Tab went under the
+    // sheet there and not in Chromium). Asked for, not by default: on a busy Windows machine it took about 10 minutes for
+    // one design, and CI installs Chromium alone
+    if (process.env.E2E_WEBKIT) {
+      // (WebKit keeps a Secure cookie off http://localhost, where Chromium sends it: over plain http it is given the design's
+      // cookie without that flag, as the server would set it there)
+      const state = await ctx.storageState();
+      if (BASE.startsWith("http:")) state.cookies = state.cookies.map((c) => ({ ...c, secure: false, sameSite: c.sameSite === "None" ? "Lax" : c.sameSite }));
+      const iphone = await person({ ...PHONE, storageState: state }, `${label}-webkit`, await webkit());
+      iphone.ctx.setDefaultTimeout(WAIT);
+      iphone.page.__webkit = true;
+      try {
+        await keyboardWay({ ctx: iphone.ctx, page: iphone.page, sid, tag: `${label} WebKit phone` });
+      } finally {
+        await iphone.ctx.close().catch(() => {});
+      }
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
