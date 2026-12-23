@@ -49,14 +49,14 @@ function BlogSubscribeForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Your email"
-          className="w-full min-h-11 pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-base md:text-sm text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
+          className="w-full min-h-11 md:min-h-0 pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-base md:text-sm text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
           required
         />
       </div>
       <button
         type="submit"
         disabled={subscribe.isPending}
-        className="min-h-11 px-5 py-2.5 rounded-lg bg-emerald-deep text-cream text-sm font-medium hover:bg-emerald-deep/90 transition-colors disabled:opacity-50"
+        className="min-h-11 md:min-h-0 px-5 py-2.5 rounded-lg bg-emerald-deep text-cream text-sm font-medium hover:bg-emerald-deep/90 transition-colors disabled:opacity-50"
       >
         {subscribe.isPending ? "..." : "Subscribe"}
       </button>
@@ -270,7 +270,7 @@ export default function BlogPost() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
             >
-              <Link href="/blog" className="inline-flex items-center gap-1.5 min-h-11 text-sm text-emerald-deep hover:text-gold-ink transition-colors mb-6">
+              <Link href="/blog" className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 text-sm text-emerald-deep hover:text-gold-ink transition-colors mb-6">
                 <ArrowLeft className="w-4 h-4" />
                 Back to Writings
               </Link>
@@ -354,7 +354,7 @@ export default function BlogPost() {
                 href={post.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 min-h-11 text-sm text-emerald-deep hover:text-gold-ink transition-colors"
+                className="inline-flex items-center gap-2 min-h-11 md:min-h-0 text-sm text-emerald-deep hover:text-gold-ink transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 Read original on{" "}

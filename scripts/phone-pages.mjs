@@ -1,12 +1,13 @@
 /*
  * The public pages on a small phone (360 by 640, touch), checked the way the closing review found them wanting:
  *   - the home page's floating hint chip: solid, readable, and never over the hello card's "New here?" box
+ *     (and on a desktop, at 1280 by 800 and 1440 by 900, never over the middle of a hero button or that box)
  *   - the site bar and the opened menu: opaque, so no page text shows through them
  *   - tap targets: every button, field and standalone link at least 44 px tall
  *     (a link inside a sentence is left to read as part of the sentence)
  *   - /work-with-me: no text under 12 px, and each price tag's number on one line
  *   - every blog post: heading levels that never skip (an h1 straight to an h3)
- *   - /journey: no failed requests and no console errors
+ *   - /journey: none of the site's own requests fail, it never asks for the full-size picture a video lacks, no console errors
  *   - /speaking and /work-with-me, scrolled through so every section has risen in: axe's colour contrast
  *
  *   node scripts/phone-pages.mjs http://localhost:3000 [shotsDir]
@@ -43,16 +44,19 @@ async function open(route, extra = {}) {
   // nothing this script does may write: the trail's plants, the newsletter, anything else
   await ctx.route("**/*", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
   const page = await ctx.newPage();
-  const log = { errors: [], bad: [] };
-  page.on("console", (m) => m.type() === "error" && log.errors.push(m.text().slice(0, 200)));
+  const log = { errors: [], bad: [], requests: [] };
+  // a failed load is judged by its response below (the site's own only), so the console's copy of it is left out here
+  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && log.errors.push(m.text().slice(0, 200)));
   page.on("pageerror", (e) => log.errors.push(String(e.message).slice(0, 200)));
-  page.on("response", (r) => r.status() >= 400 && log.bad.push(`${r.status()} ${r.url()}`));
+  page.on("request", (r) => log.requests.push(r.url()));
+  // only the site's own requests: another host (YouTube's pictures) going down must not fail this check
+  page.on("response", (r) => r.status() >= 400 && r.url().startsWith(BASE) && log.bad.push(`${r.status()} ${r.url()}`));
   await page.goto(BASE + route, { waitUntil: "load", timeout: 60000 });
   await page.waitForTimeout(1500);
   return { ctx, page, log };
 }
 
-/** scroll down the whole page in screen-sized steps, so every whileInView section has risen in, then back to the top */
+/** scroll down the whole page in screen-sized steps, so every whileInView section has risen in (it stays at the bottom) */
 async function scrollThrough(page) {
   const h = await page.evaluate(() => document.documentElement.scrollHeight);
   for (let y = 0; y < h; y += 500) {
@@ -62,6 +66,23 @@ async function scrollThrough(page) {
   await page.waitForTimeout(1200);
 }
 
+/** after a scroll: the chip tucks while you scroll and comes back 900 ms after you stop, so wait for that, then for no transition still running */
+async function settle(page) {
+  await page.waitForTimeout(1000);
+  await page
+    .waitForFunction(
+      () => {
+        const chip = document.querySelector(".lg-chip:not(.lg-build-chip)");
+        if (!chip) return true;
+        const moving = [...chip.getAnimations(), ...(chip.parentElement?.getAnimations() ?? [])].filter((a) => a.playState === "running" && a.animationName !== "lg-call");
+        return !chip.classList.contains("is-tucked") && moving.length === 0;
+      },
+      null,
+      { timeout: 5000, polling: "raf" },
+    )
+    .catch(() => {});
+}
+
 // ---------- 1. the home page's hint chip ----------
 {
   const { ctx, page } = await open("/");
@@ -69,7 +90,7 @@ async function scrollThrough(page) {
   let seen = 0;
   for (const y of [0, 300, 650, 900, 1300, 1800, 2400, 3000]) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-    await page.waitForTimeout(1600);
+    await settle(page);
     const m = await page.evaluate(() => {
       const chip = document.querySelector(".lg-chip.is-hint");
       if (!chip) return null;
@@ -92,6 +113,43 @@ async function scrollThrough(page) {
     if (!/plant|airship|forest/i.test(m.text)) fail(`/ hint chip at scroll ${y}: "${m.text}" does not say what a tap does`);
   }
   if (!seen) fail("/ the hint chip never showed while scrolling down the page");
+  await ctx.close();
+}
+
+// ---------- 1b. on a desktop the hint chip keeps clear of the hello card's buttons and its "New here?" box ----------
+for (const [width, height] of [[1280, 800], [1440, 900]]) {
+  const { ctx, page } = await open("/", { viewport: { width, height }, screen: { width, height }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
+  await page.waitForFunction(() => !!document.querySelector(".lg-chip"), null, { timeout: 15000 });
+  await page.waitForTimeout(1500); // the hint used to come 1.8 s after load
+  let hinted = 0;
+  for (const y of [0, 0, 300, 600, 900, 1200, 1500, 1800, 2200]) {
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
+    await settle(page);
+    const m = await page.evaluate(() => {
+      const chip = document.querySelector(".lg-chip:not(.lg-build-chip)");
+      if (!chip) return null;
+      let op = 1;
+      for (let e = chip; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+      const r = chip.getBoundingClientRect();
+      const card = document.getElementById("trailhead-title")?.closest(".ex-card");
+      const marks = [...(card?.querySelectorAll(".mpe-btn") ?? []), ...document.querySelectorAll(".ex-new-box")];
+      const covered = [];
+      for (const e of marks) {
+        const b = e.getBoundingClientRect();
+        const x = b.left + b.width / 2;
+        const yy = b.top + b.height / 2;
+        if (x > r.left && x < r.right && yy > r.top && yy < r.bottom) covered.push((e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 30));
+      }
+      return { op, hint: chip.classList.contains("is-hint"), h: Math.round(r.height), covered };
+    });
+    if (!m || m.op < 0.05) continue;
+    if (m.hint) hinted++;
+    if (m.hint && hinted === 1) await shot(page, `desktop-${width}-hint-${y}`);
+    for (const c of m.covered) fail(`/ at ${width}x${height}, scroll ${y}: the ${m.hint ? "hint " : ""}chip covers the middle of "${c}"`);
+    if (m.hint && m.h > 56) fail(`/ at ${width}x${height}: the desktop hint chip is ${m.h}px tall, more than its one line`);
+  }
+  notes.push(`desktop ${width}x${height}: the hint showed at ${hinted} of the scroll depths`);
+  if (!hinted) fail(`/ at ${width}x${height}: the hint chip never showed while scrolling down`);
   await ctx.close();
 }
 
@@ -225,6 +283,8 @@ for (const route of TAP_ROUTES) {
   await scrollThrough(page);
   await page.waitForTimeout(1500);
   for (const b of log.bad) fail(`/journey request failed: ${b}`);
+  // YouTube keeps no full-size picture for this one: asking for it is a 404 in every visitor's console
+  for (const u of log.requests.filter((u) => /\/vi\/h2K_f-E4hJM\/maxresdefault/.test(u))) fail(`/journey asks for a picture that does not exist: ${u}`);
   for (const e of log.errors) fail(`/journey console error: ${e}`);
   await ctx.close();
 }

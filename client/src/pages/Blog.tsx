@@ -120,7 +120,7 @@ function LinkedInCard({ post }: { post: BlogPost }) {
             Load the post from LinkedIn
           </button>
         )}
-        <Link href={`/blog/${post.slug}`} className="text-center sm:text-left py-2 min-h-11 text-emerald-deep underline underline-offset-4 hover:text-gold-ink">
+        <Link href={`/blog/${post.slug}`} className="flex items-center justify-center sm:justify-start text-center sm:text-left py-2 min-h-11 md:min-h-0 md:block text-emerald-deep underline underline-offset-4 hover:text-gold-ink">
           Or read it here on my site
         </Link>
       </div>

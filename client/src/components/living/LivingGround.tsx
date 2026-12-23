@@ -1705,16 +1705,22 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       setHint(true);
       t2 = window.setTimeout(() => setHint(false), 14000);
     };
-    // phones: the hint waits until you've read the hello card and scrolled past it, so it never sits over its words
-    const phone = window.innerWidth < 768;
-    const onScroll = () => {
-      const hello = document.querySelector("main .ex-card");
-      if (hello ? hello.getBoundingClientRect().bottom > window.innerHeight - 110 : window.scrollY < window.innerHeight * 0.85) return;
-      window.removeEventListener("scroll", onScroll);
-      show();
+    // the home page's hello card (its buttons and "New here?" box): the hint waits until it has scrolled clear of
+    // the chip's corner, on every width, so it never sits over its words. Other pages keep their own timing.
+    const hello = () => document.getElementById("trailhead-title")?.closest(".ex-card") ?? null;
+    const clear = () => {
+      const h = hello();
+      if (h) return h.getBoundingClientRect().bottom <= window.innerHeight - 110;
+      // phones: elsewhere, after most of a screen of scrolling
+      return window.innerWidth >= 768 || window.scrollY >= window.innerHeight * 0.85;
     };
-    if (phone) window.addEventListener("scroll", onScroll, { passive: true });
-    else t = window.setTimeout(show, 1800);
+    const onScroll = () => {
+      if (!clear()) return;
+      window.removeEventListener("scroll", onScroll);
+      t = window.setTimeout(show, window.innerWidth >= 768 ? 600 : 0);
+    };
+    if (window.innerWidth >= 768 && !hello()) t = window.setTimeout(show, 1800);
+    else window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
       clearTimeout(t);
@@ -1724,6 +1730,44 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
 
   const guideRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
+  // the home page's hello card: while its buttons or its "New here?" box sit in the chip's corner, the chip steps aside
+  const [aside, setAside] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      const card = document.getElementById("trailhead-title")?.closest(".ex-card");
+      const chip = chipRef.current;
+      const guide = guideRef.current;
+      if (!card || !chip || !guide) return setAside(false);
+      // where the chip sits in the layout, without the slide it makes while stepping aside (so it can't flicker at an edge)
+      const gs = getComputedStyle(guide);
+      const bottom = window.innerHeight - parseFloat(gs.bottom);
+      const left = parseFloat(gs.left);
+      const c = { left, right: left + chip.offsetWidth, top: bottom - chip.offsetHeight, bottom };
+      const pad = 12;
+      setAside(
+        Array.from(card.querySelectorAll(".mpe-btn, .ex-new-box")).some((m) => {
+          const r = m.getBoundingClientRect();
+          return r.left < c.right + pad && r.right > c.left - pad && r.top < c.bottom + pad && r.bottom > c.top - pad;
+        }),
+      );
+    };
+    const soon = () => {
+      if (!raf) raf = requestAnimationFrame(check);
+    };
+    check();
+    // the card rises in and its painting loads after the first frame
+    const late = window.setTimeout(check, 1200);
+    window.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(late);
+      window.removeEventListener("scroll", soon);
+      window.removeEventListener("resize", soon);
+    };
+  }, [hint]);
   // the panel closes on Escape or a click anywhere else
   useEffect(() => {
     if (!open) return;
@@ -1975,12 +2019,16 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const plural = (k: number, one: string, many: string) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   // the builder is open from the start; the chip waits for your first planting so it isn't noise
   const showBuildChip = n > 0 || village > 0;
+  // the hint: where to tap, and on a phone one plain line on what that does (each pair says one thing)
+  const landOnly = LITE || (touch && !skyHere);
+  const hintTitle = n === 0 && hint ? (landOnly ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : null;
+  const hintSub = hintTitle && touch ? (landOnly ? "Find all 27 plants of a food forest" : "The sky calls an airship, the land grows a plant") : null;
 
   return (
     <>
       <LivingGround painting={painting} garden={garden} onFound={onFound} onShip={onShip} onVillage={onVillage} onPickHut={setHutPick} onFungus={onFungus} apiRef={api} />
       {/* the chip comes first, so Tab moves from it straight into the open panel */}
-      <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}`} data-no-sprout>
+      <div ref={guideRef} className={`lg-guide${atTop && !open ? " is-top" : ""}${aside && !open ? " is-aside" : ""}`} data-no-sprout>
         {showBuildChip && view === "normal" && !open && (
           <button
             type="button"
@@ -2001,6 +2049,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
           className={`lg-chip ${n === 0 ? "is-empty" : ""} ${n === 0 && hint ? "is-hint" : ""} ${tucked && !open ? "is-tucked" : ""}`}
           aria-expanded={open}
           aria-controls="lg-panel"
+          aria-label={`${hintTitle ? `${hintTitle}${hintSub ? `. ${hintSub}` : ""}. ` : ""}Food forest, ${n} of 27`}
           onClick={() => (view !== "normal" ? backToTrail() : setOpen((o) => !o))}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
@@ -2010,13 +2059,9 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
             <path d="M7 21h10" />
           </svg>
           <span className="lg-chip-t">
-            {n === 0 && hint ? (LITE || (touch && !skyHere) ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}
-            {/* a first-timer reads what a tap does, not only where to tap */}
-            {n === 0 && hint && (
-              <span className="lg-chip-sub">
-                {LITE || (touch && !skyHere) ? "Each tap grows a food forest plant" : touch ? "The sky calls an airship, the land grows a plant" : "Click the sky for an airship, the land for a plant"}
-              </span>
-            )}
+            {hintTitle ?? "Food forest"}
+            {/* phones: a first-timer reads what a tap does, not only where to tap (a wider screen keeps the one line) */}
+            {hintSub && <span className="lg-chip-sub">{hintSub}</span>}
           </span>
           <span className="lg-chip-n">
             {n}

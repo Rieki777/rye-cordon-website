@@ -70,13 +70,13 @@ function NewsletterForm() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Your email"
           required
-          className="w-full min-h-11 pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-base md:text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
+          className="w-full min-h-11 md:min-h-0 pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-base md:text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
         />
       </div>
       <button
         type="submit"
         disabled={subscribe.isPending}
-        className="min-h-11 px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-[#1d1406] text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
+        className="min-h-11 md:min-h-0 px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-[#1d1406] text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
       >
         {subscribe.isPending ? "..." : "Join"}
       </button>

@@ -1029,6 +1029,7 @@ html:has(.mpe) { scroll-behavior: smooth; }
 /* the hint's second line says, in plain words, what a tap does */
 .lg-chip-sub { display: block; margin-top: 3px; font: 400 0.8rem/1.3 'Work Sans', system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: #4a4a3c; }
 .lg-chip:not(.is-hint) .lg-chip-sub { display: none; }
+@media (min-width: 768px) { .lg-chip-sub { display: none; } }
 
 /* over plantable land the cursor becomes a seed */
 html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%239a4a26' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
@@ -1600,6 +1601,10 @@ html.lg-building body { cursor: crosshair; }
 .lg-toast, .lg-hint { pointer-events: none; }
 html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: none !important; }
 @media (max-width: 767px) { .lg-guide.is-top > * { pointer-events: none; } }
+/* any width: the chip steps aside while the home page's hello card has a button or its "New here?" box in the chip's corner */
+.lg-guide { transition: opacity .3s, transform .3s; }
+.lg-guide.is-aside { opacity: 0; transform: translateY(12px); }
+.lg-guide.is-aside > * { pointer-events: none; }
 
 /* very large text: the older pages' buttons never wrapped and their grid
    columns wouldn't shrink, so the page spilled sideways. Inside the page,
@@ -1674,7 +1679,7 @@ main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }
   :is(.flex, .inline-flex, .grid) > a.mpe-link, a.mpe-link.mpe-link-solo { padding-block: 12px; }
   :is(.flex, .inline-flex, .grid) > a.mpe-link::after, a.mpe-link.mpe-link-solo::after { bottom: 9px; }
   a.mpe-chip { min-height: 44px; }
-  main .inline-flex[data-slot="button"], main [data-slot="button"] { min-height: 44px; }
+  main [data-slot="button"].inline-flex { min-height: 44px; }
 }
 /* the one-sheet's contact links on a phone screen (paper keeps them as they print) */
 @media screen and (max-width: 767px) { .os-contact dd a { display: inline-flex; align-items: center; min-height: 44px; } }
