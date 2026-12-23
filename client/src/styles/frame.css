@@ -213,3 +213,5 @@ html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direc
 .lg-soil-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ffe7aa; animation: ex-ring 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .lg-soil-hint i, .lg-soil-hint i::after { animation: none; } }
 @keyframes brand-turn { from { opacity: .15; transform: scale(.82) rotate(-25deg); filter: brightness(1.8) drop-shadow(0 2px 3px rgba(58,47,107,.28)); } to { opacity: 1; transform: none; } }
+/* the emblem's place when no picture will come */
+.brand-sky { display: block; width: 46px; height: 46px; background: linear-gradient(180deg, #8687cc, #d8b7ce 60%, #e6d2c0); }

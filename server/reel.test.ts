@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanItem, mergeReel, parseYouTubeFeed } from "./reel";
+import { cleanItem, mergeReel, neverAired, parseYouTubeFeed } from "./reel";
 
 const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
@@ -62,5 +62,16 @@ describe("captions", () => {
       "Open community call for anyone working on regenerative land.",
     );
     expect(pickCaption("Get the code:")).toBeUndefined();
+  });
+});
+
+describe("streams that never happened", () => {
+  const now = Date.parse("2026-12-23T00:00:00Z");
+  const film = (publishedAt: string, views?: number) => ({ id: "yt:x", kind: "video" as const, title: "Open Session", url: "https://y.t/x", platform: "YouTube", publishedAt, views });
+  it("are left out a day after they were due, and nothing else is", () => {
+    expect(neverAired(film("2026-10-14T00:00:00Z", 0), now)).toBe(true);
+    expect(neverAired(film("2026-12-22T12:00:00Z", 0), now)).toBe(false); // new today: give it a day
+    expect(neverAired(film("2026-10-14T00:00:00Z", 12), now)).toBe(false);
+    expect(neverAired(film("2026-10-14T00:00:00Z"), now)).toBe(false); // no count in the feed says nothing
   });
 });

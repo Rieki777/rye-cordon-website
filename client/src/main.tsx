@@ -6,6 +6,9 @@ import superjson from "superjson";
 import "./index.css";
 import App from "./App";
 import "./lib/lite";
+import { guardAgainstTranslation } from "./lib/translateGuard";
+
+guardAgainstTranslation();
 
 const queryClient = new QueryClient();
 

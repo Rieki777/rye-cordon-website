@@ -16,6 +16,8 @@ const src = (w: string, n: 96 | 192) => `/images/brand/worlds/${w}-${n}.webp?v=1
 export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
   const [i, setI] = useState(0);
   const [turned, setTurned] = useState(false);
+  // a picture that won't come: first the mountain lake, then a small painted sky in its place
+  const [failed, setFailed] = useState(0);
   useEffect(() => {
     try {
       const at = WORLDS.indexOf(localStorage.getItem(KEY) as (typeof WORLDS)[number]);
@@ -24,7 +26,7 @@ export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
       /* storage blocked: the mountain lake */
     }
   }, []);
-  const world = WORLDS[i];
+  const world = failed ? WORLDS[0] : WORLDS[i];
   const next = WORLDS[(i + 1) % WORLDS.length];
   // the next world is fetched when the pointer comes near, so the turn is instant
   const warm = () => {
@@ -42,19 +44,25 @@ export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
   };
   return (
     <span className="brand">
-      <img
-        key={world}
-        className={`brand-mark${turned ? " is-turning" : ""}`}
-        src={src(world, 96)}
-        srcSet={`${src(world, 96)} 1x, ${src(world, 192)} 2x`}
-        width="46"
-        height="46"
-        alt=""
-        decoding="async"
-        data-world={world}
-        onPointerEnter={warm}
-        onClick={turn}
-      />
+      {failed > 1 ? (
+        <span className="brand-mark brand-sky" aria-hidden="true" />
+      ) : (
+        <img
+          key={world}
+          className={`brand-mark${turned ? " is-turning" : ""}`}
+          src={src(world, 96)}
+          srcSet={`${src(world, 96)} 1x, ${src(world, 192)} 2x`}
+          width="46"
+          height="46"
+          alt=""
+          decoding="async"
+          data-world={world}
+          onPointerEnter={warm}
+          onPointerDown={warm}
+          onClick={turn}
+          onError={() => setFailed((n) => (WORLDS[i] === WORLDS[0] ? 2 : n + 1))}
+        />
+      )}
       <span className="brand-words">
         <span className="brand-name">
           multiplayer<em>.earth</em>

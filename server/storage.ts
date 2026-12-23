@@ -6,7 +6,7 @@
 
 import { GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Express, Request, Response } from "express";
-import type { Readable } from "stream";
+import { pipeline, type Readable } from "stream";
 
 let _client: S3Client | null = null;
 
@@ -123,7 +123,9 @@ export function registerStorageRoutes(app: Express) {
         res.setHeader("Content-Length", String(object.ContentLength));
       }
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-      (object.Body as Readable).pipe(res);
+      // pipeline closes the bucket's stream when the visitor leaves half way (a plain pipe kept it open, and fifty of
+      // those used up every connection to the bucket), and ends the answer when the bucket's side fails
+      pipeline(object.Body as Readable, res, () => {});
     } catch (error: unknown) {
       const name = (error as { name?: string })?.name;
       if (name === "NoSuchKey") {

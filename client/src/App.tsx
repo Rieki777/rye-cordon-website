@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from "react";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Layout from "./components/Layout";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -28,9 +28,11 @@ function useWarmLinks() {
 }
 
 function Router() {
+  const [location] = useLocation();
   useWarmLinks();
   return (
     <Layout>
+      <ErrorBoundary at={location}>
       {/* The footer sits right under whatever is here. A one-screen wait put it inside the first screen, and it dropped out of sight when the page arrived (a 0.10 layout shift on every page), so the wait is followed by a spacer that keeps the footer below the fold. */}
       <Suspense fallback={<><div className="page-wait min-h-screen" aria-hidden="true" /><div className="h-[200vh]" aria-hidden="true" /></>}>
         <Switch>
@@ -40,6 +42,7 @@ function Router() {
           <Route component={NOT_FOUND.Page} />
         </Switch>
       </Suspense>
+      </ErrorBoundary>
     </Layout>
   );
 }

@@ -16,6 +16,7 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Express, Request, Response } from "express";
 import { timingSafeEqual } from "crypto";
+import { readSaved } from "./savedState";
 
 export type ReelItem = {
   id: string;
@@ -110,11 +111,20 @@ export function parseYouTubeFeed(xml: string, lane?: string): ReelItem[] {
   return out;
 }
 
-async function youtubeItems(): Promise<ReelItem[]> {
-  if (Date.now() - ytCache.at < YT_TTL) return ytCache.items;
+/**
+ * A live stream that was announced and never happened stays in the channel's
+ * feed for good, with no views: press play and it says "offline". A day after
+ * it was due, it is left out. Exported for tests.
+ */
+export function neverAired(it: ReelItem, now = Date.now()): boolean {
+  return it.platform === "YouTube" && it.views === 0 && now - Date.parse(it.publishedAt) > 24 * 3600 * 1000;
+}
+
+let ytAsking: Promise<void> | null = null;
+function askYoutube(): Promise<void> {
   const channels = (process.env.REEL_YOUTUBE_CHANNELS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const ids = channels.length ? channels : DEFAULT_CHANNELS;
-  const all = await Promise.all(
+  ytAsking ??= Promise.all(
     ids.map(async (id) => {
       try {
         const r = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(id)}`, {
@@ -126,27 +136,39 @@ async function youtubeItems(): Promise<ReelItem[]> {
         return [];
       }
     }),
-  );
-  const items = all.flat();
-  // keep the last good list if every feed failed this time
-  if (items.length || !ytCache.items.length) ytCache = { at: Date.now(), items };
+  )
+    .then((all) => {
+      const items = all.flat().filter((it) => !neverAired(it));
+      // a feed that failed this time keeps the last good list, and is asked again in two minutes
+      ytCache = items.length ? { at: Date.now(), items } : { at: Date.now() - YT_TTL + 120_000, items: ytCache.items };
+    })
+    .finally(() => {
+      ytAsking = null;
+    });
+  return ytAsking;
+}
+
+/** The channel's newest films. Once there is a list, nobody waits for YouTube: the list answers, and is refreshed behind it. */
+async function youtubeItems(): Promise<ReelItem[]> {
+  if (Date.now() - ytCache.at >= YT_TTL) {
+    const asking = askYoutube();
+    if (!ytCache.items.length) await asking;
+  }
   return ytCache.items;
 }
 
+/** What the Studio published. Throws when it can't be read, so a publish never writes over a list nobody has seen. */
 async function readStudio(): Promise<ReelItem[]> {
   if (studioCache && Date.now() - studioCache.at < 60_000) return studioCache.items;
   const b = bucket();
   if (!b) return [];
-  try {
+  const read = async () => {
     const out = await s3().send(new GetObjectCommand({ Bucket: b, Key: KEY }));
-    const text = await out.Body!.transformToString();
-    const items = JSON.parse(text) as ReelItem[];
-    studioCache = { at: Date.now(), items };
-    return items;
-  } catch {
-    studioCache = { at: Date.now(), items: [] };
-    return [];
-  }
+    return out.Body!.transformToString();
+  };
+  const items = await readSaved(read, (raw) => (Array.isArray(raw) ? (raw as ReelItem[]) : []), []);
+  studioCache = { at: Date.now(), items };
+  return items;
 }
 
 /** Validate and normalise a Studio item. Exported for tests. */
@@ -242,7 +264,13 @@ export function registerReelRoutes(app: Express) {
   });
 
   app.get("/api/reel", async (_req: Request, res: Response) => {
-    const [studio, yt] = await Promise.all([readStudio(), youtubeItems()]);
+    const [studio, yt] = await Promise.all([
+      readStudio().catch((e) => {
+        console.warn("[Reel] couldn't read the Studio's list:", e);
+        return studioCache?.items ?? [];
+      }),
+      youtubeItems(),
+    ]);
     res.setHeader("Cache-Control", "public, max-age=300");
     res.json({ items: mergeReel(studio, yt).slice(0, 120) });
   });
@@ -263,7 +291,11 @@ export function registerReelRoutes(app: Express) {
       return;
     }
     studioCache = null;
-    const current = await readStudio();
+    const current = await readStudio().catch(() => null);
+    if (!current) {
+      res.status(503).json({ error: "couldn't read what's published, try again in a minute" });
+      return;
+    }
     const byId = new Map(current.map((i) => [i.id, i]));
     for (const it of incoming) byId.set(it.id, it);
     const items = Array.from(byId.values())
@@ -288,7 +320,12 @@ export function registerReelRoutes(app: Express) {
     }
     studioCache = null;
     const id = `studio:${req.params.id}`;
-    const items = (await readStudio()).filter((i) => i.id !== id);
+    const current = await readStudio().catch(() => null);
+    if (!current) {
+      res.status(503).json({ error: "couldn't read what's published, try again in a minute" });
+      return;
+    }
+    const items = current.filter((i) => i.id !== id);
     await s3().send(
       new PutObjectCommand({ Bucket: b, Key: KEY, Body: JSON.stringify(items), ContentType: "application/json" }),
     );

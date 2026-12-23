@@ -318,6 +318,14 @@ main :is(h1, h2, h3, p, a, li) { overflow-wrap: anywhere; }
 /* high contrast drops backgrounds and shadows, so a filled button would read as plain text: give every button a border */
 @media (forced-colors: active) { .mpe-btn { border: 2px solid ButtonText; } }
 
+/* when a page breaks: one card, with the menu still above it */
+.oops { min-height: 88svh; display: grid; align-items: start; justify-items: center; padding: 8rem 0 5rem; }
+.oops-eyebrow { margin: 0 0 1rem; font-size: .75rem; color: var(--gold); }
+.oops-title { margin: 0; font-size: clamp(2.4rem, 7vw, 4rem); }
+.oops-line { margin: 1.1rem 0 0; max-width: 34rem; font-size: 1.125rem; color: var(--ink-soft); }
+.oops-ways { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+.oops-dev { max-height: 40vh; margin: 1.25rem 0 0; padding: 1rem; overflow: auto; border: 1px dashed var(--ink); font-size: .75rem; white-space: pre-wrap; }
+
 /* threads flowing into the codex (the knowledge weave), and a slow breath */
 .mpe-breathe { animation: mpe-breathe 4s ease-in-out infinite; }
 @keyframes mpe-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
