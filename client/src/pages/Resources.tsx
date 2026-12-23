@@ -1,164 +1,22 @@
 /*
  * The toolkit: a field kit to rummage in. One place to start, then a cabinet
  * with a drawer per shelf and an index card per guide. Each card says what it
- * is, how big it is and who wrote it. A new guide is one entry in CARDS.
+ * is, how big it is and who wrote it. The words live in data/toolkit.ts, where a
+ * new guide is one entry.
  * Rye's voice. No em-dashes.
  */
 
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage, Plate, Polaroid } from "@/components/journal/Journal";
 import { PLANTS } from "@/components/living/forest";
-import { FACTS } from "@/data/facts";
+import Words from "@/components/journal/Words";
+import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT, type Card, type ShelfId } from "@/data/toolkit";
 import { bookSizes, bookSrcSet } from "@/lib/bookImage";
 /* the painted plants on the cards: their sheet is named here, and the planting layer that also brings it arrives later */
 import "@/styles/living.css";
 import "@/styles/toolkit.css";
-
-type ShelfId = "economies" | "health" | "how-i-work";
-
-/** the drawers, in order. The id is what the address says: /resources?shelf=health */
-const SHELVES: Array<{ id: ShelfId; name: string; color: string; plant: string; note: string }> = [
-  {
-    id: "economies",
-    name: "Village economies",
-    color: "#2f5236",
-    plant: "cacao",
-    note: "How people who share a village can share its money, roles and decisions too.",
-  },
-  {
-    id: "health",
-    name: "Health",
-    color: "#2c6464",
-    plant: "tulsi",
-    note: "I'm a coach, not a doctor. Nothing in this drawer is medical advice, so keep your own doctor in the loop.",
-  },
-  {
-    id: "how-i-work",
-    name: "How I work",
-    color: "#7a5230",
-    plant: "hibiscus",
-    note: "How I make a choice when there's too much to know.",
-  },
-];
-
-type Card = {
-  shelf: ShelfId;
-  title: string;
-  /** what it is, on the card's coloured tab */
-  kind: string;
-  /** how big, which version, or where it lives: typed beside the number */
-  size: string;
-  /** the plant pressed onto the card, by its id in the food forest */
-  plant: string;
-  about: ReactNode;
-  action: string;
-  href: string;
-  /** a file of ours: what it is called once it is saved */
-  saveAs?: string;
-  /** another way into it, here or on another site */
-  also?: { href: string; label: string };
-};
-
-const PDF = "/storage/multiplayer/legacy";
-
-const CARDS: Card[] = [
-  {
-    shelf: "economies",
-    title: "The SEEDS Guide",
-    kind: "Web guide",
-    size: "V0.8.5",
-    plant: "clover",
-    about: "How we designed money to flow toward regeneration. I wrote it with feedback from hundreds of community members. Start here for the economics.",
-    action: "Read the guide",
-    href: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/",
-  },
-  {
-    shelf: "economies",
-    title: "The SEEDS Constitution",
-    kind: "PDF",
-    size: "V1.0 · 3.5 MB",
-    plant: "grape",
-    about: "The agreements SEEDS citizens ratified by vote in July 2021. I led the drafting, with hundreds of citizens weighing in. Useful if you're writing your own.",
-    action: "Read the constitution",
-    href: "https://joinseeds.earth/pdf/Official_SEEDS_Constitution_V_1_July_10_2021.pdf",
-    also: {
-      href: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/watch-the-constitution-come-to-life/co-creation-process",
-      label: "See how it was written",
-    },
-  },
-  {
-    shelf: "economies",
-    title: "The Hypha Handbook",
-    kind: "Google Doc",
-    size: "V0.3",
-    plant: "oyster",
-    about: "How we ran Hypha day to day: proposals, roles, pay and decisions, with no bosses. Borrow whatever helps.",
-    action: "Read the handbook",
-    href: "https://docs.google.com/document/d/1hFJPe1N0yyntJ9g-iQFvhtf9j2pDsxmmG-ufxqnAt5g/edit?usp=sharing",
-  },
-  {
-    shelf: "economies",
-    title: "ReGen Civics",
-    kind: "Civic game board",
-    size: "regencivics.earth",
-    plant: "passionfruit",
-    about: "Land projects design their village economies here and play them for real, with seasons, quests and a shared board. It's the campaign I came back for.",
-    action: "Visit the board",
-    href: "https://regencivics.earth",
-  },
-  {
-    shelf: "health",
-    title: "Operation Life Hack",
-    kind: "PDF",
-    size: "12 pages · 1.3 MB",
-    plant: "comfrey",
-    about: (
-      <>
-        The year I take my coaching clients through: whole foods, fasting, breath and daily habits. For how it works today, see{" "}
-        <Link href="/work-with-me#seeker" className="tk-inline">
-          Work with me
-        </Link>
-        .
-      </>
-    ),
-    action: "Download the PDF",
-    href: `${PDF}/tJDipmbuNVGCXHdm.pdf`,
-    saveAs: "operation-life-hack.pdf",
-  },
-  {
-    shelf: "health",
-    title: "Getting Started with the Terrain Model Diet",
-    kind: "PDF",
-    size: "9 pages · 0.3 MB",
-    plant: "papaya",
-    about: (
-      <>
-        Written by Lauren Whiteman of{" "}
-        <a href="https://www.therawkey.com/" target="_blank" rel="noopener noreferrer" className="tk-inline">
-          The Raw Key
-        </a>
-        . A first introduction to the terrain model and natural hygiene: how food, rest and the way you live set your body up to heal.
-      </>
-    ),
-    action: "Download the PDF",
-    href: `${PDF}/KGuZbIegxKFTRAhi.pdf`,
-    saveAs: "terrain-model-diet-lauren-whiteman.pdf",
-  },
-  {
-    shelf: "how-i-work",
-    title: "Lead with Heart, Manage with Mind, Know with Gut",
-    kind: "PDF",
-    size: "3 pages · 0.2 MB",
-    plant: "strawberry",
-    about: "Three centers for making sense of the world: heart, mind and gut, and how I use each one to decide. For the days when you feel lost.",
-    action: "Download the PDF",
-    href: `${PDF}/ahfdIElWoYHzPtyh.pdf`,
-    saveAs: "lead-with-heart.pdf",
-    also: { href: "/blog/lead-with-heart", label: "Read my first essay on it" },
-  },
-];
 
 /** the Blueprint is No. 01, on its own card at the top; the cabinet counts on from there */
 const specimen = (n: number) => `No. ${String(n).padStart(2, "0")}`;
@@ -202,7 +60,9 @@ function IndexCard({ card, tab }: { card: Card; tab: number }) {
       <div className="tk-face">
         <Pressed id={card.plant} w={86} h={96} />
         <h4 className="jr-h3">{card.title}</h4>
-        <p className="tk-about">{card.about}</p>
+        <p className="tk-about">
+          <Words link="tk-inline">{card.about}</Words>
+        </p>
       </div>
       <div className="tk-do">
         <a
@@ -257,10 +117,10 @@ export default function Resources() {
         eyebrow="Toolkit · take what helps"
         title={
           <>
-            Game manuals and <span className="mpe-gold-text">blueprints.</span>
+            {TOOLKIT.title[0]} <span className="mpe-gold-text">{TOOLKIT.title[1]}</span>
           </>
         }
-        lede="Guides, frameworks and handbooks from a decade of designing Games for Earth."
+        lede={TOOLKIT.lede}
         actions={
           <>
             <a href="#start" className="mpe-btn mpe-btn-gold">
@@ -285,7 +145,7 @@ export default function Resources() {
           </ul>
         }
       >
-        <p>Everything here is free. I'd start with the one that started it all.</p>
+        <p>{TOOLKIT.intro}</p>
       </JournalHead>
 
       <JournalCard id="start" side="left" width={1060} className="tk-start">
@@ -301,15 +161,12 @@ export default function Resources() {
         />
         <div>
           <p className="jr-eyebrow">Start here · {specimen(1)}</p>
-          <h2 className="mpe-display jr-h2">Our NeighbourGood: A Blueprint</h2>
-          <p className="tk-about">
-            My original blueprint for co-creating societies designed for the 21st century and beyond, first published in {FACTS.blueprintYear}. It
-            became the foundation for everything I've built since.
-          </p>
-          <p className="tk-size">PDF · 24 pages · 3.4 MB</p>
+          <h2 className="mpe-display jr-h2">{BLUEPRINT.title}</h2>
+          <p className="tk-about">{BLUEPRINT.about}</p>
+          <p className="tk-size">{BLUEPRINT.size}</p>
           <div className="tk-do">
             <a
-              href={`${PDF}/RkIIOGRbRQxLbRuC.pdf`}
+              href={`${PDF}/${BLUEPRINT.file}.pdf`}
               target="_blank"
               rel="noopener noreferrer"
               download="our-neighbourgood-blueprint.pdf"

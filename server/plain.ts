@@ -6,11 +6,13 @@
  * (client/index.html), and the app takes their place as soon as it starts.
  */
 
+import { BOOKS, STORY_OF_ANASTASIA, TOLD } from "../client/src/data/anastasia";
 import { sourceName } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions, getEdition, readingMinutes } from "../client/src/data/books";
 import { SOURCES } from "../client/src/data/facts";
 import { GAMES, ROLES } from "../client/src/data/roles";
+import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
 import { games } from "../client/src/components/games/gamesData";
 import { characters } from "../client/src/components/quest/questData";
 import { SHORT_BIO, TALKS } from "../client/src/components/speaking/speakerData";
@@ -187,6 +189,23 @@ const PAGES: Record<string, () => string> = {
     p("My latest videos, alongside everything I've written.") +
     `<p>${a("https://www.youtube.com/watch?v=XkWgO7bLJxA", "Co-Creating a Global Renaissance, my talk at The Conscious Society in Ubud, Bali")}</p>` +
     ul(blogPosts.map((b) => a(`/blog/${b.slug}`, b.title))),
+  "/resources": () =>
+    h(1, TOOLKIT.title.join(" ")) +
+    p(TOOLKIT.lede) +
+    p(TOOLKIT.intro) +
+    h(2, BLUEPRINT.title) +
+    p(BLUEPRINT.about) +
+    `<p>${a(`${PDF}/${BLUEPRINT.file}.pdf`, "Download the Blueprint")}</p>` +
+    SHELVES.map(
+      (s) =>
+        h(2, s.name) +
+        p(s.note) +
+        CARDS.filter((c) => c.shelf === s.id)
+          .map((c) => h(3, c.title) + `<p>${inlineHtml(c.about)}</p>` + `<p>${a(c.href, c.action)}${c.also ? `, ${a(c.also.href, c.also.label)}` : ""}</p>`)
+          .join(""),
+    ).join(""),
+  "/anastasia": () =>
+    h(1, TOLD.title.join(" ")) + p(TOLD.lede) + `<p>${inlineHtml(TOLD.intro)}</p>` + readPiece(STORY_OF_ANASTASIA, "").map(pieceHtml).join("") + h(2, "The books, by Vladimir Megré") + `<ol>${BOOKS.map((b) => `<li>${esc(b)}</li>`).join("")}</ol>`,
   "/sources": () =>
     h(1, "The numbers, and where they live.") +
     SOURCES.map((s) => h(2, s.claim) + p(s.detail) + (s.href ? `<p>${a(s.href, s.where)}</p>` : p(s.where))).join(""),

@@ -78,7 +78,7 @@ export const SOURCES: Source[] = [
   },
   {
     claim: `The NeighborGood Blueprint, ${FACTS.blueprintYear}`,
-    detail: `My original vision document for regenerative villages. A NeighborGood aims for ${FACTS.neighborgoodFamilies} families.`,
+    detail: "My original vision document for regenerative villages.",
     where: "The Blueprint",
     href: "/blog/neighbourgood-blueprint",
   },

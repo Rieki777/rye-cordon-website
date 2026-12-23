@@ -9,16 +9,8 @@ import { ArrowDown, ArrowRight } from "lucide-react";
 import { Clearing, Film, JournalCard, JournalHead, JournalPage, Polaroid, Ticks } from "@/components/journal/Journal";
 import FeaturedCourse from "@/components/FeaturedCourse";
 import SpeakerKit from "@/components/speaking/SpeakerKit";
-import { BOOKING_EMAIL, BOOKING_PATH, TALKS } from "@/components/speaking/speakerData";
+import { BOOKING_EMAIL, BOOKING_PATH, FORMATS, TALKS } from "@/components/speaking/speakerData";
 import "@/styles/stage.css";
-
-const FORMATS = [
-  { name: "Keynote", time: "30 to 60 min", line: "To open or close your main stage." },
-  { name: "Workshop", time: "2 to 4 hours", line: "Your people design a piece of their own Game with me." },
-  { name: "Panel", time: "45 to 90 min", line: "I'll bring real projects to the table, the failures too." },
-  { name: "Podcast or interview", time: "30 to 90 min", line: "A long, honest conversation." },
-  { name: "Multi-day intensive", time: "2 to 5 days", line: "A few days together, going deep." },
-];
 
 const EVERY_TIME = [
   "A talk shaped for your people and your theme",

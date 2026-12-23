@@ -6,7 +6,7 @@
  * This check measures what a person sees, so it holds whatever covers the painting
  * (a body, a wrapper, a new overlay) and whatever page is added:
  *
- *   1. the painting element ([data-painting], set by ScrollPainting and ParallaxPage) exists;
+ *   1. the painting element ([data-painting], set by PaintedWorld) exists;
  *   2. its image has loaded (an <img> with pixels, or every background-image it paints);
  *   3. hiding it changes what is on screen. A painting that nothing covers changes
  *      at least a few percent of the screen when it goes; a covered one changes none.

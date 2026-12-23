@@ -64,6 +64,15 @@ export const TALKS: Talk[] = [
   },
 ];
 
+/** the ways to have him speak. `short` is the name where there is little room (the one-sheet) */
+export const FORMATS: Array<{ name: string; short?: string; time: string; line: string }> = [
+  { name: "Keynote", time: "30 to 60 min", line: "To open or close your main stage." },
+  { name: "Workshop", time: "2 to 4 hours", line: "Your people design a piece of their own Game with me." },
+  { name: "Panel", time: "45 to 90 min", line: "I'll bring real projects to the table, the failures too." },
+  { name: "Podcast or interview", short: "Podcast", time: "30 to 90 min", line: "A long, honest conversation." },
+  { name: "Multi-day intensive", short: "Intensive", time: "2 to 5 days", line: "A few days together, going deep." },
+];
+
 export const SIGNATURE_TALKS = TALKS.filter((t) => t.signature);
 
 export const SHORT_BIO =

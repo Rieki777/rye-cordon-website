@@ -9,7 +9,7 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Printer } from "lucide-react";
-import { BOOKING_EMAIL, BOOKING_PATH, SHORT_BIO, SIGNATURE_TALKS } from "@/components/speaking/speakerData";
+import { BOOKING_EMAIL, BOOKING_PATH, FORMATS, SHORT_BIO, SIGNATURE_TALKS } from "@/components/speaking/speakerData";
 import "@/styles/onesheet.css";
 
 const SITE = "https://multiplayer.earth";
@@ -18,14 +18,6 @@ const WATCH = "youtu.be/XkWgO7bLJxA";
 const BIO = SHORT_BIO.slice(SHORT_BIO.indexOf(". ") + 2);
 
 /** the lengths on /speaking's tickets, short enough to sit side by side on paper */
-const FORMATS = [
-  ["Keynote", "30 to 60 min"],
-  ["Workshop", "2 to 4 hours"],
-  ["Panel", "45 to 90 min"],
-  ["Podcast", "30 to 90 min"],
-  ["Intensive", "2 to 5 days"],
-];
-
 export default function OneSheet() {
   // the print rules only apply while this page is up
   useEffect(() => {
@@ -83,9 +75,9 @@ export default function OneSheet() {
 
         <footer className="os-contact">
           <ul className="os-formats" aria-label="Formats and lengths">
-            {FORMATS.map(([name, time]) => (
-              <li key={name}>
-                <b>{name}</b> {time}
+            {FORMATS.map((f) => (
+              <li key={f.name}>
+                <b>{f.short ?? f.name}</b> {f.time}
               </li>
             ))}
           </ul>

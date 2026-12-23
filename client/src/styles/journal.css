@@ -127,15 +127,7 @@
 @media (forced-colors: active) { .jr-tape, .jr-polaroid::before { display: none; } .jr-plate img { mix-blend-mode: normal; } }
 
 /* sources */
-.sources-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
-.sources-list li { padding: 16px 0; border-top: 1px solid var(--line, rgba(36,38,29,.18)); }
 /* the Anastasia page */
-.an-list, .an-books { margin: 0; padding-left: 1.25rem; display: grid; gap: .85rem; font-size: 1.08rem; line-height: 1.55; color: var(--ink); }
-.an-list { list-style: disc; }
-.an-books { list-style: decimal; gap: .3rem; }
-.an-list strong { font-weight: 600; }
-.an-cite { font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; letter-spacing: .04em; color: #6b6a58; white-space: nowrap; }
-.an cite { font-style: italic; }
 /* off the map: one card, with a whole field around it */
 .lost { min-height: 92svh; }
 @media (min-width: 860px) { .lost > .jr-head { width: min(820px, 100%); } }
