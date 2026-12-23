@@ -13,7 +13,7 @@ import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, SkipShown, type SkipBox, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, footInWindow, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole, ShapeClip, ShapedPatch, ShapedPond } from "./shapes";
 import { Boundary } from "./boundary";
@@ -451,12 +451,25 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // the largest tap targets are laid down first, so the smallest end up on top
   const hitOrder = useMemo(() => [...model.order].sort((x, y) => footSize(model.byId.get(y.id)!) - footSize(model.byId.get(x.id)!)), [model]);
   // pins take part in the arrow keys too, as small things at their own place
-  const navFeet = useMemo(
-    () => [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))],
-    [model, pins, calloutOn, u],
-  );
+  // a map drawn as a window on the land (zoomed to the walk, or around one spot) keeps the keyboard to what it shows: a thing
+  // with no part inside the window takes no Tab and no arrow key, so focus never lands on nothing visible (lane 4, CP-F2)
+  const winX = props.focus ? props.focus.at.x - props.focus.radiusM : props.box?.x;
+  const winY = props.focus ? props.focus.at.y - props.focus.radiusM : props.box?.y;
+  const winW = props.focus ? props.focus.radiusM * 2 : props.box?.w;
+  const winH = props.focus ? props.focus.radiusM * 2 : props.box?.h;
+  const navFeet = useMemo(() => {
+    const all = [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))];
+    if (winX === undefined || winY === undefined || !winW || !winH) return all;
+    const win = { x: winX, y: winY, w: winW, h: winH };
+    return all.filter((f) => footInWindow(f, win));
+  }, [model, pins, calloutOn, u, winX, winY, winW, winH]);
+  // the things in the keyboard's order, as the map lists them
+  const navOrder = useMemo(() => {
+    const on = new Set(navFeet.map((f) => f.id));
+    return model.order.filter((o) => on.has(o.id));
+  }, [model, navFeet]);
   // one thing on the map holds its place in the tab order; the arrow keys move from there
-  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (model.order[0]?.id ?? null);
+  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (navOrder[0]?.id ?? null);
 
   const choose = (id: string, at?: Point) => {
     if (id.startsWith("pin:")) {
@@ -511,7 +524,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       focusOn(stepFocus(id, ARROWS[e.key][0], ARROWS[e.key][1], navFeet));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      focusOn(e.key === "Home" ? (model.order[0]?.id ?? null) : (model.order[model.order.length - 1]?.id ?? null));
+      focusOn(e.key === "Home" ? (navOrder[0]?.id ?? null) : (navOrder[navOrder.length - 1]?.id ?? null));
     } else if (e.key === "Escape" && open) {
       e.preventDefault();
       setOpen(null);

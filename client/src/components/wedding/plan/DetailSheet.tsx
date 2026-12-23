@@ -155,9 +155,11 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
     // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
     // (never while a map is full screen: the page behind it stays where it was)
+    // Every scroll the sheet makes is instant: the site's page glides ("auto" follows its smooth scrolling), and a glide
+    // had not moved anything yet when the sheet looked again, so it lifted twice or took its scroll back (lane 4, CP-F1)
     const lift = () => {
       const a0 = anchor.current?.getBoundingClientRect();
-      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "auto" });
+      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "instant" });
     };
     lift();
     // and again while the page settles: full screen closing puts the tabs and the page's scroll back over the next moments
@@ -257,15 +259,48 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       for (let a: Element | null = t; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === "fixed") return true;
       return false;
     };
-    const reveal = (e: FocusEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
-      if (!t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
+    // where a half sheet's top will be once the page has moved up by `by`: it follows the tabs and the map's foot, so a
+    // scroll that clears its top now can find it risen over the same stop a frame later (lane 4, CP-F1: Plant)
+    const topAfter = (by: number, now: number) => {
+      const a = anchor.current?.getBoundingClientRect();
+      const f = floor?.current?.getBoundingClientRect();
+      if (heightNow.current !== "half" || !a || !(a.height > 0)) return now;
+      return sheetTop(a.bottom - by, window.innerHeight, f && f.height > 0 ? f.bottom - by : undefined);
+    };
+    const bringUp = (t: Element) => {
       const r = t.getBoundingClientRect();
       const top = sheet.getBoundingClientRect().top;
       if (!(r.height > 0 && r.bottom > top - 4 && r.top < window.innerHeight)) return;
-      const by = r.bottom - top + 8;
-      window.scrollBy({ top: by, behavior: "auto" });
-      if (Math.abs(t.getBoundingClientRect().top - r.top) < 1) window.scrollBy({ top: -by, behavior: "auto" });
+      let by = r.bottom - top + 8;
+      for (let i = 0; i < 3; i++) {
+        const more = r.bottom - topAfter(by, top) + 8;
+        if (more <= by) break;
+        by = more;
+      }
+      window.scrollBy({ top: by, behavior: "instant" });
+      if (Math.abs(t.getBoundingClientRect().top - r.top) < 1) window.scrollBy({ top: -by, behavior: "instant" });
+    };
+    // the browser's own scroll to what took focus can glide too (WebKit, with the site's smooth scrolling, for more than
+    // half a second): what was in sight as focus came can end under the sheet, so the sheet looks again once the page has
+    // stood still for three frames (1.5 s at most), while focus is still there (lane 4, CP-F1 on the iPhone 13)
+    let settle = 0;
+    const reveal = (e: FocusEvent) => {
+      const t = e.target instanceof Element ? e.target : null;
+      if (!t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
+      bringUp(t);
+      if (settle) cancelAnimationFrame(settle);
+      let was = window.scrollY;
+      let still = 0;
+      const end = performance.now() + 1500;
+      const look = () => {
+        settle = 0;
+        if (document.activeElement !== t) return;
+        still = window.scrollY === was ? still + 1 : 0;
+        was = window.scrollY;
+        if (still >= 3) bringUp(t);
+        else if (performance.now() < end) settle = requestAnimationFrame(look);
+      };
+      settle = requestAnimationFrame(look);
     };
     document.addEventListener("focusin", reveal);
     let frame = 0;
@@ -280,6 +315,7 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     return () => {
       mo.disconnect();
       document.removeEventListener("focusin", reveal);
+      if (settle) cancelAnimationFrame(settle);
       if (frame) cancelAnimationFrame(frame);
       release();
     };
