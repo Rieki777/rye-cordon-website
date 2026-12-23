@@ -1,13 +1,13 @@
 /*
  * Anastasia: the story behind the games. Everything about Anastasia is
  * paraphrased from Vladimir Megré's books and cited; the books are under
- * copyright, so the page links to the publisher, never to a copy.
+ * copyright, so the page names them and never links to a copy.
  * Rye's voice. No em-dashes.
  */
 
 import { useEffect } from "react";
 import { Link } from "wouter";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import ScrollPainting from "@/components/ScrollPainting";
 import Clearing from "@/components/living/Clearing";
 
@@ -109,13 +109,10 @@ export default function Anastasia() {
               ))}
             </ol>
             <p className="mpe-soft leading-relaxed mt-4">
-              Read them in full: the English editions are published by Ringing Cedars Press.
+              Read them in full: all nine are out in English, and in many other languages.
             </p>
             <div className="flex flex-wrap gap-3 mt-8">
-              <a href="https://www.ringingcedars.com/" target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold">
-                Get the books <ArrowUpRight className="w-4 h-4" />
-              </a>
-              <Link href="/space" className="mpe-btn mpe-btn-ghost">
+              <Link href="/space" className="mpe-btn mpe-btn-gold">
                 Design your own Space of Love <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
