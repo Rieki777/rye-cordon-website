@@ -1,10 +1,11 @@
 /*
  * The small pieces every step of the letter uses: a labelled field, words
- * with my address in them, the character as a postage stamp, and what
- * happens after you press send. Rye's voice. No em-dashes.
+ * with my address in them, the character as a postage stamp, the button that
+ * sends it, and what happens after you press it. Rye's voice. No em-dashes.
  */
 
-import { Fragment, type HTMLInputTypeAttribute, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type HTMLInputTypeAttribute, type ReactNode } from "react";
+import { MailOpen, Mic, Send, ShieldCheck } from "lucide-react";
 import { EMAIL_ME } from "./send";
 import { smallImage, type Character } from "./questData";
 
@@ -116,17 +117,72 @@ export function Stamp({ c, eager = false }: { c: Character; eager?: boolean }) {
   );
 }
 
+/** when I answer, and that a first call costs nothing */
+const answer = (c: Character) =>
+  c.id === "stage"
+    ? "I read every booking request myself and write back within a few business days."
+    : `I read or listen to this myself and write back within a few business days.${c.offer || c.id === "wildcard" ? " If it feels aligned, we set up a call. That call is free." : ""}`;
+
+/** the refund I stand behind, in one line, for the character that has one */
+export function Refund({ c }: { c: Character }) {
+  if (!c.refund) return null;
+  return (
+    <p className="ct-fine ct-refund">
+      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+      <span>{c.refund}</span>
+    </p>
+  );
+}
+
+/** the same promises in small, on the first page: a shared link lands there, and people decide there */
+export function Before({ c, next }: { c: Character; /** what the next page holds, where a phone has no room for it at the top */ next?: string }) {
+  return (
+    <div className="ct-before">
+      {next && (
+        <p className="ct-fine ct-brief">
+          <Mic className="w-4 h-4" aria-hidden="true" />
+          <span>{next}</span>
+        </p>
+      )}
+      <Refund c={c} />
+      <p className="ct-fine">
+        <MailOpen className="w-4 h-4" aria-hidden="true" />
+        <span>{answer(c)}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Sends the letter. A long recording can take minutes on a slow line, so after a while it says it is still going. */
+export function SendIt({ sending, onClick }: { sending: boolean; /** left out in a form, which sends itself */ onClick?: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!sending) return;
+    const t = window.setTimeout(() => setSlow(true), 12_000);
+    return () => {
+      window.clearTimeout(t);
+      setSlow(false);
+    };
+  }, [sending]);
+  return (
+    <>
+      <button type={onClick ? "button" : "submit"} onClick={onClick} aria-disabled={sending || undefined} className="mpe-btn mpe-btn-gold">
+        <Send className="w-4 h-4" aria-hidden="true" />
+        <span>{sending ? "Sending..." : "Send it"}</span>
+      </button>
+      <p role="status" className={slow ? "ct-slow" : "sr-only"}>
+        {slow ? "Still going. A recording takes a while on a slow line, so keep this page open." : sending ? "Sending" : ""}
+      </p>
+    </>
+  );
+}
+
 /** what follows once it's sent, what it costs where I name a price, and my address for people who'd rather use it */
 export function WhatNext({ c }: { c: Character }) {
   return (
     <section className="ct-next" aria-label="What happens next">
       <p className="ct-next-h">What happens next</p>
-      <p>
-        {c.id === "stage"
-          ? "I read every booking request myself and write back within a few business days."
-          : "I read or listen to this myself and write back within a few business days."}
-        {(c.offer || c.id === "wildcard") && " If it feels aligned, we set up a call. That call is free."}
-      </p>
+      <p>{answer(c)}</p>
       {c.offer && (
         <p>
           <b>

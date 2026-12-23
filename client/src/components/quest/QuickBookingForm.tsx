@@ -6,9 +6,10 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Mic, Send } from "lucide-react";
+import { Mic } from "lucide-react";
 import { TALKS } from "@/components/speaking/speakerData";
-import { Choice, Field, WhatNext, WithEmail } from "./bits";
+import { canRecord } from "./VoiceAnswer";
+import { Choice, Field, SendIt, WhatNext, WithEmail } from "./bits";
 import { LIMITS, emailTrouble, setQuick, setWho, type Draft } from "./draft";
 import { characterById } from "./questData";
 import { FORMATS, HELP_ME_CHOOSE, QUICK_REQUIRED, quickErrors, type QuickField } from "./quickBooking";
@@ -33,6 +34,7 @@ export default function QuickBookingForm({
   children?: ReactNode;
 }) {
   const [tried, setTried] = useState(false);
+  const [canTalk] = useState(canRecord);
   const { quick, who } = draft;
   const missing = quickErrors(quick);
   const noName = who.name.trim() ? null : "Add your name, so I know who I'm writing to";
@@ -64,18 +66,24 @@ export default function QuickBookingForm({
       }}
     >
       <p className="ct-lead">
-        A few lines are enough, and a guess is fine anywhere. Rather talk it out?{" "}
-        <button type="button" className="ct-linkbtn" onClick={onTalk}>
-          <Mic className="w-4 h-4" aria-hidden="true" />
-          Tell me by voice
-        </button>
+        A few lines are enough, in any language you like.
+        {canTalk && (
+          <>
+            {" "}
+            Rather talk it out?{" "}
+            <button type="button" className="ct-linkbtn" onClick={onTalk}>
+              <Mic className="w-4 h-4" aria-hidden="true" />
+              Tell me by voice
+            </button>
+          </>
+        )}
       </p>
 
       <div className="ct-fields">
         <Field {...q("event")} label="What's the event called?" max={200} className="is-wide" />
         <Field {...q("dates")} label="When is it?" hint="A rough window is fine" max={200} />
         <Field {...q("city")} label="Which city?" hint={'Write "online" if it\'s on a screen'} max={200} />
-        <Field {...q("audience")} label="How many people?" max={120} />
+        <Field {...q("audience")} label="How many people?" hint="A guess is fine" max={120} />
         <Choice {...q("format")} label="What kind of session? (optional)" empty="Not sure yet" options={FORMATS} />
         <Choice {...q("talk")} label="Which talk? (optional)" empty="No talk in mind" options={[HELP_ME_CHOOSE, ...TALK_TITLES]} className="is-wide" />
         <Field {...q("budget")} label="Your budget range (optional)" max={200} className="is-wide" />
@@ -121,10 +129,7 @@ export default function QuickBookingForm({
         </p>
       )}
       <div className="ct-do">
-        <button type="submit" aria-disabled={sending || undefined} className="mpe-btn mpe-btn-gold">
-          <Send className="w-4 h-4" aria-hidden="true" />
-          {sending ? "Sending it to me..." : "Send it to me"}
-        </button>
+        <SendIt sending={sending} />
       </div>
     </form>
   );

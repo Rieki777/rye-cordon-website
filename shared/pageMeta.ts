@@ -65,7 +65,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC, ...card("home", "Earth is a multiplayer game.") },
   "/roles": {
     title: "Open roles across the games | multiplayer.earth",
-    description: "Open roles in every game Rye Cordon is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Find the role that's yours.",
+    description: "Open roles in the games Rye Cordon is building: Amora, ReGen Civics and Village OS, and a voyage to sail on the ReGen Ship. Find the role that's yours.",
     ...card("roles", "Find the role that's yours."),
   },
   "/gift": {

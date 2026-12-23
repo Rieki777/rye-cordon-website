@@ -11,7 +11,7 @@ import { sourceName } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions, getEdition, readingMinutes } from "../client/src/data/books";
 import { SOURCES } from "../client/src/data/facts";
-import { GAMES, ROLES } from "../client/src/data/roles";
+import { GAMES, ROLES, VOYAGE } from "../client/src/data/roles";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
 import { games } from "../client/src/components/games/gamesData";
 import { characters } from "../client/src/components/quest/questData";
@@ -149,7 +149,10 @@ const PAGES: Record<string, () => string> = {
   "/roles": () =>
     h(1, "Find the role that's yours.") +
     p("Every game I'm building needs players: a village in Costa Rica, a regenerative pirate ship in Cascadia, a civic game played across bioregions, and the open engine underneath them all.") +
-    ROLES.map((r) => h(2, r.title) + p(`${GAMES[r.game].name}. ${r.body}`) + `<p>${a(r.href, "See this role")}</p>`).join(""),
+    ROLES.map((r) => h(2, r.title) + p(`${GAMES[r.game].name}. ${r.body}`) + `<p>${a(r.href, r.action)}</p>`).join("") +
+    h(2, VOYAGE.title) +
+    p(VOYAGE.body) +
+    `<p>${a(VOYAGE.href, VOYAGE.action)}</p>`,
   "/speaking": () =>
     h(1, "Bring me to your stage.") +
     p(SHORT_BIO) +

@@ -10,13 +10,13 @@ import { ArrowRight, ArrowUpRight, Sun } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, Polaroid } from "@/components/journal/Journal";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
-import { characters, smallImage, type Character, type PathId } from "./questData";
-import { Price } from "./bits";
+import { characters, smallImage, type Character } from "./questData";
+import { Price, Refund } from "./bits";
 import { EMAIL_ME } from "./send";
 
 const HERE = "/contact";
 
-function Card({ c, onPick, voice }: { c: Character; onPick: (id: PathId) => void; voice?: ReturnType<typeof useVoices>[string] }) {
+function Card({ c, voice }: { c: Character; voice?: ReturnType<typeof useVoices>[string] }) {
   // a wide card has the blurb and both tags; a phone's row has one line: the price where I name one, or what it covers
   const [first, second] = c.tags;
   const more = c.offer ? first : second;
@@ -40,7 +40,8 @@ function Card({ c, onPick, voice }: { c: Character; onPick: (id: PathId) => void
           <span className="mpe-display ct-name">{c.name}</span>
         </h3>
         <p className="ct-blurb">{c.blurb}</p>
-        <Link href={`${HERE}?path=${c.id}`} state={{ from: HERE }} onClick={() => onPick(c.id)} className="ct-go">
+        <Refund c={c} />
+        <Link href={`${HERE}?path=${c.id}`} state={{ from: HERE }} className="ct-go">
           {c.cta}
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
@@ -79,7 +80,7 @@ function Card({ c, onPick, voice }: { c: Character; onPick: (id: PathId) => void
   );
 }
 
-export default function Choose({ onPick }: { onPick: (id: PathId) => void }) {
+export default function Choose() {
   const voices = useVoices();
   return (
     <>
@@ -118,7 +119,7 @@ export default function Choose({ onPick }: { onPick: (id: PathId) => void }) {
         </div>
         <ul className="ct-chars">
           {characters.map((c) => (
-            <Card key={c.id} c={c} onPick={onPick} voice={voices[c.id]} />
+            <Card key={c.id} c={c} voice={voices[c.id]} />
           ))}
         </ul>
       </section>

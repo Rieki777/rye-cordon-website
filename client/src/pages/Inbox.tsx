@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Lock, Mail, Check, Headphones, RotateCcw } from "lucide-react";
 import { JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
-import { characterById, type PathId } from "@/components/quest/questData";
+import { characters, smallImage, type PathId } from "@/components/quest/questData";
 import NarrationStudio from "@/components/voice/NarrationStudio";
 import "@/styles/contact.css";
 
@@ -25,13 +25,99 @@ interface Msg {
   answers: Array<{ prompt: string; text?: string; transcript?: string; clip?: number }>;
   clips: Array<{ n: number; seconds: number }>;
   heard?: boolean;
+  /** the email about it went out */
+  emailed?: boolean;
   /** kept apart for thirty days because it looks like a robot's */
   held?: boolean;
 }
 
-const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** the message an email's button asked for, while this device signs in: the sign-in link may open in a tab of its own */
+const WANTED = "mpe-inbox-wanted";
+function remember(id: string | null): string | null {
+  try {
+    const was = localStorage.getItem(WANTED);
+    if (id) localStorage.setItem(WANTED, id);
+    else localStorage.removeItem(WANTED);
+    return was;
+  } catch {
+    return null; // storage blocked: the inbox opens at its top
+  }
+}
 
-const lengthOf = (m: Msg, clip: number) => fmt(m.clips.find((x) => x.n === clip)?.seconds ?? 0);
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** "Dec 20, 9:15 AM", with the year once it's another one */
+const when = (iso: string) => {
+  const d = new Date(iso);
+  const old = d.getFullYear() !== new Date().getFullYear();
+  return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(old ? { year: "numeric" as const } : {}) });
+};
+
+function Message({ m, onHeard }: { m: Msg; onHeard: (heard: boolean) => void }) {
+  const c = characters.find((x) => x.id === m.path);
+  const total = m.clips.reduce((a, x) => a + x.seconds, 0);
+  return (
+    <article id={m.id} className="ib-msg" style={{ ["--c" as string]: c?.accent ?? "#2f5236" }}>
+      <header className="ib-head">
+        {c && <img src={smallImage(c)} alt="" width={64} height={64} loading="lazy" decoding="async" />}
+        <div>
+          <h2 className="mpe-display">{m.name}</h2>
+          <p className="ib-when">
+            {!m.heard && !m.held && <b>new</b>}
+            {c?.name ?? m.pathLabel} · {when(m.createdAt)}
+          </p>
+        </div>
+        <div className="ib-do">
+          <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold">
+            <Mail className="w-4 h-4" aria-hidden="true" /> Reply
+          </a>
+          {!m.held && (
+            <button type="button" onClick={() => onHeard(!m.heard)} className="mpe-btn mpe-btn-ghost">
+              <Check className="w-4 h-4" aria-hidden="true" /> {m.heard ? "Mark new" : "Mark heard"}
+            </button>
+          )}
+        </div>
+      </header>
+      <p className="ib-from">
+        <span>{m.email}</span>
+        {m.place && <span>{m.place}</span>}
+        {m.link && (
+          <a href={m.link} target="_blank" rel="noopener noreferrer">
+            {m.link.replace(/^https?:\/\//, "")}
+          </a>
+        )}
+        {m.clips.length > 0 && (
+          <span>
+            <Headphones className="w-4 h-4" aria-hidden="true" /> {m.clips.length === 1 ? "1 voice note" : `${m.clips.length} voice notes`}, {fmt(total)}
+          </span>
+        )}
+      </p>
+      {!m.emailed && !m.held && <p className="ib-unsent">No email went out about this one, so it's only here.</p>}
+      {m.answers.map((a, i) => {
+        const length = fmt(m.clips.find((x) => x.n === a.clip)?.seconds ?? 0);
+        return (
+          <div key={i} className="ib-said">
+            <h3>{a.prompt}</h3>
+            {a.clip !== undefined && (
+              <>
+                <audio controls preload="none" src={`/api/inbox/clip/${m.id}/${a.clip}`} aria-label={`Voice note, ${length}`} onPlay={() => !m.heard && !m.held && onHeard(true)} />
+                {/* some recordings carry no length of their own, and the player can't show it */}
+                <p className="ib-length">{length} long</p>
+              </>
+            )}
+            {a.transcript && (
+              <p>
+                <b>Transcript</b>
+                {a.transcript}
+              </p>
+            )}
+            {a.text && <p>{a.text}</p>}
+            {a.clip === undefined && !a.transcript && !a.text && <p className="mpe-soft">Skipped</p>}
+          </div>
+        );
+      })}
+    </article>
+  );
+}
 
 export default function Inbox() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
@@ -69,8 +155,14 @@ export default function Inbox() {
       }
       const r = await fetch("/api/inbox", { credentials: "same-origin" });
       setLocked(r.status === 401);
-      if (r.status === 401) return;
+      const asked = window.location.hash.slice(1);
+      if (r.status === 401) {
+        if (asked) remember(asked);
+        return;
+      }
       if (!r.ok) throw new Error(String(r.status));
+      const wanted = remember(null);
+      if (wanted && !asked) window.history.replaceState(null, "", `/inbox#${wanted}`);
       const body = (await r.json()) as { messages?: Msg[]; held?: Msg[] };
       setMsgs(body.messages ?? []);
       setHeld(body.held ?? []);
@@ -149,7 +241,7 @@ export default function Inbox() {
 
         {failed && (
           <div role="alert">
-            <p className="text-lg">I couldn't open the inbox just now. Your messages are safe.</p>
+            <p className="text-lg">I couldn't open the inbox just now. Try again in a moment.</p>
             <button type="button" onClick={() => void load()} className="mpe-btn mpe-btn-ghost mt-4">
               <RotateCcw className="w-4 h-4" aria-hidden="true" /> Try again
             </button>
@@ -161,18 +253,12 @@ export default function Inbox() {
         {!locked && msgs && (
           <>
             <NarrationStudio />
-            <div className="flex flex-wrap items-center gap-3 mt-6 mb-10">
-              <p className="mpe-soft mr-2">
+            <div className="ib-bar">
+              <p>
                 {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
               </p>
               {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={filter === f}
-                  onClick={() => setFilter(f)}
-                  className="narr-pick"
-                >
+                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className="narr-pick">
                   {f === "all" ? "All" : f === "new" ? "New only" : `Held, maybe robots (${held.length})`}
                 </button>
               ))}
@@ -180,72 +266,10 @@ export default function Inbox() {
 
             {shown.length === 0 && <p className="mpe-soft">{filter === "new" && msgs.length > 0 ? "You've heard them all." : "Nothing here yet."}</p>}
 
-            <div className="space-y-8">
-              {shown.map((m) => {
-                const ch = characterById(m.path);
-                const total = m.clips.reduce((a, c) => a + c.seconds, 0);
-                return (
-                  <article key={m.id} id={m.id} className="mpe-card overflow-hidden scroll-mt-24">
-                    <header className="flex flex-wrap gap-5 items-center p-6 border-b border-[color:var(--line)]">
-                      <img src={ch.image} alt="" width={64} height={64} className="w-16 h-16 rounded-lg object-cover border-[1.5px] border-[color:var(--ink)]" />
-                      <div className="flex-1 min-w-0">
-                        <p className="mpe-mono text-[0.75rem]" style={{ color: ch.accent }}>
-                          {ch.name} · {new Date(m.createdAt).toLocaleString()}
-                          {!m.heard && <span className="ml-2" style={{ color: "#44702f" }}>● new</span>}
-                        </p>
-                        <h2 className="mpe-display text-2xl md:text-3xl truncate">{m.name}</h2>
-                        <p className="mpe-soft text-sm mt-1 break-words">
-                          {m.place ? `${m.place} · ` : ""}
-                          {m.link && (
-                            <a href={m.link} target="_blank" rel="noopener noreferrer" className="mpe-link mr-2">
-                              {m.link}
-                            </a>
-                          )}
-                          {m.clips.length > 0 && (
-                            <span className="inline-flex items-center gap-1">
-                              <Headphones className="w-3.5 h-3.5" /> {m.clips.length} · {fmt(total)}
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold text-sm">
-                          <Mail className="w-4 h-4" /> Reply
-                        </a>
-                        {!m.held && (
-                          <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost text-sm">
-                            <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
-                          </button>
-                        )}
-                      </div>
-                    </header>
-                    <div className="p-6 space-y-6">
-                      {m.answers.map((a, i) => (
-                        <div key={i}>
-                          <p className="mpe-serif-italic text-xl mb-2">{a.prompt}</p>
-                          {a.clip !== undefined && (
-                            <>
-                              <audio
-                                controls
-                                preload="none"
-                                src={`/api/inbox/clip/${m.id}/${a.clip}`}
-                                className="w-full my-2"
-                                aria-label={`Voice note, ${lengthOf(m, a.clip)}`}
-                                onPlay={() => !m.heard && !m.held && markHeard(m.id, true)}
-                              />
-                              {/* some recordings carry no length of their own, and the player can't show it */}
-                              <p className="mpe-soft text-sm mb-2">{lengthOf(m, a.clip)} long</p>
-                            </>
-                          )}
-                          {a.transcript && <p className="mpe-soft leading-relaxed whitespace-pre-wrap">{a.transcript}</p>}
-                          {a.text && <p className="leading-relaxed mt-2 whitespace-pre-wrap">{a.text}</p>}
-                          {a.clip === undefined && !a.transcript && !a.text && <p className="mpe-faint text-sm">Skipped</p>}
-                        </div>
-                      ))}
-                    </div>
-                  </article>
-                );
-              })}
+            <div className="ib-list">
+              {shown.map((m) => (
+                <Message key={m.id} m={m} onHeard={(heard) => markHeard(m.id, heard)} />
+              ))}
             </div>
           </>
         )}

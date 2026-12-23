@@ -8,6 +8,7 @@
  *   - /work-with-me: no text under 12 px, and each price tag's number on one line
  *   - every blog post: heading levels that never skip (an h1 straight to an h3)
  *   - /journey: none of the site's own requests fail, it never asks for the full-size picture a video lacks, no console errors
+ *   - /contact: the letter reaches its last look while the page is being translated, and no field is under 16 px
  *   - /speaking and /work-with-me, scrolled through so every section has risen in: axe's colour contrast
  *
  *   node scripts/phone-pages.mjs http://localhost:3000 [shotsDir]
@@ -355,6 +356,45 @@ for (const route of ["/speaking", "/work-with-me"]) {
       for (const n of v.nodes) fail(`${route} at ${width}px: ${v.id} ${n.target.join(" ")} :: ${(n.any[0]?.message || "").slice(0, 110)}`);
     await ctx.close();
   }
+}
+
+// ---------- 8. the letter on /contact, while a browser translates the page ----------
+// Google Translate swaps every run of text for elements of its own, and the form once went down to an error screen on its second step
+{
+  const { ctx, page, log } = await open("/contact?path=village");
+  try {
+    await page.waitForSelector("#q-name", { timeout: 30000 });
+    await page.evaluate(() => {
+      const swap = (n) => {
+        if (!n.isConnected || !n.nodeValue.trim() || n.parentElement.closest("font, script, style, textarea, svg")) return;
+        const font = document.createElement("font");
+        font.append(Object.assign(document.createElement("font"), { textContent: `~${n.nodeValue}` }));
+        n.replaceWith(font);
+      };
+      const all = (root) => {
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const found = [];
+        while (walk.nextNode()) found.push(walk.currentNode);
+        found.forEach(swap);
+      };
+      all(document.body);
+      new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => (n.nodeType === 3 ? swap(n) : n.nodeType === 1 && n.tagName !== "FONT" && all(n))))).observe(document.body, { childList: true, subtree: true });
+    });
+    const next = () => page.locator(".ct-do .mpe-btn").click();
+    await page.fill("#q-name", "Ada");
+    await page.fill("#q-email", "ada@example.com");
+    await next();
+    await page.locator("#q-0 textarea").fill("A river.", { timeout: 10000 });
+    // an iPhone zooms the whole page into a field whose words are under 16 px
+    const small = await page.evaluate(() => [...document.querySelectorAll("main :is(input:not([type=checkbox]), select, textarea)")].map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((px) => px < 16));
+    if (small.length) fail(`/contact: a field's words are ${small[0]}px, so an iPhone zooms into it`);
+    await next();
+    await page.waitForSelector(".ct-letter", { timeout: 10000 });
+  } catch (e) {
+    fail(`/contact: the letter does not reach its last look while the page is being translated (${String(e.message).split("\n")[0]})`);
+  }
+  for (const e of log.errors) fail(`/contact, translated: ${e}`);
+  await ctx.close();
 }
 
 await browser.close();

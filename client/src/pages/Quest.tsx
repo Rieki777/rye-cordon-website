@@ -10,14 +10,14 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useSearch } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import { ArrowLeft, ArrowRight, Send } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { JournalPage } from "@/components/journal/Journal";
 import Choose from "@/components/quest/Choose";
 import Player from "@/components/quest/Player";
 import QuickBookingForm, { TALK_TITLES } from "@/components/quest/QuickBookingForm";
 import Sent from "@/components/quest/Sent";
 import VoiceAnswer, { canRecord, canTranscribe, clock, finishRecording } from "@/components/quest/VoiceAnswer";
-import { Field, Price, Stamp, WhatNext, WithEmail } from "@/components/quest/bits";
+import { Before, Field, Price, SendIt, Stamp, WhatNext, WithEmail } from "@/components/quest/bits";
 import {
   LIMITS,
   answersOf,
@@ -50,6 +50,7 @@ import "@/styles/contact.css";
 /** event is the booking page: the Storyteller's first and only step, unless you'd rather talk */
 type Step = "choose" | "event" | "about" | "questions" | "review" | "sent";
 const LETTER: Step[] = ["about", "questions", "review"];
+const MIC_NEXT = "The microphone is on the next page, and typing is just as fine.";
 
 const HERE = "/contact";
 const firstStep = (path: PathId): Step => (path === "stage" ? "event" : "about");
@@ -81,7 +82,7 @@ const TITLES: Record<Step, string> = {
   about: "Who's speaking",
   questions: "Your answers",
   review: "Ready to send",
-  sent: "It's on its way to me",
+  sent: "It reached me",
 };
 
 export default function Quest() {
@@ -95,16 +96,17 @@ export default function Quest() {
   const answers = path ? answersOf(draft, path, role) : [];
 
   const [company, setCompany] = useState(""); // honeypot
+  const [along, setAlong] = useState(true); // the browser writes your words down as you talk, where it can
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   /* ---------- moving between the steps ---------- */
 
-  const moved = useRef(false); // by a button here or the Back button, and not by a link in the menu or the footer
+  const byLink = useRef(false); // a link in the menu or the footer brought you, and not a button here or the Back button
   const answerTo = useRef<number | null>(null); // the question to land on, coming back from the last look
   const go = useCallback((to: string, replace = false) => {
-    moved.current = true;
     navigate(to, { replace, state: { from: window.location.pathname + window.location.search } });
+    byLink.current = false; // the router has just called this a link too
   }, []);
   /** the page's own Back: the browser's Back when that is where you came from */
   const back = (to: string) => {
@@ -116,12 +118,18 @@ export default function Quest() {
     to();
   };
 
+  // the router says when a link is followed. (Listening for Back instead comes too late: the step is drawn before this page hears of it.)
+  const shown = useRef(search);
+  shown.current = search;
   useEffect(() => {
-    const onPop = () => {
-      moved.current = true;
+    const onLink = () => {
+      // a link to the page you are on: nothing changes, so it takes you up to its top
+      const same = window.location.pathname === HERE && window.location.search === shown.current;
+      byLink.current = !same;
+      if (same) window.scrollTo({ top: 0 });
     };
-    window.addEventListener("popstate", onPop, true);
-    return () => window.removeEventListener("popstate", onPop, true);
+    window.addEventListener("pushState", onLink);
+    return () => window.removeEventListener("pushState", onLink);
   }, []);
 
   // the address follows when a step was held back (a shared link, or a reload that lost the only recording)
@@ -151,8 +159,8 @@ export default function Quest() {
     if (was.current.place === place) return;
     const from = was.current.path;
     was.current = { place, path };
-    const byHand = moved.current;
-    moved.current = false;
+    const byHand = !byLink.current;
+    byLink.current = false;
     setError(null);
     const jump = (top: number) => window.scrollTo({ top, behavior: "instant" });
     const land = (el: HTMLElement | null, block: ScrollLogicalPosition = "center") => {
@@ -216,11 +224,7 @@ export default function Quest() {
   if (step === "choose" || !c || !path) {
     return (
       <JournalPage className="ct">
-        <Choose
-          onPick={() => {
-            moved.current = true;
-          }}
-        />
+        <Choose />
       </JournalPage>
     );
   }
@@ -278,6 +282,8 @@ export default function Quest() {
               role={role}
               prompts={prompts}
               answers={answers}
+              along={along}
+              onAlong={setAlong}
               onBack={() => leave(() => back(at("about")))}
               onNext={() => leave(() => go(at("review")))}
             />
@@ -330,7 +336,7 @@ function Chosen({ c, label, onChange }: { c: Character; label?: string; onChange
             <Price offer={c.offer} />
           </p>
         )}
-        {label && <p className="ct-about">About: {label}</p>}
+        {label && <p className="ct-about">{`About: ${label}`}</p>}
         {voice && <VoiceButton voice={voice} name={c.name} className="ct-hear-me" />}
       </div>
       <button type="button" onClick={onChange} className="ct-change" aria-label="Change: choose a different version of me">
@@ -388,7 +394,7 @@ function AboutYou({
         First, who's <span className="mpe-gold-text">speaking?</span>
       </StepTitle>
       <p className="ct-lead">
-        {canRecord() ? "The microphone is on the next page, and typing is just as fine." : "Your name and a way to write back. The questions are on the next page."}
+        {canRecord() ? MIC_NEXT : "Your name and a way to write back. The questions are on the next page."}
         {c.id === "crew" && !asking && (
           <>
             {" "}
@@ -446,6 +452,7 @@ function AboutYou({
           {backLabel}
         </button>
       </div>
+      <Before c={c} next={c.offer && canRecord() ? MIC_NEXT : undefined} />
     </form>
   );
 }
@@ -455,6 +462,8 @@ function Questions({
   role,
   prompts,
   answers,
+  along,
+  onAlong,
   onNext,
   onBack,
 }: {
@@ -462,6 +471,9 @@ function Questions({
   role: string | null;
   prompts: string[];
   answers: AnswerValue[];
+  /** write the words down as they talk */
+  along: boolean;
+  onAlong: (on: boolean) => void;
   onNext: () => void;
   onBack: () => void;
 }) {
@@ -482,7 +494,7 @@ function Questions({
           ? `${some} Speak in Spanish, or any language you like, or write.`
           : `This browser can't record, so write to me here. ${some} Nothing needs to be polished.`}
       </p>
-      {again && <p className="ct-note">Your last letter is on its way to me. This is a fresh page if you'd like to add something.</p>}
+      {again && <p className="ct-note">Your last letter reached me. This is a fresh page if you'd like to add something.</p>}
       <div className="ct-qs">
         {prompts.map((p, i) => (
           <VoiceAnswer
@@ -491,15 +503,16 @@ function Questions({
             prompt={p}
             value={answers[i] ?? {}}
             onChange={(change) => setAnswer(c.id, i, change, role)}
-            privacy={
-              i === 0 && (
-                <>
-                  Your recording comes to my private inbox and my email, never onto a public page.
-                  {able.write && " To write along while you talk, your browser may send the sound to its maker."}
-                </>
-              )
-            }
-          />
+            along={along}
+            privacy={i === 0 ? "Your recording comes to my private inbox and my email, never onto a public page." : undefined}
+          >
+            {i === 0 && able.write && (
+              <label className="ct-check">
+                <input type="checkbox" checked={along} onChange={(e) => onAlong(e.target.checked)} />
+                <span>Write your words down as you talk. Your browser does this, and some browsers send the sound to their maker for it.</span>
+              </label>
+            )}
+          </VoiceAnswer>
         ))}
       </div>
       {nudge && answered === 0 && (
@@ -524,9 +537,7 @@ function Questions({
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Back
         </button>
-        <span className="ct-count">
-          {answered} of {prompts.length} answered{voice ? ` · ${clock(voice)} of voice` : ""}
-        </span>
+        <span className="ct-count">{`${answered} of ${prompts.length} answered${voice ? ` · ${clock(voice)} of voice` : ""}`}</span>
       </div>
     </>
   );
@@ -572,7 +583,7 @@ function LastLook({
               <h2>{p}</h2>
               {isAnswered(a) && a ? (
                 <>
-                  {a.audio && <Player url={a.audio.url} label={`Your recording, ${clock(a.audio.seconds)}`} />}
+                  {a.audio && <Player url={a.audio.url} length={clock(a.audio.seconds)} />}
                   {a.transcript?.trim() && <p>{a.transcript}</p>}
                   {a.text?.trim() && <p>{a.text}</p>}
                   <button type="button" className="ct-linkbtn" onClick={() => onAnswer(i)} disabled={sending} aria-label={`Change your answer to: ${p}`}>
@@ -623,18 +634,12 @@ function LastLook({
         </div>
       )}
       <div className="ct-do">
-        <button type="button" onClick={onSend} aria-disabled={sending || undefined} className="mpe-btn mpe-btn-gold">
-          <Send className="w-4 h-4" aria-hidden="true" />
-          {sending ? "Sending it to me..." : "Send it to me"}
-        </button>
+        <SendIt sending={sending} onClick={onSend} />
         <button type="button" onClick={onBack} className="ct-back" disabled={sending}>
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           Back
         </button>
       </div>
-      <p className="sr-only" role="status">
-        {sending ? "Sending it to me" : ""}
-      </p>
     </>
   );
 }

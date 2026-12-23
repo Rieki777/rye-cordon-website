@@ -4,7 +4,7 @@
  * site is one press away, once. Rye's voice. No em-dashes.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import BrandMark from "@/components/BrandMark";
@@ -91,7 +91,8 @@ function Roots() {
   );
 }
 
-export default function Footer({ quiet = false }: { quiet?: boolean }) {
+/** `again`: what a link to the page you're already on does (it takes you back up to its sky) */
+export default function Footer({ quiet = false, again }: { quiet?: boolean; again: (href: string) => (e: MouseEvent<HTMLAnchorElement>) => void }) {
   const [location] = useLocation();
   // inside someone's own Space of Love: one line, so nothing recruits while two people plan their wedding
   if (quiet) {
@@ -155,7 +156,7 @@ export default function Footer({ quiet = false }: { quiet?: boolean }) {
               <ul>
                 {group.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} aria-current={location === l.href ? "page" : undefined}>
+                    <Link href={l.href} aria-current={location === l.href ? "page" : undefined} onClick={again(l.href)}>
                       {l.label}
                     </Link>
                   </li>

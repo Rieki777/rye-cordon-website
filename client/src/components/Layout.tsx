@@ -269,7 +269,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </p>
       </div>
 
-      <Footer quiet={isQuiet(location)} />
+      <Footer quiet={isQuiet(location)} again={again} />
 
       {/* back to the sky, but not in the app, where it would cover a phone's item sheet and tab bar */}
       {!isAppRoute(location) && (

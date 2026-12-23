@@ -4,6 +4,8 @@
  * form and the roles board fold into the answers the server already takes.
  */
 
+import { existsSync } from "fs";
+import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_KEY, LIMITS, emailTrouble, isAnswered, parseDraft, storeDraft, withNote, type Draft } from "../client/src/components/quest/draft";
 import { characters } from "../client/src/components/quest/questData";
@@ -154,6 +156,11 @@ describe("nothing passes here and fails on the server", () => {
     expect(looksAutomatic({ openMs: openFor(now - 500, now) })).toBe(true);
   });
 
+  it("the refund is said the same way in short and in full", () => {
+    for (const c of characters) expect(Boolean(c.refund)).toBe(Boolean(c.promise));
+    for (const c of characters) if (c.refund) expect(c.promise?.startsWith(c.refund)).toBe(true);
+  });
+
   it("the characters are the server's, with a prompt list it accepts", () => {
     expect(characters.map((c) => c.id).sort()).toEqual(Object.keys(QUEST_PATHS).sort());
     for (const c of characters) expect(send({ path: c.id, answers: c.prompts.map((prompt) => ({ prompt })) })).toBe(true);
@@ -190,6 +197,15 @@ describe("asking about a role", () => {
     }
     expect(askAbout("nope")).toBeNull();
     expect(askAbout(null)).toBeNull();
+  });
+
+  it("a link to one of the seats Amora's card used to name still asks about Amora", () => {
+    for (const old of ["amora-legal-finance", "amora-land-building", "amora-community"]) expect(askAbout(old)).toEqual(askAbout("amora"));
+  });
+
+  it("every card has its picture, at both sizes", () => {
+    const pictures = path.resolve(import.meta.dirname, "../client/public");
+    for (const { picture } of ROLES) for (const src of [picture.src, ...picture.srcSet.split(",").map((s) => s.trim().split(" ")[0])]) expect(existsSync(path.join(pictures, src)), src).toBe(true);
   });
 
   it("a voyage is rented, so it isn't counted among the roles", () => {

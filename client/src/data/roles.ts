@@ -7,49 +7,35 @@
 
 export type GameId = "amora" | "ship" | "regencivics" | "villageos";
 
-export const GAMES: Record<GameId, { name: string; place: string; color: string; status: string; doorNote?: string }> = {
-  amora: {
-    name: "Amora",
-    place: "Dominicalito, Costa Rica",
-    color: "#44702f",
-    status: "Hiring now",
-    doorNote: "Amora asks your name and email first, then shows you every role.",
-  },
-  ship: {
-    name: "The ReGen Ship",
-    place: "Cascadia, from Ashland, Oregon",
-    color: "#2c6464",
-    status: "Booking voyages",
-  },
-  regencivics: {
-    name: "ReGen Civics",
-    place: "Online, everywhere",
-    color: "#4b6b3a",
-    status: "In play",
-  },
-  villageos: {
-    name: "Village OS",
-    place: "Remote, on GitHub",
-    color: "#7a5230",
-    status: "Open source",
-  },
+export const GAMES: Record<GameId, { name: string; color: string; status: string }> = {
+  amora: { name: "Amora", color: "#44702f", status: "Hiring now" },
+  ship: { name: "The ReGen Ship", color: "#2c6464", status: "Booking voyages" },
+  regencivics: { name: "ReGen Civics", color: "#4b6b3a", status: "In play" },
+  villageos: { name: "Village OS", color: "#7a5230", status: "Open source" },
 };
+
+/** one line of what to know at a glance, and where to follow it up */
+export type Fact = { k: string; v: string; href?: string };
 
 export type Role = {
   id: string;
   game: GameId;
   title: string;
   body: string;
-  kind: "Role" | "Crew" | "Contributor";
-  /** beside the kind: true of a few roles, so it is said in two words there */
-  team?: string;
+  kind: "Roles" | "Crew" | "Contributor";
   /** how I name it in the question I ask you on /contact: "What would you like to know about ..." */
   ask: string;
   /** what the main button does */
   action: string;
   href: string;
-  where?: string; // from the game's own role page
-  commitment?: string;
+  /** where it is, and what you get in exchange as soon as the game says so ({ k: "Exchange", v: "..." }) */
+  facts: Fact[];
+  /** what the door asks of you first, said right above its button */
+  doorNote?: string;
+  /** painted: a watercolor with torn white edges, so it is shown a little larger than its frame */
+  picture: { src: string; srcSet: string; width: number; height: number; alt: string; position?: string; painted?: boolean };
+  /** across the whole board, its picture beside its words */
+  wide?: boolean;
 };
 
 export const ROLES: Role[] = [
@@ -59,11 +45,24 @@ export const ROLES: Role[] = [
     game: "amora",
     title: "A seat at Amora",
     body: "Stewards for the land, the building, the books, the kitchen and the gatherings of a village being built. Amora keeps its own board, so it always shows which seats are open today.",
-    kind: "Role",
-    ask: "the roles at Amora",
+    kind: "Roles",
+    ask: "a seat at Amora",
     action: "See what's open today",
     href: "https://amora.regencivics.earth/roles",
-    where: "Near Dominicalito, and some work from anywhere",
+    facts: [
+      { k: "Where", v: "Near Dominicalito, Costa Rica, and some work from anywhere" },
+      { k: "Visit", v: "Free tours and potlucks", href: "https://amora.cr/events/" },
+    ],
+    doorNote: "Amora asks your name and email first, then shows you every role.",
+    picture: {
+      src: "/images/games/amora-ridge.webp",
+      srcSet: "/images/games/amora-ridge-sm.webp 480w, /images/games/amora-ridge.webp 800w",
+      width: 800,
+      height: 1000,
+      alt: "Two people sitting on the ridge at Amora, looking out over the forest to the ocean",
+      position: "50% 84%",
+    },
+    wide: true,
   },
   {
     id: "rc-crew",
@@ -74,6 +73,15 @@ export const ROLES: Role[] = [
     ask: "crew quests in your bioregion",
     action: "Find a crew",
     href: "https://regencivics.earth/multiplayer",
+    facts: [{ k: "Where", v: "Your bioregion, found online" }],
+    picture: {
+      src: "/images/games/regencivics-board.webp",
+      srcSet: "/images/games/regencivics-board-sm.webp 640w, /images/games/regencivics-board.webp 1280w",
+      width: 1280,
+      height: 714,
+      alt: "Watercolor of neighbors around a long table playing a game on a hand-painted map of their watershed",
+      painted: true,
+    },
   },
   {
     id: "vos-dev",
@@ -84,6 +92,14 @@ export const ROLES: Role[] = [
     ask: "contributing to Village OS",
     action: "See the code",
     href: "https://github.com/ReGen-Civics/village-os",
+    facts: [{ k: "Where", v: "Remote, on GitHub" }],
+    picture: {
+      src: "/images/games/village-os-map.webp",
+      srcSet: "/images/games/village-os-map-sm.webp 640w, /images/games/village-os-map.webp 1224w",
+      width: 1224,
+      height: 689,
+      alt: "Amora's living map in Village OS: small painted buildings and named places over the forest seen from the air",
+    },
   },
 ];
 
@@ -94,7 +110,15 @@ export const VOYAGE = {
   body: "Rent the ship for a week, or up to a full lunar cycle, and plant your way across Cascadia. She carries the seeds, the spring water and the compost.",
   action: "Board the ship",
   href: "https://regencivics.earth/ship",
+  facts: [
+    { k: "Where", v: "Cascadia, from Ashland, Oregon" },
+    { k: "Aboard", v: "Built for a couple, with room for four" },
+    { k: "Price", v: "Weeks and prices are on her own page" },
+  ] satisfies Fact[],
 };
+
+/** Amora once had a card for each seat: a link someone saved then still asks about Amora */
+const now = (id: string | null) => (id?.startsWith("amora-") ? "amora" : id);
 
 /**
  * What someone asks about when they arrive on /contact from the board
@@ -103,13 +127,12 @@ export const VOYAGE = {
  */
 export function askAbout(id: string | null): { id: string; label: string; prompt: string } | null {
   if (id === VOYAGE.id) return { id, label: "A voyage on the ReGen Ship", prompt: "What would you like to know about sailing a voyage on the ReGen Ship?" };
-  const role = ROLES.find((r) => r.id === id);
+  const role = ROLES.find((r) => r.id === now(id));
   if (!role) return null;
-  const title = role.title.replace(/ \(.*\)$/, "");
   const game = GAMES[role.game].name;
   return {
     id: role.id,
-    label: title.includes(game) ? title : `${title}, ${game}`,
-    prompt: `What would you like to know about ${role.ask}, and what draws you to it?`,
+    label: role.title.includes(game) ? role.title : `${role.title}, ${game}`,
+    prompt: `What would you like to know about ${role.ask}, and what draws you in?`,
   };
 }

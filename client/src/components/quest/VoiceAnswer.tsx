@@ -48,6 +48,11 @@ function pickMime() {
 }
 
 export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+/** the same length for a voice that reads the page out: "1 minute 5 seconds" */
+const spoken = (s: number) => {
+  const part = (n: number, unit: string) => (n ? `${n} ${unit}${n === 1 ? "" : "s"}` : "");
+  return `${part(Math.floor(s / 60), "minute")} ${part(Math.floor(s % 60), "second")}`.trim();
+};
 
 /* one microphone: starting a new answer finishes the one before, and so does moving on to the next step */
 let running: { finish: () => Promise<void> } | null = null;
@@ -61,18 +66,23 @@ export default function VoiceAnswer({
   prompt,
   value,
   onChange,
+  along,
   privacy,
+  children,
 }: {
   id: string;
   prompt: string;
   value: AnswerValue;
   onChange: (change: (a: AnswerValue) => AnswerValue) => void;
+  /** write the words down while they talk, where the browser can */
+  along: boolean;
   /** where a recording goes: under the first microphone on the page */
-  privacy?: ReactNode;
+  privacy?: string;
+  children?: ReactNode;
 }) {
   // "tap" on a touch screen, "click" with a mouse
   const [press] = useState(() => (window.matchMedia("(pointer: coarse)").matches ? "Tap" : "Click"));
-  const [able] = useState(() => ({ record: canRecord(), write: canTranscribe() }));
+  const [canTalk] = useState(canRecord);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [heard, setHeard] = useState({ final: "", interim: "" });
@@ -94,12 +104,12 @@ export default function VoiceAnswer({
   const focusNext = useRef<"player" | "mic" | null>(null);
   const change = useRef(onChange);
   change.current = onChange;
+  const ticked = useRef(along); // as it is once the microphone is on, however long the browser asked
+  ticked.current = along;
 
   const has = Boolean(value.audio);
 
-  function hush() {
-    cancelAnimationFrame(raf.current);
-    window.clearInterval(timer.current);
+  function stopWriting() {
     const sr = speech.current;
     speech.current = null;
     try {
@@ -107,6 +117,12 @@ export default function VoiceAnswer({
     } catch {
       /* it had already stopped */
     }
+  }
+
+  function hush() {
+    cancelAnimationFrame(raf.current);
+    window.clearInterval(timer.current);
+    stopWriting();
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     audioCtx.current?.close().catch(() => {});
@@ -129,6 +145,11 @@ export default function VoiceAnswer({
     focusNext.current = null;
     (to === "player" ? player.current : micButton.current)?.focus();
   }, [has, phase]);
+
+  // unticked in the middle of a sentence: the browser stops listening at once, and the recording goes on
+  useEffect(() => {
+    if (!along) stopWriting();
+  }, [along]);
 
   async function start() {
     if (phase !== "idle") return;
@@ -197,13 +218,7 @@ export default function VoiceAnswer({
     };
     const finish = () => {
       window.clearInterval(timer.current);
-      const sr = speech.current;
-      speech.current = null;
-      try {
-        sr?.stop();
-      } catch {
-        /* it had already stopped */
-      }
+      stopWriting();
       // give the recognizer a beat to deliver its last words
       window.setTimeout(() => {
         if (r.state !== "inactive") r.stop();
@@ -224,7 +239,7 @@ export default function VoiceAnswer({
       if (s >= MAX_SECONDS) stop(document.activeElement === micButton.current);
     }, 250);
     drawBars(live);
-    writeAlong(() => r.state === "recording");
+    if (ticked.current) writeAlong(() => r.state === "recording");
   }
 
   /** it didn't start: back to where you were, with the earlier recording if there is one */
@@ -316,31 +331,32 @@ export default function VoiceAnswer({
   }
 
   const left = MAX_SECONDS - seconds;
+  // read out by a screen reader. Nothing at the start: it would be heard in the recording, and the button's new name says it.
   const status =
-    phase === "waiting"
-      ? "Waiting for your microphone"
-      : phase === "recording"
-        ? left <= 60
-          ? "One minute left"
-          : "Recording. Press the button again to stop."
+    phase === "recording"
+      ? left <= 60
+        ? "One minute left."
+        : ""
+      : phase === "waiting"
+        ? ""
         : has
-          ? `Recorded, ${clock(value.audio?.seconds ?? 0)}. Play it back, or go on.`
+          ? `Recorded, ${spoken(value.audio?.seconds ?? 0)}. You can play it back or record again.`
           : removed
-            ? "Recording removed"
+            ? "Recording removed."
             : "";
-  const chars = value.text?.length ?? 0;
+  const room = LIMITS.text - (value.text?.length ?? 0);
 
   return (
     <div className="ct-q" id={id}>
       <h2 className="ct-q-ask">{prompt}</h2>
 
-      {able.record && (
+      {canTalk && (
         <p className="sr-only" role="status">
           {status}
         </p>
       )}
 
-      {able.record && (phase !== "idle" || !has) && (
+      {canTalk && (phase !== "idle" || !has) && (
         <div className={`ct-mic is-${phase}`}>
           <button
             ref={micButton}
@@ -362,9 +378,9 @@ export default function VoiceAnswer({
                     <span key={i} />
                   ))}
                 </div>
+                {/* one run of text: a browser that is translating the page keeps up with it that way */}
                 <p className="ct-mic-note" aria-hidden="true">
-                  {clock(seconds)}
-                  {left <= 60 ? ` · ${Math.max(0, Math.ceil(left))} seconds left` : ` · ${press.toLowerCase()} the square when you're done`}
+                  {`${clock(seconds)} · ${left <= 60 ? `${Math.max(0, Math.ceil(left))} seconds left` : `${press.toLowerCase()} the square when you're done`}`}
                 </p>
               </>
             ) : phase === "waiting" ? (
@@ -374,14 +390,14 @@ export default function VoiceAnswer({
               </>
             ) : (
               <>
-                <p className="ct-mic-line">{press} and talk to me</p>
-                <p className="ct-mic-note">Up to {MAX_SECONDS / 60} minutes</p>
+                <p className="ct-mic-line">{`${press} and talk to me`}</p>
+                <p className="ct-mic-note">{`Up to ${MAX_SECONDS / 60} minutes`}</p>
               </>
             )}
           </div>
           {phase === "recording" && (heard.final || heard.interim) && (
             <p className="ct-heard">
-              {heard.final}
+              <b>{heard.final}</b>
               <span>{heard.interim}</span>
             </p>
           )}
@@ -406,7 +422,7 @@ export default function VoiceAnswer({
 
       {has && value.audio && phase === "idle" && (
         <div className="ct-take" ref={player} tabIndex={-1} role="group" aria-label={`Your recording, ${clock(value.audio.seconds)}`}>
-          <Player url={value.audio.url} label={`Your recording, ${clock(value.audio.seconds)}`} />
+          <Player key={value.audio.url} url={value.audio.url} length={clock(value.audio.seconds)} />
           <div className="ct-take-do">
             <button type="button" onClick={start} className="ct-linkbtn">
               <RotateCcw className="w-4 h-4" aria-hidden="true" /> Record again
@@ -424,12 +440,13 @@ export default function VoiceAnswer({
         </p>
       )}
 
-      {privacy && able.record && (
-        <p className="ct-privacy" id={`${id}-privacy`}>
+      {privacy && canTalk && (
+        <p className="ct-fine" id={`${id}-privacy`}>
           <Lock className="w-4 h-4" aria-hidden="true" />
           <span>{privacy}</span>
         </p>
       )}
+      {canTalk && children}
 
       {value.transcript !== undefined && phase === "idle" && (
         <label className="ct-field">
@@ -449,7 +466,7 @@ export default function VoiceAnswer({
       )}
 
       <label className="ct-field">
-        <span className="ct-label">{has ? "Anything to add in writing (optional)" : able.record ? "Or write it here" : "Write it here"}</span>
+        <span className="ct-label">{has ? "Anything to add in writing (optional)" : canTalk ? "Or write it here" : "Write it here"}</span>
         <textarea
           className="ct-input"
           value={value.text ?? ""}
@@ -460,7 +477,7 @@ export default function VoiceAnswer({
           }}
           rows={has ? 2 : 3}
         />
-        {chars > LIMITS.text - 500 && <span className="ct-hint">{LIMITS.text - chars} letters left</span>}
+        {room < 500 && <span className="ct-hint">{room > 0 ? `${room} letters left` : "That's as long as one answer can be. Put the rest in another one, or email it to me."}</span>}
       </label>
     </div>
   );

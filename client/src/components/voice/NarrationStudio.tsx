@@ -1,11 +1,12 @@
 /*
- * Rye's narration studio, inside his private inbox. For each character card:
- * record 5 to 45 seconds in the browser, listen back, publish it to the card,
- * or take it down. Visitors hear it from the "hear me" button on the card.
+ * Rye's narration studio, folded away at the top of his private inbox. For
+ * each character card: record 5 to 45 seconds in the browser, listen back,
+ * publish it to the card, or take it down. Visitors hear it from the "hear me"
+ * button on the card.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square, Upload, Trash2, RotateCcw } from "lucide-react";
+import { ChevronDown, Mic, Square, Upload, Trash2, RotateCcw } from "lucide-react";
 import { characters } from "@/components/quest/questData";
 import { loadVoices, type Voices } from "./useVoices";
 
@@ -199,11 +200,14 @@ export default function NarrationStudio() {
     void refresh(true);
   }, []);
   return (
-    <section className="narr-studio" aria-labelledby="narr-title">
-      <p className="mpe-mono text-[0.75rem] mpe-gold mb-1">Character voices</p>
-      <h2 id="narr-title" className="mpe-display text-3xl mb-1">
-        Narrate your characters
-      </h2>
+    <details className="narr-studio">
+      <summary>
+        <h2 className="mpe-display">Narrate your characters</h2>
+        <span>
+          {characters.filter((c) => voices[c.id]).length} of {characters.length} live
+        </span>
+        <ChevronDown className="w-5 h-5" aria-hidden="true" />
+      </summary>
       <p className="mpe-soft leading-relaxed mb-4">
         Record {MIN_S} to {MAX_S} seconds for each card in "Choose the character you want me to be". Visitors tap "hear me" on the
         card. Talk to one person, the way you would by the fire.
@@ -213,6 +217,6 @@ export default function NarrationStudio() {
           <Station key={c.id} id={c.id} name={c.name} calling={c.calling} live={voices[c.id]} onSaved={() => void refresh(true)} />
         ))}
       </ul>
-    </section>
+    </details>
   );
 }

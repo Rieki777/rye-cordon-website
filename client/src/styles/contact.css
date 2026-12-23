@@ -8,7 +8,15 @@
 .narr-audio { height: 40px; max-width: 100%; }
 .narr-meter { flex: 1; min-width: 120px; height: 8px; border-radius: 6px; border: 1.5px solid #24261d; overflow: hidden; }
 .narr-meter span { display: block; height: 100%; background: #44702f; }
-.narr-studio { margin-bottom: 2rem; padding-bottom: 2rem; border-bottom: 1px dashed rgba(36, 38, 29, .34); }
+.narr-studio { border-bottom: 1px dashed rgba(36, 38, 29, .34); }
+.narr-studio[open] { padding-bottom: 2rem; }
+.narr-studio summary { display: grid; grid-template: "name mark" auto "live mark" auto / minmax(0, 1fr) 20px; align-items: center; gap: .15rem .9rem; min-height: 56px; padding-block: .4rem .8rem; cursor: pointer; list-style: none; }
+.narr-studio summary::-webkit-details-marker { display: none; }
+.narr-studio summary h2 { grid-area: name; margin: 0; font-size: clamp(1.4rem, 3vw, 1.7rem); }
+.narr-studio summary span { grid-area: live; font-size: .95rem; color: rgba(36, 38, 29, .78); }
+.narr-studio summary svg { grid-area: mark; transition: transform .2s ease; }
+@media (min-width: 640px) { .narr-studio summary { grid-template: "name live mark" auto / auto minmax(0, 1fr) 20px; } }
+.narr-studio[open] summary svg { transform: rotate(180deg); }
 .narr-pick { min-height: 44px; padding: 0 1rem; border: 1.5px solid #24261d; border-radius: 999px; background: #f8f2e3; font: 500 .95rem/1 'Work Sans', system-ui, sans-serif; color: #24261d; cursor: pointer; }
 .narr-pick[aria-pressed="true"] { background: #2f5236; border-color: #2f5236; color: #f8f2e3; }
 .voice-on-card { left: 8px; top: 8px; bottom: auto; }
@@ -66,6 +74,7 @@
 .ct-go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .ct-links, .ct-char .voice-btn { position: relative; z-index: 2; }
 .ct-row { display: none; }
+.ct-char .ct-refund { order: 2; margin-top: .9rem; }
 .ct-tag { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin: 0; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--c); }
 
 @media (max-width: 767px) {
@@ -81,7 +90,7 @@
   .ct-go svg { flex: none; color: var(--c); }
   .ct-go:focus-visible { outline: none; }
   .ct-go:focus-visible::after { outline: 2.5px solid #1f5f5c; outline-offset: -4px; }
-  .ct-blurb, .ct-links, .ct-char .voice-btn, .ct-tag-more { display: none; }
+  .ct-blurb, .ct-links, .ct-char .ct-refund, .ct-char .voice-btn, .ct-tag-more { display: none; }
   .ct-row { display: block; font: 500 .88rem/1.35 'Work Sans', system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
 }
 
@@ -151,10 +160,12 @@
 .ct-sheet::before, .ct-envelope::before { content: ""; position: absolute; inset: 0 0 auto; height: 9px; border-radius: 8.5px 8.5px 0 0; border-bottom: 1.5px solid #24261d; background: repeating-linear-gradient(-55deg, #2f5236 0 16px, #f8f2e3 16px 26px, #e8b04a 26px 42px, #f8f2e3 42px 52px); }
 .ct-title { margin: 0; font-size: clamp(2.1rem, 8.4vw, 3.4rem); line-height: 1; }
 .ct-lead { margin: .85rem 0 0; font-size: 1.0625rem; line-height: 1.6; color: var(--ink-soft); text-wrap: pretty; }
-.ct-lead .ct-linkbtn { vertical-align: baseline; }
-/* what the character is, for a phone: its row had room for the price only */
-.ct-lead.ct-brief { margin-top: .6rem; }
-@media (min-width: 768px) { .ct-brief { display: none; } }
+/* inside a sentence its words stand on the sentence's own line, and not its picture */
+:is(.ct-lead, .ct-note) .ct-linkbtn { align-items: baseline; }
+:is(.ct-lead, .ct-note) .ct-linkbtn svg { align-self: center; }
+/* what the character is, for a phone: its row had room for the price only. It takes the first line's place, so the fields stay near the top. */
+@media (max-width: 767px) { .ct-lead:has(+ .ct-brief) { display: none; } }
+@media (min-width: 768px) { .ct-brief, .ct-fine.ct-brief { display: none; } }
 /* the two doors that sit inside a sentence get a finger's room without pushing the lines apart */
 .ct-hello a, .ct-lead .ct-linkbtn { display: inline-flex; padding-block: 11px; margin-block: -11px; }
 .ct-progress { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 0 0 .9rem; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: #4b6b3a; }
@@ -197,17 +208,27 @@ textarea.ct-input { min-height: 5.2rem; resize: vertical; field-sizing: content;
 .ct-do { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.25rem; margin-top: 1.75rem; }
 .ct-back { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 48px; padding: 0 .4rem; border: 0; background: none; color: #24261d; font: 500 1rem/1.2 'Work Sans', system-ui, sans-serif; cursor: pointer; }
 .ct-back:hover { color: #7a5230; }
+.ct-back:disabled { opacity: .5; cursor: default; }
 .ct-back svg { transition: transform .2s ease; }
 @media (hover: hover) { .ct-back:hover svg { transform: translateX(-3px); } }
 .ct-count { margin-left: auto; font-size: .95rem; color: rgba(36, 38, 29, .78); }
+/* right under the button on a phone, under the whole row where Back stands beside it */
+.ct-slow { flex: 1 0 100%; margin: .2rem 0 0; font-size: .95rem; line-height: 1.5; color: #5a4426; }
+@media (min-width: 480px) { .ct-slow { order: 9; } }
 .ct .mpe-btn[aria-disabled] { opacity: .75; cursor: progress; }
 @media (max-width: 479px) { .ct-do > .mpe-btn { width: 100%; } }
 
 /* ---------- the questions ---------- */
 @media (max-width: 767px) { .ct-qs { margin-top: 1.25rem; } .ct-q:first-child { padding-top: 1.25rem; } } /* so the first microphone is on a small phone's first screen */
 .ct-lead + .ct-note { margin-top: 1rem; }
-.ct-privacy { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: .6rem; margin-bottom: 0; font-size: .92rem; line-height: 1.45; color: rgba(36, 38, 29, .78); }
-.ct-privacy svg { margin-top: .16rem; color: #4b6b3a; }
+/* a promise in small type, with its own mark: where a recording goes, the refund, when I answer */
+.ct-fine { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: .6rem; margin: 0; font-size: .92rem; line-height: 1.45; color: rgba(36, 38, 29, .8); text-wrap: pretty; }
+.ct-fine svg { justify-self: center; margin-top: .16rem; color: #4b6b3a; }
+.ct-before { display: grid; gap: .7rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px dashed rgba(36, 38, 29, .34); }
+/* a choice, with a finger's room around its box */
+.ct-check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: .6rem; align-items: start; padding-block: .3rem; font-size: .92rem; line-height: 1.45; color: rgba(36, 38, 29, .8); cursor: pointer; }
+.ct-check input { width: 20px; height: 20px; margin: 0; accent-color: #2f5236; cursor: pointer; }
+.ct-q > .ct-fine + .ct-check { margin-top: .5rem; }
 .ct-qs { display: grid; gap: 1.9rem; margin-top: 1.9rem; }
 .ct-q { padding-top: 1.7rem; border-top: 1px dashed rgba(36, 38, 29, .34); scroll-margin-top: 5.5rem; }
 .ct-q > * + * { margin-top: 1rem; }
@@ -225,11 +246,16 @@ textarea.ct-input { min-height: 5.2rem; resize: vertical; field-sizing: content;
 .ct-mic-note { font-size: .95rem; line-height: 1.4; color: rgba(36, 38, 29, .78); font-variant-numeric: tabular-nums; }
 .ct-bars { max-width: 380px; display: flex; align-items: center; gap: 3px; height: 40px; margin-bottom: .3rem; }
 .ct-bars span { flex: 1; height: 100%; border-radius: 2px; background: var(--c, #44702f); transform: scaleY(.06); }
+/* the browser's own question can take a moment, and with a yes from before it never comes: so no words flash by */
+.ct-mic.is-waiting .ct-mic-words { animation: ct-late .2s .4s both; }
+@keyframes ct-late { from { opacity: 0; } }
 .ct-heard { grid-column: 1 / -1; margin: .4rem 0 0; font: 400 1.1rem/1.5 'Newsreader', serif; }
+.ct-heard b { font-weight: 400; }
 .ct-heard span { color: rgba(36, 38, 29, .72); }
 .ct-note { margin-bottom: 0; padding: .7rem .9rem; border-radius: 6px; background: #efe6cc; font-size: .97rem; line-height: 1.5; }
 .ct-take:focus { outline: none; }
 .ct-take audio, .ct-said audio { display: block; width: 100%; height: 48px; }
+.ct-take .ct-hint, .ct-said .ct-hint { margin: .3rem 0 0; }
 .ct-take-do { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: .3rem; }
 .ct-take-do .ct-linkbtn { min-height: 44px; }
 .ct-err { margin: 1.25rem 0 0; padding: .85rem 1rem; border: 1.5px solid #7a5230; border-radius: 8px; background: #fbf3dc; line-height: 1.5; color: #4f3419; }
@@ -301,5 +327,36 @@ textarea.ct-input { min-height: 5.2rem; resize: vertical; field-sizing: content;
   .ct-char:hover, .ct-char:active, .ct-mic-btn:hover:not([aria-disabled]) { transform: none; }
 }
 @media (forced-colors: active) { .ct-go, .ct-mic-btn { border: 2px solid ButtonText; } .ct-stamp { filter: none; } .ct-progress i.is-on { background: Highlight; } }
-/* the inbox: a message is a page in the card, so it casts no shadow of its own */
-.inbox .mpe-card, .inbox .mpe-card:hover { box-shadow: none; }
+
+/* ---------- Rye's own inbox: each message a light sheet in the card. Prefix ib-. ---------- */
+.ib-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .7rem; margin: 1.5rem 0 1.75rem; }
+.ib-bar p { margin: 0 .5rem 0 0; color: var(--ink-soft); }
+.ib-list { display: grid; gap: 1.5rem; }
+.ib-msg { min-width: 0; padding: 1.1rem 1rem 1.2rem; border: 1.5px solid #24261d; border-radius: 8px; background: #fffdf6; scroll-margin-top: 6rem; }
+.ib-head { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 1rem .85rem; align-items: center; }
+.ib-head > div:first-child { grid-column: span 2; }
+.ib-head img { width: 52px; height: 52px; border: 1.5px solid #24261d; border-radius: 6px; object-fit: cover; }
+.ib-head h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 1.9rem); line-height: 1.05; overflow-wrap: anywhere; }
+.ib-when { margin: .3rem 0 0; font-size: .95rem; line-height: 1.45; color: var(--c); }
+.ib-when b { margin-right: .5rem; padding: .12rem .45rem; border-radius: 4px; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; }
+.ib-do { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.ib-do > .mpe-btn { padding-inline: .6rem; }
+.ib-do > :only-child { grid-column: 1 / -1; }
+.ib-from { display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; margin: 1rem 0 0; font-size: .98rem; line-height: 1.5; color: var(--ink-soft); }
+.ib-from > * { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
+.ib-from a { color: #1f5757; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(44, 100, 100, .5); text-underline-offset: 4px; }
+.ib-unsent { width: fit-content; margin: .9rem 0 0; padding: .4rem .7rem; border: 1.5px solid #7a5230; border-radius: 6px; background: #fbf3dc; font-size: .95rem; line-height: 1.4; color: #4f3419; }
+.ib-said { margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px dashed rgba(36, 38, 29, .3); }
+.ib-said h3 { margin: 0; font: italic 400 1.15rem/1.35 'Newsreader', serif; color: #5a4426; }
+.ib-said p { margin: .55rem 0 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ib-said p b { display: block; font: 500 .75rem/1.5 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #55543f; }
+.ib-said audio { display: block; width: 100%; height: 48px; margin-top: .6rem; }
+.ib-said .ib-length { margin-top: .3rem; font-size: .92rem; color: rgba(36, 38, 29, .74); }
+@media (max-width: 639px) { .inbox > .jr-card { padding: 1.5rem .85rem 1rem; } }
+@media (min-width: 760px) {
+  .ib-msg { padding: 1.6rem 1.75rem 1.75rem; }
+  .ib-head { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 1.1rem; }
+  .ib-head img { width: 64px; height: 64px; }
+  .ib-do { grid-column: auto; display: flex; }
+  .ib-do > .mpe-btn { padding-inline: 1.2rem; }
+}

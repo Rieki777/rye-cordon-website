@@ -29,13 +29,15 @@ export interface Character {
   links?: Array<{ label: string; href: string }>;
   /** price and length, where I name one */
   offer?: { price: string; length: string };
-  /** the refund I stand behind, word for word as on /work-with-me */
+  /** the refund I stand behind: the line people look for, and all of it, word for word as on /work-with-me */
+  refund?: string;
   promise?: string;
   /** where to go once a message is on its way */
   next: Array<{ label: string; href: string }>;
 }
 
 const tagOf = (o: { price: string; length: string }) => `${o.price} · ${o.length}`;
+const REFUND = "Not satisfied after the first 3 months? I refund 75%, no questions asked.";
 
 export const characters: Character[] = [
   {
@@ -100,8 +102,8 @@ export const characters: Character[] = [
       "What would feel like freedom a year from now?",
     ],
     offer: OFFERS.guide,
-    promise:
-      "Not satisfied after the first 3 months? I refund 75%, no questions asked. After that, you can stop at any 3-month mark with a prorated refund.",
+    refund: REFUND,
+    promise: `${REFUND} After that, you can stop at any 3-month mark with a prorated refund.`,
     next: [
       { label: "Open my toolkit", href: "/resources" },
       { label: "Read how the Game found me", href: "/journey" },

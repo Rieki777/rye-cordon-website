@@ -66,7 +66,7 @@ export async function sendLetter({
     res = await fetch("/api/quest", {
       method: "POST",
       // long enough for half an hour of voice on a slow line, and never forever
-      signal: AbortSignal.timeout?.(5 * 60_000),
+      signal: AbortSignal.timeout?.(10 * 60_000),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         path,

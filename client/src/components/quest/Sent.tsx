@@ -1,5 +1,5 @@
 /*
- * The thank-you: your letter, stamped and on its way, when I'll answer, and
+ * The thank-you: your letter, stamped and with me, when I'll answer, and
  * where to go next. WhatsApp and Signal are here only when the server's answer
  * to a stored message carried them. Rye's voice. No em-dashes.
  */
@@ -50,7 +50,7 @@ export default function Sent({
       </div>
       <div role="status">
         <h1 data-step-title="" tabIndex={-1} className="mpe-display jr-h1 ct-sent-title">
-          It's on its way <span className="mpe-gold-text">to me.</span>
+          It reached <span className="mpe-gold-text">me.</span>
         </h1>
         <p className="ct-lead">
           {quick ? "Thank you. I read every booking request myself" : "Thank you for telling me. I read and listen to every message myself"}, and I'll write back
