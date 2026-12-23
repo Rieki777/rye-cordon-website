@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { OUTLINE, cleanDrawn, cleanOpen, inStep, outlineAllowed, ringArea, ringOf, ringTrouble, scaledOutline, simplifyRing, toOutline } from "@shared/wedding/outline";
+import { OUTLINE, cleanDrawn, cleanOpen, cleanTapped, inStep, outlineAllowed, ringArea, ringOf, ringTrouble, scaledOutline, simplifyRing, toOutline } from "@shared/wedding/outline";
 import type { Point } from "@shared/wedding/types";
 
 /** A hand drawn loop: an uneven circle of `n` points, a little wobble in each, around (cx, cy). */
@@ -128,5 +128,29 @@ describe("a line drawn by hand that stays open (a swale)", () => {
   it("gives nothing for a dab: one point, or a line too short to be a swale", () => {
     expect(cleanOpen([{ x: 1, y: 1 }])).toEqual([]);
     expect(cleanOpen([{ x: 1, y: 1 }, { x: 1.4, y: 1.3 }])).toEqual([]);
+  });
+});
+
+describe("a line tapped point by point that stays open (a swale)", () => {
+  // lane 4: on main's CI (run 50214663866) a phone's three taps were all heard, and the swale kept two: the middle one,
+  // a little under half a meter off the line between the others, was simplified away as if a hand had wobbled
+  it("keeps every point tapped, however nearly straight they lie (the taps on main's CI)", () => {
+    const taps = [{ x: 55.4, y: 45.4 }, { x: 63.3, y: 45.85 }, { x: 71.3, y: 45.4 }];
+    expect(cleanTapped(taps)).toEqual(taps);
+  });
+  it("keeps every point of a long, nearly straight run of taps", () => {
+    const taps = Array.from({ length: 8 }, (_, i) => ({ x: 10 + i * 3, y: 20 + (i % 2) * 0.2 }));
+    expect(cleanTapped(taps)).toEqual(taps);
+  });
+  it("drops a tap on the point just tapped, as a line drawn by hand does", () => {
+    expect(cleanTapped([{ x: 1, y: 1 }, { x: 1.1, y: 1 }, { x: 6, y: 1 }])).toEqual([{ x: 1, y: 1 }, { x: 6, y: 1 }]);
+  });
+  it("gives nothing for one point, or for points too close together to be a swale", () => {
+    expect(cleanTapped([{ x: 1, y: 1 }])).toEqual([]);
+    expect(cleanTapped([{ x: 1, y: 1 }, { x: 1.4, y: 1.3 }])).toEqual([]);
+  });
+  it("keeps at most the points a line may have", () => {
+    const taps = Array.from({ length: 12 }, (_, i) => ({ x: i * 2, y: (i % 2) * 3 }));
+    expect(cleanTapped(taps, 10)).toEqual(taps.slice(0, 10));
   });
 });

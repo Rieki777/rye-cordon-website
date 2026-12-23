@@ -1480,6 +1480,26 @@ async function shapes({ ctx, page, sid, tag }) {
     }
   });
 
+  // lane 4: main's CI lost the middle of three tapped points (run 50214663866): it lay a little under half a meter off the
+  // line between the others and was simplified away. Here the middle tap is on that line, so every run would lose it
+  await check(`shapes ${tag}: a swale tapped point by point keeps a point tapped on the straight line between the others`, page, async () => {
+    const before = await ids();
+    try {
+      await fresh(page, sid);
+      await custom(page, "A swale of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 10);
+      const taps = [{ x: c.x - 8, y: c.y }, { x: c.x, y: c.y }, { x: c.x + 8, y: c.y }];
+      for (const p of taps) await tapShape(page, p);
+      must(/point 3/i.test(await said(page)), `after three taps the line says "${await said(page)}"`);
+      await done(page);
+      const [it] = await newItems(ctx, sid, before, 1, "the tapped swale to be stored on Done");
+      must(it.role === "swale" && it.path?.length === 3 && taps.every((p, i) => near(it.path[i], p, 1)), `the tapped swale goes through ${it.path?.map(fmt).join(" ") ?? "none"}, tapped at ${taps.map(fmt).join(" ")}`);
+    } finally {
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`shapes ${tag}: a patch of plants of your own shape is of the plant picked beside the map, as many as its ground holds`, page, async () => {
     const before = await ids();
     try {
