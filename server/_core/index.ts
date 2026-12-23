@@ -101,7 +101,8 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
-  server.listen(port, () => {
+  // a development server is for this computer (HOST=0.0.0.0 opens it to a phone on the same network)
+  server.listen(port, process.env.HOST || (process.env.NODE_ENV === "development" ? "127.0.0.1" : undefined), () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
 }

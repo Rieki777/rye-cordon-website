@@ -1,0 +1,42 @@
+# Once a week: does everything the site points at still work? Every outside link,
+# every film (can it be played, not only does its address answer) and every file
+# of ours. It never holds up a change: other people's sites have bad days.
+name: links
+
+on:
+  schedule:
+    - cron: "0 15 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Follow every link, film and file
+        id: look
+        run: |
+          set +e
+          node scripts/links.mjs https://multiplayer.earth > report.txt
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+          cat report.txt
+      - name: Say so in one issue when something is broken, and close it when all is well
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE: ${{ steps.look.outputs.code }}
+        run: |
+          title="Links or films that need a look"
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
+          if [ "$CODE" = "0" ]; then
+            [ -n "$open" ] && gh issue close "$open" --comment "This week everything answers."
+            exit 0
+          fi
+          if [ -n "$open" ]; then gh issue comment "$open" --body-file report.txt; else gh issue create --title "$title" --body-file report.txt; fi

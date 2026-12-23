@@ -50,7 +50,7 @@ export function healthAnswer(store: { ok: boolean | null; store: string; error?:
  * the exact inline scripts and inline handlers the built index.html carries
  * (by hash, worked out from the file itself, so a rebuild can't drift from
  * it). An injected script anywhere else does not run. Everything else the
- * page loads (images, styles, fonts, YouTube frames) is left as it was.
+ * page loads (images, styles, fonts) is left as it was.
  */
 export function pagePolicy(html: string): string {
   // browsers read CRLF as LF before they hash an inline script, so hash what they see
@@ -60,7 +60,8 @@ export function pagePolicy(html: string): string {
     .map((m) => sha(m[1]));
   const handlers = Array.from(html.matchAll(/\son[a-z]+="([^"]*)"/g)).map((m) => sha(m[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")));
   const script = ["'self'", ...Array.from(new Set(inline)), ...(handlers.length ? ["'unsafe-hashes'", ...Array.from(new Set(handlers))] : [])].join(" ");
-  return `script-src ${script}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
+  // the only frames are films and a LinkedIn post, and nothing a page sends goes anywhere but here
+  return `script-src ${script}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; frame-src 'self' https://www.youtube-nocookie.com https://www.linkedin.com; form-action 'self'; connect-src 'self' blob: data:`;
 }
 
 export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
@@ -82,6 +83,8 @@ export const WEDDING_PAGE_HEADERS: Record<string, string> = {
 export function weddingHead(html: string): string {
   return html
     .replace(/\s*<link rel="canonical"[^>]*>/g, "")
+    // the site's manifest starts at the home page: without it, "Add to home screen" keeps this page's own address
+    .replace(/\s*<link rel="manifest"[^>]*>/g, "")
     .replace(/<\/title>/, `</title>
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="referrer" content="no-referrer" />`);

@@ -53,6 +53,8 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 /* on a narrow phone the button gives up its air, and on the narrowest it steps aside, so the name stays whole (the menu holds the same doors) */
 @media (max-width: 389.98px) { .bar-narrow { gap: .35rem; } .bar-narrow .bar-door { padding: 0 10px; letter-spacing: .04em; } }
 @media (max-width: 367.98px) { .bar-narrow .bar-door { display: none; } }
+/* a very large screen: everything written in rem grows with the room there is */
+@media (min-width: 2200px) and (min-height: 1100px) { html { font-size: 112.5%; } }
 /* a phone on its side: the bar takes less of the little height there is */
 @media (max-height: 480px) and (orientation: landscape) {
   html { scroll-padding-top: 4rem; }
@@ -218,7 +220,7 @@ html:has(.fj-painting):not(.paint-short) .ft-roots { display: grid; justify-item
 .brand-mark { flex: none; display: block; border-radius: 50%; filter: drop-shadow(0 2px 3px rgba(58,47,107,.28)); transition: transform .5s cubic-bezier(.2,1.4,.4,1); }
 a:hover .brand-mark, a:focus-visible .brand-mark { transform: scale(1.07); }
 /* the portal turns to its next world: the new one opens out of the light */
-.brand-mark.is-turning { animation: brand-turn .7s cubic-bezier(.2,1.2,.4,1); }
+.brand-mark.is-turning { animation: brand-turn .95s cubic-bezier(.3,.7,.3,1); }
 .brand-words { display: flex; flex-direction: column; line-height: 1; min-width: 0; }
 .brand-name { font: 600 1.45rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #24261d; white-space: nowrap; }
 .brand-name em { font-style: italic; font-weight: 500; color: #3d6429; }
@@ -243,6 +245,10 @@ html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direc
 .lg-soil-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #f6ce80; background: rgba(59,42,26,.55); position: relative; animation: ex-tap 1.8s ease-out infinite; }
 .lg-soil-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ffe7aa; animation: ex-ring 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .lg-soil-hint i, .lg-soil-hint i::after { animation: none; } }
-@keyframes brand-turn { from { opacity: .15; transform: scale(.82) rotate(-25deg); filter: brightness(1.8) drop-shadow(0 2px 3px rgba(58,47,107,.28)); } to { opacity: 1; transform: none; } }
+@keyframes brand-turn {
+  from { opacity: .3; transform: scale(.7) rotate(-34deg); filter: brightness(1.9); box-shadow: 0 0 0 0 rgba(226, 180, 87, .75); }
+  45% { opacity: 1; transform: scale(1.34) rotate(3deg); filter: brightness(1.18); box-shadow: 0 0 0 5px rgba(226, 180, 87, .6), 0 0 26px 8px rgba(255, 226, 150, .75); }
+  to { opacity: 1; transform: none; filter: none; box-shadow: 0 0 0 16px rgba(226, 180, 87, 0), 0 0 30px 14px rgba(255, 226, 150, 0); }
+}
 /* the emblem's place when no picture will come */
 .brand-sky { display: block; width: 46px; height: 46px; background: linear-gradient(180deg, #8687cc, #d8b7ce 60%, #e6d2c0); }

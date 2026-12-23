@@ -24,7 +24,6 @@ export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
     middlewareMode: true,
     hmr: { server },
-    allowedHosts: true as const,
   };
 
   const vite = await createViteServer({
@@ -77,6 +76,21 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
 
   // the raw template is not a page: send /index.html home
   app.get("/index.html", (_req, res) => res.redirect(301, "/"));
+
+  // a script or stylesheet compressed when the site was built (scripts/compress-assets.mjs), for a browser that takes Brotli
+  const ready = new Set(fs.existsSync(path.join(distPath, "assets")) ? fs.readdirSync(path.join(distPath, "assets")).filter((f) => f.endsWith(".br")) : []);
+  app.get(/^\/assets\/([\w.-]+\.(?:js|css))$/, (req, res, next) => {
+    const file = req.params[0];
+    if (!ready.has(`${file}.br`)) return next();
+    res.vary("Accept-Encoding");
+    if (!req.acceptsEncodings("br")) return next();
+    res.set({
+      "Content-Encoding": "br",
+      "Content-Type": file.endsWith(".css") ? "text/css; charset=utf-8" : "text/javascript; charset=utf-8",
+      "Cache-Control": staticCacheControl(`/assets/${file}`),
+    });
+    res.sendFile(`${file}.br`, { root: path.join(distPath, "assets"), cacheControl: false }, (e) => e && !res.headersSent && next(e));
+  });
 
   // index: false so "/" also goes through the meta-writing fallback below.
   // Fingerprinted /assets, fonts and files asked for with a version live a year; other files a week; HTML always revalidates.
