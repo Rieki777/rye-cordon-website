@@ -24,7 +24,6 @@ export const PAINTING = process.env.PAINTING_SELECTOR || "[data-painting]";
 
 /** routes (path without query) that have their own ground and no painting by design */
 const NO_PAINTING = [
-  /^\/book\/[^/]+$/, // the book reader: a page of its own
   /^\/games\/wedding(\/|$)/, // the wedding rite
   /^\/w(\/|$)/, // the wedding, created or opened
   /^\/space(\/|$)/, // Space of Love: the land designer and its library

@@ -19,7 +19,7 @@ import "@/styles/frame.css";
 const NAV = [
   { href: "/", label: "The trail", note: "home, from the sky to the roots" },
   { href: "/games", label: "Games", note: "the villages and ships I'm playing" },
-  { href: "/space", label: "Space of Love", note: "design the land you'll love for life" },
+  { href: "/space", label: "Space of Love", note: "wedding & land designer" },
   { href: "/speaking", label: "Speaking", note: "bring me to your stage" },
   { href: "/journey", label: "Story", note: "how the Game found me" },
   { href: "/reel", label: "Media", note: "talks, courses, every video" },
@@ -75,6 +75,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [up, setUp] = useState(false);
+  const [said, setSaid] = useState("");
   const world = worldFor(location);
   const door = isQuiet(location) ? null : pocketDoor(location);
   useScrollMemory(location);
@@ -87,17 +88,25 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   useEffect(() => setMenu(false), [location]);
 
-  // a new page: keyboard and screen reader start at its top, not on the link that led here (the app moves focus itself)
+  // a new page: keyboard and screen reader start at its top, not on the link that led here, and the page says its name (the app moves focus itself)
   const arrived = useRef(false);
   useEffect(() => {
-    if (arrived.current && !isAppRoute(location)) document.getElementById("main-content")?.focus({ preventScroll: true });
-    arrived.current = true;
+    if (!arrived.current) {
+      arrived.current = true;
+      return;
+    }
+    if (isAppRoute(location)) return;
+    document.getElementById("main-content")?.focus({ preventScroll: true });
+    // a writing sets its own title a moment after it opens
+    const t = window.setTimeout(() => setSaid(document.title.replace(/\s*\|\s*multiplayer\.earth$/, "")), 400);
+    return () => window.clearTimeout(t);
   }, [location]);
 
   // the page you're already on: its link takes you back up to its sky
   const again = (href: string) => (e: MouseEvent<HTMLAnchorElement>) => {
     setMenu(false);
-    if (href !== location || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    // (a step of the contact letter lives in its query, so "Write to me" there does go back to its first page)
+    if (href !== location || (href === "/contact" && window.location.search) || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
@@ -115,7 +124,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       if (!document.querySelector("header")?.contains(e.target as Node)) setMenu(false);
     };
     // a wide window has the links in the bar: the menu has nothing left to do
-    const wide = window.matchMedia("(min-width: 1280px)");
+    const wide = window.matchMedia("(min-width: 1024px)");
     const onWide = () => wide.matches && setMenu(false);
     window.addEventListener("keydown", onKey);
     document.addEventListener("focusin", onFocus);
@@ -164,15 +173,19 @@ export default function Layout({ children }: { children: ReactNode }) {
             {NAV.map((l) => (
               <Link key={l.href} href={l.href} className="bar-link" aria-current={current(l.href, location)} onClick={again(l.href)}>
                 {l.label}
+                {/* the menu's own handwriting, for a mouse or a keyboard that rests on a link */}
+                <span className="bar-note" aria-hidden="true">
+                  {l.note}
+                </span>
               </Link>
             ))}
             {!isQuiet(location) && (
               <span className="bar-doors">
-                <Link href="/work-with-me" className="nav-btn nav-btn-ghost" aria-current={current("/work-with-me", location)} onClick={again("/work-with-me")}>
+                <Link href="/work-with-me" className="nav-btn nav-btn-ghost bar-second" aria-current={current("/work-with-me", location)} onClick={again("/work-with-me")}>
                   Work with me
                 </Link>
                 <Link href="/roles" className="nav-btn nav-btn-solid" aria-current={current("/roles", location)} onClick={again("/roles")}>
-                  Explore open roles
+                  <span className="bar-long">Explore&nbsp;</span>open roles
                 </Link>
               </span>
             )}
@@ -228,6 +241,10 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main id="main-content" tabIndex={-1} className="flex-1 page-enter" key={pageKey(location)}>
         {children}
       </main>
+
+      <p className="sr-only" role="status">
+        {said}
+      </p>
 
       {/* the underground: on painted pages, open soil above the footer for growing mycelium */}
       <div className="lg-underground" aria-hidden="true">

@@ -127,6 +127,7 @@ export default function Footer({ quiet = false }: { quiet?: boolean }) {
                 <li key={l.href}>
                   <a href={l.href} {...(l.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                     {l.label}
+                    {l.href.startsWith("http") && <span className="sr-only"> (opens in a new tab)</span>}
                   </a>
                 </li>
               ))}
@@ -165,6 +166,7 @@ export default function Footer({ quiet = false }: { quiet?: boolean }) {
                   <a href={g.links[0].href} target="_blank" rel="noopener noreferrer">
                     {g.name}
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="sr-only">(opens in a new tab)</span>
                   </a>
                 </li>
               ))}

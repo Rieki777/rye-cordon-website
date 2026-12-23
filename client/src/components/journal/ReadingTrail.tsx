@@ -26,7 +26,8 @@ export default function ReadingTrail({ of, minutes }: { of: RefObject<HTMLElemen
       if (line.current) line.current.style.transform = `scaleX(${p.toFixed(4)})`;
       if (compass.current) compass.current.style.transform = `translate3d(${(p * 100).toFixed(2)}%, 0, 0)`;
       setStep(Math.round(p * 20));
-      setOn(p > 0.005);
+      // it belongs to the words: once the last of them has gone up past the bar, so has the trail
+      setOn(p > 0.005 && r.bottom > 90);
     };
     const soon = () => {
       if (!raf) raf = requestAnimationFrame(draw);

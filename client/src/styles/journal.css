@@ -104,6 +104,7 @@
 
 /* how far you've read (components/journal/ReadingTrail.tsx) */
 .rt { position: fixed; inset: 4rem 0 auto; z-index: 49; height: 5px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.jr > .rt { margin-top: 0; }
 .rt.is-on { opacity: 1; }
 .rt-line { position: absolute; inset: 0 0 auto; height: 4px; background: #7a5230; transform: scaleX(0); transform-origin: left; }
 .rt-walk { position: absolute; inset: 0; }

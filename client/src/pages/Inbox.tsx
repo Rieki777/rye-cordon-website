@@ -35,8 +35,8 @@ export default function Inbox() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [locked, setLocked] = useState(false);
   const [failed, setFailed] = useState(false);
-  /** the sign-in link: not asked for yet, on its way, or opened too late */
-  const [link, setLink] = useState<"none" | "sent" | "old">("none");
+  /** the sign-in link: not asked for yet, on its way, opened too late, or the request never left */
+  const [link, setLink] = useState<"none" | "sent" | "old" | "failed">("none");
   const [held, setHeld] = useState<Msg[]>([]);
   const [filter, setFilter] = useState<"all" | "new" | "held">("all");
 
@@ -83,7 +83,9 @@ export default function Inbox() {
   // it goes to Rye's own address, whoever presses this, and the page says the same thing to everyone
   const askForLink = () => {
     setLink("sent");
-    fetch("/api/inbox/link", { method: "POST", credentials: "same-origin" }).catch(() => setLink("none"));
+    fetch("/api/inbox/link", { method: "POST", credentials: "same-origin" })
+      .then((r) => r.ok || setLink("failed"))
+      .catch(() => setLink("failed"));
   };
 
   useEffect(() => {
@@ -122,7 +124,9 @@ export default function Inbox() {
                   ? "If this is your inbox, a sign-in link is on its way to your email. It works once, for fifteen minutes."
                   : link === "old"
                     ? "That link has run out, or it was used before. Send yourself a new one."
-                    : "Send yourself a sign-in link. It unlocks this page on this device for 60 days."}
+                    : link === "failed"
+                      ? "That didn't go through. Check your connection and try again."
+                      : "Send yourself a sign-in link. It unlocks this page on this device for 60 days."}
               </p>
               {link !== "sent" && (
                 <button type="button" onClick={askForLink} className="mpe-btn mpe-btn-gold mt-4">

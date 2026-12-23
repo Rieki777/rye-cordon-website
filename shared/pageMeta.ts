@@ -136,7 +136,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   },
   "/contact": {
     title: "Write to me, or talk | multiplayer.earth",
-    description: "Write to Rye Cordon or leave a voice note: a talk for your stage, a game for your village, coaching, a role, or something new.",
+    description: "Write to Rye or record a voice note: bring him to your stage, design your village's game, start a life reset, join his crew, or bring a wild idea.",
   },
   "/inbox": {
     title: "Voice inbox | multiplayer.earth",
