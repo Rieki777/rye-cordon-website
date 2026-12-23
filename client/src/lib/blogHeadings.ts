@@ -57,7 +57,7 @@ export type Inline =
 
 /* in this order: [words](address), **bold**, *slanted*, _slanted_, a bare address, a new line */
 const INLINE =
-  /\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]*)\)|\*\*(.+?)\*\*|\*(?=[^\s*])([^*\n]*[^\s*])\*|(?<![A-Za-z0-9_])_(?=\S)([\s\S]*?\S)_(?![A-Za-z0-9_])|(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])|[ \t]*\n/g;
+  /\[((?:[^[\]]|\[[^\]]*\])+)\]\(([^)\s]*)\)|\*\*(.+?)\*\*|\*(?=[^\s*])([^*\n]*[^\s*])\*|_(?=\S)([\s\S]*?\S)_(?![A-Za-z0-9_])|(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)])|[ \t]*\n/g;
 
 /** only addresses a reader can follow become links */
 const safe = (href: string) => /^(https?:\/\/|\/(?!\/)|mailto:|#)/.test(href);
@@ -68,10 +68,17 @@ export function inline(text: string): Inline[] {
     if (t) out.push({ kind: "text", text: t });
   };
   let at = 0;
-  for (const m of text.matchAll(INLINE)) {
+  const marks = new RegExp(INLINE);
+  for (let m = marks.exec(text); m; m = marks.exec(text)) {
+    const [, label, href, bold, slant, under, url] = m;
+    // an underscore inside a word opens nothing. Asked here and not in the pattern: an iPhone before iOS 16.4
+    // can't read a pattern that looks behind itself, and then every page with writing on it stays shut
+    if (under !== undefined && /[A-Za-z0-9_]/.test(text.charAt(m.index - 1))) {
+      marks.lastIndex = m.index + 1;
+      continue;
+    }
     say(text.slice(at, m.index));
     at = m.index + m[0].length;
-    const [, label, href, bold, slant, under, url] = m;
     if (label !== undefined) {
       // a link whose address was lost in the import is only its words
       if (href && safe(href)) out.push({ kind: "link", href, children: inline(label) });

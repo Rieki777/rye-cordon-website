@@ -22,7 +22,7 @@ const NAV = [
   { href: "/space", label: "Space of Love", note: "wedding & land designer" },
   { href: "/speaking", label: "Speaking", note: "bring me to your stage" },
   { href: "/journey", label: "Story", note: "how the Game found me" },
-  { href: "/reel", label: "Media", note: "talks, courses, every video" },
+  { href: "/reel", label: "Media", note: "talks, courses, latest videos" },
   { href: "/book", label: "The Book", note: "a day in a village that works" },
 ];
 /** the menu has room for the shelves the bar leaves to the footer */

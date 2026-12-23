@@ -228,7 +228,7 @@ export const SEEDS_ART: ArtPiece[] = [
 
 /**
  * The SEEDS films, under the names the Media page gives them
- * (components/reel/useReel.ts). Seven are from 2020 and 2021, the history is
+ * (components/reel/films.ts). Seven are from 2020 and 2021, the history is
  * from 2025: the line over them says so. `still` is the largest picture
  * YouTube keeps for each: asking for one it lacks is a 404 in every visitor's console.
  */

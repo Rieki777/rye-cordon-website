@@ -43,6 +43,8 @@ const lengthOf = (e: ReelEntry) => (e.minutes ? `${e.minutes} min${isVideo(e) ? 
 
 /** where a piece has no picture of its own: the desk from the first page of the book */
 const DESK = "/images/book/v1-01-prelude.webp";
+/** the book's paintings have torn white paper around them, which stays outside the frame */
+const torn = (src?: string) => (src?.startsWith("/images/book/") ? "is-torn" : undefined);
 /** YouTube answers for a picture it doesn't have with a grey stand-in 120 px wide, which loads all the same */
 const isStandIn = (img: HTMLImageElement) => img.naturalWidth <= 120;
 
@@ -93,9 +95,11 @@ function useMatch(query: string) {
 function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; here: boolean; mayStart: boolean; near: boolean; onPlay: () => void }) {
   /** "quiet" started by itself, without sound; "asked" is someone's own press */
   const [playing, setPlaying] = useState<"" | "quiet" | "asked">("");
-  /** 0 the large still, 1 the small one, 2 neither came: the desk painting */
-  const [tries, setTries] = useState(0);
+  /** how many of its stills never came: the large one, then the small one, then the desk painting takes their place */
+  const [missed, setMissed] = useState(0);
   const wide = useMemo(() => matches("(min-width: 560px)") && !SLOW && !LITE, []);
+  /** one of its own stills is on the screen, so the place the film lives can be reached */
+  const reached = useRef(false);
   const poster = useRef<HTMLButtonElement>(null);
   const player = useRef<HTMLElement | null>(null);
   const keepPlayer = (el: HTMLElement | null) => {
@@ -111,8 +115,8 @@ function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; h
     if (!mayStart) return setPlaying((p) => (p === "quiet" ? "" : p));
     // a piece that is only swiped past never loads its player: you have to stay a moment
     const t = window.setTimeout(() => {
-      // never pull the Play button out from under a keyboard
-      if (document.activeElement !== poster.current) setPlaying((p) => p || "quiet");
+      // never pull the Play button out from under a keyboard, nor swap the picture for a player that can't be reached
+      if (reached.current && document.activeElement !== poster.current) setPlaying((p) => p || "quiet");
     }, 900);
     return () => window.clearTimeout(t);
   }, [mayStart]);
@@ -136,8 +140,39 @@ function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; h
   if (here && playing && item.videoUrl) {
     return <video key={playing} ref={keepPlayer} src={item.videoUrl} poster={item.thumbnail} autoPlay muted={playing === "quiet"} playsInline controls />;
   }
-  const still = [bigStill(item, wide), item.thumbnail][tries] ?? cover(DESK).src;
-  const nextStill = () => setTries((n) => Math.min(2, n + 1));
+  // each picture once: asking for the same address again would leave the screen empty for good
+  const stills = Array.from(new Set([bigStill(item, wide), item.thumbnail])).filter(Boolean);
+  const still = stills[missed] ?? cover(DESK).src;
+  const nextStill = () => setMissed((n) => Math.min(stills.length, n + 1));
+  const picture = (
+    <img
+      src={still}
+      className={torn(still)}
+      alt=""
+      width={1280}
+      height={720}
+      loading={near ? "eager" : "lazy"}
+      decoding="async"
+      fetchPriority={here ? "high" : "auto"}
+      onError={nextStill}
+      onLoad={(e) => {
+        if (isStandIn(e.currentTarget)) nextStill();
+        else reached.current = missed < stills.length;
+      }}
+    />
+  );
+  // A film that can't play here (the Studio can send one that lives on Instagram) opens where it
+  // lives. The button under it says where: that is the link a keyboard and a screen reader meet.
+  if (!item.youtubeId && !item.videoUrl) {
+    return (
+      <a href={item.url} target="_blank" rel="noopener noreferrer" className="reel-poster" tabIndex={-1} aria-hidden="true">
+        {picture}
+        <span className="reel-play is-away">
+          <ArrowUpRight aria-hidden="true" />
+        </span>
+      </a>
+    );
+  }
   return (
     <button
       ref={poster}
@@ -149,19 +184,7 @@ function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; h
       }}
       aria-label={`Play ${item.title}`}
     >
-      <img
-        src={still}
-        alt=""
-        width={1280}
-        height={720}
-        loading={near ? "eager" : "lazy"}
-        decoding="async"
-        fetchPriority={here ? "high" : "auto"}
-        onError={nextStill}
-        onLoad={(e) => {
-          if (isStandIn(e.currentTarget)) nextStill();
-        }}
-      />
+      {picture}
       <span className="reel-play">
         <Play fill="currentColor" aria-hidden="true" />
       </span>
@@ -172,9 +195,11 @@ function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; h
 /** the little picture in the list of what comes next */
 function Thumb({ src }: { src?: string }) {
   const [gone, setGone] = useState(false);
+  const pic = (!gone && src) || DESK;
   return (
     <img
-      src={smallThumb((!gone && src) || DESK)}
+      src={smallThumb(pic)}
+      className={torn(pic)}
       alt=""
       width={320}
       height={180}
@@ -190,29 +215,32 @@ function Thumb({ src }: { src?: string }) {
 
 /* ---------- a writing's first lines ---------- */
 
-type Openings = Record<string, string[]>;
-let openings: Openings | null = null;
-let opening: Promise<Openings> | null = null;
+/** `lead` is false when the text says the lead itself, in its first lines: nobody should read it twice */
+type Opening = { lead: boolean; lines: Array<{ text: string; as?: "head" | "item" }> };
+const UNREAD: Opening = { lead: true, lines: [] };
+let openings: Record<string, Opening> | null = null;
+let opening: Promise<Record<string, Opening>> | null = null;
 
 /** The writings' whole text is large, so it comes only when a writing is close by (Read it needs the same file next). */
 function loadOpenings() {
   opening ??= Promise.all([import("@/data/blogPosts"), import("@/lib/blogHeadings")])
-    .then(([{ blogPosts }, { blockHeading, inline, plain, postBlocks }]) => {
-      const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    .then(([{ blogPosts }, { inline, opensAlike, plain, readPiece, typeset }]) => {
       openings = Object.fromEntries(
         blogPosts.map((post) => {
-          const lines: string[] = [];
+          const lines: Opening["lines"] = [];
           let length = 0;
-          for (const block of postBlocks(post.content)) {
-            // headings, films, tables, notes in slant and a first line that is the title again: not where a piece starts
-            if (blockHeading(block) || /^(\[youtube|\||---|_|\.\.\.$)/.test(block)) continue;
-            const words = plain(inline(block.replace(/^(> |- |\d+\. )/gm, ""))).trim();
-            if (!words || bare(post.title).startsWith(bare(words))) continue;
-            lines.push(words);
-            length += words.length;
-            if (length > 900) break;
+          for (const p of readPiece(post.content, post.title, !!post.note)) {
+            // a line about our copy, one all in slant, a film, a table or a pause: not where a piece starts
+            const said = p.kind === "heading" || (p.kind === "para" && p.opens !== "note" && !/^_[\s\S]*_$/.test(p.text)) ? [p.text] : p.kind === "quote" ? p.paras : p.kind === "list" ? p.items : [];
+            for (const x of said) {
+              const text = typeset(plain(inline(x)).trim());
+              if (text) lines.push({ text, as: p.kind === "heading" ? "head" : p.kind === "list" ? "item" : undefined });
+              length += text.length;
+            }
+            // as much as the tallest card can hold
+            if (length > 1100) break;
           }
-          return [post.slug, lines];
+          return [post.slug, { lead: !opensAlike(post.excerpt, post.content), lines }];
         }),
       );
       return openings;
@@ -224,22 +252,23 @@ function loadOpenings() {
   return opening;
 }
 
-function useOpening(item: ReelEntry, near: boolean): string[] {
+function useOpening(item: ReelEntry, near: boolean): Opening {
   const slug = item.kind === "writing" ? item.id.slice(2) : "";
-  const [lines, setLines] = useState<string[]>(openings?.[slug] ?? []);
-  const wanted = near && !!slug && !lines.length && !LITE && !SLOW;
+  const [read, setRead] = useState<Opening>(openings?.[slug] ?? UNREAD);
+  // laid out down the page, a card that grows would push the one you came for out of the window: there the lead says enough
+  const wanted = near && !!slug && !read.lines.length && !LITE && !SLOW && !matches(LAID_OUT);
   useEffect(() => {
     if (!wanted) return;
     let alive = true;
     loadOpenings().then(
-      (all) => alive && setLines(all[slug] ?? []),
+      (all) => alive && setRead(all[slug] ?? UNREAD),
       () => {},
     );
     return () => {
       alive = false;
     };
   }, [wanted, slug]);
-  return lines;
+  return read;
 }
 
 /* ---------- one piece ---------- */
@@ -326,12 +355,14 @@ function FilmCard({ item, n, of, here, near, mayStart, onPlay, onShare, onLeave 
 }
 
 function WritingCard({ item, n, of, near, onShare, onLeave }: CardProps) {
-  const lines = useOpening(item, near);
-  const pic = item.thumbnail?.startsWith("/") ? cover(item.thumbnail) : item.thumbnail ? { src: item.thumbnail, width: 960, height: 536 } : null;
-  const art = <Plate {...(pic ?? cover(DESK))} sizes="(min-width: 1024px) 420px, (min-width: 700px) 640px, 92vw" alt="" eager={near} />;
+  const { lead, lines } = useOpening(item, near);
+  const [gone, setGone] = useState(false);
+  const pic = (!gone && item.thumbnail) || DESK;
+  const art = <Plate {...(pic.startsWith("/") ? cover(pic) : { src: pic, width: 960, height: 536 })} className={torn(pic)} sizes="(min-width: 1024px) 420px, (min-width: 700px) 640px, 92vw" alt="" eager={near} />;
   return (
     <div className={`reel-card is-page${item.kind === "writing" ? "" : " is-brief"}`}>
-      <div className="reel-page">
+      {/* a picture that never comes gives its place to the desk */}
+      <div className="reel-page" onErrorCapture={() => setGone(true)}>
         {/* the picture opens the piece too; Read it is the link a keyboard and a screen reader meet */}
         {item.url.startsWith("/") ? (
           <Link href={item.url} className="reel-cover" tabIndex={-1} aria-hidden="true" onClick={onLeave}>
@@ -347,11 +378,13 @@ function WritingCard({ item, n, of, near, onShare, onLeave }: CardProps) {
         {item.lane && <p className="reel-first">{item.lane}</p>}
       </div>
       <div className="reel-page reel-page-b">
-        {item.caption && <p className="reel-lead">{item.caption}</p>}
+        {item.caption && lead && <p className="reel-lead">{item.caption}</p>}
         {item.kind === "writing" && (
           <div className={`reel-opening${lines.length ? " is-in" : ""}`}>
             {lines.map((l, i) => (
-              <p key={i}>{l}</p>
+              <p key={i} className={l.as && `reel-opening-${l.as}`}>
+                {l.text}
+              </p>
             ))}
           </div>
         )}
@@ -390,6 +423,14 @@ export default function Reel() {
   const all = useMemo(() => [PINNED, ...items.filter((i) => !isPiece(i, PINNED.id))], [items]);
   const list = useMemo(() => (filter === "all" ? all : all.filter((i) => isVideo(i) === (filter === "video"))), [all, filter]);
   const videos = all.filter(isVideo).length;
+  // New pieces can slip in above the one on screen. It takes its new number in the same breath, so a film that is playing plays on.
+  const [drawn, setDrawn] = useState(list);
+  if (drawn !== list) {
+    setDrawn(list);
+    const was = drawn[active] as ReelEntry | undefined;
+    const i = was ? list.findIndex((x) => isPiece(x, was.id)) : list.length;
+    if (i >= 0 && i !== active) setActive(i);
+  }
   const now = list[active] as ReelEntry | undefined;
 
   const say = useCallback((text: string, { link, stay = 4000 }: { link?: string; stay?: number } = {}) => {
@@ -464,12 +505,16 @@ export default function Reel() {
   // The list changed. A linked piece is found and shown; otherwise the piece on
   // screen stays exactly where it is while new ones slip in above it.
   const picked = useRef(false);
+  const lastList = useRef(list);
   useLayoutEffect(() => {
+    const before = lastList.current;
+    lastList.current = list;
     if (wanted.current) {
       const id = wanted.current;
       const i = id === END ? list.length : list.findIndex((x) => isPiece(x, id));
       if (i >= 0) {
         wanted.current = "";
+        setNote(null);
         show(i, "cut");
         return;
       }
@@ -487,15 +532,26 @@ export default function Reel() {
       show(0, "cut");
       return;
     }
-    const was = at.current;
+    // halfway through a glide, the piece you asked for is the one to keep, not the one you were leaving
+    const goal = target.current;
+    const was = performance.now() < gliding.current ? { id: (before[goal] as ReelEntry | undefined)?.id ?? END, i: goal } : at.current;
     const i = was.id === END ? list.length : list.findIndex((x) => isPiece(x, was.id));
     if (i < 0 || i === was.i) return;
     if (!matches(LAID_OUT)) return show(i, "cut"); // to its own place, not by a distance: some browsers have already followed it there
-    const by = (slide(i)?.offsetTop ?? 0) - (slide(was.i)?.offsetTop ?? 0);
-    window.scrollBy({ top: by, behavior: "instant" as ScrollBehavior });
+    // laid out down the page, a browser holds your place by itself; Safari has to be told how far
+    if (!CSS.supports("overflow-anchor", "auto")) window.scrollBy({ top: (slide(i)?.offsetTop ?? 0) - (slide(was.i)?.offsetTop ?? 0), behavior: "instant" as ScrollBehavior });
     target.current = i;
     setActive(i);
   }, [list, all, filter, loading, say, show]);
+
+  // a linked piece this page doesn't know yet can take a moment to come: say so when it does
+  useEffect(() => {
+    if (!loading) return;
+    const t = window.setTimeout(() => {
+      if (wanted.current) say("One moment, I'm finding that piece.", { stay: 8000 });
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [loading, say]);
 
   useEffect(() => {
     const e = list[active] as ReelEntry | undefined;
@@ -706,7 +762,7 @@ export default function Reel() {
           </button>
         </header>
 
-        <div ref={feed} className="reel-feed" role="feed" aria-busy={loading} aria-label="Media, newest first after the stage talk">
+        <div ref={feed} className="reel-feed" role="feed" aria-label="Media, newest first after the stage talk">
           {list.map((it, i) => {
             const card: CardProps = {
               item: it,

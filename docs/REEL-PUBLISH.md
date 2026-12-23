@@ -1,8 +1,8 @@
 # Publishing to the multiplayer.earth reel
 
-The site's "📽️ & 📜" page (`/reel`) and the home page strip show, newest first:
+The site's Media page (`/reel`) and the home page's shelf show, newest first:
 
-- every video on the YouTube channels listed in `REEL_YOUTUBE_CHANNELS`. These come from public RSS, so no key is needed. The default is the SEEDS channel, which also carries the ReGen Civics sessions;
+- the newest films on the YouTube channels listed in `REEL_YOUTUBE_CHANNELS`. These come from public RSS, so no key is needed. A feed names only the 15 newest, so the site keeps each channel's list in its bucket (`reel/youtube/<channel>.json`) and older films stay. To take an old film off, take it out of that file. The default is the SEEDS channel, which also carries the ReGen Civics sessions;
 - everything the Studio publishes through the door below;
 - the site's own writings, including the imported LinkedIn posts.
 
@@ -42,7 +42,7 @@ The body is one item, or an array of items:
 - **Accepted:** all other fields are optional. Strings are trimmed and capped, and anything that isn't https is dropped.
 - **Re-posting:** sending the same `id` again replaces that item. The newest 500 Studio items are kept.
 
-The reply looks like `{ "ok": true, "stored": ["studio:..."], "total": n }`.
+The reply looks like `{ "ok": true, "stored": ["studio:..."], "total": n }`. A 503 means it wasn't saved: send it again in a minute.
 
 **Removing an item:**
 

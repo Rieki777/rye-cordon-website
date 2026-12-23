@@ -1,6 +1,6 @@
 /*
  * Rye's known top performers, for "Most watched" at base camp, under the names
- * the Media page gives them (components/reel/useReel.ts).
+ * the Media page gives them (components/reel/films.ts).
  * Views are a snapshot (refreshed live when YOUTUBE_API_KEY is set on the
  * server). Newer videos from the reel compete by their live view counts.
  * LinkedIn posts can join with { platform: "LinkedIn", impressions } once

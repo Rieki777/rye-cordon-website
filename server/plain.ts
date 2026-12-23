@@ -15,6 +15,7 @@ import { GAMES, ROLES, VOYAGE } from "../client/src/data/roles";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
 import { games } from "../client/src/components/games/gamesData";
 import { characters } from "../client/src/components/quest/questData";
+import { films, PINNED } from "../client/src/components/reel/films";
 import { FORMATS, SHORT_BIO, STAGE_TALK, TALKS } from "../client/src/components/speaking/speakerData";
 import { CHAPTERS, SEEDS_FILMS, STORY, STORY_END, type Paragraph } from "../client/src/data/story";
 import { inline, readPiece, type Inline, type Piece } from "../client/src/lib/blogHeadings";
@@ -194,7 +195,9 @@ const PAGES: Record<string, () => string> = {
   "/reel": () =>
     h(1, "Media") +
     p("My latest videos, alongside everything I've written.") +
-    `<p>${a("https://www.youtube.com/watch?v=XkWgO7bLJxA", "Co-Creating a Global Renaissance, my talk at The Conscious Society in Ubud, Bali")}</p>` +
+    h(2, "Videos") +
+    ul([PINNED, ...films].map((f) => `${a(f.url, f.title)}, ${f.minutes} minutes, <time datetime="${esc(f.publishedAt.slice(0, 10))}">${day(f.publishedAt)}</time>.${f.caption ? ` ${esc(f.caption)}` : ""}`)) +
+    h(2, "Writings") +
     ul(blogPosts.map((b) => a(`/blog/${b.slug}`, b.title))),
   "/resources": () =>
     h(1, TOOLKIT.title.join(" ")) +
