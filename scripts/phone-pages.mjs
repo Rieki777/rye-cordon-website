@@ -9,6 +9,7 @@
  *   - /work-with-me: no text under 12 px, and each price tag's number on one line
  *   - every blog post: heading levels that never skip (an h1 straight to an h3)
  *   - /journey: none of the site's own requests fail, it never asks for the full-size picture a video lacks, no console errors
+ *   - /contact read in another language: the browser's translation moves the page's words, and every step still works
  *   - /speaking and /work-with-me, scrolled through so every section has risen in: axe's colour contrast
  *
  *   node scripts/phone-pages.mjs http://localhost:3000 [shotsDir]
@@ -328,7 +329,44 @@ for (const route of TAP_ROUTES) {
   await ctx.close();
 }
 
-// ---------- 7. colour contrast once every section has risen in ----------
+// ---------- 7. a translated page keeps working ----------
+{
+  const { ctx, page, log } = await open("/contact?path=stage");
+  // what Google Translate does to a page: every run of text moves into <font> elements of its own, and so does each new one
+  await page.evaluate(() => {
+    const wrap = (root) => {
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const texts = [];
+      while (walk.nextNode()) texts.push(walk.currentNode);
+      for (const t of texts) {
+        if (!t.nodeValue.trim() || t.parentElement.closest("font, script, style, textarea")) continue;
+        const outer = document.createElement("font");
+        const inner = document.createElement("font");
+        inner.textContent = t.nodeValue;
+        outer.append(inner);
+        t.replaceWith(outer);
+      }
+    };
+    const root = document.getElementById("root");
+    wrap(root);
+    new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => n.isConnected && n.nodeType === 1 && wrap(n)))).observe(root, { childList: true, subtree: true });
+  });
+  const main = page.locator("main");
+  // name and email, then on to the questions: the step's words and icons change in place there
+  const text = main.locator("input:visible:not([type=email]):not([type=url]):not([type=checkbox])");
+  await text.first().fill("Lucía");
+  await main.locator("input[type=email]:visible").first().fill("reader@example.com");
+  const before = await main.innerText();
+  await main.locator("button[type=submit]:visible").first().click();
+  await page.waitForTimeout(1200);
+  const after = await page.locator("body").innerText();
+  if (/didn't load/i.test(after)) fail("/contact in another language: the button after name and email ends on the error page");
+  else if ((await main.innerText()) === before) fail("/contact in another language: the button after name and email does nothing");
+  for (const e of log.errors) fail(`/contact in another language, console error: ${e}`);
+  await ctx.close();
+}
+
+// ---------- 8. colour contrast once every section has risen in ----------
 for (const route of ["/speaking", "/work-with-me"]) {
   for (const width of [360, 390, 1280]) {
     const { ctx, page } = await open(route, width === 1280 ? { ...{}, viewport: { width, height: 900 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 } : { viewport: { width, height: 700 } });
@@ -347,4 +385,4 @@ if (failures.length) {
   console.error(`\nPhone pages: ${failures.length} problems\n` + failures.join("\n"));
   process.exit(1);
 }
-console.log(`\nPhone pages: the hint chip, the site bar and menu, tap targets on ${TAP_ROUTES.length} pages, /work-with-me's type, every blog post's headings, /journey's requests and two pages' contrast, all as they should be.`);
+console.log(`\nPhone pages: the hint chip, the site bar and menu, tap targets on ${TAP_ROUTES.length} pages, /work-with-me's type, every blog post's headings, /journey's requests, a translated /contact and two pages' contrast, all as they should be.`);

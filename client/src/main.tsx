@@ -6,6 +6,10 @@ import superjson from "superjson";
 import App from "./App";
 import "./index.css";
 import "./lib/lite";
+import { guardAgainstTranslation } from "./lib/translateGuard";
+
+// before the first render: a page read in another language must keep working
+guardAgainstTranslation();
 
 const queryClient = new QueryClient();
 
