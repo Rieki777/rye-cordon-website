@@ -2805,7 +2805,15 @@ async function keyboardWay({ ctx, page, sid, tag }) {
         // as the sheet appears, so the page is watched from before it)
         await page.evaluate(() => {
           const w = window;
-          w.__lift = { ys: [Math.round(scrollY)], done: false };
+          w.__lift = { ys: [Math.round(scrollY)], done: false, atSheet: null };
+          // where the page stands the moment the sheet appears: an instant lift has already arrived there, a glide has not
+          // begun (a busy machine draws few frames, so the frames alone cannot tell a glide from a jump)
+          const mo = new MutationObserver(() => {
+            if (!document.querySelector('section[role="region"].fixed')) return;
+            mo.disconnect();
+            w.__lift.atSheet = Math.round(scrollY);
+          });
+          mo.observe(document.body, { childList: true, subtree: true });
           const t0 = performance.now();
           const f = () => {
             const y = Math.round(scrollY);
@@ -2820,10 +2828,10 @@ async function keyboardWay({ ctx, page, sid, tag }) {
         await sheet.waitFor({ timeout: WAIT });
         if (await sheet.getByRole("button", { name: "Show the map again", exact: true }).count()) throw new NoCase("the sheet opened at full height, which is not lifted");
         await until(() => page.evaluate(() => window.__lift.done), WAIT, "2 s from the tap to pass");
-        const ys = await page.evaluate(() => window.__lift.ys);
+        const { ys, atSheet } = await page.evaluate(() => window.__lift);
         const moved = Math.abs(ys.at(-1) - ys[0]);
         if (moved < 60) throw new NoCase(`the tabs were already above the sheet (the page moved ${moved} px: ${ys.join(" ")})`);
-        must(ys.length >= 4, `the opening lift moved the page ${moved} px in ${ys.length - 1} step(s): ${ys.join(" ")}`);
+        must(atSheet !== null && Math.abs(ys.at(-1) - atSheet) >= moved / 2, `the opening lift had already moved the page when the sheet appeared (at ${atSheet}, of ${ys[0]} to ${ys.at(-1)}): a jump, not a glide; frame by frame ${ys.join(" ")}`);
         // once: never past its place and back
         const dir = Math.sign(ys.at(-1) - ys[0]);
         must(ys.every((y, i) => i === 0 || Math.sign(y - ys[i - 1]) === dir), `the opening lift went back and forth: ${ys.join(" ")}`);
