@@ -26,7 +26,7 @@ export interface ChapterName {
   name: string;
   /** "6:00 am", or null when the title has no clock */
   clock: string | null;
-  /** 0 to 23, or null */
+  /** the time in hours, 19.43 for 7:26 pm, or null */
   hour: number | null;
 }
 
@@ -38,7 +38,7 @@ export function chapterOf(title: string): ChapterName {
   const hour = army ? Number(army[1]) : civil ? (Number(civil[1]) % 12) + (civil[3] === "P" ? 12 : 0) : 0;
   const min = army ? army[2] : civil ? civil[2] : "00";
   const name = army ? army[3] : civil ? civil[4] : title;
-  return { name, hour, clock: `${hour % 12 || 12}:${min} ${hour < 12 ? "am" : "pm"}` };
+  return { name, hour: hour + Number(min) / 60, clock: `${hour % 12 || 12}:${min} ${hour < 12 ? "am" : "pm"}` };
 }
 
 export const wordsIn = (paragraphs: string[]) => paragraphs.reduce((n, p) => n + p.split(/\s+/).length, 0);

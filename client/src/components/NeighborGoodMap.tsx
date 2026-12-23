@@ -172,7 +172,7 @@ export default function NeighborGoodMap() {
               <p>{spot.note}</p>
               {chapter && (
                 <Link href={chapter.href} className="mpe-link mpe-link-solo">
-                  Read "{chapter.name}"
+                  Read “{chapter.name}”
                 </Link>
               )}
             </div>

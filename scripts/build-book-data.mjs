@@ -287,7 +287,7 @@ const editions = [
     cover: `${IMG}/cover-long-table.webp`,
     status: "withheld",
     withheldNote:
-      "Submitted to the Protopian Fiction Prize. If it does not win, it will be published here. If it does, the anthology holds first rights.",
+      "This one isn't on the shelf yet, and it'll be free to read right here when it is.",
     spreads: [],
     wordCount: 0,
   },

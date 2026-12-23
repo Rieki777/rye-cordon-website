@@ -1,12 +1,14 @@
 /*
  * The reader. One chapter at a time on one sheet of paper, over the painted
  * world, which takes the light of the chapter's hour: turning pages walks you
- * from dawn to a night with stars. The chapter lives in the address (?p=3) and
- * in a bookmark on this device. Buttons, arrow keys and a swipe turn the page.
+ * from dawn to a night with stars. A phone shows little of that land, so the
+ * sky of the hour also stands in a small round window beside the chapter's time.
+ * The chapter lives in the address (?p=3) and in a bookmark on this device.
+ * Buttons, arrow keys and a swipe turn the page.
  * Rye's words are untouched. No em-dashes.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, ArrowRight, Leaf, List, X } from "lucide-react";
 import { JournalPage } from "@/components/journal/Journal";
@@ -14,6 +16,7 @@ import ReadingTrail from "@/components/journal/ReadingTrail";
 import { onPaint, paint } from "@/components/living/paint";
 import { getEdition, readingMinutes, type BookEdition, type BookSpread } from "@/data/books";
 import { daypartForHour, DAYPARTS, type Daypart } from "@/hooks/useDaypart";
+import { typeset } from "@/lib/blogHeadings";
 import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, wordsIn, writePlace, type BookPlace } from "@/lib/bookImage";
 import { focusNew } from "@/lib/focusNew";
 import { metaFor } from "@shared/pageMeta";
@@ -60,7 +63,7 @@ const EXTRA: Record<string, Painting> = {
   "kids-2": { src: at("v1-01-prelude"), alt: ALT["v1-01-prelude"] },
   "kids-4": { src: at("v1-03-garden-greenhouse"), alt: "A father holding up a big purple raspberry while his son laughs", detail: { x: 84, y: 66, zoom: 1.75 } },
   "kids-6": { src: at("ch2-garden-trellis"), alt: "A crow riding on a man's shoulder in the food forest", detail: { x: 84, y: 34, zoom: 2 } },
-  "kids-7": { src: at("ch2-garden-trellis"), alt: "Three squirrels under an oak with their pile of acorns", detail: { x: 4, y: 84, zoom: 2.1 } },
+  "kids-7": { src: at("ch2-garden-trellis"), alt: "Three squirrels under an oak with their pile of acorns", detail: { x: 7, y: 84, zoom: 2.1 } },
   "kids-8": { src: at("v1-04-food-forest"), alt: "A fox peeking out from behind a tree, with a deer beside her", detail: { x: 88, y: 76, zoom: 2.3 } },
   "kids-13": { src: at("v1-09-journey-center"), alt: "Otters playing in the grass while a child rides by on an alpaca", detail: { x: 86, y: 80, zoom: 1.95 } },
   "kids-21": { src: at("ch8-walking-home"), alt: "A family walking home through the trees under a shooting star, the little one asleep on his father's shoulder" },
@@ -97,9 +100,9 @@ function linesOf(text: string) {
   return lines;
 }
 
-/** a paragraph of the book: [text](url) becomes a link, and lists get their lines */
+/** a paragraph of the book: its typed quotes are set as a printer sets them, [text](url) becomes a link, and lists get their lines */
 function BookText({ text }: { text: string }) {
-  const lines = linesOf(text);
+  const lines = linesOf(typeset(text));
   return (
     <>
       {lines.map((full, li) => {
@@ -144,11 +147,21 @@ const HEADINGS = new Set(["Free Audiobook", "What about Taxes?"]);
 
 /* ---------- the light of the hour ---------- */
 
-/** Every chapter's part of the day. One without a clock keeps the hour of the last one that had it. */
-function daypartsOf(edition: BookEdition): Daypart[] {
-  const hours = edition.spreads.map((s) => chapterOf(s.title).hour);
-  let hour = hours.find((h) => h !== null) ?? 6;
-  return hours.map((h) => daypartForHour((hour = h ?? hour)));
+/** Every chapter's time of day, in hours. One without a clock falls between the two around it. */
+function hoursOf(edition: BookEdition): number[] {
+  const clocks = edition.spreads.map((s) => chapterOf(s.title).hour);
+  return clocks.map((own, i) => {
+    if (own !== null) return own;
+    let a = i;
+    let b = i;
+    while (a >= 0 && clocks[a] === null) a--;
+    while (b < clocks.length && clocks[b] === null) b++;
+    const before = a < 0 ? null : clocks[a];
+    const after = b === clocks.length ? null : clocks[b];
+    // the pages before the first clock wake with it, the ones after the last go to bed with it
+    if (before === null || after === null) return before ?? after ?? 6;
+    return before + ((after - before) * (i - a)) / (b - a);
+  });
 }
 
 /**
@@ -188,6 +201,31 @@ function useHourLight(part: Daypart) {
   useEffect(() => {
     if (box.current) box.current.dataset.part = part;
   }, [part]);
+}
+
+/**
+ * Where the sun stands in the window, counted from its middle. In the book it
+ * clears the mountains at 7:17 and its last sliver goes at 7:26, and so it does
+ * here. The fire is lit under a full moon, which climbs from eight.
+ */
+function lightAt(hour: number) {
+  const moon = hour >= 19.8;
+  const way = Math.PI * (moon ? 0.2 + (hour - 20) * 0.16 : Math.min(1, Math.max(0, (hour - 7.16) / 12.35)));
+  return { moon, x: -Math.cos(way) * 10, y: 12.5 - Math.max(0, Math.sin(way)) ** 0.4 * 20 };
+}
+
+/** The sky at this hour, through a round window. Turning a page moves its sun on from the hour you came from. */
+function Sky({ hour, was, part }: { hour: number; was: number | null; part: Daypart }) {
+  const now = lightAt(hour);
+  const then = was === null ? null : lightAt(was);
+  // from day into night (or back) the new light comes up from behind the hills
+  const from = then && (then.moon === now.moon ? then : { x: now.x, y: 12.5 });
+  const spot = { "--x": now.x.toFixed(1), "--y": now.y.toFixed(1), ...(from && { "--x0": from.x.toFixed(1), "--y0": from.y.toFixed(1) }) };
+  return (
+    <span className={`bk-sky is-${part}${from ? " is-moving" : ""}`} aria-hidden="true">
+      <i style={spot as CSSProperties} />
+    </span>
+  );
 }
 
 /* ---------- the page in the address ---------- */
@@ -302,20 +340,21 @@ function Reader({ edition }: { edition: BookEdition }) {
   /** the illustrated edition is a picture book: on a wide screen it opens as a spread */
   const picture = slug === "neighborgood-illustrated";
   const ids = useMemo(() => spreads.map((s) => s.id), [spreads]);
-  const parts = useMemo(() => daypartsOf(edition), [edition]);
+  const hours = useMemo(() => hoursOf(edition), [edition]);
+  const parts = useMemo(() => hours.map(daypartForHour), [hours]);
   const chapters = useMemo(() => spreads.map((s) => ({ ...chapterOf(s.title), id: s.id, words: wordsIn(s.paragraphs) })), [spreads]);
 
-  // which page, which way it was turned (0: just opened, nothing slides), and whether the bookmark waits.
+  // which page, the one it was turned from (none: just opened, nothing slides), and whether the bookmark waits.
   // It waits on a visit from the village, and on the last page unless you read your way there.
-  const [turn, setTurn] = useState(() => {
+  const [turn, setTurn] = useState<{ page: number; from: number | null; wait: boolean }>(() => {
     const first = pageInAddress(total);
-    return { page: first, way: 0, wait: justLooking() || first === total - 1 };
+    return { page: first, from: null, wait: justLooking() || first === total - 1 };
   });
   const [place, setPlace] = useState<BookPlace>(() => readPlace(slug, ids));
   const [peek, setPeek] = useState(false);
   const words = useRef<HTMLDivElement>(null);
   const contents = useRef<HTMLDialogElement>(null);
-  const { page, wait } = turn;
+  const { page, from, wait } = turn;
   const spread = spreads[page];
   const chapter = chapters[page];
   const painting = paintingFor(spread);
@@ -326,7 +365,7 @@ function Reader({ edition }: { edition: BookEdition }) {
 
   const show = (next: number) => {
     focusNew("[data-spread-title]");
-    setTurn((t) => ({ page: next, way: Math.sign(next - t.page), wait: next === total - 1 && t.page !== next - 1 }));
+    setTurn((t) => ({ page: next, from: t.page, wait: next === total - 1 && t.page !== next - 1 }));
   };
   const go = (next: number) => {
     if (next < 0 || next >= total || next === page) return;
@@ -403,18 +442,16 @@ function Reader({ edition }: { edition: BookEdition }) {
     };
   }, []);
 
-  // the pages on either side have their pictures ready before you turn
+  // the next page has its picture ready before you turn; the one before is usually still at hand
   useEffect(() => {
+    const p = page + 1 < spreads.length ? paintingFor(spreads[page + 1]) : null;
+    if (!p) return;
     const t = window.setTimeout(() => {
-      for (const near of [spreads[page + 1], spreads[page - 1]]) {
-        const p = near && paintingFor(near);
-        if (!p) continue;
-        const img = new Image();
-        img.fetchPriority = "low";
-        img.sizes = SIZES;
-        img.srcset = bookSrcSet(p.src) ?? "";
-        img.src = p.src;
-      }
+      const img = new Image();
+      img.fetchPriority = "low";
+      img.sizes = SIZES;
+      img.srcset = bookSrcSet(p.src) ?? "";
+      img.src = p.src;
     }, 600);
     return () => window.clearTimeout(t);
   }, [page, spreads]);
@@ -425,19 +462,21 @@ function Reader({ edition }: { edition: BookEdition }) {
     document.title = page ? `${chapter.name} | ${edition.title}` : title;
   }, [slug, page, chapter.name, edition.title]);
 
-  // a swipe turns the page when it is clearly sideways; a finger at the screen's edge is the phone's own Back
+  // a swipe turns the page when it is clearly sideways; a finger at the screen's edge is the phone's own Back,
+  // and on a page someone has zoomed into, a finger only moves the page around
   const finger = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = (e: TouchEvent) => {
     const t = e.touches[0];
     const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
-    finger.current = e.touches.length === 1 && !edge ? { x: t.clientX, y: t.clientY } : null;
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1.05;
+    finger.current = e.touches.length === 1 && !edge && !zoomed ? { x: t.clientX, y: t.clientY } : null;
   };
   const onTouchEnd = (e: TouchEvent) => {
-    const from = finger.current;
+    const down = finger.current;
     finger.current = null;
-    if (!from || e.touches.length || window.getSelection()?.toString()) return;
-    const dx = e.changedTouches[0].clientX - from.x;
-    const dy = e.changedTouches[0].clientY - from.y;
+    if (!down || e.touches.length || window.getSelection()?.toString()) return;
+    const dx = e.changedTouches[0].clientX - down.x;
+    const dy = e.changedTouches[0].clientY - down.y;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 2) go(page + (dx < 0 ? 1 : -1));
   };
 
@@ -447,13 +486,14 @@ function Reader({ edition }: { edition: BookEdition }) {
   };
 
   const minutes = chapter.words > 150 ? minutesFor(chapter.words) : null;
-  const when = [chapter.clock, minutes && `${minutes} min`, `${page + 1} of ${total}`].filter(Boolean).join(" · ");
+  // the cover says which edition this is, every other page where you are in it
+  const when = page ? [chapter.clock, minutes && `${minutes} min`, `${page + 1} of ${total}`].filter(Boolean).join(" · ") : `${edition.subtitle} · ${readingMinutes(edition)} min`;
 
   return (
     <JournalPage className={`bk-read${picture ? " is-picture" : ""}`}>
       <article
         key={spread.id}
-        className={`ex-card bk-sheet${turn.way > 0 ? " bk-on" : turn.way < 0 ? " bk-off" : ""}`}
+        className={`ex-card bk-sheet${from === null ? "" : page > from ? " bk-on" : " bk-off"}`}
         aria-labelledby="bk-title"
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
@@ -515,7 +555,10 @@ function Reader({ edition }: { edition: BookEdition }) {
             </figure>
           )}
           <div className="bk-words">
-            <p className="jr-eyebrow bk-when">{when}</p>
+            <p className="jr-eyebrow bk-when">
+              <Sky hour={hours[page]} was={from === null ? null : hours[from]} part={parts[page]} />
+              <span>{when}</span>
+            </p>
             <h1 id="bk-title" data-spread-title="" tabIndex={-1} className="mpe-display bk-title">
               {chapter.name}
             </h1>
@@ -564,7 +607,7 @@ function Reader({ edition }: { edition: BookEdition }) {
 
       {last && <Goodnight slug={slug} />}
 
-      {chapter.words > 300 && <ReadingTrail key={`trail-${spread.id}`} of={words} minutes={minutes ?? undefined} />}
+      {chapter.words > 300 && <ReadingTrail key={`trail-${spread.id}`} of={words} minutes={minutes ?? undefined} done={last ? "the end" : "end of the chapter"} />}
 
       <div className={`bk-bar${peek ? " is-in" : ""}`}>
         <Link href="/book">
@@ -627,15 +670,17 @@ export default function BookReader() {
   if (edition?.status === "published") return <Reader key={edition.slug} edition={edition} />;
   const way = { href: "/book", label: "Back to the book" };
   if (edition) {
+    // "The Long Table" and "at Ember Glen"
+    const [name, place] = edition.title.split(/ (?=at )/);
     return (
       <NotFound
-        eyebrow={`${edition.volume} · ${edition.title}`}
+        eyebrow={`${edition.volume} · Held back for now`}
         title={
           <>
-            Not on the shelf <span className="mpe-gold-text">yet.</span>
+            {name} {place && <span className="mpe-gold-text">{place}</span>}
           </>
         }
-        line={edition.withheldNote ?? "This edition is not available to read here right now."}
+        line={edition.withheldNote ?? "This one isn't on the shelf yet."}
         way={way}
       />
     );

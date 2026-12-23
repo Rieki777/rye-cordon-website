@@ -11,7 +11,7 @@ await p.waitForTimeout(1000);
 await p.evaluate(() => { const el=[...document.querySelectorAll("h2")].find(h=>h.textContent.includes("Long Table")); if(el) el.scrollIntoView({block:"center",behavior:"instant"}); });
 await p.waitForTimeout(600);
 await p.screenshot({ path: "scratch-shots/shelf-withheld.png" });
-console.log("withheld note:", await p.$eval("body", el => el.textContent.includes("Protopian Fiction Prize")));
+console.log("withheld note:", await p.$eval("body", el => el.textContent.includes("isn't on the shelf yet")));
 console.log("vol2 link clickable?", await p.$$eval("a[href='/book/long-table']", a => a.length));
 
 // kids reader

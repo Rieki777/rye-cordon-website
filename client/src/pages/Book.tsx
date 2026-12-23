@@ -197,8 +197,8 @@ export default function Book() {
             <p className="bk-held-note">{e.withheldNote}</p>
           </div>
           <p className="jr-hand bk-more">
-            More days are being written. Want to write one?{" "}
-            <Link href="/contact" className="mpe-link">
+            <span>More days are being written. Want to write one?</span>
+            <Link href="/contact" className="mpe-link mpe-link-solo">
               Write to me
             </Link>
           </p>

@@ -37,7 +37,7 @@
 @media (min-width: 640px) { .bk-stage { --w: 220px; --d: 44px; } }
 @media (min-width: 960px) {
   .bk-stage { --w: min(310px, 25vw); --d: 62px; padding: 1rem 1rem 1.5rem 2.5rem; }
-  .bk-head.has-art { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .bk-head.has-art { grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr); }
 }
 @media (max-width: 479px) { .bk-head .bk-way { padding-inline: .7rem; font-size: .77rem; letter-spacing: .05em; } }
 @media (max-width: 639px) and (max-height: 720px) { .bk-stage { --w: 116px; --d: 24px; } }
@@ -89,15 +89,17 @@
 
 /* ---------- held back: a quieter card ---------- */
 .bk-held { --ex-w: 900px; border-style: dashed; box-shadow: none; }
-.bk-held figure { margin: 0; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; aspect-ratio: 3 / 2; background: #e9dcbf; }
-.bk-held figure img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.08); filter: sepia(.3) saturate(.75); }
+.bk-held figure { margin: 0; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; aspect-ratio: 16 / 9; background: #e9dcbf; }
+/* drawn a little large, so the scan's torn paper (4% of it above, 6% below) stays outside the frame */
+.bk-held figure img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); transform-origin: 50% 39%; filter: sepia(.3) saturate(.75); }
 .bk-held .jr-eyebrow { margin-top: 1.4rem; }
 .bk-held .jr-h2 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); }
 .bk-held-about { margin: .9rem 0 0; line-height: 1.6; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
 .bk-held-note { margin: .9rem 0 0; padding-left: 1rem; border-left: 3px solid #8fa86a; font: italic 400 1.08rem/1.45 'Newsreader', serif; color: #5a4426; text-wrap: pretty; }
-.bk-more { margin: 1.5rem 0 0; padding-top: 1.1rem; border-top: 1px dashed rgba(36, 38, 29, .34); }
+.bk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; margin: 1.5rem 0 0; padding-top: 1.1rem; border-top: 1px dashed rgba(36, 38, 29, .34); }
+.bk-more span { text-wrap: balance; }
 @media (min-width: 860px) {
-  .bk-held { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 0 2.4rem; align-items: center; }
+  .bk-held { display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1fr); gap: 0 2.4rem; align-items: center; }
   .bk-held .jr-eyebrow { margin-top: 0; }
   .bk-more { grid-column: 1 / -1; margin-top: 1.9rem; }
 }
@@ -143,15 +145,22 @@
 .bk-hour[data-part="dusk"] .bk-stars { opacity: .4; }
 .bk-hour[data-part="night"] .bk-stars { opacity: 1; }
 
+/* at night the airships fly over the wash with their lanterns lit, and their names can be read */
+body:has(> .bk-hour[data-part="night"]) .lg-sky { z-index: 0; }
+body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) saturate(.9) drop-shadow(0 0 16px rgba(255, 214, 140, .5)); }
+@media (prefers-reduced-motion: no-preference) { body:has(> .bk-hour[data-part="night"]) .lg-ship-art { transition: filter 1.2s ease; } }
+body:has(> .bk-hour[data-part="night"]) .lg-ship-tag { color: #ffe9b8; text-shadow: 0 0 3px #10173f, 0 0 6px #10173f, 0 0 12px #10173f; }
+
 /* ---------- the sheet ---------- */
 /* a picture page is short: the soil that rises out of the footer stays clear of the sheet */
 .bk-read { padding-top: 5.25rem; padding-bottom: calc(clamp(70px, 15svh, 150px) + 2.5rem); }
 @media (min-width: 768px) { .bk-read { padding-top: 7rem; } }
+@media (max-height: 480px) and (orientation: landscape) { .bk-read { padding-top: 4.25rem; } }
 /* the bar is pinned to the screen: the page's gaps between cards aren't its own */
 .bk-read > .bk-bar { margin-top: 0; }
 /* solid paper: the night behind it must not tint it, and the paintings melt into this exact colour */
-.bk-sheet { max-width: 860px; background: #f8f2e3; margin-inline: auto; padding: .5rem 1.15rem 1.5rem; touch-action: pan-y pinch-zoom; }
-@media (min-width: 640px) { .bk-sheet { padding: .75rem 2.1rem 2rem; } }
+.bk-sheet { --edge: 1.15rem; --foot: 1.5rem; --measure: 36.5rem; max-width: 860px; background: #f8f2e3; margin-inline: auto; padding: .5rem var(--edge) var(--foot); }
+@media (min-width: 640px) { .bk-sheet { --edge: 2.1rem; --foot: 2rem; padding-top: .75rem; } }
 /* the new page slides in from the side it was turned from */
 .bk-on { animation: bk-on .3s cubic-bezier(.22, 1, .36, 1); }
 .bk-off { animation: bk-off .3s cubic-bezier(.22, 1, .36, 1); }
@@ -170,20 +179,26 @@
 .bk-left .mpe-btn { flex: 1 1 auto; padding-inline: 1rem; }
 @media (min-width: 700px) { .bk-left { grid-template-columns: 1fr auto; align-items: center; } }
 
-.bk-art { position: relative; margin: 0 -.4rem 1.4rem; overflow: hidden; border-radius: 6px; isolation: isolate; background: #f8f2e3; }
+/* a little wider than the words, and never so tall that the chapter starts below the screen */
+.bk-art { --out: .4rem; position: relative; width: min(100% + 2 * var(--out), 84svh); margin: 0 0 1.4rem 50%; transform: translateX(-50%); overflow: hidden; border-radius: 6px; isolation: isolate; background: #f8f2e3; }
 .bk-art img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; filter: brightness(1.045); }
 /* (the brightness turns the scan's off-white paper pure white, so no edge of it shows on ours) */
 /* a closer look at a corner of a painting has no paper edge of its own, so it gets a frame */
-.bk-art.is-detail { margin-inline: 0; border: 1.5px solid #24261d; border-radius: 8px; background: #e9dcbf; }
+.bk-art.is-detail { --out: 0rem; border: 1.5px solid #24261d; border-radius: 8px; background: #e9dcbf; }
 .bk-art.is-detail img { mix-blend-mode: normal; filter: none; }
-@media (min-width: 640px) { .bk-art { margin: 0 -1rem 1.9rem; } }
+@media (min-width: 640px) { .bk-art { --out: 1rem; margin-bottom: 1.9rem; } }
 
-/* measured in the book's own letters, so the title and the words share one left edge */
-.bk-words { max-width: 60ch; margin-inline: auto; font-family: 'Newsreader', Georgia, serif; font-size: 1.17rem; }
-.bk-when { margin-bottom: .7rem; }
+/* about 66 letters a line, the width of a printed page. The title, the words and the page turn share one left edge. */
+.bk-words { max-width: var(--measure); margin-inline: auto; font-family: 'Newsreader', Georgia, serif; font-size: 1.17rem; }
+.bk-when { display: flex; align-items: center; gap: .65rem; margin-bottom: .7rem; }
 .bk-title { margin: 0 0 1.35rem; font-size: clamp(2.05rem, 5.4vw, 3.1rem); line-height: 1.03; color: #24261d; overflow-wrap: break-word; scroll-margin-top: 7rem; }
 .bk-title:focus { outline: none; }
 .bk-words .fj-prose { max-width: none; }
+.bk-words .fj-prose p { line-height: inherit; }
+/* a chapter's first letter stands on the second line of its words, and on a wide screen on the third.
+   (from Newsreader itself: its capitals are .685em tall, so n lines take 1 + (n - 1) * line-height / .685.
+   Firefox places the letter by its drawn edge, the others by its line: at .9 the two are the same) */
+.bk-words .fj-prose > p.has-cap::first-letter { margin: .107em .08em -.055em -.02em; font-size: 3.37em; line-height: .9; }
 .bk-item, .bk-line { display: block; margin-top: .55em; }
 .bk-item { display: grid; grid-template-columns: 1.35em minmax(0, 1fr); }
 .bk-item.is-dot { grid-template-columns: 1em minmax(0, 1fr); }
@@ -194,10 +209,32 @@
 .bk-how { margin: 1.4rem 0 0; }
 .bk-how-keys { display: none; }
 @media (hover: hover) and (pointer: fine) { .bk-how-touch { display: none; } .bk-how-keys { display: inline; } }
-@media (min-width: 768px) { .bk-words { font-size: 1.3rem; } }
+@media (min-width: 768px) {
+  .bk-words { font-size: 1.3rem; }
+  .bk-read:not(.is-picture) .bk-words .fj-prose > p.has-cap::first-letter { margin: .064em .055em -.12em -.02em; font-size: 5.79em; line-height: .9; font-weight: 400; }
+}
+
+/* where the sheet has room beside the words, a title may run on past them, so most stay on one line */
+@media (min-width: 920px) { .bk-read:not(.is-picture) .bk-title { margin-right: -6.25rem; } }
+
+/* the sky of the hour, through a round window: the sun's own way over the valley, then the full moon */
+.bk-sky { --u: 1px; --high: #63add6; --low: #d3ecee; --near: #5d8a45; --far: #86a86c; position: relative; flex: none; width: calc(34 * var(--u)); height: calc(34 * var(--u)); overflow: hidden; border: 1.5px solid #24261d; border-radius: 50%; background: linear-gradient(var(--high), var(--low) 74%); }
+.bk-sky.is-dawn { --high: #a394cf; --low: #ffd0a0; --near: #66794f; --far: #8f94a6; }
+.bk-sky.is-morning { --high: #8cc3dd; --low: #f1f3d6; }
+.bk-sky.is-golden { --high: #8fb4cf; --low: #ffc977; --near: #7a8740; --far: #a99a55; }
+.bk-sky.is-dusk { --high: #5a4a93; --low: #f5a57a; --near: #453f60; --far: #6d5a80; }
+.bk-sky.is-night { --high: #141c4c; --low: #3a4a96; --near: #10183c; --far: #1d2a5e; }
+.bk-sky i { position: absolute; left: 50%; top: 50%; width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin: calc(-5 * var(--u)); border-radius: 50%; background: radial-gradient(#fffdf0 30%, #ffdc6e); box-shadow: 0 0 calc(6 * var(--u)) calc(1.5 * var(--u)) rgba(255, 205, 96, .8); transform: translate(calc(var(--x) * var(--u)), calc(var(--y) * var(--u))); }
+.bk-sky:is(.is-dawn, .is-golden, .is-dusk) i { background: radial-gradient(#fff6d2 25%, #ffb347); box-shadow: 0 0 calc(7 * var(--u)) calc(2 * var(--u)) rgba(255, 158, 72, .85); }
+.bk-sky.is-night i { background: #fbf3d8; box-shadow: 0 0 calc(6 * var(--u)) calc(1 * var(--u)) rgba(251, 243, 216, .5); }
+.bk-sky::after { content: ""; position: absolute; inset: 0; background: radial-gradient(calc(16 * var(--u)) calc(9 * var(--u)) at 24% 100%, var(--near) 97%, transparent), radial-gradient(calc(18 * var(--u)) calc(9.5 * var(--u)) at 82% 100%, var(--far) 97%, transparent); }
+.bk-sky.is-night::before { content: ""; position: absolute; inset: 0; background: radial-gradient(1px 1px at 72% 24%, #fdf6e0 99%, transparent), radial-gradient(1px 1px at 84% 46%, #fdf6e0 99%, transparent), radial-gradient(1px 1px at 60% 50%, #fdf6e0 99%, transparent), radial-gradient(1px 1px at 47% 63%, #fdf6e0 99%, transparent); }
+.bk-sky.is-moving i { animation: bk-sky 1.2s cubic-bezier(.3, .7, .2, 1); }
+@keyframes bk-sky { from { transform: translate(calc(var(--x0) * var(--u)), calc(var(--y0) * var(--u))); } }
+@media (min-width: 768px) { .bk-sky { --u: 1.2px; } }
 
 /* ---------- turning the page ---------- */
-.bk-turn { display: flex; align-items: stretch; gap: .7rem; max-width: 760px; margin: 2.2rem auto 0; }
+.bk-turn { display: flex; align-items: stretch; gap: .7rem; max-width: var(--measure); margin: 2.2rem auto 0; }
 .bk-turn button { display: flex; align-items: center; gap: .7rem; min-height: 60px; padding: .6rem 1rem; border: 1.5px solid #24261d; border-radius: 8px; text-align: left; cursor: pointer; transition: transform .2s, box-shadow .2s, background-color .2s; }
 .bk-turn button svg { flex: none; }
 .bk-turn button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
@@ -212,22 +249,45 @@
 .bk-tools button { min-height: 44px; font: 400 .95rem/1.2 'Work Sans', system-ui, sans-serif; color: #4a4a3c; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .35); text-underline-offset: 4px; cursor: pointer; }
 .bk-tools button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 0; }
 .bk-tools span { font-size: .95rem; color: #3d6429; }
+.bk-tools span:empty { position: absolute; }
+/* on a phone Back is only its arrow, so the next chapter's name has the room */
+@media (max-width: 479px) {
+  .bk-prev { position: relative; justify-content: center; width: 60px; }
+  .bk-prev span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 
-/* ---------- the picture book: a true spread on a wide screen ---------- */
+/* ---------- the picture book: a true spread on a wide screen, and on a phone held sideways ---------- */
 .is-picture .bk-title { font-size: clamp(1.95rem, 5vw, 2.9rem); margin-bottom: 1rem; }
-@media (min-width: 1000px) {
-  .is-picture .bk-sheet { max-width: 1216px; padding-bottom: 1.75rem; }
+/* a page can be a little taller than the screen: the way on waits at the screen's foot, under your thumb, until the sheet ends.
+   (not on the last page, which would say "The end" over its first line, nor on a screen too low to share) */
+@media (min-height: 500px) {
+  .is-picture .bk-turn:not(:has(.bk-end)) { position: sticky; bottom: 0; z-index: 2; max-width: none; margin: 1.4rem calc(-1 * var(--edge)) calc(-1 * var(--foot)); padding: .5rem var(--edge) max(1.1rem, env(safe-area-inset-bottom)); border-radius: 0 0 9px 9px; background: #f8f2e3; }
+  .is-picture .bk-turn:not(:has(.bk-end))::before { content: ""; position: absolute; inset: auto 0 100%; height: 1.4rem; background: linear-gradient(rgba(248, 242, 227, 0), #f8f2e3); pointer-events: none; }
+}
+@media (max-width: 999.98px) {
+  .is-picture .bk-turn button { min-height: 58px; padding-block: .4rem; }
+  .is-picture .bk-next b { font-size: 1.12rem; line-height: 1.14; }
+  .is-picture .bk-prev + .bk-next small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 1000px), (min-width: 640px) and (max-height: 499.98px) {
+  .is-picture .bk-sheet { max-width: 1216px; }
   .is-picture .bk-leaf { display: grid; grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr); align-items: center; gap: 0 3.4rem; min-height: min(520px, calc(100svh - 22rem)); }
   .is-picture .bk-leaf.no-art { grid-template-columns: minmax(0, 1fr); }
-  .is-picture .bk-art { position: static; margin: 0; }
+  .is-picture .bk-art { position: static; width: auto; margin: 0; transform: none; }
   /* the fold between the two pages */
   .is-picture .bk-leaf:not(.no-art) .bk-words { position: relative; }
   .is-picture .bk-leaf:not(.no-art) .bk-words::before { content: ""; position: absolute; left: -1.75rem; top: -1rem; bottom: -1rem; border-left: 1px dashed rgba(36, 38, 29, .34); }
   .is-picture .bk-words { margin: 0; }
-  .is-picture .bk-turn { max-width: none; margin-top: 1.4rem; justify-content: flex-end; }
+  .is-picture .bk-turn { max-width: none; justify-content: flex-end; }
   .is-picture .bk-prev { margin-right: auto; }
   .is-picture .bk-next { flex: 0 1 420px; }
 }
+/* on a low screen the picture hangs from the top and stays there while the words go by, so none of it stands behind the page turn */
+@media (min-width: 1000px) and (max-height: 760px), (min-width: 640px) and (max-height: 499.98px) {
+  .is-picture .bk-leaf { align-items: start; }
+  .is-picture .bk-art { position: sticky; top: 6rem; margin-top: .5rem; }
+}
+@media (min-width: 640px) and (max-height: 499.98px) { .is-picture .bk-leaf { gap: 0 2.4rem; } .is-picture .bk-leaf:not(.no-art) .bk-words::before { left: -1.2rem; } .is-picture .bk-art { top: 4.25rem; } }
 
 /* ---------- the reader bar, under the site bar ---------- */
 .bk-bar { position: fixed; inset: 4rem 0 auto; z-index: 48; margin-inline: auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; max-width: 860px; padding: 2px .6rem 0; background: #f8f2e3; border-bottom: 1.5px solid #24261d; visibility: hidden; transform: translateY(-110%); transition: transform .28s cubic-bezier(.2, .8, .3, 1), visibility 0s .28s; }
@@ -286,13 +346,14 @@
 @media (min-width: 640px) { .bk-night-words { padding: 2.4rem 3rem 2rem; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .bk-on, .bk-off, .bk-map-words, .bk-contents[open] { animation: none; }
+  .bk-on, .bk-off, .bk-map-words, .bk-contents[open], .bk-sky.is-moving i { animation: none; }
   .bk-wash i, .bk-stars, .bk-bar, .bk-bar.is-in, .bk-book, .bk-spot-disc, .bk-turn button, .bk-night li svg { transition: none; }
   .bk-stage:hover .bk-book { transform: rotateX(-15deg) rotateY(24deg); }
 }
 @media (forced-colors: active) { .bk-wash, .bk-stars { display: none; } .bk-spot-disc, .bk-turn button { border: 2px solid ButtonText; } }
 @media print {
-  .bk-hour, .bk-top, .bk-left, .bk-turn, .bk-tools, .bk-how, .bk-bar, .bk-night, .bk-contents { display: none !important; }
+  .bk-hour, .bk-sky, .bk-top, .bk-left, .bk-turn, .bk-tools, .bk-how, .bk-bar, .bk-night, .bk-contents { display: none !important; }
   .bk-sheet { box-shadow: none; }
+  .bk-words .fj-prose { line-height: 1.62; }
   .bk-art { break-inside: avoid; }
 }
