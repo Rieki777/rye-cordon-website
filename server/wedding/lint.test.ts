@@ -256,7 +256,6 @@ const WEDDING_ONLY: [string, string][] = [
   ["ring/TreePage.tsx", "wedding day"],
   ["day/PrintPack.tsx", "The wedding day map"],
   // naming the kind of a design, beside "A land design" and "A Space of Love"
-  ["GamesCard.tsx", "Design the land you will love for life, and marry it. Plan a"],
   ["journey/OnThisDevice.tsx", "A wedding"],
   ["journey/TakeIntoWedding.tsx", "I do not see a wedding of yours in this browser. If you have"],
   ["journey/TakeIntoWedding.tsx", "In a wedding of yours"],
