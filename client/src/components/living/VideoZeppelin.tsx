@@ -219,20 +219,23 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
     >
       <div className="zep-flight">
         <div ref={craft} className="zep-craft" style={{ aspectRatio: `${sp.w} / ${sp.h}` }}>
-          <img
-            ref={(img) => {
-              if (img?.complete && img.naturalWidth > 0) setBuilt(true);
-            }}
-            src={sp.src}
-            alt=""
-            width={sp.w}
-            height={sp.h}
-            className="zep-art"
-            style={flip ? { transform: "scaleX(-1)" } : undefined}
-            loading="lazy"
-            decoding="async"
-            onLoad={() => setBuilt(true)}
-          />
+          <picture>
+            <source type="image/avif" srcSet={sp.src.replace(/\.webp$/, ".avif")} />
+            <img
+              ref={(img) => {
+                if (img?.complete && img.naturalWidth > 0) setBuilt(true);
+              }}
+              src={sp.src}
+              alt=""
+              width={sp.w}
+              height={sp.h}
+              className="zep-art"
+              style={flip ? { transform: "scaleX(-1)" } : undefined}
+              loading="lazy"
+              decoding="async"
+              onLoad={() => setBuilt(true)}
+            />
+          </picture>
           <button
             ref={opener}
             type="button"

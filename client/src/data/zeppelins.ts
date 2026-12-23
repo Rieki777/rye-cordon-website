@@ -23,12 +23,12 @@ export type Zeppelin = {
 
 // where the blank screen sits inside each sprite: [x, y, w, h] as fractions
 export const SPRITES: Record<SpriteId, { src: string; w: number; h: number; screen: readonly [number, number, number, number]; faces: "left" | "right"; round?: boolean }> = {
-  zep1: { src: "/images/plants/zep1.webp", w: 1000, h: 545, screen: [0.3406, 0.6927, 0.3018, 0.2266], faces: "right" },
-  zep2: { src: "/images/plants/zep2.webp", w: 1000, h: 545, screen: [0.3345, 0.6478, 0.2795, 0.265], faces: "left" },
-  zep3: { src: "/images/plants/zep3.webp", w: 800, h: 1072, screen: [0.272, 0.7762, 0.4126, 0.1858], faces: "right" },
-  zep4: { src: "/images/plants/zep4.webp", w: 1000, h: 502, screen: [0.3068, 0.6662, 0.3113, 0.3], faces: "left", round: true },
-  zep5: { src: "/images/plants/zep5.webp", w: 1000, h: 636, screen: [0.2062, 0.7034, 0.4004, 0.214], faces: "right" },
-  zep6: { src: "/images/plants/zep6.webp", w: 1000, h: 686, screen: [0.3002, 0.7106, 0.3463, 0.215], faces: "left" },
+  zep1: { src: "/images/plants/zep1-2.webp", w: 1000, h: 545, screen: [0.3406, 0.6927, 0.3018, 0.2266], faces: "right" },
+  zep2: { src: "/images/plants/zep2-2.webp", w: 1000, h: 545, screen: [0.3345, 0.6478, 0.2795, 0.265], faces: "left" },
+  zep3: { src: "/images/plants/zep3-2.webp", w: 800, h: 1072, screen: [0.272, 0.7762, 0.4126, 0.1858], faces: "right" },
+  zep4: { src: "/images/plants/zep4-2.webp", w: 1000, h: 502, screen: [0.3068, 0.6662, 0.3113, 0.3], faces: "left", round: true },
+  zep5: { src: "/images/plants/zep5-2.webp", w: 1000, h: 636, screen: [0.2062, 0.7034, 0.4004, 0.214], faces: "right" },
+  zep6: { src: "/images/plants/zep6-2.webp", w: 1000, h: 686, screen: [0.3002, 0.7106, 0.3463, 0.215], faces: "left" },
 };
 
 const yt = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
