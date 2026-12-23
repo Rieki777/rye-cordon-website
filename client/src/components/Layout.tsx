@@ -1,5 +1,5 @@
 /*
- * Layout: Glassmorphic nav (transparent on hero, frosted on scroll) + footer.
+ * Layout: the site bar (see-through over the painting at the very top, solid once the page moves) + footer.
  * Works with parallax pages. Rye's voice. No em-dashes.
  */
 
@@ -70,13 +70,13 @@ function NewsletterForm() {
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Your email"
           required
-          className="w-full pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-base md:text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
+          className="w-full min-h-11 md:min-h-0 pl-9 pr-3 py-2.5 bg-cream/10 border border-cream/20 rounded-lg text-cream text-base md:text-sm placeholder:text-cream/40 focus:outline-none focus:border-gold-warm/50 focus:ring-1 focus:ring-gold-warm/30 transition-all"
         />
       </div>
       <button
         type="submit"
         disabled={subscribe.isPending}
-        className="px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-[#1d1406] text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
+        className="min-h-11 md:min-h-0 px-4 py-2.5 bg-gold-warm hover:bg-gold-warm/90 text-[#1d1406] text-sm font-semibold rounded-lg transition-colors disabled:opacity-50 whitespace-nowrap"
       >
         {subscribe.isPending ? "..." : "Join"}
       </button>
@@ -144,7 +144,8 @@ export default function Layout({ children }: LayoutProps) {
 
   useEffect(() => {
     const onScroll = () => {
-      setScrolled(window.scrollY > 60);
+      // the bar turns solid as soon as the page moves, so no words ever show through it
+      setScrolled(window.scrollY > 8);
       setShowTop(window.scrollY > 600);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -181,15 +182,15 @@ export default function Layout({ children }: LayoutProps) {
         className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
           night
             ? scrolled
-              ? "bg-[#f8f2e3]/95 backdrop-blur border-b-[1.5px] border-[#24261d]"
+              ? "bg-[#f8f2e3] border-b-[1.5px] border-[#24261d]"
               : "bg-[#f8f2e3]/70 backdrop-blur-sm"
             : scrolled
-              ? "bg-white/70 dark:bg-background/80 backdrop-blur-xl shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
+              ? "bg-white dark:bg-background shadow-sm border-b border-gold-warm/15 dark:border-gold-warm/10"
               : "bg-white/80 dark:bg-transparent backdrop-blur-sm"
         }`}
       >
         <nav className="container flex items-center justify-between h-16 md:h-20">
-          <Link href="/" className="flex items-center gap-2 group min-w-0" aria-label="multiplayer.earth, home">
+          <Link href="/" className="flex items-center gap-2 group min-w-0 min-h-11" aria-label="multiplayer.earth, home">
             <BrandMark />
           </Link>
 
@@ -257,7 +258,7 @@ export default function Layout({ children }: LayoutProps) {
         {mobileOpen && (
             <div
               id="mobile-menu"
-              className={`mobile-menu xl:hidden backdrop-blur-xl border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3]/97 border-[#24261d]" : "bg-background/95 border-gold-warm/20"}`}
+              className={`mobile-menu xl:hidden border-b overflow-y-auto max-h-[calc(100dvh-64px)] ${night ? "bg-[#f8f2e3] border-[#24261d]" : "bg-background border-gold-warm/20"}`}
             >
               <div className="container py-4 flex flex-col gap-1">
                 {navLinks.map((link) => (
@@ -328,7 +329,7 @@ export default function Layout({ children }: LayoutProps) {
                   href="https://www.linkedin.com/in/rieki-cordon777/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-cream/60 hover:text-gold-warm transition-colors text-sm"
+                  className="inline-flex items-center min-h-11 md:min-h-0 text-cream/60 hover:text-gold-warm transition-colors text-sm"
                 >
                   LinkedIn
                 </a>
@@ -336,13 +337,13 @@ export default function Layout({ children }: LayoutProps) {
                   href="https://www.youtube.com/@SEEDSRegenerativeEconomies"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-cream/60 hover:text-gold-warm transition-colors text-sm"
+                  className="inline-flex items-center min-h-11 md:min-h-0 text-cream/60 hover:text-gold-warm transition-colors text-sm"
                 >
                   YouTube
                 </a>
                 <a
                   href="mailto:rieki@pm.me"
-                  className="text-cream/60 hover:text-gold-warm transition-colors text-sm"
+                  className="inline-flex items-center min-h-11 md:min-h-0 text-cream/60 hover:text-gold-warm transition-colors text-sm"
                 >
                   Email
                 </a>
@@ -357,12 +358,13 @@ export default function Layout({ children }: LayoutProps) {
               >
                 Explore
               </h2>
-              <div className="flex flex-col gap-2">
+              {/* a phone gets two columns of rows a finger can hit (44px), a wider screen one list */}
+              <div className="grid grid-cols-2 gap-x-6 md:flex md:flex-col md:gap-2">
                 {footerLinks.map((link) => (
                   <Link
                     key={link.href}
                     href={link.href}
-                    className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
+                    className="inline-block py-3 md:py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                   >
                     {link.label}
                   </Link>
@@ -382,7 +384,7 @@ export default function Layout({ children }: LayoutProps) {
                 Infrequent letters on game design for Earth: village economies, governance that works, health sovereignty. Only when I have something worth your time.
               </p>
               <NewsletterForm />
-              <div className="flex flex-col gap-2 mt-6">
+              <div className="flex flex-col md:gap-2 mt-6">
                 <h2
                   className="text-[#dcaa5c] text-sm font-semibold uppercase tracking-wider mb-2"
                   style={{ fontFamily: "'DM Sans', sans-serif" }}
@@ -395,17 +397,17 @@ export default function Layout({ children }: LayoutProps) {
                     href={g.links[0].href}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
+                    className="inline-block py-3 md:py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                   >
                     {g.name}
                   </a>
                 ))}
-                <Link href="/roles" className="text-cream hover:text-[#e8b04a] transition-colors text-sm font-semibold">
+                <Link href="/roles" className="inline-block py-3 md:py-0 text-cream hover:text-[#e8b04a] transition-colors text-sm font-semibold">
                   Explore open roles across the games
                 </Link>
                 <Link
                   href="/contact"
-                  className="inline-block py-2 text-cream/70 hover:text-cream transition-colors text-sm"
+                  className="inline-block py-3 md:py-2 text-cream/70 hover:text-cream transition-colors text-sm"
                 >
                   Start a conversation
                 </Link>
@@ -429,15 +431,15 @@ export default function Layout({ children }: LayoutProps) {
               writings, and invitations from more than a decade of building games that serve life.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4">
-              <Link href="/contact" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
+              <Link href="/contact" className="inline-flex items-center min-h-11 md:min-h-0 text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Get in touch
               </Link>
               <span className="text-cream/30" aria-hidden="true">|</span>
-              <Link href="/work-with-me" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
+              <Link href="/work-with-me" className="inline-flex items-center min-h-11 md:min-h-0 text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Work with me
               </Link>
               <span className="text-cream/30" aria-hidden="true">|</span>
-              <Link href="/speaking" className="text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
+              <Link href="/speaking" className="inline-flex items-center min-h-11 md:min-h-0 text-[#dcaa5c] hover:text-cream transition-colors text-sm font-medium">
                 Book a talk
               </Link>
             </div>

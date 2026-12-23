@@ -806,6 +806,31 @@ export function stepFocus(from: string, dx: number, dy: number, feet: Foot[]): s
   return best?.id ?? null;
 }
 
+/**
+ * lane 4 (CP-F2): whether any of a thing's room lies inside a window on the land (a map drawn zoomed to the walk), so the
+ * keyboard reaches only what the map shows. A shape of its own is read by its ring; any other by its box, turned at its
+ * angle (its half diagonal, at any angle but a square one).
+ */
+export function footInWindow(f: Foot, win: { x: number; y: number; w: number; h: number }): boolean {
+  let x0: number, x1: number, y0: number, y1: number;
+  if (f.ring?.length) {
+    x0 = Math.min(...f.ring.map((p) => p.x));
+    x1 = Math.max(...f.ring.map((p) => p.x));
+    y0 = Math.min(...f.ring.map((p) => p.y));
+    y1 = Math.max(...f.ring.map((p) => p.y));
+  } else {
+    const square = f.angle % 90 === 0;
+    const turned = square && f.angle % 180 !== 0;
+    const hx = !square ? Math.hypot(f.rx, f.ry) : turned ? f.ry : f.rx;
+    const hy = !square ? Math.hypot(f.rx, f.ry) : turned ? f.rx : f.ry;
+    x0 = f.cx - hx;
+    x1 = f.cx + hx;
+    y0 = f.cy - hy;
+    y1 = f.cy + hy;
+  }
+  return x1 > win.x && x0 < win.x + win.w && y1 > win.y && y0 < win.y + win.h;
+}
+
 /* ---------------- a map on paper ---------------- */
 
 const ROUND_M = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000];

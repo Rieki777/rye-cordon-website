@@ -123,6 +123,78 @@ async function sample(opts, label) {
       await axeScan(page, path, width);
     });
   }
+  // a guest is an invited household: ?as=guest shows the household's view and says so, never the couple's own (CP-F10, the
+  // closing proof: it silently showed the couple's view)
+  if (!page.__phone) {
+    await check("sample ?as=guest: shows the household's view, with A household chosen, not the couple's", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/invitation?as=guest`);
+      await ready(page);
+      const seen = page.getByRole("group", { name: "See the sample wedding as" });
+      await seen.waitFor({ timeout: 30000 });
+      const chosen = await seen.locator("button[aria-pressed=true]").innerText();
+      must(/household/i.test(chosen), `?as=guest shows the view chosen as "${chosen.trim()}"`);
+    });
+  }
+
+  // the List view link in the sentence under the tools is a tap target like any other: 44 px tall, its sentence unmoved
+  // (CP-F5, the closing proof: 56 by 20)
+  await check(`sample design: the List view link under the tools is at least 44 px tall`, page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/design`);
+    await ready(page);
+    if (page.__phone) await press(page, page.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+    const link = page.getByRole("button", { name: "List view", exact: true }).first();
+    await link.waitFor({ timeout: 30000 });
+    const box = await link.boundingBox();
+    must(box && box.height >= 44 && box.width >= 44, `the List view link is ${box ? `${Math.round(box.width)} by ${Math.round(box.height)}` : "not drawn"}`);
+  });
+
+  // a map drawn zoomed to the walk (a window on the land) keeps the keyboard inside what it shows: its one Tab stop, and
+  // every thing the arrow keys reach from there, has a part inside the window, so focus never lands on nothing visible
+  // (CP-F2, the closing proof: "Area, the family grove" took Tab outside the window on the household's day; on the others
+  // it was inside, with a plant drawn over its middle)
+  if (!page.__phone) {
+    for (const path of ["day?as=household", "eve", "elders", "invitation?as=household", "circle?as=household", "living?as=household"]) {
+      await check(`sample ${path}: a map's one Tab stop, and every thing the arrow keys reach from it, is inside the map's window`, page, async () => {
+        await page.goto(`${BASE}/games/wedding/sample/${path}`);
+        await ready(page);
+        const maps = page.locator("svg.wr-map:has(g[data-hit][tabindex='0'])");
+        await maps.first().waitFor({ timeout: 30000 });
+        // whether what has focus now has a part inside its map's box (the window the map shows)
+        const where = () =>
+          page.evaluate(() => {
+            const a = document.activeElement;
+            const svg = a?.closest("svg.wr-map");
+            if (!a || !svg) return { off: "focus left the map" };
+            const r = a.getBoundingClientRect();
+            const w = svg.getBoundingClientRect();
+            const inside = r.right > w.left + 1 && r.left < w.right - 1 && r.bottom > w.top + 1 && r.top < w.bottom - 1;
+            return { name: a.getAttribute("aria-label")?.slice(0, 50) ?? a.tagName, inside };
+          });
+        const outside = [];
+        let windowed = 0;
+        for (let m = 0; m < (await maps.count()); m++) {
+          const map = maps.nth(m);
+          // only a map drawn as a window on the land (its view box smaller than the land) can leave a thing outside
+          const stop = map.locator("g[data-hit][tabindex='0']").first();
+          for (const keys of [["ArrowRight", "ArrowDown"], ["ArrowLeft", "ArrowUp"], ["ArrowDown", "ArrowLeft"], ["ArrowUp", "ArrowRight"]]) {
+            await stop.focus();
+            const first = await where();
+            if (first.inside === false && !outside.includes(`Tab: ${first.name}`)) outside.push(`Tab: ${first.name}`);
+            for (let i = 0; i < 8; i++) {
+              await page.keyboard.press(keys[i % 2]);
+              const at = await where();
+              if (at.off) break;
+              if (!at.inside && !outside.includes(at.name)) outside.push(at.name);
+            }
+          }
+          windowed++;
+        }
+        must(windowed > 0, "no map with a Tab stop on the page, so this check proves nothing");
+        must(!outside.length, `focus landed outside the map's window on: ${outside.join("; ")}`);
+      });
+    }
+  }
+
   // the design stage's code holds the partners' own words, so only a partner's page ever fetches it
   for (const [path, who, ahead] of [
     ["day?as=household", "household", ["FestivitiesStage", "LivingStage"]],

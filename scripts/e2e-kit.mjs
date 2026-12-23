@@ -332,6 +332,12 @@ export async function axeScan(page, label, width) {
 /* ------------------------------------------------------------ the browser */
 
 export const browser = await chromium.launch();
+let webkitBrowser = null;
+/** WebKit, the engine under every browser on an iPhone, launched the first time a check asks for it (and closed by finish). */
+export async function webkit() {
+  if (!webkitBrowser) webkitBrowser = await require("playwright").webkit.launch();
+  return webkitBrowser;
+}
 export const DESK = { bypassCSP: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" };
 export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: "reduce" };
 
@@ -339,8 +345,8 @@ export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: 
 export const ACT_MS = 10000;
 
 export const opened = [];
-export async function person(opts, tag) {
-  const ctx = await browser.newContext({ ...opts, bypassCSP: true });
+export async function person(opts, tag, using = browser) {
+  const ctx = await using.newContext({ ...opts, bypassCSP: true });
   ctx.setDefaultTimeout(ACT_MS);
   // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
   ctx.setDefaultNavigationTimeout(30000);
@@ -999,6 +1005,7 @@ export async function fullScreenRoundTrip(page) {
 export async function finish(title) {
   for (const c of opened) await c.close().catch(() => {});
   await browser.close();
+  await webkitBrowser?.close().catch(() => {});
   const secs = ((Date.now() - t0) / 1000).toFixed(0);
   if (notBuilt.length) {
     console.log(`${notBuilt.length} ${notBuilt.length === 1 ? "check" : "checks"} could not build ${notBuilt.length === 1 ? "its" : "their"} case on the layout given, and tested nothing there:`);

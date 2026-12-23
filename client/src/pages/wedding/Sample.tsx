@@ -2,7 +2,7 @@
  * /games/wedding/sample/<stage>: the sample wedding. Everything works and
  * nothing is saved: it lives in this browser tab's memory and is gone on
  * reload. A visitor can see it as the couple, as an invited household or as
- * an elder. `?as=household` or `?as=elder` in the address picks the view.
+ * an elder. `?as=household` (or `?as=guest`) or `?as=elder` in the address picks the view.
  */
 
 import { useMemo } from "react";
@@ -21,6 +21,8 @@ export default function Sample() {
   useWeddingChrome();
   const as = useMemo<SampleAs>(() => {
     const v = new URLSearchParams(search).get("as");
+    // a guest is an invited household: ?as=guest shows the household's view, with A household chosen (lane 4, CP-F10)
+    if (v === "guest" || v === "guests") return "household";
     return v === "household" || v === "elder" ? v : "partner";
   }, [search]);
 

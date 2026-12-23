@@ -13,7 +13,7 @@ import { thumbOf } from "../../shared/wedding/commons";
 import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { footOf, grownPoint, hedgeRuns, keyFacts, lookOf, minCrown, pickAt, placeLabels, planSpots, potLand, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
+import { footOf, grownPoint, hedgeRuns, keyFacts, lookOf, minCrown, pickAt, placeLabels, planSpots, potLand, scaleBar, scaleNote, stepFocus, footInWindow } from "../../client/src/components/wedding/map/model";
 import { STARTERS } from "../../shared/wedding/starters";
 import { Callout, PinsLayer, SPOT, wrapWords } from "../../client/src/components/wedding/map/overlays";
 import { WALK_BARK, WALK_CASING, WhereOverlay } from "../../client/src/components/wedding/map/where";
@@ -1645,5 +1645,28 @@ describe("art round 8: the family grove, the printed names, quiet marks", () => 
     expect(count(html, 'stroke="#fffaf0"')).toBeGreaterThanOrEqual(3);
     const ink = renderToStaticMarkup(h("svg", null, h(WhereOverlay, { unit: 1, gate: { x: 50, y: 99 }, spots: [{ id: "a", n: 4, at: { x: 30, y: 40 } }], ringed: "a", ink: true } as never)));
     expect(ink).not.toContain("#fffaf0");
+  });
+});
+
+describe("a map drawn as a window on the land keeps the keyboard to what it shows (lane 4, CP-F2)", () => {
+  const win = { x: 40, y: 40, w: 30, h: 20 };
+  const foot = (o: Partial<Parameters<typeof footInWindow>[0]>) => ({ id: "a", shape: "box" as const, cx: 0, cy: 0, rx: 2, ry: 1, angle: 0, first: { x: 0, y: 0 }, crown: 0, kind: "place" as const, ...o });
+  it("a thing wholly outside the window is out, one with any part inside is in", () => {
+    expect(footInWindow(foot({ cx: 10, cy: 10 }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 55, cy: 50 }), win)).toBe(true);
+    // its box reaches over the left edge by a meter
+    expect(footInWindow(foot({ cx: 39, cy: 50, rx: 2 }), win)).toBe(true);
+    expect(footInWindow(foot({ cx: 37, cy: 50, rx: 2 }), win)).toBe(false);
+  });
+  it("a box turned a quarter swaps its sides, and one turned at a slant is read by its half diagonal", () => {
+    // 10 by 1, its middle 4 m left of the window: in when it lies along x, out when turned upright
+    expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5 }), win)).toBe(true);
+    expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5, angle: 90 }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5, angle: 30 }), win)).toBe(true);
+  });
+  it("a shape of its own is read by its ring, not its box", () => {
+    const ring = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }];
+    expect(footInWindow(foot({ cx: 50, cy: 50, rx: 30, ry: 30, ring }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 10, cy: 10, ring: ring.map((p) => ({ x: p.x + 30, y: p.y + 30 })) }), win)).toBe(true);
   });
 });

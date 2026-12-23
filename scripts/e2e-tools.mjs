@@ -18,7 +18,7 @@
  */
 
 import { mkdirSync, writeFileSync } from "fs";
-import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, detailSheet, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf } from "./e2e-kit.mjs";
+import { ACT_MS, BASE, DESK, FRESH, NoCase, PHONE, check as kitCheck, closeDetails, detailSheet, mapSvg, must, openLandPanel, openTab, person, press, ready, SHOTS, until, viewOf, webkit } from "./e2e-kit.mjs";
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -1895,6 +1895,36 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
     }
   });
 
+  // on a phone Escape closes a thing's sheet before full screen; beside the map on a wide screen the first Escape lets go of
+  // the thing, as a person stepping back one level expects, and only the next closes full screen (CP-F9, the closing proof:
+  // with the pond selected, the first Escape closed full screen)
+  if (!page.__phone) {
+    await check(`full ${tag}: with a thing selected in full screen, the first Escape lets go of it and the second closes full screen`, page, async () => {
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        const it = (await itemsOf(ctx, sid)).find((i) => i.at && !i.row && !i.area);
+        await toolInFull(page, "Select a thing");
+        await tapFull(page, it.at);
+        const s = await detailsInFull(page);
+        const panel = s.getByRole("tabpanel", { name: "Details", exact: true });
+        await panel.getByText(it.label, { exact: false }).first().waitFor({ timeout: WAIT });
+        await page.keyboard.press("Escape");
+        await panel.getByText(it.label, { exact: false }).first().waitFor({ state: "hidden", timeout: WAIT }).catch(() => {});
+        await painted(page);
+        const still = (await slot(page).count()) === 1;
+        const kept = still && (await panel.getByText(it.label, { exact: false }).count()) > 0;
+        must(still && !kept, still ? `after one Escape, ${it.label} is still selected beside the map` : `the first Escape closed full screen with ${it.label} selected, instead of letting go of it`);
+        const on = await focusName(page);
+        must(on !== "the page itself (nothing)", "after letting go of the thing, focus is on nothing");
+        await page.keyboard.press("Escape");
+        await slot(page).waitFor({ state: "detached", timeout: WAIT });
+      } finally {
+        await closeFull(page).catch(() => {});
+      }
+    });
+  }
+
   await check(`full ${tag}: every More tool works in full screen: a row, an area, a line, a child's tree and a note`, page, async () => {
     const v0 = await viewOf(ctx, sid);
     const before = new Set(v0.plan.items.map((i) => i.id));
@@ -2581,7 +2611,8 @@ async function coveredWalk(page, key, n) {
   for (let i = 0; i < n; i++) {
     await page.keyboard.press(key);
     // a stop the browser scrolls into sight moves the page, and the sheet follows the tabs a frame or two later: look at
-    // what a person sees, once the sheet's top has stood still for three frames (2 s at most)
+    // what a person sees, once the sheet's top and the page have stood still for three frames (2 s at most; a smooth
+    // scroll takes a few hundred ms)
     await page.evaluate(
       () =>
         new Promise((done) => {
@@ -2590,7 +2621,7 @@ async function coveredWalk(page, key, n) {
           let was = null;
           let still = 0;
           const look = () => {
-            const top = sh ? Math.round(sh.getBoundingClientRect().top) : 0;
+            const top = `${sh ? Math.round(sh.getBoundingClientRect().top) : 0} ${Math.round(scrollY)}`;
             still = top === was ? still + 1 : 0;
             was = top;
             if (still >= 3 || performance.now() > end) done();
@@ -2706,6 +2737,27 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       await closeDetails(page);
     });
 
+    // these checks run with reduced motion asked for, which the site's smooth page scrolling then leaves out; most people
+    // have it on, and the sheet's own scrolls (lifting the tabs, bringing a stop out from under it) must not glide then:
+    // a glide had not moved the stop when the sheet looked, so it took its scroll back and Tab stayed under the sheet
+    // (CP-F1, the closing proof's iPhone 13: Zoom in, Zoom out, See the whole land, Full screen map, Plant)
+    await check(`keys ${tag}: with smooth scrolling on, a thing's half sheet still keeps Tab and Shift+Tab off what it covers`, page, async () => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      try {
+        const smooth = await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+        must(smooth === "smooth", `the page scrolls "${smooth}", not smoothly, so this check would not see a glide`);
+        const sheet = await halfSheet();
+        await sheet.locator("h2").focus();
+        const ahead = await coveredWalk(page, "Tab", 40);
+        await sheet.locator("h2").focus();
+        const back = await coveredWalk(page, "Shift+Tab", 40);
+        must(!ahead.length && !back.length, `with smooth scrolling on and the half sheet open, the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+        await closeDetails(page);
+      } finally {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
+    });
+
     // the site's own menu lies over a sheet and does not move when the page scrolls: walking its links must not move the page
     await check(`keys ${tag}: with a thing's sheet open, half or full, Tab through the site's menu leaves the page and the sheet where they are`, page, async () => {
       for (const grow of [false, true]) {
@@ -2737,6 +2789,8 @@ async function keyboardWay({ ctx, page, sid, tag }) {
         await tapAt(page, it.at);
         const sheet = detailSheet(page);
         await sheet.waitFor({ timeout: WAIT });
+        // (Playwright has no mouse wheel in mobile WebKit, and a scroll made by a script is not one of the person's own)
+        if (way === "a scroll" && page.__webkit) throw new NoCase("Playwright has no mouse wheel in mobile WebKit");
         if (way === "a scroll") await page.mouse.wheel(0, -300);
         else {
           const grow = sheet.getByRole("button", { name: "Show more of the details", exact: true });
@@ -2977,6 +3031,24 @@ export async function checkTools({ ctx, page, sid }, label) {
       await fullEditor({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await skipTheMap({ page: p.page, sid, tag });
       await keyboardWay({ ctx: p.ctx, page: p.page, sid, tag });
+    }
+    // E2E_WEBKIT=1: the keyboard's way once more on a phone in WebKit, the engine under every browser on an iPhone: its
+    // focus scrolling and its smooth page scrolling are its own (CP-F1, the closing proof's iPhone 13: Tab went under the
+    // sheet there and not in Chromium). Asked for, not by default: on a busy Windows machine it took about 10 minutes for
+    // one design, and CI installs Chromium alone
+    if (process.env.E2E_WEBKIT) {
+      // (WebKit keeps a Secure cookie off http://localhost, where Chromium sends it: over plain http it is given the design's
+      // cookie without that flag, as the server would set it there)
+      const state = await ctx.storageState();
+      if (BASE.startsWith("http:")) state.cookies = state.cookies.map((c) => ({ ...c, secure: false, sameSite: c.sameSite === "None" ? "Lax" : c.sameSite }));
+      const iphone = await person({ ...PHONE, storageState: state }, `${label}-webkit`, await webkit());
+      iphone.ctx.setDefaultTimeout(WAIT);
+      iphone.page.__webkit = true;
+      try {
+        await keyboardWay({ ctx: iphone.ctx, page: iphone.page, sid, tag: `${label} WebKit phone` });
+      } finally {
+        await iphone.ctx.close().catch(() => {});
+      }
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
     for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });

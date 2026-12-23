@@ -914,6 +914,29 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       setDetails(false);
     }
   }, [selectedId, selected]);
+  // lane 4 (CP-F9): beside the map in full screen on a wide screen, the first Escape lets go of the thing selected, a step
+  // back of one level as the phone's sheet is, and only the next closes full screen. What closes first on its own Escape
+  // (a dialog, More's menu, a name card, the question to start over) has taken the press already; focus that was in the
+  // panel that goes away comes back to the thing's spot on the map
+  useEffect(() => {
+    if (!full || !wide || !selectedId || tool !== "select") return;
+    const id = selectedId;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (t?.closest("dialog, [role=dialog]") || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      setSelectedId(null);
+      setDetails(false);
+      window.requestAnimationFrame(() => {
+        const a = document.activeElement;
+        if (a && a !== document.body && a.isConnected) return;
+        document.querySelector<SVGGElement>(`[data-hit="${id.replace(/["\\]/g, "\\$&")}"]`)?.focus({ preventScroll: true });
+      });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full, wide, selectedId, tool]);
 
   const setPhoneTab = useCallback(
     (t: PhoneTab) => {

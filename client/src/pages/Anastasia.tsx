@@ -120,7 +120,7 @@ export default function Anastasia() {
               </Link>
             </div>
             <p className="mt-6">
-              <Link href="/blog/kins-domain-life-trajectory" className="mpe-link">
+              <Link href="/blog/kins-domain-life-trajectory" className="mpe-link mpe-link-solo">
                 Read my original post about it <ArrowRight className="w-4 h-4" />
               </Link>
             </p>
