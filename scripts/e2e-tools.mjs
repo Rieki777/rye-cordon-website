@@ -2561,7 +2561,8 @@ async function coveredWalk(page, key, n) {
   for (let i = 0; i < n; i++) {
     await page.keyboard.press(key);
     // a stop the browser scrolls into sight moves the page, and the sheet follows the tabs a frame or two later: look at
-    // what a person sees, once the sheet's top has stood still for three frames (2 s at most)
+    // what a person sees, once the sheet's top and the page have stood still for three frames (2 s at most; a smooth
+    // scroll takes a few hundred ms)
     await page.evaluate(
       () =>
         new Promise((done) => {
@@ -2570,7 +2571,7 @@ async function coveredWalk(page, key, n) {
           let was = null;
           let still = 0;
           const look = () => {
-            const top = sh ? Math.round(sh.getBoundingClientRect().top) : 0;
+            const top = `${sh ? Math.round(sh.getBoundingClientRect().top) : 0} ${Math.round(scrollY)}`;
             still = top === was ? still + 1 : 0;
             was = top;
             if (still >= 3 || performance.now() > end) done();
@@ -2684,6 +2685,27 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       // back to half, as the sheet keeps its height for the next one
       await press(page, sheet.getByRole("button", { name: "Show the map again", exact: true }));
       await closeDetails(page);
+    });
+
+    // these checks run with reduced motion asked for, which the site's smooth page scrolling then leaves out; most people
+    // have it on, and the sheet's own scrolls (lifting the tabs, bringing a stop out from under it) must not glide then:
+    // a glide had not moved the stop when the sheet looked, so it took its scroll back and Tab stayed under the sheet
+    // (CP-F1, the closing proof's iPhone 13: Zoom in, Zoom out, See the whole land, Full screen map, Plant)
+    await check(`keys ${tag}: with smooth scrolling on, a thing's half sheet still keeps Tab and Shift+Tab off what it covers`, page, async () => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      try {
+        const smooth = await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+        must(smooth === "smooth", `the page scrolls "${smooth}", not smoothly, so this check would not see a glide`);
+        const sheet = await halfSheet();
+        await sheet.locator("h2").focus();
+        const ahead = await coveredWalk(page, "Tab", 40);
+        await sheet.locator("h2").focus();
+        const back = await coveredWalk(page, "Shift+Tab", 40);
+        must(!ahead.length && !back.length, `with smooth scrolling on and the half sheet open, the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+        await closeDetails(page);
+      } finally {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
     });
 
     // the site's own menu lies over a sheet and does not move when the page scrolls: walking its links must not move the page
