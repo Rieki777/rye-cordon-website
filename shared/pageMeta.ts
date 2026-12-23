@@ -38,7 +38,8 @@ export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding"
 export const isAppRoute = (pathname: string) =>
   pathname.startsWith("/w/") || pathname === "/space" || pathname.startsWith("/space/") || isWeddingDoor(pathname);
 
-export const OG_IMAGE = `${SITE}/images/og-village.jpg?v=2`;
+/** a page without a card of its own shows the home page's */
+export const OG_IMAGE = `${SITE}/images/og/page-home.jpg?v=1`;
 
 export interface PageMeta {
   title: string;
@@ -57,86 +58,103 @@ export interface PageMeta {
 const HOME_DESC =
   "Better & Infinite Games for village economies and the people who co-create them.";
 
+/** a page's own link-preview card (scripts/og-cards.mjs draws them; raise the number when one is redrawn) */
+const card = (name: string, words: string) => ({ image: `${SITE}/images/og/page-${name}.jpg?v=1`, imageAlt: `A paper card over a painted sky: "${words}"` });
+
 const ROUTES: Record<string, { title: string; description: string; image?: string; imageAlt?: string }> = {
-  "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC },
+  "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC, ...card("home", "Earth is a multiplayer game.") },
   "/roles": {
     title: "Open roles across the games | multiplayer.earth",
     description: "Open roles in every game Rye Cordon is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Find the role that's yours.",
+    ...card("roles", "Find the role that's yours."),
   },
   "/gift": {
     title: "A gift for you | multiplayer.earth",
     description: "Someone made you a gift. Play a little game, earn your spins, and see what the wheel has for you.",
+    ...card("gift", "Someone made you a gift."),
   },
   "/gift1": {
     title: "A gift for you | multiplayer.earth",
     description: "Someone made you a gift. Play a little game, earn your spins, and see what the wheel has for you.",
+    ...card("gift", "Someone made you a gift."),
   },
   "/anastasia": {
     title: "Anastasia and the story behind the games | multiplayer.earth",
     description: "How Anastasia's story, from Vladimir Megré's Ringing Cedars books, changed Rye Cordon's life purpose: a civilization organized around love and living land.",
+    ...card("anastasia", "The story that changed what I thought was possible."),
   },
   "/sources": {
     title: "Sources for the numbers | Rye Cordon",
     description: "Where the numbers on Rye Cordon's site come from: SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.",
+    ...card("sources", "The numbers, and where they live."),
   },
   "/reel": {
     title: "Talks, videos and writings by Rye Cordon",
     description: "Every video Rye Cordon publishes and everything he has written, in one scroll.",
+    ...card("media", "Talks, courses, every video."),
   },
   "/games": {
     title: "Games for regenerative villages, by Rye Cordon",
     description:
       "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, and a 60-second one you can play.",
+    ...card("games", "Games that grow real villages."),
   },
   "/space": {
     title: "Space of Love · multiplayer.earth",
     description: "Design the land you will love for life, and marry it. Plan a wedding, or design a piece of land together or on your own. Private by default.",
+    ...card("space", "Design the land you'll love for life."),
   },
   "/space/library": {
     title: "The shared library · Space of Love",
     description: "Designs people chose to share, plants for every climate, plant guilds and the wild neighbors who might live beside you. One library to learn from.",
+    ...card("library", "The shared library."),
   },
   "/games/wedding": {
     title: "The wedding rite · Space of Love",
     description: "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. Drawn from The Ringing Cedars of Russia.",
+    ...card("wedding", "The wedding rite."),
   },
   "/journey": {
     title: "Rye (Rieki) Cordon's story: SEEDS, Hypha, Amora",
     description:
       "How the Game found Rye Cordon: from the Marine Corps to SEEDS and Hypha, four years with his children, and back to ReGen Civics, Amora and the ReGen Ship.",
+    ...card("story", "How the Game found me."),
   },
   "/blog": {
     title: "Writings by Rye Cordon on village economies",
     description: "Writings from Rye Cordon on village economies, governance that works, regenerative money and health.",
+    ...card("writings", "A decade of thinking in public."),
   },
   "/book": {
     title: "A free book: a day in a village that works | Rye Cordon",
     description: "A Day in the Life of a ReGen NeighborGood: an illustrated day inside a neighborhood designed for life. Free to read.",
+    ...card("book", "A day in a village that works."),
   },
   "/resources": {
     title: "Toolkit for regenerative villages | Rye Cordon",
     description: "Guides, blueprints and handbooks from a decade of building regenerative economies and communities. Free to take.",
+    ...card("toolkit", "Game manuals and blueprints."),
   },
   "/speaking": {
     title: "Book Rye Cordon to speak | multiplayer.earth",
     description: "Book Rye Cordon to speak on infinite games, regenerative economies and governance without hierarchy.",
-    image: `${SITE}/images/og-speaking.jpg`,
-    imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
+    ...card("speaking", "Bring me to your stage."),
   },
   "/speaking/one-sheet": {
     title: "Rye Cordon speaker one-sheet | multiplayer.earth",
     description:
       "A printable one-page sheet for organizers: Rye Cordon's photo, short bio, three signature talks and how to book him.",
-    image: `${SITE}/images/og-speaking.jpg`,
-    imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
+    ...card("speaking", "Bring me to your stage."),
   },
   "/work-with-me": {
     title: "Work with Rye Cordon: village economy and game design",
     description: "Ways to work with Rye Cordon: a talk on your stage, your village's game designed in three months, a year of coaching, or a role in one of his games.",
+    ...card("work", "Five ways to work and play with me."),
   },
   "/contact": {
     title: "Write to me, or talk | multiplayer.earth",
     description: "Write to Rye or record a voice note: bring him to your stage, design your village's game, start a life reset, join his crew, or bring a wild idea.",
+    ...card("contact", "Write to me, or talk."),
   },
   "/inbox": {
     title: "Voice inbox | multiplayer.earth",
@@ -187,6 +205,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
       title: "A private Space of Love · multiplayer.earth",
       description: "A private Space of Love on multiplayer.earth. Only people who were sent the link can see it.",
       canonical: `${SITE}/space`,
+      ...card("space", "Design the land you'll love for life."),
     };
   }
 
@@ -196,6 +215,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
       title: "A settlement · Space of Love",
       description: "A settlement of family domains around a common clearing, listed by its keepers in the shared library of Space of Love on multiplayer.earth.",
       canonical,
+      ...card("library", "The shared library."),
     };
   }
 
@@ -208,6 +228,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         ? `${atWord(d.about, 150)} A land design shared in Space of Love on multiplayer.earth.`
         : "A land design someone chose to share in Space of Love on multiplayer.earth. Look at the map, the plants and the climate, and start your own from it.",
       canonical,
+      ...card("library", "The shared library."),
     };
   }
 
@@ -260,7 +281,7 @@ export function injectMeta(html: string, meta: PageMeta, page: { words?: string;
   const t = esc(meta.title);
   const d = esc(meta.description);
   const img = meta.image ?? OG_IMAGE;
-  const alt = esc(meta.imageAlt ?? "ReGenerating Earth is a multiplayer game: a village of families picking fruit together, by Rye Cordon");
+  const alt = esc(meta.imageAlt ?? ROUTES["/"].imageAlt ?? "multiplayer.earth");
   const head = [
     `<title>${t}</title>`,
     `<link rel="canonical" href="${meta.canonical}" />`,

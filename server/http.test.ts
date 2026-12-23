@@ -14,7 +14,7 @@ import {
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
-import { atWord, injectMeta, isAppRoute, longTitle, metaFor } from "../shared/pageMeta";
+import { atWord, injectMeta, isAppRoute, longTitle, metaFor, OG_IMAGE, publicPages } from "../shared/pageMeta";
 import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 import { sitemapXml, feedXml } from "./feeds";
@@ -422,13 +422,33 @@ describe("each post and each book edition has its own link-preview picture", () 
       expect(jpg.length).toBeLessThan(300_000); // chat apps skip a preview picture much larger than this
     }
   });
+  it("gives every other public page a card of its own: a real 1200x630 JPEG, small enough for chat apps", () => {
+    /** a JPEG's width and height, from its frame header */
+    const size = (jpg: Buffer) => {
+      for (let i = 2; i < jpg.length; ) {
+        const mark = jpg[i + 1];
+        if (mark >= 0xc0 && mark <= 0xc2) return [jpg.readUInt16BE(i + 7), jpg.readUInt16BE(i + 5)];
+        i += 2 + jpg.readUInt16BE(i + 2);
+      }
+      return [0, 0];
+    };
+    const cards = [...publicPages(), "/gift", "/w/abc123/design", "/space/d/Ab3-xY_9kLmN", "/__not-found__"].map((p) => [p, metaFor(p, lookups).image ?? OG_IMAGE] as const);
+    for (const [p, image] of cards) {
+      const jpg = readFileSync(path.join(root, new URL(image).pathname));
+      expect(size(jpg), p).toEqual([1200, 630]);
+      expect(jpg.length, p).toBeLessThan(300_000);
+    }
+    // two pages never share a card, but for the ones that are the same thing
+    const own = cards.filter(([p]) => publicPages().includes(p) && p !== "/speaking/one-sheet").map(([, image]) => image);
+    expect(new Set(own).size).toBe(own.length);
+  });
   it("reaches the head: og:image and twitter:image carry it", () => {
     const html = injectMeta(readFileSync(path.join(root, "../index.html"), "utf8"), metaFor(`/blog/${blogPosts[0].slug}`, lookups));
     expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg?v=2"`);
     expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg?v=2"`);
   });
-  it("leaves a mistyped address on the site's picture", () => {
-    expect(metaFor("/blog/nope", lookups).image).toBeUndefined();
-    expect(metaFor("/book/nope", lookups).image).toBeUndefined();
+  it("shows a mistyped address its shelf's own card", () => {
+    expect(metaFor("/blog/nope", lookups).image).toBe(metaFor("/blog").image);
+    expect(metaFor("/book/nope", lookups).image).toBe(metaFor("/book").image);
   });
 });
