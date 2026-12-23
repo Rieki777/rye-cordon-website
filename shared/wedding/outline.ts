@@ -110,15 +110,8 @@ export function cleanDrawn(raw: Point[]): Point[] {
  * the smallest size, comes back empty.
  */
 export function cleanOpen(raw: Point[], most = 60): Point[] {
-  const pts: Point[] = [];
-  for (const p of raw) {
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-    if (!pts.length || d2(pts[pts.length - 1], p) >= OUTLINE.stepM) pts.push({ x: p.x, y: p.y });
-  }
-  if (pts.length < 2) return [];
-  let len = 0;
-  for (let i = 1; i < pts.length; i++) len += d2(pts[i - 1], pts[i]);
-  if (len < OUTLINE.smallestM) return [];
+  const pts = openRun(raw);
+  if (!pts.length) return [];
   let tol: number = OUTLINE.simplifyM;
   let line = simplifyRun(pts, tol);
   while (line.length > most) {
@@ -130,10 +123,25 @@ export function cleanOpen(raw: Point[], most = 60): Point[] {
 
 /**
  * Points tapped one by one for a line that stays open (a swale tapped point by point), as the points the line keeps.
- * (For now, as before: the same as a line drawn by hand.)
+ * Each was put there on purpose, so none is simplified away, however nearly straight they lie (a hand's wobble is what
+ * `cleanOpen` smooths); only a tap on the point just tapped is dropped, and at most `most` are kept, the first ones.
+ * Fewer than two points, or a line under the smallest size, comes back empty, as a drawn one does.
  */
 export function cleanTapped(raw: Point[], most = 60): Point[] {
-  return cleanOpen(raw, most);
+  return openRun(raw).slice(0, most);
+}
+
+/** The points of an open line that may be kept: points too close to the one before dropped; empty if under two points or the smallest size. */
+function openRun(raw: Point[]): Point[] {
+  const pts: Point[] = [];
+  for (const p of raw) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    if (!pts.length || d2(pts[pts.length - 1], p) >= OUTLINE.stepM) pts.push({ x: p.x, y: p.y });
+  }
+  if (pts.length < 2) return [];
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) len += d2(pts[i - 1], pts[i]);
+  return len < OUTLINE.smallestM ? [] : pts;
 }
 
 /** Whether the segments a b and c d cross (touching at an end does not count). */
