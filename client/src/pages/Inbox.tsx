@@ -31,6 +31,8 @@ interface Msg {
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+const lengthOf = (m: Msg, clip: number) => fmt(m.clips.find((x) => x.n === clip)?.seconds ?? 0);
+
 export default function Inbox() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [locked, setLocked] = useState(false);
@@ -78,6 +80,10 @@ export default function Inbox() {
   }, []);
   useEffect(() => {
     void load();
+    // a sign-in link opened in this same tab only changes what is after the "#"
+    const onHash = () => window.location.hash.startsWith("#key=") && void load();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, [load]);
 
   // it goes to Rye's own address, whoever presses this, and the page says the same thing to everyone
@@ -121,7 +127,7 @@ export default function Inbox() {
               <p className="text-lg">This inbox is locked.</p>
               <p className="mpe-soft mt-1 leading-relaxed" role="status">
                 {link === "sent"
-                  ? "If this is your inbox, a sign-in link is on its way to your email. It works once, for fifteen minutes."
+                  ? "If this is your inbox, a sign-in link is on its way to your email. It works once, within a day."
                   : link === "old"
                     ? "That link has run out, or it was used before. Send yourself a new one."
                     : link === "failed"
@@ -150,95 +156,99 @@ export default function Inbox() {
           </div>
         )}
 
-          {!locked && !failed && msgs === null && <p className="mpe-soft">Opening the inbox...</p>}
+        {!locked && !failed && msgs === null && <p className="mpe-soft">Opening the inbox...</p>}
 
-          {!locked && msgs && (
-            <>
-              <NarrationStudio />
-              <div className="flex flex-wrap items-center gap-3 mt-6 mb-10">
-                <p className="mpe-soft mr-2">
-                  {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
-                </p>
-                {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    aria-pressed={filter === f}
-                    onClick={() => setFilter(f)}
-                    className="narr-pick"
-                  >
-                    {f === "all" ? "All" : f === "new" ? "New only" : `Held, maybe robots (${held.length})`}
-                  </button>
-                ))}
-              </div>
+        {!locked && msgs && (
+          <>
+            <NarrationStudio />
+            <div className="flex flex-wrap items-center gap-3 mt-6 mb-10">
+              <p className="mpe-soft mr-2">
+                {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
+              </p>
+              {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={filter === f}
+                  onClick={() => setFilter(f)}
+                  className="narr-pick"
+                >
+                  {f === "all" ? "All" : f === "new" ? "New only" : `Held, maybe robots (${held.length})`}
+                </button>
+              ))}
+            </div>
 
-              {shown.length === 0 && <p className="mpe-soft">Nothing here yet.</p>}
+            {shown.length === 0 && <p className="mpe-soft">{filter === "new" && msgs.length > 0 ? "You've heard them all." : "Nothing here yet."}</p>}
 
-              <div className="space-y-8">
-                {shown.map((m) => {
-                  const ch = characterById(m.path);
-                  const total = m.clips.reduce((a, c) => a + c.seconds, 0);
-                  return (
-                    <article key={m.id} id={m.id} className="mpe-card overflow-hidden scroll-mt-24">
-                      <header className="flex flex-wrap gap-5 items-center p-6 border-b border-[color:var(--line)]">
-                        <img src={ch.image} alt="" width={64} height={64} className="w-16 h-16 rounded-lg object-cover border-[1.5px] border-[color:var(--ink)]" />
-                        <div className="flex-1 min-w-0">
-                          <p className="mpe-mono text-[0.75rem]" style={{ color: ch.accent }}>
-                            {ch.name} · {new Date(m.createdAt).toLocaleString()}
-                            {!m.heard && <span className="ml-2" style={{ color: "#44702f" }}>● new</span>}
-                          </p>
-                          <h2 className="mpe-display text-2xl md:text-3xl truncate">{m.name}</h2>
-                          <p className="mpe-soft text-sm mt-1 break-words">
-                            {m.place ? `${m.place} · ` : ""}
-                            {m.link && (
-                              <a href={m.link} target="_blank" rel="noopener noreferrer" className="mpe-link mr-2">
-                                {m.link}
-                              </a>
-                            )}
-                            {m.clips.length > 0 && (
-                              <span className="inline-flex items-center gap-1">
-                                <Headphones className="w-3.5 h-3.5" /> {m.clips.length} · {fmt(total)}
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold text-sm">
-                            <Mail className="w-4 h-4" /> Reply
-                          </a>
-                          {!m.held && (
-                            <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost text-sm">
-                              <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
-                            </button>
+            <div className="space-y-8">
+              {shown.map((m) => {
+                const ch = characterById(m.path);
+                const total = m.clips.reduce((a, c) => a + c.seconds, 0);
+                return (
+                  <article key={m.id} id={m.id} className="mpe-card overflow-hidden scroll-mt-24">
+                    <header className="flex flex-wrap gap-5 items-center p-6 border-b border-[color:var(--line)]">
+                      <img src={ch.image} alt="" width={64} height={64} className="w-16 h-16 rounded-lg object-cover border-[1.5px] border-[color:var(--ink)]" />
+                      <div className="flex-1 min-w-0">
+                        <p className="mpe-mono text-[0.75rem]" style={{ color: ch.accent }}>
+                          {ch.name} · {new Date(m.createdAt).toLocaleString()}
+                          {!m.heard && <span className="ml-2" style={{ color: "#44702f" }}>● new</span>}
+                        </p>
+                        <h2 className="mpe-display text-2xl md:text-3xl truncate">{m.name}</h2>
+                        <p className="mpe-soft text-sm mt-1 break-words">
+                          {m.place ? `${m.place} · ` : ""}
+                          {m.link && (
+                            <a href={m.link} target="_blank" rel="noopener noreferrer" className="mpe-link mr-2">
+                              {m.link}
+                            </a>
                           )}
-                        </div>
-                      </header>
-                      <div className="p-6 space-y-6">
-                        {m.answers.map((a, i) => (
-                          <div key={i}>
-                            <p className="mpe-serif-italic text-xl mb-2">{a.prompt}</p>
-                            {a.clip !== undefined && (
+                          {m.clips.length > 0 && (
+                            <span className="inline-flex items-center gap-1">
+                              <Headphones className="w-3.5 h-3.5" /> {m.clips.length} · {fmt(total)}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold text-sm">
+                          <Mail className="w-4 h-4" /> Reply
+                        </a>
+                        {!m.held && (
+                          <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost text-sm">
+                            <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
+                          </button>
+                        )}
+                      </div>
+                    </header>
+                    <div className="p-6 space-y-6">
+                      {m.answers.map((a, i) => (
+                        <div key={i}>
+                          <p className="mpe-serif-italic text-xl mb-2">{a.prompt}</p>
+                          {a.clip !== undefined && (
+                            <>
                               <audio
                                 controls
                                 preload="none"
                                 src={`/api/inbox/clip/${m.id}/${a.clip}`}
                                 className="w-full my-2"
-                                aria-label={`Voice note, ${fmt(m.clips.find((x) => x.n === a.clip)?.seconds ?? 0)}`}
+                                aria-label={`Voice note, ${lengthOf(m, a.clip)}`}
                                 onPlay={() => !m.heard && !m.held && markHeard(m.id, true)}
                               />
-                            )}
-                            {a.transcript && <p className="mpe-soft leading-relaxed whitespace-pre-wrap">{a.transcript}</p>}
-                            {a.text && <p className="leading-relaxed mt-2 whitespace-pre-wrap">{a.text}</p>}
-                            {a.clip === undefined && !a.transcript && !a.text && <p className="mpe-faint text-sm">Skipped</p>}
-                          </div>
-                        ))}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </>
-          )}
+                              {/* some recordings carry no length of their own, and the player can't show it */}
+                              <p className="mpe-soft text-sm mb-2">{lengthOf(m, a.clip)} long</p>
+                            </>
+                          )}
+                          {a.transcript && <p className="mpe-soft leading-relaxed whitespace-pre-wrap">{a.transcript}</p>}
+                          {a.text && <p className="leading-relaxed mt-2 whitespace-pre-wrap">{a.text}</p>}
+                          {a.clip === undefined && !a.transcript && !a.text && <p className="mpe-faint text-sm">Skipped</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )}
       </JournalCard>
     </JournalPage>
   );

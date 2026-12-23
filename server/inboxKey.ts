@@ -3,9 +3,9 @@
  *
  * A cookie opens the inbox on one device for 60 days, and only a sign-in link
  * sets it. A sign-in link is asked for on the locked page, goes to Rye's own
- * address and nowhere else, works once, and lasts fifteen minutes. Its key sits
- * after the "#" and the page hands it in, so it is in no server log and a mail
- * scanner that opens every link can't use it up.
+ * address and nowhere else, works once, and lasts a day. Its key sits after the
+ * "#" and the page hands it in, so it is in no server log and a mail scanner
+ * that opens every link can't use it up.
  *
  * Raise VERSION to sign every device out and end every link sent before.
  */
@@ -15,7 +15,8 @@ import { nanoid } from "nanoid";
 import { ryeSecretBytes, verifyRyeToken } from "./wedding/secret";
 
 export const INBOX_DAYS = 60;
-export const LINK_MINUTES = 15;
+/** a day, so whoever presses the button, the last emails it sent always hold a link that works */
+export const LINK_HOURS = 24;
 const VERSION = 2;
 const COOKIE_SCOPE = `inbox-device.v${VERSION}`;
 const LINK_SCOPE = `inbox-sign-in.v${VERSION}`;
@@ -37,7 +38,7 @@ export async function isInboxToken(token: string | undefined): Promise<boolean> 
 }
 
 /** A sign-in link's key. */
-export const makeSignInKey = (minutes = LINK_MINUTES) => sign({ scope: LINK_SCOPE, jti: nanoid() }, `${minutes}m`);
+export const makeSignInKey = (hours = LINK_HOURS) => sign({ scope: LINK_SCOPE, jti: nanoid() }, `${hours}h`);
 
 /** links already used, until they would have run out anyway */
 const used = new Map<string, number>();
