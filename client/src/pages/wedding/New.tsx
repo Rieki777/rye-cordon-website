@@ -1,11 +1,14 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * /w/new: the first screen of a new wedding. Each partner picks God or
- * Goddess (any pairing is one tap away), the first partner chooses their
- * opening words, and one button makes the wedding. The server answers with
- * two private links, shown here once in full: the first partner's own link,
- * and the invitation for the beloved. The view that comes back is parked in
- * firstViews so the next screen draws without another fetch.
+ * /w/new: the first screen of a new wedding, on one sheet of paper. Each
+ * partner picks God or Goddess (nothing is chosen for them, and any pairing
+ * is one tap away), the first partner chooses their opening words, and one
+ * button makes the wedding. The server answers with two private links, shown
+ * here once in full: the first partner's own link, and the invitation for the
+ * beloved. They stay in this tab (sessionStorage, ?made=1) until the couple
+ * goes on, because a phone may drop the page while the invitation is being
+ * pasted somewhere else. The view that comes back is parked in firstViews so
+ * the next screen draws without another fetch.
  * The address says which way in this is: ?way=wedding (the default),
  * ?way=together for a couple who chose each other long ago, or ?way=land for
  * one person designing a homestead, who is asked only what to call the land.
@@ -13,21 +16,24 @@
  * never see it, so it stays empty.
  */
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { ChevronDown, KeyRound, Mail } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { Button, ButtonRow, Card, ErrorBoundary, Field, Notice, Page, Segmented, Select, TextArea, useTitle } from "@/components/wedding/kit";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom } from "@/components/wedding/journey/newBody";
 import { firstViews, linkFor, TROUBLE, useWedding, weddingApi, WeddingProvider, type Trouble } from "@/components/wedding/store";
 import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
-import type { PublicDesign } from "@shared/wedding/commons";
 import type { Step } from "@shared/wedding/steps";
-import { starterById, STARTERS, type StarterId } from "@shared/wedding/starters";
+import { starterById, starterItems, starterLand, STARTERS, type Starter, type StarterId } from "@shared/wedding/starters";
 import StarterPicture from "@/components/wedding/journey/StarterPicture";
 import { booksWords, designTitle } from "@shared/wedding/terms";
+import { thumbOf, type PublicDesign, type Thumb } from "@shared/wedding/commons";
 import { deviceKind, rememberDesign } from "@/components/wedding/journey/linkMemory";
 import { LIMITS, type Climate, type Links, type Word } from "@shared/wedding/types";
+import { LITE } from "@/lib/lite";
 import { getDesign } from "./commonsApi";
+import { preloadStage } from "./registry";
 import "@/styles/wedding.css";
 
 /** Said truthfully: the smallest map is five meters across, so a pot gets a small corner of it. */
@@ -41,6 +47,67 @@ const WORDS = [
 interface Made {
   sid: string;
   links: Links;
+  /** whose it is, when they gave their names */
+  names: string;
+  /** the opening words the first partner chose */
+  words: string;
+}
+
+/* ---------------- the two links, kept for this tab ---------------- */
+
+const MADE_KEY = "wr-just-made";
+const madeParam = (search: string) => new URLSearchParams(search).get("made") === "1";
+
+function readMade(): Made | null {
+  try {
+    const m = JSON.parse(window.sessionStorage.getItem(MADE_KEY) ?? "null") as Made | null;
+    return m && typeof m.sid === "string" && typeof m.links?.me === "string" ? m : null;
+  } catch {
+    return null;
+  }
+}
+function keepMade(m: Made | null) {
+  try {
+    if (m) window.sessionStorage.setItem(MADE_KEY, JSON.stringify(m));
+    else window.sessionStorage.removeItem(MADE_KEY);
+  } catch {
+    /* storage can be blocked: then the links stand on the page only, as they always did */
+  }
+}
+
+/* ---------------- the sheet of paper ---------------- */
+
+/** On a wide screen the page is a sheet lying on a desk; on a phone the paper runs from edge to edge. */
+function Desk({ children }: { children: ReactNode }) {
+  return <div className="wr-desk">{children}</div>;
+}
+
+/* ---------------- each starter, painted ---------------- */
+
+// the map's own hand, fetched apart so the form never waits for it
+const MapThumb = lazy(() => import("@/components/wedding/map").then((m) => ({ default: m.MapThumb })));
+
+/** The starter as the map will paint it once it is laid out. */
+function starterThumb(st: Starter): Thumb {
+  const land = starterLand(st, "temperate");
+  const items = starterItems(st, land).filter((it) => it.at) as unknown as PublicDesign["items"];
+  return thumbOf({ v: 1, id: st.id, kind: "land", title: st.name, picture: false, sharedAt: "", renewedAt: "", land, items, counts: { plants: 0, layers: [], areaM2: 0, items: items.length } });
+}
+
+function StarterPainting({ st }: { st: Starter }) {
+  const thumb = useMemo(() => starterThumb(st), [st]);
+  return (
+    <span className="wr-starter-pic" aria-hidden="true">
+      {/* a phone that is saving data gets the small drawing, and none of the map's paintings */}
+      {LITE ? (
+        <StarterPicture st={st} />
+      ) : (
+        <Suspense fallback={<StarterPicture st={st} />}>
+          <MapThumb thumb={thumb} />
+        </Suspense>
+      )}
+    </span>
+  );
 }
 
 const CLIMATES: { value: Climate; label: string }[] = [
@@ -90,7 +157,7 @@ function Laying({ sid, steps }: { sid: string; steps: Step[] }) {
   }, [run]);
 
   return (
-    <div className="pt-16 md:pt-24">
+    <Desk>
       <Page eyebrow={NEW_WAY.land.eyebrow} title={failed ? "Your land is made" : "Laying out your land"} lead={failed ? "I could not place everything just now. The land is yours and nothing is lost. You can try again, or draw the rest by hand." : "One moment, while the first plants go onto the map."}>
         {failed ? (
           <>
@@ -110,7 +177,7 @@ function Laying({ sid, steps }: { sid: string; steps: Step[] }) {
           </p>
         )}
       </Page>
-    </div>
+    </Desk>
   );
 }
 
@@ -122,13 +189,15 @@ function LayingFallback({ status, onBack }: { status: "loading" | "closed" | "re
   useTitle("Laying out your land · Space of Love");
   if (status === "loading") {
     return (
-      <div className="pt-16 md:pt-24" role="status">
-        <Page eyebrow={NEW_WAY.land.eyebrow} title="Laying out your land" lead="One moment, while the first plants go onto the map." />
-      </div>
+      <Desk>
+        <div role="status">
+          <Page eyebrow={NEW_WAY.land.eyebrow} title="Laying out your land" lead="One moment, while the first plants go onto the map." />
+        </div>
+      </Desk>
     );
   }
   return (
-    <div className="pt-16 md:pt-24">
+    <Desk>
       <Page eyebrow={NEW_WAY.land.eyebrow} title="I could not keep that just yet" lead="Nothing you typed is lost. Please try once more.">
         <ButtonRow className="mt-4">
           <Button size="large" onClick={onBack}>
@@ -139,7 +208,7 @@ function LayingFallback({ status, onBack }: { status: "loading" | "closed" | "re
           </Button>
         </ButtonRow>
       </Page>
-    </div>
+    </Desk>
   );
 }
 
@@ -182,8 +251,11 @@ function NewInner() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const emailRef = useRef<HTMLDivElement>(null);
-  const [wordA, setWordA] = useState<Word>("Goddess");
-  const [wordB, setWordB] = useState<Word>("God");
+  // nobody is told who they are: both words start unchosen
+  const [wordA, setWordA] = useState<Word | undefined>(undefined);
+  const [wordB, setWordB] = useState<Word | undefined>(undefined);
+  const [askWords, setAskWords] = useState(false);
+  const wordsRef = useRef<HTMLDivElement>(null);
   const [nameA, setNameA] = useState("");
   const [nameB, setNameB] = useState("");
   const [own, setOwn] = useState(false);
@@ -192,7 +264,9 @@ function NewInner() {
   const [company, setCompany] = useState("");
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | "unkept" | null>(null);
-  const [made, setMade] = useState<Made | null>(null);
+  const [made, setMade] = useState<Made | null>(() => (typeof window !== "undefined" && madeParam(search) ? readMade() : null));
+  // the address says something was begun here, but this tab holds its links no longer: say where to find it
+  const [begunBefore] = useState(() => typeof window !== "undefined" && madeParam(search) && !readMade());
   // once begun, a phone is taken to the top, where the private link is, and the heading takes the focus
   useEffect(() => {
     if (!made) return;
@@ -226,6 +300,8 @@ function NewInner() {
       if (left <= 0) {
         window.clearInterval(tick);
         setReady(true);
+        // the next page's code, fetched while the last lines are typed
+        preloadStage("place");
         setWaitNote("Ready when you are.");
       } else if (left < 3500) {
         setWaitNote("Nearly ready. About three seconds more.");
@@ -250,17 +326,17 @@ function NewInner() {
   const starter = starterById(starterId);
   const from = shared.state === "ok" ? shared.design : null;
 
-  const couple = {
-    couple: {
-      seats: {
-        a: { word: wordA, name: nameA.trim() || undefined, joined: true },
-        b: { word: wordB, name: nameB.trim() || undefined, joined: false },
-      },
-    },
-  };
+  /** the first partner's line from the books, said to a beloved called `to` */
+  const lineTo = (to: Word) => booksWords({ couple: { seats: { a: { word: wordA ?? "Goddess", joined: true }, b: { word: to, joined: false } } } }, "a");
 
   async function begin() {
     if (busy) return;
+    if (way !== "land" && (!wordA || !wordB)) {
+      setAskWords(true);
+      // to the first of the two questions that is still open
+      wordsRef.current?.querySelectorAll<HTMLElement>("[role=group]")[wordA ? 1 : 0]?.querySelector("button")?.focus();
+      return;
+    }
     const mail = email.trim();
     if (mail && !EMAIL.test(mail)) {
       setEmailError("That does not look like an email address. Check it, or leave it empty.");
@@ -271,7 +347,7 @@ function NewInner() {
     setBusy(true);
     setTrouble(null);
     const r = await weddingApi.create(
-      buildCreateBody({ way, wordA, wordB, nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current + skew.current }),
+      buildCreateBody({ way, wordA: wordA ?? "Goddess", wordB: wordB ?? "God", nameA, nameB, own, ownWords, email, landName, company, startedAt: startedAt.current + skew.current }),
     );
     // the server answers a form it takes for a robot with a believable success that is not kept, so look that the design is there
     const kept = r.ok ? await isStored(r.data.links.me) : false;
@@ -309,7 +385,16 @@ function NewInner() {
       navigate(`/w/${r.data.sid}/${steps ? "design" : "place"}`);
       return;
     }
-    setMade({ sid: r.data.sid, links: r.data.links });
+    const now: Made = {
+      sid: r.data.sid,
+      links: r.data.links,
+      names: [nameA.trim(), nameB.trim()].filter(Boolean).join(" and "),
+      words: own && ownWords.trim() ? ownWords.trim() : lineTo(wordB ?? "God"),
+    };
+    keepMade(now);
+    // a reload finds the two links again instead of a blank form that would begin a second one
+    window.history.replaceState(window.history.state, "", `/w/new?way=${way}&made=1`);
+    setMade(now);
   }
 
   // a person who pressed Enter before the form was ready is carried through when it is
@@ -340,228 +425,272 @@ function NewInner() {
 
   if (made) {
     return (
-      <div className="pt-16 md:pt-24">
-      <Page
-        eyebrow={together ? NEW_WAY.together.eyebrow : "Your wedding"}
-        title={together ? NEW_WAY.together.madeTitle : "You have begun."}
-        lead={together ? NEW_WAY.together.madeLead : "Your wedding now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved."}
-      >
-        <Card className="mt-2">
-          <h2 className="m-0 text-[1.3rem] font-medium">Your private link</h2>
-          <LinkBox
-            title="Your private link"
-            note={`Keep it like a house key. Anyone who has it can open your ${together ? "Space of Love" : "wedding"} as you.`}
-            url={linkFor(made.links.me)}
-          />
-        </Card>
-        {made.links.invite ? (
-          <Card className="mt-4">
-            <h2 className="m-0 text-[1.3rem] font-medium">Invite your beloved</h2>
-            <LinkBox
-              title="Invitation for your beloved"
-              note={together ? NEW_WAY.together.inviteNote : "It works once. The first person to open it becomes your beloved in this wedding."}
-              url={linkFor(made.links.invite)}
-              shareText={together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me."}
-            />
-          </Card>
-        ) : null}
-        <ButtonRow className="mt-6">
-          <Button href={`/w/${made.sid}/place`} size="large">
-            On to finding the place
-          </Button>
-        </ButtonRow>
-      </Page>
-      </div>
+      <Desk>
+        <div className="wr-begun">
+          <picture aria-hidden="true">
+            <source srcSet="/images/paintings/golden-mobile.avif" type="image/avif" />
+            <img src="/images/paintings/golden-mobile.webp" alt="" width={720} height={2747} decoding="async" />
+          </picture>
+          <Page
+            eyebrow={together ? NEW_WAY.together.eyebrow : "Your wedding"}
+            title={together ? NEW_WAY.together.madeTitle : "You have begun."}
+            lead={together ? NEW_WAY.together.madeLead : "Your wedding now exists, and it is private. Two links belong to it. Keep the first one safe, and send the second to your beloved."}
+          >
+            <div className="wr-begun-words">
+              {made.names ? <p className="wr-begun-names">{made.names}</p> : null}
+              <p className="wr-hand">{made.words}</p>
+            </div>
+            {/* each link says what it is once: the box's own label is the card's title */}
+            <Card className="wr-slip">
+              <KeyRound aria-hidden="true" />
+              <LinkBox
+                title="Your private link"
+                note={`Keep it like a house key. Anyone who has it can open your ${together ? "Space of Love" : "wedding"} as you.`}
+                url={linkFor(made.links.me)}
+              />
+            </Card>
+            {made.links.invite ? (
+              <Card className="wr-slip is-letter">
+                <Mail aria-hidden="true" />
+                <LinkBox
+                  title="Invitation for your beloved"
+                  note={together ? NEW_WAY.together.inviteNote : "It works once. The first person to open it becomes your beloved in this wedding."}
+                  url={linkFor(made.links.invite)}
+                  shareText={together ? NEW_WAY.together.inviteShare : "Come and plan our wedding with me."}
+                />
+              </Card>
+            ) : null}
+            <ButtonRow className="mt-6">
+              <Button href={`/w/${made.sid}/place`} size="large" onClick={() => keepMade(null)}>
+                On to finding the place
+              </Button>
+            </ButtonRow>
+          </Page>
+        </div>
+      </Desk>
     );
   }
 
-  return (
-    <div className="pt-16 md:pt-24">
-    <Page
-      eyebrow={way === "land" ? NEW_WAY.land.eyebrow : together ? NEW_WAY.together.eyebrow : NEW_WAY.wedding.eyebrow}
-      title={way === "land" ? NEW_WAY.land.title : together ? NEW_WAY.together.title : c.title}
-      lead={way === "land" ? NEW_WAY.land.lead : together ? NEW_WAY.together.lead : c.lead}
-      hand={way === "land" ? NEW_WAY.land.hand : together ? NEW_WAY.together.hand : c.hand}
-    >
-      <form onSubmit={submit} noValidate>
-        {way === "land" ? (
-          <Card className="mt-4">
-            <Field
-              label={NEW_WAY.land.landLabel}
-              hint={NEW_WAY.land.landHint}
-              value={landName}
-              onChange={(e) => setLandName(e.target.value)}
-              maxLength={LIMITS.name}
-              autoComplete="off"
-            />
-            <Field label={NEW_WAY.land.nameLabel} value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
-          </Card>
-        ) : null}
+  // Begin was pressed before both words were chosen: each open question says so itself, and one line says it aloud
+  const errorA = askWords && !wordA ? "Choose the word you are called by." : null;
+  const errorB = askWords && !wordB ? "Choose the word your beloved is called by." : null;
 
-        {way === "land" && shared.state === "ok" ? (
-          <Card tone="river" className="mt-4" aria-live="polite">
-            <h2 className="m-0 text-[1.2rem] font-medium">Starting from a shared design</h2>
-            <p className="mt-2 mb-0 text-[1.02rem]">
-              Starting from {shared.design.title}, a design shared by {shared.design.by ? shared.design.by : "someone in the library"}.
+  return (
+    <Desk>
+      <Page
+        eyebrow={way === "land" ? NEW_WAY.land.eyebrow : together ? NEW_WAY.together.eyebrow : NEW_WAY.wedding.eyebrow}
+        title={way === "land" ? NEW_WAY.land.title : together ? NEW_WAY.together.title : c.title}
+        lead={way === "land" ? NEW_WAY.land.lead : together ? NEW_WAY.together.lead : c.lead}
+        hand={way === "land" ? NEW_WAY.land.hand : together ? NEW_WAY.together.hand : c.hand}
+      >
+        {begunBefore ? (
+          <Notice tone="ask" title="You already began one here" className="mt-4">
+            <p>
+              If you were on your way to it, it is in the list of designs this browser remembers. This page would begin another.
             </p>
-            <p className="wr-hint mt-1">
-              You get its land and its plants as a copy of your own. Change anything you like. It stays private to you.
+            <p>
+              <Button href="/space#on-this-device" variant="quiet" className="-ml-[10px]">
+                Find your design
+              </Button>
             </p>
-          </Card>
-        ) : null}
-        {way === "land" && shared.state === "loading" ? <p className="wr-hint mt-4" role="status">Looking for that shared design.</p> : null}
-        {way === "land" && shared.state === "gone" ? (
-          <Notice tone="ask" title="That design is not here" className="mt-4">
-            It may have been withdrawn by the person who shared it, or the link may be a little off. You can begin with one of these instead.
           </Notice>
         ) : null}
+        <form onSubmit={submit} noValidate>
+          {way === "land" ? (
+            <Card className="mt-4">
+              <Field
+                label={NEW_WAY.land.landLabel}
+                hint={NEW_WAY.land.landHint}
+                value={landName}
+                onChange={(e) => setLandName(e.target.value)}
+                maxLength={LIMITS.name}
+                autoComplete="off"
+              />
+              <Field label={NEW_WAY.land.nameLabel} value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
+            </Card>
+          ) : null}
 
-        {way === "land" && shared.state !== "ok" && shared.state !== "loading" ? (
-          <fieldset className="mt-6 border-0 p-0" style={{ minInlineSize: 0 }}>
-            <legend className="p-0 text-[1.3rem] font-medium">Where would you like to begin?</legend>
-            <p className="wr-hint mt-1">{BEGIN_SMALL.line}</p>
-            <p className="wr-hint">{BEGIN_SMALL.source}</p>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Where would you like to begin?">
-              {STARTERS.map((st) => {
-                const on = st.id === starterId;
-                return (
-                  <label
-                    key={st.id}
-                    className={`wr-card flex min-h-[44px] cursor-pointer flex-col gap-1 ${on ? "wr-card-selected" : ""}`}
-                    style={{ padding: "0.9rem 1rem" }}
-                  >
-                    <span className="flex items-start gap-3">
-                      <input
-                        type="radio"
-                        name="starter"
-                        value={st.id}
-                        checked={on}
-                        onChange={() => setStarterId(st.id)}
-                        className="wr-radio"
-                      />
-                      <span>
-                        <span className="block text-[1.1rem] font-semibold leading-snug">{st.name}</span>
-                        <span className="block text-[0.95rem] text-[var(--wr-soft)]">{SIZE_SAYS[st.id] ?? st.size}</span>
-                      </span>
-                      <span className="ml-auto flex h-[46px] w-[56px] flex-none items-center justify-center">
-                        <StarterPicture st={st} />
-                      </span>
-                    </span>
-                    <span className="block text-[1rem] leading-snug">{st.line}</span>
-                  </label>
-                );
-              })}
-            </div>
-            {starter ? (
-              <div className="mt-3">
-                <Select
-                  label="What is it like where you are?"
-                  hint="The plants are chosen to suit this. You can change it later."
-                  value={climate}
-                  onChange={(e) => setClimate(e.target.value as Climate)}
-                  options={CLIMATES}
-                />
-              </div>
-            ) : (
-              <p className="wr-hint mt-2">Or skip this, and begin with the land itself.</p>
-            )}
-          </fieldset>
-        ) : null}
-
-        {way !== "land" ? (
-          <>
-        <Card className="mt-4">
-          <Segmented label="You are" options={WORDS} value={wordA} onChange={setWordA} />
-          <Field label="Your name, if you like" value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
-        </Card>
-        <Card className="mt-4">
-          <Segmented label="Your beloved is" options={WORDS} value={wordB} onChange={setWordB} />
-          <Field label="Their name, if you like" value={nameB} onChange={(e) => setNameB(e.target.value)} maxLength={80} autoComplete="off" />
-        </Card>
-        <p className="wr-hint mt-3">Any pairing of the two words is at home here. You can change them later.</p>
-
-        <Card className="mt-6">
-          <h2 className="m-0 text-[1.3rem] font-medium">Your opening words</h2>
-          <Segmented
-            label="The words you will say first"
-            options={[
-              { value: "books", label: "The words from the books" },
-              { value: "own", label: "We will write our own" },
-            ]}
-            value={own ? "own" : "books"}
-            onChange={(v) => setOwn(v === "own")}
-          />
-          {own ? (
-            <TextArea
-              label="Your words"
-              hint="Say them the way you would say them to your beloved. You can change them any time."
-              value={ownWords}
-              onChange={(e) => setOwnWords(e.target.value)}
-              maxLength={600}
-              rows={4}
-            />
-          ) : (
-            <p className="wr-hand mt-2" style={{ fontSize: "1.6rem" }}>
-              {booksWords(couple, "a")}
-            </p>
-          )}
-          <p className="wr-hint mt-2">Your beloved chooses their own words once they join.</p>
-        </Card>
-          </>
-        ) : null}
-
-        <div className="mt-6" ref={emailRef}>
-          <Field
-            label="Your email, if you like"
-            error={emailError}
-            hint="So you can get back in from another phone or computer. Only you ever see it."
-            type="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setEmailError(null);
-            }}
-            maxLength={320}
-            autoComplete="email"
-            inputMode="email"
-          />
-        </div>
-
-        {/* a trap for robots: people never see or reach this box */}
-        <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}>
-          <input type="text" name="company" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
-        </div>
-
-        <details className="mt-6 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-          <summary className="flex min-h-[44px] cursor-pointer items-center text-[1rem] font-medium">How this is kept private</summary>
-          {(way === "land" ? LAND_COPY.privacy : PRIVACY_NOTE.map((p) => p.replace(` ${NEW_WAY.wedding.hint}`, ""))).map((p) => (
-            <p key={p.slice(0, 20)} className="mt-3 text-[0.98rem] text-[var(--wr-soft)]">
-              {p}
-            </p>
-          ))}
-        </details>
-
-        {way === "land" ? null : <p className="wr-hint mt-4">{together ? NEW_WAY.together.hint : NEW_WAY.wedding.hint}</p>}
-
-        <div ref={alertRef} tabIndex={-1} role="alert" className="mt-4 outline-none">
-          {trouble ? (
-            <Notice tone="care" title={false}>
-              <p className="m-0">{kindWords(trouble)}</p>
+          {way === "land" && shared.state === "ok" ? (
+            <Card tone="river" className="mt-4" aria-live="polite">
+              <h2 className="m-0 text-[1.2rem] font-medium">Starting from a shared design</h2>
+              <p className="mt-2 mb-0 text-[1.02rem]">
+                Starting from {shared.design.title}, a design shared by {shared.design.by ? shared.design.by : "someone in the library"}.
+              </p>
+              <p className="wr-hint mt-1">
+                You get its land and its plants as a copy of your own. Change anything you like. It stays private to you.
+              </p>
+            </Card>
+          ) : null}
+          {way === "land" && shared.state === "loading" ? <p className="wr-hint mt-4" role="status">Looking for that shared design.</p> : null}
+          {way === "land" && shared.state === "gone" ? (
+            <Notice tone="ask" title="That design is not here" className="mt-4">
+              It may have been withdrawn by the person who shared it, or the link may be a little off. You can begin with one of these instead.
             </Notice>
           ) : null}
-        </div>
-        <ButtonRow className="mt-4">
-          <Button type="submit" size="large" disabled={!ready || busy || shared.state === "loading"}>
-            {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite your beloved"}
-          </Button>
-        </ButtonRow>
-        <p className="wr-hint mt-2" role="status" aria-live="polite">
-          {ready && !queued ? "" : queued ? "Almost there. I will begin the moment it is ready." : waitNote}
-        </p>
-        <p className="wr-hint mt-2">{way === "land" ? NEW_WAY.land.hint : "You get a private link. Keep it like a house key."}</p>
-      </form>
-    </Page>
-    </div>
+
+          {way === "land" && shared.state !== "ok" && shared.state !== "loading" ? (
+            <fieldset className="mt-6 border-0 p-0" style={{ minInlineSize: 0 }}>
+              <legend className="p-0 text-[1.3rem] font-medium">Where would you like to begin?</legend>
+              <p className="wr-hint mt-1">{BEGIN_SMALL.line}</p>
+              <p className="wr-hint">{BEGIN_SMALL.source}</p>
+              <div className="wr-starters" role="radiogroup" aria-label="Where would you like to begin?">
+                {STARTERS.map((st) => {
+                  const on = st.id === starterId;
+                  return (
+                    <label
+                      key={st.id}
+                      className={`wr-card wr-starter ${on ? "wr-card-selected" : ""}`}
+                    >
+                      <StarterPainting st={st} />
+                      <span className="wr-starter-words">
+                        <span className="wr-starter-name">
+                          <input
+                            type="radio"
+                            name="starter"
+                            value={st.id}
+                            checked={on}
+                            onChange={() => setStarterId(st.id)}
+                            className="wr-radio"
+                          />
+                          <span>
+                            <span className="block text-[1.2rem] font-semibold leading-snug">{st.name}</span>
+                            <span className="block text-[1rem] leading-snug text-[var(--wr-soft)]">{SIZE_SAYS[st.id] ?? st.size}</span>
+                          </span>
+                        </span>
+                        <span className="block text-[1rem] leading-snug">{st.line}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              {starter ? (
+                <div className="mt-3">
+                  <Select
+                    label="What is it like where you are?"
+                    hint="The plants are chosen to suit this. You can change it later."
+                    value={climate}
+                    onChange={(e) => setClimate(e.target.value as Climate)}
+                    options={CLIMATES}
+                  />
+                </div>
+              ) : (
+                <p className="wr-hint mt-2">Or skip this, and begin with the land itself.</p>
+              )}
+            </fieldset>
+          ) : null}
+
+          {way !== "land" ? (
+            <>
+              <div ref={wordsRef} className="wr-two">
+                <Card className={`wr-choice ${errorA ? "is-open" : ""}`}>
+                  <Segmented label="You are" options={WORDS} value={wordA} onChange={setWordA} />
+                  {errorA ? <p className="wr-error">{errorA}</p> : null}
+                  <Field label="Your name, if you like" value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
+                </Card>
+                <Card className={`wr-choice ${errorB ? "is-open" : ""}`}>
+                  <Segmented label="Your beloved is" options={WORDS} value={wordB} onChange={setWordB} />
+                  {errorB ? <p className="wr-error">{errorB}</p> : null}
+                  <Field label="Their name, if you like" value={nameB} onChange={(e) => setNameB(e.target.value)} maxLength={80} autoComplete="off" />
+                </Card>
+              </div>
+              <div role="alert" className="sr-only">
+                {[errorA, errorB].filter(Boolean).join(" ")}
+              </div>
+              <p className="wr-hint mt-3">Any pairing of the two words is at home here. You can change them later.</p>
+
+              <Card className="mt-6">
+                <h2 className="m-0 text-[1.4rem] font-medium">Your opening words</h2>
+                <Segmented
+                  label="The words you will say first"
+                  className="mt-2"
+                  options={[
+                    { value: "books", label: "The words from the books" },
+                    { value: "own", label: "We will write our own" },
+                  ]}
+                  value={own ? "own" : "books"}
+                  onChange={(v) => setOwn(v === "own")}
+                />
+                {own ? (
+                  <TextArea
+                    label="Your words"
+                    hint="Say them the way you would say them to your beloved. You can change them any time."
+                    value={ownWords}
+                    onChange={(e) => setOwnWords(e.target.value)}
+                    maxLength={600}
+                    rows={4}
+                  />
+                ) : wordB ? (
+                  <p className="wr-hand wr-vow">{lineTo(wordB)}</p>
+                ) : (
+                  <>
+                    <p className="wr-hint mt-3">If your beloved is Goddess:</p>
+                    <p className="wr-hand wr-vow">{lineTo("Goddess")}</p>
+                    <p className="wr-hint mt-4">If your beloved is God:</p>
+                    <p className="wr-hand wr-vow">{lineTo("God")}</p>
+                  </>
+                )}
+                <p className="wr-hint mt-3">Your beloved chooses their own words once they join.</p>
+              </Card>
+            </>
+          ) : null}
+
+          <div className="mt-6" ref={emailRef}>
+            <Field
+              label="Your email, if you like"
+              error={emailError}
+              hint="So you can get back in from another phone or computer. Only you ever see it."
+              type="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setEmailError(null);
+              }}
+              maxLength={320}
+              autoComplete="email"
+              inputMode="email"
+            />
+          </div>
+
+          {/* a trap for robots: people never see or reach this box */}
+          <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}>
+            <input type="text" name="company" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
+          </div>
+
+          {/* the fact people most want stands outside; the whole note is one press away */}
+          <div className="wr-kept">
+            <p>Only the people you give a link can open it, unless you choose to share a copy in the library. You can download it or delete it any time, in Settings.</p>
+            <details className="wr-fold">
+              <summary>
+                How this is kept private
+                <ChevronDown aria-hidden="true" />
+              </summary>
+              {(way === "land" ? LAND_COPY.privacy : PRIVACY_NOTE.map((p) => p.replace(` ${NEW_WAY.wedding.hint}`, ""))).map((p) => (
+                <p key={p.slice(0, 20)}>{p}</p>
+              ))}
+            </details>
+          </div>
+
+          {way === "land" ? null : <p className="wr-hint mt-4">{together ? NEW_WAY.together.hint : NEW_WAY.wedding.hint}</p>}
+
+          <div ref={alertRef} tabIndex={-1} role="alert" className="mt-4 outline-none">
+            {trouble ? (
+              <Notice tone="care" title={false}>
+                <p className="m-0">{kindWords(trouble)}</p>
+              </Notice>
+            ) : null}
+          </div>
+          <ButtonRow className="mt-4">
+            <Button type="submit" size="large" disabled={!ready || busy || shared.state === "loading"}>
+              {!ready ? (way === "land" ? "Getting your land ready" : "Getting ready") : busy ? "Beginning" : trouble ? "Try again" : way === "land" ? NEW_WAY.land.begin : "Begin, and invite your beloved"}
+            </Button>
+          </ButtonRow>
+          <p className="wr-hint mt-2" role="status" aria-live="polite">
+            {ready && !queued ? "" : queued ? "Almost there. I will begin the moment it is ready." : waitNote}
+          </p>
+          <p className="wr-hint mt-2">{way === "land" ? NEW_WAY.land.hint : "You get a private link. Keep it like a house key."}</p>
+        </form>
+      </Page>
+    </Desk>
   );
 }
 

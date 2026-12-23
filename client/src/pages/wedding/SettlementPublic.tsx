@@ -3,17 +3,19 @@
  * /space/s/:id: a settlement its keepers chose to list in the shared library
  * (lane SETTLE). Its name and its map only: the lands drawn small around the
  * common clearing, with no names, and only those whose people said yes. No
- * taps into anyone's land. A way to tell Rye something is wrong.
+ * taps into anyone's land. Then a way to dream one of your own, and a way to
+ * tell Rye something is wrong.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "wouter";
-import { Button, ButtonRow, CanonPanel, Card, Eyebrow, Notice, TextArea, useTitle } from "@/components/wedding/kit";
+import { Button, ButtonRow, CanonPanel, Card, Notice, TextArea, useTitle } from "@/components/wedding/kit";
 import { publicSettlements } from "@/components/wedding/settlement/api";
 import { publicMapDomains, SettlementMap } from "@/components/wedding/settlement/SettlementMap";
 import { SETTLEMENT_PANEL } from "@shared/wedding/canon";
 import { SETTLE_LIMITS, SETTLE_PUBLIC_ID, type PublicSettlement } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
+import "@/styles/journal.css";
 import "@/styles/wedding.css";
 
 type Got = { state: "loading" } | { state: "gone" } | { state: "offline" } | { state: "ok"; s: PublicSettlement };
@@ -43,49 +45,72 @@ export default function SettlementPublic() {
   const domains = useMemo(() => (got.state === "ok" ? publicMapDomains(got.s) : []), [got]);
 
   return (
-    <div className="wr min-h-screen pt-24 md:pt-28">
-      <div className="mx-auto w-full max-w-[52rem] px-4 pb-16">
-        <Link href="/space/library?tab=settlements" className="wr-btn wr-btn-quiet -ml-3">
-          The shared library
-        </Link>
-        {got.state === "loading" ? (
-          <div role="status">
-            <Eyebrow>{SETTLE_COPY.publicEyebrow}</Eyebrow>
-            <h1 className="wr-title">One moment</h1>
-          </div>
-        ) : got.state !== "ok" ? (
+    <div className="mpe wr wr-door sd sd-lib">
+      <div className="sd-dawn" aria-hidden="true">
+        <picture>
+          <source media="(min-width: 768px)" srcSet="/images/paintings/golden-full.avif" type="image/avif" />
+          <source media="(min-width: 768px)" srcSet="/images/paintings/golden-full.webp" type="image/webp" />
+          <source srcSet="/images/paintings/golden-mobile.avif" type="image/avif" />
+          <img src="/images/paintings/golden-mobile.webp" alt="" width={720} height={2747} decoding="async" />
+        </picture>
+      </div>
+      <div className="ex-wrap sd-page sd-settled">
+        <header className="ex-card sd-title" role={got.state === "loading" ? "status" : undefined}>
+          <span className="jr-tape" aria-hidden="true" />
+          <p className="jr-eyebrow">
+            <Link href="/space/library?tab=settlements" className="sd-up">
+              The shared library
+            </Link>
+          </p>
+          <h1 className="mpe-display sd-h1">
+            {got.state === "loading" ? "One moment" : got.state === "offline" ? "I could not reach the library" : got.state === "gone" ? "This settlement is not listed" : got.s.name}
+          </h1>
+          {got.state === "ok" ? (
+            <>
+              <p className="sd-text">A settlement is a few households whose land designs lie side by side, around a common clearing. This one is listed by its keepers.</p>
+              <p className="sd-text">{SETTLE_COPY.publicLead}</p>
+              <p className="sd-tag mt-4">{SETTLE_COPY.libCount(got.s.domains.length, got.s.count)}</p>
+            </>
+          ) : got.state === "loading" ? null : (
+            <>
+              <p className="sd-text">{got.state === "offline" ? SETTLE_COPY.offlineLead : "Its keepers may have taken it out of the library, or the address may be wrong. A listing is always a choice, and it can be taken back."}</p>
+              <ButtonRow className="mt-6">
+                <Button href="/space/library?tab=settlements">Look in the shared library</Button>
+              </ButtonRow>
+            </>
+          )}
+        </header>
+
+        {got.state === "ok" ? (
           <>
-            <Eyebrow>{SETTLE_COPY.eyebrow}</Eyebrow>
-            <h1 className="wr-title">{got.state === "offline" ? "I could not reach the library" : "This settlement is not listed"}</h1>
-            <p className="wr-lead">{got.state === "offline" ? SETTLE_COPY.offlineLead : "Its keepers may have taken it out of the library, or the address may be wrong. A listing is always a choice, and it can be taken back."}</p>
-            <ButtonRow className="mt-6">
-              <Button href="/space/library?tab=settlements">Look in the shared library</Button>
-            </ButtonRow>
-          </>
-        ) : (
-          <>
-            <header className="mt-2">
-              <Eyebrow>{SETTLE_COPY.publicEyebrow}</Eyebrow>
-              <h1 className="wr-title">{got.s.name}</h1>
-              <p className="wr-lead">{SETTLE_COPY.publicLead}</p>
-              <p className="wr-hint mt-1">{SETTLE_COPY.libCount(got.s.domains.length, got.s.count)}</p>
-              <CanonPanel panel={SETTLEMENT_PANEL} className="mt-4" />
-            </header>
-            <section aria-labelledby="sp-map" className="mt-8">
-              <h2 id="sp-map" className="m-0 text-[1.4rem] font-medium">
+            <section aria-labelledby="sp-map">
+              <h2 id="sp-map" className="mpe-display jr-h2">
                 {SETTLE_COPY.mapTitle}
               </h2>
-              <p className="wr-hint mt-1">A picture of neighbors, not a survey: each land keeps its own shape, drawn at a size that lets everyone be seen.</p>
-              <div className="mt-3">
+              <p className="sd-sub">A picture of neighbors, not a survey: each land keeps its own shape, drawn at a size that lets everyone be seen.</p>
+              <div className="sd-map">
                 <SettlementMap domains={domains} common={got.s.common} label={`${got.s.name}: a painted map of ${domains.length} ${domains.length === 1 ? "land" : "lands"} around the common clearing`} />
               </div>
+              <CanonPanel panel={SETTLEMENT_PANEL} className="mt-6" />
             </section>
-            <section aria-label="Report" className="mt-10">
-              <ButtonRow>
-                <Button variant="quiet" onClick={() => setReporting((v) => !v)} aria-expanded={reporting}>
-                  {SETTLE_COPY.report}
+
+            <section aria-labelledby="sp-yours" className="ex-card sd-began">
+              <h2 id="sp-yours" className="mpe-display jr-h2">
+                Dream one with your friends
+              </h2>
+              <p>It begins with one design. Draw your land, then bring it beside your neighbors' around a clearing of your own.</p>
+              <ButtonRow className="mt-6">
+                <Button href="/w/new?way=land">Design a piece of land</Button>
+                <Button href="/space#space-settle" variant="quiet">
+                  How a settlement works
                 </Button>
               </ButtonRow>
+            </section>
+
+            <section aria-label="Report">
+              <Button variant="quiet" onClick={() => setReporting((v) => !v)} aria-expanded={reporting}>
+                {SETTLE_COPY.report}
+              </Button>
               {reporting ? (
                 <Card className="mt-3">
                   {reported === "sent" ? (
@@ -103,7 +128,11 @@ export default function SettlementPublic() {
                       }}
                     >
                       <TextArea label={SETTLE_COPY.reportLabel} hint={SETTLE_COPY.reportHint} value={reason} maxLength={SETTLE_LIMITS.report} rows={3} onChange={(e) => setReason(e.target.value)} />
-                      {reported === "failed" ? <p className="wr-error mt-2">That did not go through. Try again in a moment.</p> : null}
+                      {reported === "failed" ? (
+                        <p className="wr-error mt-2" role="alert">
+                          That did not go through. Try again in a moment.
+                        </p>
+                      ) : null}
                       <ButtonRow className="mt-2">
                         <Button type="submit" variant="outline" disabled={!reason.trim() || reported === "sending"}>
                           {reported === "sending" ? "Sending" : SETTLE_COPY.reportSend}
@@ -115,7 +144,7 @@ export default function SettlementPublic() {
               ) : null}
             </section>
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );

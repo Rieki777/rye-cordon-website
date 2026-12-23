@@ -5,14 +5,16 @@
  * A partner's key is then dropped from the address bar. A guest or an elder
  * keeps theirs, so the same link opened again in another browser still works.
  * With no key at all, lane F's EnterHelp shows how to get back in. A key
- * the server says is shut for now ("closed") gets the closed page.
+ * the server says is shut for now ("closed") gets the closed page. A key of
+ * the wrong shape was cut short on its way (chat apps do that), and the help
+ * page says so first.
  *
  * This page is kept light on purpose: it imports only what it needs to send
  * the key, so the request leaves at once, and the wedding's own page and its
  * first stage are fetched while the answer is on its way.
  */
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/api";
 import { forgetByKey, linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
@@ -27,11 +29,47 @@ const CircleClosed = lazy(() => import("@/components/wedding/journey/EnterHelp")
 const Fallback = lazy(() => import("@/components/wedding/journey/Shell").then((m) => ({ default: m.Fallback })));
 const loadWedding = () => import("./Wedding");
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const BAD_EMAIL = "That does not look like an email address. Check it and try again.";
+const emailIn = (e: FormEvent) => (e.target as HTMLElement).closest("form")?.querySelector<HTMLInputElement>("input[type=email]") ?? null;
+
+/**
+ * The sheet the help and the closed pages lie on. The sign-in form in them
+ * always answers with the same words, so a mistyped address would wait for an
+ * email that can never come: the address is read here, on its way out, and one
+ * that cannot be an email is given back with the reason, the cursor in it.
+ */
+function Desk({ children }: { children: ReactNode }) {
+  const check = (e: FormEvent) => {
+    const input = emailIn(e);
+    if (!input || !input.value.trim()) return;
+    input.setCustomValidity(EMAIL.test(input.value.trim()) ? "" : BAD_EMAIL);
+    if (input.reportValidity()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return (
+    <div className="wr-desk" onSubmitCapture={check} onInputCapture={(e) => emailIn(e)?.setCustomValidity("")}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * What stands after the # when it can be a key. The skip link's own address
+ * is no key, and a chat app may sweep the full stop or the bracket after a
+ * link into it.
+ */
+function keyPart(): string {
+  const h = window.location.hash;
+  return h === "#main-content" ? "" : h.replace(/[.,;:!?)\]'">]+$/, "");
+}
+
 /** The same quiet screen the wedding shows while it opens. */
 function Opening() {
   useTitle("Opening your Space of Love");
   return (
-    <div className="wr pt-16" role="status" data-opening>
+    <div className="wr pt-16 md:pt-24" role="status" data-opening>
       <Page title="Opening your Space of Love" lead="One moment." />
     </div>
   );
@@ -42,19 +80,24 @@ export default function Enter() {
   const [trouble, setTrouble] = useState<Trouble | "none" | null>(null);
   const [circle, setCircle] = useState(false);
   const [shut, setShut] = useState(false);
+  // there was something after the #, but no whole key: the link lost its end on the way here
+  const [cut, setCut] = useState(false);
 
   // A new link pasted over this page changes only the part after the #, which loads nothing by itself:
   // read the new key by loading the page again, so "open the new one" works in the same tab too.
   useEffect(() => {
-    const again = () => window.location.reload();
+    const again = () => {
+      if (keyPart()) window.location.reload();
+    };
     window.addEventListener("hashchange", again);
     return () => window.removeEventListener("hashchange", again);
   }, []);
 
   useEffect(() => {
-    const hash = window.location.hash;
+    const hash = keyPart();
     const how = keyFromHash(hash);
     if (!how) {
+      setCut(hash.replace(/^#/, "").trim().length > 0);
       setTrouble("none");
       return;
     }
@@ -96,16 +139,23 @@ export default function Enter() {
   if (trouble === null) return <Opening />;
   return (
     <Suspense fallback={<Opening />}>
-      {circle ? (
-        <CircleClosed calledOff={trouble === "closed"} />
-      ) : shut ? (
-        // a key that is shut or gone, opened on a phone that never saw it: the kind closed page, with the sign-in and the way back
-        <CircleClosed signIn />
-      ) : trouble === "closed" ? (
-        <Fallback status="closed" />
-      ) : (
-        <EnterHelp trouble={trouble === "none" ? null : trouble} />
-      )}
+      <Desk>
+        {cut ? (
+          <p className="wr wr-desk-note" role="alert">
+            <strong>This link looks cut short.</strong> Copy the whole link, up to its last letter, and open it again.
+          </p>
+        ) : null}
+        {circle ? (
+          <CircleClosed calledOff={trouble === "closed"} />
+        ) : shut ? (
+          // a key that is shut or gone, opened on a phone that never saw it: the kind closed page, with the sign-in and the way back
+          <CircleClosed signIn />
+        ) : trouble === "closed" ? (
+          <Fallback status="closed" />
+        ) : (
+          <EnterHelp trouble={trouble === "none" ? null : trouble} />
+        )}
+      </Desk>
     </Suspense>
   );
 }

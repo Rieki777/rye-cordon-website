@@ -765,8 +765,10 @@ textarea.wr-input {
   text-decoration: none;
   white-space: nowrap;
 }
-.wr-stage-link:hover {
-  background: var(--wr-sage);
+@media (hover: hover) {
+  .wr-stage-link:hover {
+    background: var(--wr-sage);
+  }
 }
 .wr-stage-link[aria-current="page"] {
   background: var(--wr-forest);
@@ -973,8 +975,10 @@ textarea.wr-input {
   color: var(--wr-ink);
   cursor: pointer;
 }
-.wr-tool:hover {
-  background: var(--wr-sage);
+@media (hover: hover) {
+  .wr-tool:hover {
+    background: var(--wr-sage);
+  }
 }
 .wr-tool[aria-disabled="true"] {
   opacity: 0.45;
