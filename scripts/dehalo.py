@@ -1,6 +1,8 @@
 # Takes the white paper out of the living ground's sprites: the glow around each
 # plant, the panes of white in the airships' rigging, and stray scraps.
 #   python scripts/dehalo.py <folder with the old sheets> <folder for the new>
+# The old sheets (food-forest-v2, airships, village, zep1 to zep6) left the site once these stood in; git history has them.
+# The avocado and coconut cells were then cleared of their neighbour's leaves by hand (label at alpha 0.24, keep the largest).
 # How: white is turned back into transparency ("colour to alpha") only where the
 # white outside can reach, so pale petals and cream hulls keep their paint.
 import re
@@ -167,8 +169,6 @@ def fleet(src, dst):
     out = clear_white(s, depth=4, soft=0.36)
     out = under(out, hulls)
     save(out, dst / "airships-2")
-    w, h = round(s.shape[1] * 0.625), round(s.shape[0] * 0.625)
-    save(shrink(out, (w, h)), dst / "airships-2-sm")
 
 
 def films(src, dst):

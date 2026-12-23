@@ -222,6 +222,21 @@ export default function Layout({ children }: { children: ReactNode }) {
                   </Link>
                 </li>
               ))}
+              {/* the way to the field guide without hunting for its small button (Media keeps its floor for the films) */}
+              {world?.ground && !location.startsWith("/reel") && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenu(false);
+                      window.dispatchEvent(new Event("guide:open"));
+                    }}
+                  >
+                    <span className="menu-name">Your food forest</span>
+                    <span className="menu-note">what you've grown so far</span>
+                  </button>
+                </li>
+              )}
             </ul>
             <div className="menu-doors">
               <Link href="/roles" onClick={again("/roles")} className="nav-btn nav-btn-solid">

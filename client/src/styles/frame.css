@@ -72,15 +72,16 @@ html.menu-open { overflow: hidden; }
 .menu { position: fixed; inset: 4rem 0 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; background: #f8f2e3; border-top: 1.5px solid #24261d; animation: menu-in .24s ease-out both; }
 .menu-list { flex: 1 0 auto; list-style: none; padding-block: .35rem 1rem; }
 .menu-list li { border-bottom: 1px dashed rgba(36, 38, 29, .26); animation: menu-row .42s cubic-bezier(.2, .9, .3, 1) both; }
-.menu-list a { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; min-height: 56px; padding: .8rem .25rem .7rem; color: #24261d; text-decoration: none; }
-.menu-list a:active { background: rgba(75, 107, 58, .1); }
+.menu-list :is(a, button) { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 1rem; min-height: 56px; padding: .8rem .25rem .7rem; color: #24261d; text-decoration: none; }
+.menu-list button { text-align: left; cursor: pointer; }
+.menu-list :is(a, button):active { background: rgba(75, 107, 58, .1); }
 .menu-name { flex: none; font: 500 1.55rem/1.15 'Newsreader', serif; letter-spacing: -.015em; }
 .menu-list a[aria-current] .menu-name { font-style: italic; color: #3d6429; }
 .menu-note { font: 600 1.16rem/1.05 'Caveat', cursive; color: #2c6464; text-align: right; text-wrap: balance; }
 .menu-doors { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; padding: .8rem 1rem calc(.8rem + env(safe-area-inset-bottom, 0px)); background: #f8f2e3; border-top: 1.5px solid #24261d; }
 .menu-doors .nav-btn { min-height: 48px; }
 .menu-doors .nav-btn:first-child { grid-column: 1 / -1; }
-@media (min-width: 768px) { .menu { inset: 5rem 0 0; } .menu-list a { min-height: 64px; } .menu-name { font-size: 1.9rem; } .menu-note { font-size: 1.35rem; } }
+@media (min-width: 768px) { .menu { inset: 5rem 0 0; } .menu-list :is(a, button) { min-height: 64px; } .menu-name { font-size: 1.9rem; } .menu-note { font-size: 1.35rem; } }
 @media (min-width: 1024px) { .menu { display: none; } }
 @keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes menu-row { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -91,6 +92,7 @@ html.menu-open { overflow: hidden; }
 .menu-list li:nth-child(6) { animation-delay: .125s; }
 .menu-list li:nth-child(7) { animation-delay: .15s; }
 .menu-list li:nth-child(8) { animation-delay: .175s; }
+.menu-list li:nth-child(9) { animation-delay: .2s; }
 
 /* the page takes focus when a new one opens; a ring around all of it says nothing */
 main:focus { outline: none; }

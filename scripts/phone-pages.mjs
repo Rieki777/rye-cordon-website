@@ -1,8 +1,7 @@
 /*
  * The public pages on a small phone (360 by 640, touch), checked the way the closing review found them wanting:
- *   - the home page's floating hint chip: solid, readable, and never over the hello card's "New here?" box
- *     (and on a desktop, at 1280 by 800 and 1440 by 900, never over the middle of a hero button or that box;
- *     and a keyboard that Tabs to it while it has stepped aside sees it where focus is)
+ *   - the food forest's round button on the home page, at four sizes and every resting place down it: over open
+ *     painting or away; its hint is a solid slip of paper on the land; a keyboard that Tabs to the button sees it
  *   - the site bar and the opened menu: opaque, so no page text shows through them
  *   - tap targets: every button, field and standalone link at least 44 px tall
  *     (a link inside a sentence is left to read as part of the sentence)
@@ -67,127 +66,144 @@ async function scrollThrough(page) {
   await page.waitForTimeout(1200);
 }
 
-/** after a scroll: the chip tucks while you scroll and comes back 900 ms after you stop, so wait for that, then for no transition still running */
+/**
+ * After a scroll the round button steps away, comes back 700 ms after you stop if the spot is open, and looks once
+ * more for a card still rising in; then it says it is at rest. Wait for that, and for its fade to be over.
+ */
 async function settle(page) {
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(120);
   await page
     .waitForFunction(
       () => {
-        const chip = document.querySelector(".lg-chip:not(.lg-build-chip)");
-        if (!chip) return true;
-        const moving = [...chip.getAnimations(), ...(chip.parentElement?.getAnimations() ?? [])].filter((a) => a.playState === "running" && a.animationName !== "lg-call");
-        return !chip.classList.contains("is-tucked") && moving.length === 0;
+        if (!document.querySelector(".lg-guide")?.dataset.rest) return false;
+        const is = (e, op) => Math.abs(Number(getComputedStyle(e).opacity) - op) < 0.01;
+        return [...document.querySelectorAll(".lg-pin")].every((e) => is(e, e.classList.contains("is-away") ? 0 : 1)) && [...document.querySelectorAll(".lg-hint")].every((e) => is(e, e.classList.contains("is-on") ? 1 : 0));
       },
       null,
-      { timeout: 5000, polling: "raf" },
+      { timeout: 8000, polling: 60 },
     )
     .catch(() => {});
 }
 
-// ---------- 1. the home page's hint chip ----------
-{
-  const { ctx, page } = await open("/");
-  await page.waitForFunction(() => !!document.querySelector(".lg-chip"), null, { timeout: 15000 });
-  let seen = 0;
-  for (const y of [0, 300, 650, 900, 1300, 1800, 2400, 3000]) {
-    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-    await settle(page);
-    const m = await page.evaluate(() => {
-      const chip = document.querySelector(".lg-chip.is-hint");
-      if (!chip) return null;
-      const r = chip.getBoundingClientRect();
-      // the chip as a visitor sees it: its own opacity times every ancestor's
+/** the round button (and the hint beside it) as a visitor sees them: how solid, and what is painted under them */
+const chipState = (page) =>
+  page.evaluate(() => {
+    const guide = document.querySelector(".lg-guide");
+    const seen = (e) => {
       let op = 1;
-      for (let e = chip; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
-      const bg = getComputedStyle(chip).backgroundColor.match(/[\d.]+/g).map(Number);
-      const box = document.querySelector(".ex-new-box")?.getBoundingClientRect();
-      const over = box && r.top < box.bottom && r.bottom > box.top && r.left < box.right && r.right > box.left;
-      return { op: +op.toFixed(2), alpha: bg.length > 3 ? bg[3] : 1, over: !!over, text: chip.textContent.replace(/\s+/g, " ").trim(), top: Math.round(r.top) };
-    });
-    if (!m || m.op < 0.05) continue;
-    seen++;
-    await shot(page, `hint-${y}`);
-    notes.push(`hint at scroll ${y}: opacity ${m.op}, background alpha ${m.alpha}, over "New here?" ${m.over}, "${m.text}"`);
-    if (m.op < 0.97) fail(`/ hint chip at scroll ${y}: shown at opacity ${m.op}, so the page shows through it`);
-    if (m.alpha < 0.995) fail(`/ hint chip at scroll ${y}: background alpha ${m.alpha}, so the page shows through it`);
-    if (m.over) fail(`/ hint chip at scroll ${y}: sits over the "New here?" box`);
-    if (!/plant|airship|forest/i.test(m.text)) fail(`/ hint chip at scroll ${y}: "${m.text}" does not say what a tap does`);
-  }
-  if (!seen) fail("/ the hint chip never showed while scrolling down the page");
-  await ctx.close();
-}
-
-// ---------- 1b. on a desktop the hint chip keeps clear of the hello card's buttons and its "New here?" box ----------
-for (const [width, height] of [[1280, 800], [1440, 900]]) {
-  const { ctx, page } = await open("/", { viewport: { width, height }, screen: { width, height }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
-  await page.waitForFunction(() => !!document.querySelector(".lg-chip"), null, { timeout: 15000 });
-  await page.waitForTimeout(1500); // the hint used to come 1.8 s after load
-  let hinted = 0;
-  for (const y of [0, 0, 300, 600, 900, 1200, 1500, 1800, 2200]) {
-    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-    await settle(page);
-    const m = await page.evaluate(() => {
-      const chip = document.querySelector(".lg-chip:not(.lg-build-chip)");
-      if (!chip) return null;
-      let op = 1;
-      for (let e = chip; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
-      const r = chip.getBoundingClientRect();
-      const card = document.getElementById("trailhead-title")?.closest(".ex-card");
-      const marks = [...(card?.querySelectorAll(".mpe-btn") ?? []), ...document.querySelectorAll(".ex-new-box")];
-      const covered = [];
-      for (const e of marks) {
-        const b = e.getBoundingClientRect();
-        const x = b.left + b.width / 2;
-        const yy = b.top + b.height / 2;
-        if (x > r.left && x < r.right && yy > r.top && yy < r.bottom) covered.push((e.textContent || "").replace(/\s+/g, " ").trim().slice(0, 30));
+      for (let x = e; x; x = x.parentElement) op *= Number(getComputedStyle(x).opacity);
+      return op;
+    };
+    // what has paper, words or a picture of its own (the page's cards, its buttons, the site bar, the footer)
+    const solid = (e) => {
+      if (e.closest("a, button, input, textarea, select, p, h1, h2, h3, h4, li, img, video, figure, iframe, .ex-card, .mpe-card, header, nav, footer")) return true;
+      for (let x = e; x && x !== document.body; x = x.parentElement) {
+        const cs = getComputedStyle(x);
+        const c = cs.backgroundColor.match(/[\d.]+/g).map(Number);
+        if ((c.length > 3 ? c[3] : 1) >= 0.35 || cs.backgroundImage !== "none") return true;
       }
-      return { op, hint: chip.classList.contains("is-hint"), h: Math.round(r.height), covered };
-    });
-    if (!m || m.op < 0.05) continue;
-    if (m.hint) hinted++;
-    if (m.hint && hinted === 1) await shot(page, `desktop-${width}-hint-${y}`);
-    for (const c of m.covered) fail(`/ at ${width}x${height}, scroll ${y}: the ${m.hint ? "hint " : ""}chip covers the middle of "${c}"`);
-    if (m.hint && m.h > 56) fail(`/ at ${width}x${height}: the desktop hint chip is ${m.h}px tall, more than its one line`);
+      return false;
+    };
+    const under = (r) => {
+      const hits = new Set();
+      for (let y = r.top + 1; y < r.bottom; y += 7)
+        for (let x = r.left + 1; x < r.right; x += 7) {
+          const top = document.elementsFromPoint(x, y).find((e) => !guide.contains(e));
+          if (!top || solid(top)) hits.add(top ? `${top.tagName.toLowerCase()} "${(top.textContent || "").replace(/\s+/g, " ").trim().slice(0, 32)}"` : "the edge of the screen");
+        }
+      for (const e of document.querySelectorAll(".zep-craft, .zep-caption, .lg-soil-hint")) {
+        const b = e.getBoundingClientRect();
+        if (b.width && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top) hits.add(e.className);
+      }
+      return [...hits];
+    };
+    const read = (e) => {
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      const c = getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number);
+      return { op: +seen(e).toFixed(2), alpha: c.length > 3 ? c[3] : 1, w: Math.round(r.width), h: Math.round(r.height), text: (e.textContent || "").trim(), size: parseFloat(getComputedStyle(e).fontSize), under: under(r) };
+    };
+    return { chip: read(document.querySelector(".lg-chip:not(.lg-build-chip)")), build: read(document.querySelector(".lg-build-chip")), hint: read(document.querySelector(".lg-hint")) };
+  });
+
+// ---------- 1. the food forest's round button rests only on open painting, and its hint is a solid slip of paper on the land ----------
+const hinted = {};
+for (const [width, height] of [[360, 640], [390, 844], [1280, 800], [1440, 900]]) {
+  const phone = width < 768;
+  const at = `/ at ${width}x${height}`;
+  const { ctx, page } = await open("/", { viewport: { width, height }, screen: { width, height }, ...(phone ? {} : { isMobile: false, hasTouch: false, deviceScaleFactor: 1, userAgent: undefined }) });
+  await page.waitForFunction(() => !!document.querySelector(".lg-chip") && !!window.__lg, null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const bottom = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  const step = Math.round(height * 0.7);
+  const count = { rests: 0, shown: 0, hints: 0 };
+  for (let y = 0; y < bottom + step; y += step) {
+    const top = Math.min(y, bottom);
+    // a hint is given three times a visit; asking again at every depth is the harder test
+    await page.evaluate((y) => {
+      sessionStorage.removeItem("mpe-hints");
+      window.scrollTo({ top: y, behavior: "instant" });
+    }, top);
+    await settle(page);
+    const { chip, hint } = await chipState(page);
+    count.rests++;
+    if (chip.op > 0.05) {
+      count.shown++;
+      if (chip.under.length) fail(`${at}, scroll ${top}: the food forest button stands on ${chip.under.join(", ")}`);
+      if (chip.op < 0.97 || chip.alpha < 0.995) fail(`${at}, scroll ${top}: the food forest button is see-through (opacity ${chip.op})`);
+      if (chip.w < 44 || chip.h < 44) fail(`${at}: the food forest button is ${chip.w}x${chip.h}, under 44 px`);
+    }
+    if (hint.op > 0.05) {
+      if (!count.hints++) { await shot(page, `hint-${width}-${top}`); notes.push(`the first hint at ${width}: "${hint.text}"`); }
+      if (hint.under.length) fail(`${at}, scroll ${top}: the hint "${hint.text}" stands on ${hint.under.join(", ")}`);
+      if (hint.op < 0.97 || hint.alpha < 0.995) fail(`${at}, scroll ${top}: the hint is see-through (opacity ${hint.op})`);
+      if (hint.size < 16) fail(`${at}: the hint is set at ${hint.size}px, too small to read`);
+      if (!/^(Tap the sky, then the land|Tap the land to plant|Move your mouse and things grow|Click the land to plant)$/.test(hint.text)) fail(`${at}, scroll ${top}: the hint says "${hint.text}"`);
+      if (chip.op < 0.97) fail(`${at}, scroll ${top}: the hint shows without its button`);
+    }
   }
-  notes.push(`desktop ${width}x${height}: the hint showed at ${hinted} of the scroll depths`);
-  if (!hinted) fail(`/ at ${width}x${height}: the hint chip never showed while scrolling down`);
+  notes.push(`button at ${width}x${height}: ${count.shown} of ${count.rests} resting places, the hint at ${count.hints}`);
+  if (!count.shown) fail(`${at}: the food forest button never showed on the way down`);
+  hinted[phone ? "a phone" : "a desktop"] = (hinted[phone ? "a phone" : "a desktop"] ?? 0) + count.hints;
   await ctx.close();
 }
 
-// ---------- 1c. a keyboard reaches the chip while it steps aside, and sees it where focus is ----------
+for (const [on, n] of Object.entries(hinted)) if (!n) fail(`/ on ${on}: the hint never showed on the way down`);
+
+// ---------- 1b. a keyboard reaches the button while it has stepped away, and sees it where focus is; until then it catches no click ----------
 {
-  const { ctx, page } = await open("/", { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 });
-  await page.waitForFunction(() => !!document.querySelector(".lg-chip"), null, { timeout: 15000 });
-  await page.waitForTimeout(1500);
-  // while it has stepped aside (and nothing has focus) the hidden chip must not catch a click either
-  const hidden = await page.evaluate(() => {
+  const { ctx, page } = await open("/", { viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1, userAgent: undefined });
+  await page.waitForFunction(() => !!document.querySelector(".lg-chip") && !!window.__lg, null, { timeout: 15000 });
+  // while the page moves the button is away, wherever it is
+  await page.evaluate(() => window.scrollBy({ top: 40, behavior: "instant" }));
+  await page.waitForTimeout(350);
+  const away = await page.evaluate(() => {
     const chip = document.querySelector(".lg-chip:not(.lg-build-chip)");
-    if (!chip?.closest(".is-aside")) return null;
     const r = chip.getBoundingClientRect();
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return !!at && chip.contains(at);
+    return { away: !!chip.closest(".is-away"), catches: !!at && chip.contains(at) };
   });
-  if (hidden === null) fail("/ at 1280x800: at load the chip has not stepped aside from the hello card");
-  if (hidden) fail("/ at 1280x800: the chip has stepped aside (unseen) but still catches a click at its middle");
+  if (!away.away) fail("/ at 1280x800: the food forest button does not step away while the page scrolls");
+  if (away.catches) fail("/ at 1280x800: the stepped-away food forest button still catches a click");
   let reached = false;
-  for (let i = 0; i < 80 && !reached; i++) {
+  for (let i = 0; i < 90 && !reached; i++) {
     await page.keyboard.press("Tab");
     reached = await page.evaluate(() => document.activeElement?.matches(".lg-chip:not(.lg-build-chip)") ?? false);
   }
-  if (!reached) fail("/ at 1280x800: Tab never reaches the field guide's chip");
+  if (!reached) fail("/ at 1280x800: Tab never reaches the food forest button");
   else {
-    await page.waitForTimeout(600); // the guide's fade is 0.3 s
+    await page.waitForTimeout(350);
     const m = await page.evaluate(() => {
       const chip = document.activeElement;
       const r = chip.getBoundingClientRect();
       const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       let op = 1;
       for (let e = chip; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
-      return { painted: !!at && chip.contains(at), op: +op.toFixed(2), aside: !!chip.closest(".is-aside"), scroll: Math.round(scrollY) };
+      return { painted: !!at && chip.contains(at), op: +op.toFixed(2), scroll: Math.round(scrollY) };
     });
-    notes.push(`keyboard at 1280x800: the chip has focus at scroll ${m.scroll}, opacity ${m.op}, painted where focus is ${m.painted}`);
+    notes.push(`keyboard at 1280x800: the button has focus at scroll ${m.scroll}, opacity ${m.op}`);
     await shot(page, "desktop-1280-chip-focused");
-    if (!m.painted || m.op < 0.97) fail(`/ at 1280x800: Tab lands on the chip but it is not shown there (opacity ${m.op}, the point at its middle ${m.painted ? "is" : "is not"} the chip)`);
+    if (!m.painted || m.op < 0.97) fail(`/ at 1280x800: Tab lands on the food forest button but it is not shown there (opacity ${m.op}, the point at its middle ${m.painted ? "is" : "is not"} the button)`);
   }
   await ctx.close();
 }
