@@ -387,7 +387,7 @@ export default function Speaking() {
               <motion.p
                 variants={fadeUp}
                 custom={1}
-                className="text-cream/85 mb-8 leading-relaxed max-w-lg mx-auto text-lg"
+                className="text-cream mb-8 leading-relaxed max-w-lg mx-auto text-lg"
               >
                 A conference keynote, a community workshop, a podcast conversation:
                 I'd love to share what a decade of building regenerative systems

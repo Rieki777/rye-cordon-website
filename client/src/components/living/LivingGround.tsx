@@ -1705,10 +1705,11 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       setHint(true);
       t2 = window.setTimeout(() => setHint(false), 14000);
     };
-    // phones: the hint waits until you've read the hello card and scrolled past it
+    // phones: the hint waits until you've read the hello card and scrolled past it, so it never sits over its words
     const phone = window.innerWidth < 768;
     const onScroll = () => {
-      if (window.scrollY < window.innerHeight * 0.85) return;
+      const hello = document.querySelector("main .ex-card");
+      if (hello ? hello.getBoundingClientRect().bottom > window.innerHeight - 110 : window.scrollY < window.innerHeight * 0.85) return;
       window.removeEventListener("scroll", onScroll);
       show();
     };
@@ -2008,7 +2009,15 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
             <path d="M12 14.5c0-3-2.4-5-5.5-5 0 3 2.4 5 5.5 5Z" />
             <path d="M7 21h10" />
           </svg>
-          <span className="lg-chip-t">{n === 0 && hint ? (LITE || (touch && !skyHere) ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}</span>
+          <span className="lg-chip-t">
+            {n === 0 && hint ? (LITE || (touch && !skyHere) ? "Tap the land to plant" : touch ? "Tap the sky, then the land" : "Move over the sky and the land") : "Food forest"}
+            {/* a first-timer reads what a tap does, not only where to tap */}
+            {n === 0 && hint && (
+              <span className="lg-chip-sub">
+                {LITE || (touch && !skyHere) ? "Each tap grows a food forest plant" : touch ? "The sky calls an airship, the land grows a plant" : "Click the sky for an airship, the land for a plant"}
+              </span>
+            )}
+          </span>
           <span className="lg-chip-n">
             {n}
             <span aria-hidden="true">/</span>

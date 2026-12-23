@@ -345,6 +345,8 @@ export default function KnowledgeWeave() {
                 <text x={x} y={y + (y > C ? 36 + 16 * fs : -(30 + 10 * fs))} textAnchor="middle" fill="#24261d" fontSize={16 * fs} fontFamily="DM Sans, sans-serif">
                   {pl.present ? pl.name : `${pl.name} (away)`}
                 </text>
+                {/* a finger-sized hit area (about 48px across on a phone), drawn in nothing */}
+                <circle cx={x} cy={y} r={48} fill="transparent" aria-hidden="true" />
               </g>
             );
           })}

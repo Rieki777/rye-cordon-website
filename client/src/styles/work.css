@@ -24,7 +24,7 @@
   text-shadow: 0 0 8px #f8f2e3, 0 0 3px #f8f2e3, 0 0 3px #f8f2e3; }
 @media (min-width: 900px) { .ww-portrait-hi { left: -86px; font-size: 1.7rem; } }
 .ww-portrait-name { display: block; margin-top: 14px; font: 500 1.3rem/1.1 'Newsreader', serif; letter-spacing: -0.01em; }
-.ww-portrait-role { display: block; margin-top: 5px; font: 500 0.62rem/1.3 'IBM Plex Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #4b6b3a; }
+.ww-portrait-role { display: block; margin-top: 5px; font: 500 0.75rem/1.3 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #4b6b3a; }
 
 /* the cast: five round medallions */
 .ww-cast { position: relative; margin-top: 2.2rem; padding-top: 1.4rem; border-top: 1px dashed rgba(36, 38, 29, 0.3); }
@@ -40,7 +40,7 @@
 .ww-cast a:hover .ww-cast-img, .ww-cast a:focus-visible .ww-cast-img { transform: translateY(-4px) rotate(-3deg); }
 .ww-cast a:focus-visible { outline: none; }
 .ww-cast a:focus-visible .ww-cast-img { outline: 2px solid #2c6464; outline-offset: 3px; }
-.ww-cast-name { font: 500 0.6rem/1.25 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.ww-cast-name { font: 500 0.75rem/1.25 'IBM Plex Mono', monospace; letter-spacing: 0.04em; text-transform: uppercase; }
 .ww-cast li:first-child .ww-cast-img { border-color: #2f5236; box-shadow: 0 0 0 3px #f8f2e3, 0 0 0 4.5px #2f5236, 3px 4px 0 4px rgba(201, 184, 143, 0.95); }
 
 .ww-start-pin, .ww-end-pin { position: absolute; left: 50%; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #f8f2e3; border: 3px solid #7a5230; }
@@ -53,11 +53,11 @@
   .ww-fav { display: flex; align-items: center; gap: 2px; position: absolute; right: calc(50% + 352px); top: 2.7rem; font-size: 1.3rem; line-height: 1; color: #2c6464; transform: rotate(-5deg); white-space: nowrap; text-align: right; }
 }
 
-/* rubber stamps on the premium plates */
+/* rubber stamps on the premium plates (no type on this page is under 12px: 0.75rem) */
 .ww-stamp { position: absolute; right: 16px; top: 16px; z-index: 2; padding: 9px 12px 8px; border: 2px solid #5a4426; outline: 1px solid #5a4426; outline-offset: 3px; border-radius: 4px;
-  color: #5a4426; background: rgba(248, 242, 227, 0.82); font-size: 0.62rem; line-height: 1.35; text-align: center; transform: rotate(7deg); }
+  color: #5a4426; background: rgba(248, 242, 227, 0.82); font-size: 0.75rem; line-height: 1.3; text-align: center; transform: rotate(7deg); }
 .ww-stamp-guide { border-color: #44702f; outline-color: #44702f; color: #3d5f2c; transform: rotate(-6deg); }
-@media (max-width: 479px) { .ww-stamp { right: 10px; top: 10px; font-size: 0.55rem; padding: 7px 9px 6px; } }
+@media (max-width: 479px) { .ww-stamp { right: 10px; top: 10px; padding: 6px 8px 5px; letter-spacing: 0.06em; } }
 
 /* ---------- shared: plates, me-as titles, sheets, tags ---------- */
 .ww-plate { position: relative; margin: 0; border-radius: 8px; overflow: hidden; background: #f8f2e3; isolation: isolate; }
@@ -65,8 +65,10 @@
 .ww-plate-wide img { aspect-ratio: 16 / 7; }
 @media (max-width: 639px) { .ww-plate-wide img { aspect-ratio: 1100 / 600; } }
 .ww-plate-chip { position: absolute; left: 12px; bottom: 12px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px; border-radius: 4px; background: rgba(248, 242, 227, 0.95);
-  border: 1.5px solid #24261d; font-size: 0.62rem; color: #24261d; box-shadow: 3px 4px 0 rgba(201, 184, 143, 0.95); }
+  border: 1.5px solid #24261d; font-size: 0.75rem; color: #24261d; box-shadow: 3px 4px 0 rgba(201, 184, 143, 0.95); }
 
+/* a phone: the chip's 12px words stay on one line, so it covers no more of the painting than before */
+@media (max-width: 479px) { .ww-plate-chip.mpe-mono { left: 8px; bottom: 8px; gap: 6px; padding: 6px 9px; letter-spacing: 0.02em; } }
 .ww-meas { display: block; }
 .ww-meas-hand { display: block; font-size: 1.7rem; line-height: 0.9; transform: rotate(-3deg); transform-origin: left bottom; margin-bottom: 2px; }
 .ww-meas-name { display: block; font-size: clamp(2.5rem, 8vw, 4.1rem); line-height: 0.98; }
@@ -82,7 +84,7 @@
   .ww-sheet > div:first-child { border-left: 0; }
   .ww-sheet > div:nth-child(2n + 1):not(:first-child) { border-left: 1px dashed rgba(36, 38, 29, 0.28); }
 }
-.ww-sheet dt { font: 500 0.58rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ww-c, #4b6b3a); }
+.ww-sheet dt { font: 500 0.75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ww-c, #4b6b3a); }
 .ww-sheet dd { margin-top: 4px; font: 500 1.02rem/1.25 'Newsreader', serif; color: #24261d; }
 
 .ww-tag { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; padding: 16px 22px 16px 46px; background: #f8f2e3; border: 1.5px solid #24261d;
@@ -90,7 +92,7 @@
 .ww-tag-hole { position: absolute; left: 16px; top: 50%; width: 13px; height: 13px; margin-top: -6.5px; border-radius: 50%; background: #efe4cc; border: 1.5px solid #24261d; }
 .ww-tag-hole::before { content: ""; position: absolute; right: 5px; top: 4px; width: 46px; height: 1.5px; background: #7a5230; transform-origin: right center; transform: rotate(-24deg); }
 .ww-tag-price { font: 500 2.9rem/1 'Newsreader', serif; letter-spacing: -0.02em; color: #2f5236; }
-.ww-tag-line { margin-top: 6px; font: 500 0.64rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; color: #5a4426; }
+.ww-tag-line { margin-top: 6px; font: 500 0.75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: #5a4426; }
 .ww-tag-guide { transform: rotate(2.5deg); }
 .ww-tag-guide .ww-tag-price { color: #44702f; }
 
@@ -153,7 +155,7 @@
 .ww-moon-full circle:first-child { animation: ww-glow 4s ease-in-out infinite; }
 .ww-moon-hold { margin-top: auto; padding-top: 12px; border-top: 1px dashed rgba(36, 38, 29, 0.3); font: 500 1.05rem/1.3 'Newsreader', serif; }
 .ww-moon-card > .mpe-soft { margin-bottom: 14px; }
-.ww-moon-hold .mpe-mono { display: block; font-size: 0.58rem; color: #2f5236; margin-bottom: 4px; }
+.ww-moon-hold .mpe-mono { display: block; font-size: 0.75rem; color: #2f5236; margin-bottom: 4px; }
 
 .ww-hold { display: grid; gap: 1.8rem; margin-top: 3rem; }
 @media (min-width: 900px) { .ww-hold { grid-template-columns: 1.55fr 1fr; gap: 2.6rem; align-items: start; } }
@@ -189,7 +191,7 @@
 .ww-season-n { position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #44702f; color: #f8f2e3; font: 600 0.75rem 'Newsreader', serif; }
 @media (max-width: 479px) { .ww-seasons li { padding: 12px 10px; } .ww-seasons h4 { font-size: 1.05rem; } }
 .ww-guarantee { border: 1.5px solid #2f5236; border-radius: 10px; padding: 16px 18px; background: #eef0e0; box-shadow: 4px 5px 0 rgba(201, 184, 143, 0.95); }
-.ww-guarantee-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 4px; background: #2f5236; color: #f8f2e3; font-size: 0.66rem; transform: rotate(-2deg); }
+.ww-guarantee-badge { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 4px; background: #2f5236; color: #f8f2e3; font-size: 0.75rem; transform: rotate(-2deg); }
 
 /* ---------- the Crewmate ---------- */
 .ww-crew { padding: 16px 18px; border: 1.5px solid #24261d; border-radius: 10px; background: #fbf7ec; box-shadow: 4px 5px 0 rgba(201, 184, 143, 0.95); }
