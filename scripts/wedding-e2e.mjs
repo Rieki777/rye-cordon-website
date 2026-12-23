@@ -123,6 +123,31 @@ async function sample(opts, label) {
       await axeScan(page, path, width);
     });
   }
+  // a guest is an invited household: ?as=guest shows the household's view and says so, never the couple's own (CP-F10, the
+  // closing proof: it silently showed the couple's view)
+  if (!page.__phone) {
+    await check("sample ?as=guest: shows the household's view, with A household chosen, not the couple's", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/invitation?as=guest`);
+      await ready(page);
+      const seen = page.getByRole("group", { name: "See the sample wedding as" });
+      await seen.waitFor({ timeout: 30000 });
+      const chosen = await seen.locator("button[aria-pressed=true]").innerText();
+      must(/household/i.test(chosen), `?as=guest shows the view chosen as "${chosen.trim()}"`);
+    });
+  }
+
+  // the List view link in the sentence under the tools is a tap target like any other: 44 px tall, its sentence unmoved
+  // (CP-F5, the closing proof: 56 by 20)
+  await check(`sample design: the List view link under the tools is at least 44 px tall`, page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/design`);
+    await ready(page);
+    if (page.__phone) await press(page, page.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+    const link = page.getByRole("button", { name: "List view", exact: true }).first();
+    await link.waitFor({ timeout: 30000 });
+    const box = await link.boundingBox();
+    must(box && box.height >= 44 && box.width >= 44, `the List view link is ${box ? `${Math.round(box.width)} by ${Math.round(box.height)}` : "not drawn"}`);
+  });
+
   // a map drawn zoomed to the walk (a window on the land) keeps the keyboard inside what it shows: its one Tab stop, and
   // every thing the arrow keys reach from there, has a part inside the window, so focus never lands on nothing visible
   // (CP-F2, the closing proof: "Area, the family grove" took Tab outside the window on the household's day; on the others
