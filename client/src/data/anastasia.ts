@@ -45,3 +45,13 @@ export const BOOKS = [
   "The New Civilisation",
   "Rites of Love (The New Civilisation, part 2)",
 ] as const;
+
+/** where to read them: the author's own shop, never a copy. Its page lists volume 3 as The Dimension of Love and volume 6 as The Family Book */
+export const READ_THEM = {
+  about: [
+    "Read them in full. Vladimir Megré sells the English editions himself, as ebooks. If you'd rather hold paper, look for a secondhand copy.",
+    "Two go by other names in his shop: The Space of Love is The Dimension of Love, and The Book of Kin is The Family Book.",
+  ],
+  action: "Get the books",
+  href: "https://megrellc.com/product-category/vladimir-megres-books/english-ebooks/",
+} as const;

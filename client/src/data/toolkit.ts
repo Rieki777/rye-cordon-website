@@ -48,6 +48,8 @@ export const SHELVES: Array<{ id: ShelfId; name: string; color: string; plant: s
 ];
 
 export type Card = {
+  /** its own address: /resources#life-hack opens the page at this card */
+  id: string;
   shelf: ShelfId;
   title: string;
   /** what it is, on the card's coloured tab */
@@ -59,9 +61,8 @@ export type Card = {
   /** in marked words: [a link](/like-this) is drawn as one */
   about: string;
   action: string;
+  /** a page elsewhere, or a file of ours to save (server/storage.ts says what each one is called) */
   href: string;
-  /** a file of ours: what it is called once it is saved */
-  saveAs?: string;
   /** another way into it, here or on another site */
   also?: { href: string; label: string };
 };
@@ -70,6 +71,7 @@ export const PDF = "/storage/multiplayer/legacy";
 
 export const CARDS: Card[] = [
   {
+    id: "seeds-guide",
     shelf: "economies",
     title: "The SEEDS Guide",
     kind: "Web guide",
@@ -80,6 +82,7 @@ export const CARDS: Card[] = [
     href: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/",
   },
   {
+    id: "seeds-constitution",
     shelf: "economies",
     title: "The SEEDS Constitution",
     kind: "PDF",
@@ -94,6 +97,7 @@ export const CARDS: Card[] = [
     },
   },
   {
+    id: "hypha-handbook",
     shelf: "economies",
     title: "The Hypha Handbook",
     kind: "Google Doc",
@@ -104,6 +108,7 @@ export const CARDS: Card[] = [
     href: "https://docs.google.com/document/d/1hFJPe1N0yyntJ9g-iQFvhtf9j2pDsxmmG-ufxqnAt5g/edit?usp=sharing",
   },
   {
+    id: "regen-civics",
     shelf: "economies",
     title: "ReGen Civics",
     kind: "Civic game board",
@@ -114,6 +119,7 @@ export const CARDS: Card[] = [
     href: "https://regencivics.earth",
   },
   {
+    id: "life-hack",
     shelf: "health",
     title: "Operation Life Hack",
     kind: "PDF",
@@ -122,20 +128,20 @@ export const CARDS: Card[] = [
     about: "The year I take my coaching clients through: whole foods, fasting, breath and daily habits. For how it works today, see [Work with me](/work-with-me#seeker).",
     action: "Download the PDF",
     href: `${PDF}/tJDipmbuNVGCXHdm.pdf`,
-    saveAs: "operation-life-hack.pdf",
   },
   {
+    id: "terrain-model",
     shelf: "health",
     title: "Getting Started with the Terrain Model Diet",
     kind: "PDF",
     size: "9 pages · 0.3 MB",
     plant: "papaya",
-    about: "Written by Lauren Whiteman of [The Raw Key](https://www.therawkey.com/). A first introduction to the terrain model and natural hygiene: how food, rest and the way you live set your body up to heal.",
+    about: "From Lauren Whiteman at [The Raw Key](https://www.therawkey.com/). A first introduction to the terrain model and natural hygiene: how food, rest and the way you live set your body up to heal.",
     action: "Download the PDF",
     href: `${PDF}/KGuZbIegxKFTRAhi.pdf`,
-    saveAs: "terrain-model-diet-lauren-whiteman.pdf",
   },
   {
+    id: "heart-mind-gut",
     shelf: "how-i-work",
     title: "Lead with Heart, Manage with Mind, Know with Gut",
     kind: "PDF",
@@ -144,7 +150,6 @@ export const CARDS: Card[] = [
     about: "Three centers for making sense of the world: heart, mind and gut, and how I use each one to decide. For the days when you feel lost.",
     action: "Download the PDF",
     href: `${PDF}/ahfdIElWoYHzPtyh.pdf`,
-    saveAs: "lead-with-heart.pdf",
     also: { href: "/blog/lead-with-heart", label: "Read my first essay on it" },
   },
 ];

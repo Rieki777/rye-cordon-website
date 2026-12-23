@@ -19,7 +19,9 @@ import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
 import { sitemapXml, feedXml } from "./feeds";
 import { jsonLdFor } from "./jsonLd";
+import { SOURCES } from "../client/src/data/facts";
 import { CHAPTERS, plainWords } from "../client/src/data/story";
+import { TALKS } from "../client/src/components/speaking/speakerData";
 import { esc, inlineHtml, plainPage, postBody } from "./plain";
 
 const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
@@ -250,6 +252,13 @@ describe("the page without JavaScript", () => {
     expect(types("/journey")).toContain("ProfilePage");
     expect(types("/__not-found__")).toEqual([]);
     expect(served(`/blog/${blogPosts[0].slug}`)).toContain('<meta property="og:type" content="article"');
+  });
+
+  it("sends every source to a part of a page that is really there", () => {
+    const parts = new Set([...TALKS.map((t) => `/speaking#${t.id}`), "/speaking#long-bio", ...CHAPTERS.map((c) => `/journey#${c.id}`)]);
+    const pointed = SOURCES.filter((s) => s.href?.startsWith("/") && s.href.includes("#"));
+    expect(pointed.length).toBeGreaterThan(0);
+    for (const s of pointed) expect(parts.has(s.href!), s.href).toBe(true);
   });
 
   it("credits a piece someone else wrote to them, everywhere a reader or a search engine looks", () => {

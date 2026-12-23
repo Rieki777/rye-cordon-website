@@ -9,15 +9,14 @@
 import { useEffect } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Printer } from "lucide-react";
-import { BOOKING_EMAIL, BOOKING_PATH, FORMATS, SHORT_BIO, SIGNATURE_TALKS } from "@/components/speaking/speakerData";
+import { BOOKING_EMAIL, BOOKING_PATH, FORMATS, SHORT_BIO, SIGNATURE_TALKS, STAGE_TALK } from "@/components/speaking/speakerData";
 import "@/styles/onesheet.css";
 
 const SITE = "https://multiplayer.earth";
-const WATCH = "youtu.be/XkWgO7bLJxA";
+const WATCH = `youtu.be/${STAGE_TALK.youtubeId}`;
 /** the bio opens with his name and what he does, and both already stand above it here, so the sheet starts at its second sentence */
 const BIO = SHORT_BIO.slice(SHORT_BIO.indexOf(". ") + 2);
 
-/** the lengths on /speaking's tickets, short enough to sit side by side on paper */
 export default function OneSheet() {
   // the print rules only apply while this page is up
   useEffect(() => {
@@ -86,8 +85,8 @@ export default function OneSheet() {
               <dt>Watch</dt>
               <dd>
                 <a href={`https://${WATCH}`}>{WATCH}</a>
-                <span>Co-Creating a Global Renaissance</span>
-                <span>The Conscious Society, Ubud, Bali</span>
+                <span>{STAGE_TALK.title}</span>
+                <span>{STAGE_TALK.place}</span>
               </dd>
             </div>
             <div>

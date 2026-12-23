@@ -22,19 +22,19 @@ const BASE = (baseArg || "http://localhost:3000").replace(/\/$/, "");
 const OUT = path.resolve(import.meta.dirname, "../client/public/images/og");
 mkdirSync(OUT, { recursive: true });
 
-/** the stage photo, closer to the one who is speaking */
-const STAGE = "transform:scale(1.4);transform-origin:70% 48%";
+/** the stage photo, cut to the one who is speaking, from the waist up: the fire extinguisher ends where his sleeve begins (672 px across) */
+const STAGE = { src: "/images/rye-speaking.webp", box: "right:78px;top:76px;width:380px;height:478px", at: "width:1522px;height:auto;max-width:none;transform:translate(-710px,-206px)" };
 
-/** world: which painting, and how far down it (0 its sky, 1 its roots). art: pictures laid beside the card, or Rye's portrait in its arch. */
+/** world: which painting, and how far down it (0 its sky, 1 its roots). art: pictures laid beside the card, photo: one of him cut to size, face: his portrait in its arch. name: a line over the eyebrow. */
 const CARDS = {
   home: { world: "golden", down: 0, eyebrow: "The field journal of Rye Cordon", title: "Earth is a <em>multiplayer game.</em>", line: "I help people design villages, and the games those villages use to share their money, decisions and work.", face: true },
   games: { world: "golden", down: 0.02, eyebrow: "The games in play", title: "Games that grow <em>real villages.</em>", line: "Amora, the ReGen Ship, ReGen Civics and Village OS. And one you can play right now.", art: ["/images/games/amora-sunset-1.webp", "/images/games/regencivics-board.webp"] },
   space: { world: "golden", down: 0.045, eyebrow: "Space of Love", title: "Design the land <em>you'll love for life.</em>", line: "A wedding and land designer, drawn from the books of Anastasia.", art: ["/images/space/sample-land.webp"] },
   library: { world: "golden", down: 0.3, eyebrow: "Space of Love", title: "The <em>shared library.</em>", line: "Plants for every climate, guilds that grow together, and the designs people chose to share.", art: ["/images/space/sample-land.webp"] },
   wedding: { world: "golden", down: 0.045, eyebrow: "Part of Space of Love", title: "The <em>wedding rite.</em>", line: "Design your land together, tree by tree. At dawn, everyone you love plants it at once.", art: ["/images/quest/seeker.webp"] },
-  speaking: { world: "golden", down: 0.02, eyebrow: "Speaking · Rye Cordon", title: "Bring me to <em>your stage.</em>", line: "Infinite games, village economies, and governance without hierarchy.", art: ["/images/rye-speaking.webp"], close: STAGE },
+  speaking: { world: "golden", down: 0.02, name: "Rye Cordon", eyebrow: "Keynotes, workshops, podcasts", title: "Bring me to <em>your stage.</em>", line: "Infinite games, village economies, and governance without hierarchy.", photo: STAGE },
   story: { world: "cascadia", down: 0.03, eyebrow: "The full story · 2014 to now", title: "How the Game <em>found me.</em>", line: "From the Marine Corps to SEEDS, Hypha, fatherhood and Amora.", face: true },
-  media: { world: "golden", down: 0.05, eyebrow: "Watch and read", title: "Talks, courses, <em>every video.</em>", line: "My latest videos, alongside everything I've written.", art: ["/images/rye-speaking.webp"], close: STAGE },
+  media: { world: "golden", down: 0.05, eyebrow: "Watch and read", title: "Talks, courses, <em>every video.</em>", line: "My latest videos, alongside everything I've written.", photo: STAGE },
   writings: { world: "coastal", down: 0.03, eyebrow: "Writings · 2017 to now", title: "A decade of <em>thinking in public.</em>", line: "Essays on village economies, governance that works, regenerative money and health.", art: ["/images/book/ch6-assembly-decision-w1280.webp"] },
   book: { world: "coastal", down: 0.05, eyebrow: "The free book", title: "A day in a village <em>that works.</em>", line: "An illustrated day in a ReGen NeighborGood, from sunrise to fire.", art: ["/images/book/v1-cover-neighborgood-w1280.webp"] },
   toolkit: { world: "cascadia", down: 0.04, eyebrow: "Toolkit · take what helps", title: "Game manuals <em>and blueprints.</em>", line: "Guides and handbooks from a decade of building regenerative economies.", art: ["/images/book/ch3-game-board-w1280.webp"] },
@@ -54,8 +54,9 @@ const html = (c) => `<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0}
 body{position:relative;width:1200px;height:630px;overflow:hidden;background:#e6d2c0;color:#24261d;font-family:W}
 .sky{position:absolute;left:0;top:0;width:1200px}
-.card{position:absolute;left:58px;top:50%;width:${c.art?.length || c.face ? 640 : 820}px;padding:52px 48px 40px;border:2.5px solid #24261d;border-radius:16px;background:#f8f2e3;box-shadow:12px 15px 0 rgba(201,184,143,.96);transform:translateY(-50%) rotate(-.6deg)}
+.card{position:absolute;left:58px;top:50%;width:${c.art?.length || c.face || c.photo ? 640 : 820}px;padding:52px 48px 40px;border:2.5px solid #24261d;border-radius:16px;background:#f8f2e3;box-shadow:12px 15px 0 rgba(201,184,143,.96);transform:translateY(-50%) rotate(-.6deg)}
 .tape{position:absolute;left:46px;top:-21px;width:178px;height:38px;background:rgba(232,214,152,.93);transform:rotate(-2.4deg)}
+.name{margin:0 0 12px;font:500 40px/1 N;letter-spacing:-.015em}
 .eye{font:500 20px/1.2 M;letter-spacing:.1em;text-transform:uppercase;color:#44702f}
 h1{margin:16px 0 0;font:500 ${c.title.length > 52 ? 62 : 74}px/1 N;letter-spacing:-.022em;text-wrap:balance}
 h1 em{color:#3d6429}
@@ -74,10 +75,11 @@ h1 em{color:#3d6429}
 ${(c.art ?? []).map((src, i, all) => {
   const two = all.length > 1;
   const box = two ? (i ? "right:44px;top:296px;width:430px;height:284px" : "right:92px;top:58px;width:400px;height:268px") : "right:46px;top:130px;width:446px;height:372px";
-  return `<div class="pic" style="${box};transform:rotate(${two ? (i ? 2.6 : -2.2) : 2.4}deg)"><span><img src="${src}" style="${c.close ?? ""}"></span></div>`;
+  return `<div class="pic" style="${box};transform:rotate(${two ? (i ? 2.6 : -2.2) : 2.4}deg)"><span><img src="${src}"></span></div>`;
 }).join("")}
+${c.photo ? `<div class="pic" style="${c.photo.box};transform:rotate(2.4deg)"><span><img src="${c.photo.src}" style="${c.photo.at}"></span></div>` : ""}
 ${c.face ? `<div class="arch"><img src="/images/rye-portrait.webp"></div>` : ""}
-<div class="card"><span class="tape"></span><p class="eye">${c.eyebrow}</p><h1>${c.title}</h1><p class="line">${c.line}</p>
+<div class="card"><span class="tape"></span>${c.name ? `<p class="name">${c.name}</p>` : ""}<p class="eye">${c.eyebrow}</p><h1>${c.title}</h1><p class="line">${c.line}</p>
 <div class="brand"><img src="/images/brand/mark-192.webp"><b>multiplayer<i>.earth</i></b></div></div>
 </body></html>`;
 
@@ -92,6 +94,9 @@ try {
     await page.evaluate(() => document.fonts.ready);
     const missing = await page.evaluate(() => [...document.images].filter((i) => !i.naturalWidth).map((i) => i.src));
     if (missing.length) throw new Error(`${name}: no such picture ${missing.join(", ")}`);
+    // a font file that is gone would quietly draw the card in Times
+    const lost = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "error").map((f) => f.family));
+    if (lost.length) throw new Error(`${name}: a font did not load (${lost.join(", ")}): see the file names in this script`);
     await page.screenshot({ path: path.join(OUT, `page-${name}.jpg`), type: "jpeg", quality: 84 });
     console.log(`page-${name}.jpg`);
   }

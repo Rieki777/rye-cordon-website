@@ -49,9 +49,11 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
 
 function IndexCard({ card, tab }: { card: Card; tab: number }) {
   const shelf = SHELVES.find((s) => s.id === card.shelf);
-  const Icon = card.saveAs ? Download : ArrowUpRight;
+  // a file of ours is saved, under the name the server gives it; everything else is a page on another site
+  const file = card.href.startsWith("/");
+  const Icon = file ? Download : ArrowUpRight;
   return (
-    <li className="tk-card" style={{ ["--c" as string]: shelf?.color, ["--tab" as string]: tab } as CSSProperties}>
+    <li id={card.id} className="tk-card" style={{ ["--c" as string]: shelf?.color, ["--tab" as string]: tab } as CSSProperties}>
       <span className="tk-tab">{card.kind}</span>
       <p className="tk-line">
         <span>{numberOf(card)}</span>
@@ -69,9 +71,9 @@ function IndexCard({ card, tab }: { card: Card; tab: number }) {
           href={card.href}
           target="_blank"
           rel="noopener noreferrer"
-          download={card.saveAs}
+          download={file || undefined}
           className="mpe-btn mpe-btn-ghost"
-          aria-label={`${card.action}: ${card.title}${card.saveAs ? "" : ", opens in a new tab"}`}
+          aria-label={`${card.action}: ${card.title}${file ? "" : ", opens in a new tab"}`}
         >
           {card.action}
           <Icon className="w-4 h-4" aria-hidden="true" />
@@ -163,27 +165,24 @@ export default function Resources() {
           <p className="jr-eyebrow">Start here · {specimen(1)}</p>
           <h2 className="mpe-display jr-h2">{BLUEPRINT.title}</h2>
           <p className="tk-about">{BLUEPRINT.about}</p>
-          <p className="tk-size">{BLUEPRINT.size}</p>
           <div className="tk-do">
-            <a
-              href={`${PDF}/${BLUEPRINT.file}.pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              download="our-neighbourgood-blueprint.pdf"
-              className="mpe-btn mpe-btn-gold"
-            >
-              Download the Blueprint
-              <Download className="w-4 h-4" aria-hidden="true" />
-            </a>
-            <Link href="/blog/neighbourgood-blueprint" className="mpe-link mpe-link-solo">
-              Read the short version here
+            {/* the page first: it reads well on a phone, and the PDF is a click away from both */}
+            <Link href="/blog/neighbourgood-blueprint" className="mpe-btn mpe-btn-gold">
+              Read the short version
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
+            <div>
+              <a href={`${PDF}/${BLUEPRINT.file}.pdf`} target="_blank" rel="noopener noreferrer" download className="mpe-link mpe-link-solo">
+                Download the whole Blueprint
+                <Download className="w-4 h-4" aria-hidden="true" />
+              </a>
+              <p className="tk-size">{BLUEPRINT.size}</p>
+            </div>
           </div>
         </div>
       </JournalCard>
 
-      <section id="cabinet" ref={cabinet} className="tk-cabinet scroll-mt-28" aria-labelledby="cabinet-title">
+      <section id="cabinet" ref={cabinet} className="tk-cabinet scroll-mt-4" aria-labelledby="cabinet-title">
         <div className="ex-card tk-top">
           <h2 id="cabinet-title" className="mpe-display jr-h2">
             Open a <em>drawer.</em>
