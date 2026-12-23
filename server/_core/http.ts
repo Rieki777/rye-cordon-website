@@ -117,7 +117,6 @@ export function wwwRedirect(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-/** Cache-Control for a file served from the built client folder. */
 /** Types the static server's mime table doesn't know (it sends AVIF as octet-stream). */
 export function staticContentType(filePath: string): string | undefined {
   if (/\.avif$/i.test(filePath)) return "image/avif";
@@ -125,11 +124,12 @@ export function staticContentType(filePath: string): string | undefined {
   return undefined;
 }
 
-export function staticCacheControl(filePath: string): string {
+/** Cache-Control for a file served from the built client folder. `url` is the address it was asked for by: one with a version in it (?v=lum1) never changes in place */
+export function staticCacheControl(filePath: string, url = ""): string {
   const p = filePath.replace(/\\/g, "/");
   if (/\.html?$/i.test(p)) return "no-cache";
-  // Vite fingerprints everything under /assets, so it never changes in place.
-  if (/\/assets\//.test(p)) return "public, max-age=31536000, immutable";
+  // Vite fingerprints everything under /assets, and a changed font gets a new name, so neither changes in place.
+  if (/\/(?:assets|fonts)\//.test(p) || /[?&]v=[\w.-]+/.test(url)) return "public, max-age=31536000, immutable";
   return "public, max-age=604800";
 }
 

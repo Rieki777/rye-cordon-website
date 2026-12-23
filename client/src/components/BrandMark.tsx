@@ -13,7 +13,8 @@ export const WORLDS = ["lake", "meadow", "tropical", "temperate", "terraces", "m
 const KEY = "mpe-portal";
 const src = (w: string, n: 96 | 192) => `/images/brand/worlds/${w}-${n}.webp?v=1`;
 
-export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
+/** `wordless` is the emblem alone, larger, for the end of a page */
+export default function BrandMark({ tagline = true, wordless = false }: { tagline?: boolean; wordless?: boolean }) {
   const [i, setI] = useState(0);
   const [turned, setTurned] = useState(false);
   // a picture that won't come: first the mountain lake, then a small painted sky in its place
@@ -43,7 +44,7 @@ export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
     }
   };
   return (
-    <span className="brand">
+    <span className={`brand${wordless ? " is-wordless" : ""}`}>
       {failed > 1 ? (
         <span className="brand-mark brand-sky" aria-hidden="true" />
       ) : (
@@ -63,12 +64,14 @@ export default function BrandMark({ tagline = true }: { tagline?: boolean }) {
           onError={() => setFailed((n) => (WORLDS[i] === WORLDS[0] ? 2 : n + 1))}
         />
       )}
-      <span className="brand-words">
-        <span className="brand-name">
-          multiplayer<em>.earth</em>
+      {!wordless && (
+        <span className="brand-words">
+          <span className="brand-name">
+            multiplayer<em>.earth</em>
+          </span>
+          {tagline && <span className="brand-tag">earth is a multiplayer game</span>}
         </span>
-        {tagline && <span className="brand-tag">earth is a multiplayer game</span>}
-      </span>
+      )}
     </span>
   );
 }

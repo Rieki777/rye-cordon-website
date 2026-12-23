@@ -6,9 +6,9 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowUpRight, ArrowRight, Sun, Anchor, Sprout, Scale, Eye, Heart, Users, Compass, Layers, Network } from "lucide-react";
+import { ArrowUpRight, ArrowRight, Heart } from "lucide-react";
 import { games, gameById, type Game } from "./gamesData";
-import { trpc } from "@/lib/trpc";
+import { AMORA_FACTS, DECK, LiveProjects, PILLARS, ROLES, TRIAD } from "./gamesCopy";
 import { FACTS } from "@/data/facts";
 import "@/styles/games.css";
 
@@ -80,29 +80,7 @@ export function Marquee() {
 
 /* ---------- thesis ---------- */
 
-export const PILLARS = [
-  {
-    Icon: Compass,
-    title: "Infinite games",
-    body: "The point is to keep playing. New players arrive, old players rest, and the game goes on for generations.",
-  },
-  {
-    Icon: Scale,
-    title: "Serious games",
-    body: "These games move actual land and actual money. The rules are economic agreements and governance, and the score is soil, water and trust.",
-  },
-  {
-    Icon: Network,
-    title: "Woven knowledge",
-    body: "Every game I build sits on a living knowledge base: the rules, the ledger and every lesson, written where the whole village can read them.",
-  },
-];
 
-export const TRIAD = [
-  { Icon: Heart, word: "Love", line: "is why we play." },
-  { Icon: Eye, word: "Truth", line: "is a ledger anyone can read." },
-  { Icon: Sun, word: "Freedom", line: "is power you can always hand back." },
-];
 
 export function Thesis() {
   return (
@@ -246,16 +224,6 @@ function GameArt({ game }: { game: Game }) {
   );
 }
 
-export function LiveSeasonLine() {
-  const { data } = trpc.game.liveStatus.useQuery(undefined, { staleTime: 5 * 60 * 1000, retry: false });
-  if (!data?.season && !data?.projectCount) return null;
-  return (
-    <p className="mpe-mono text-[0.75rem] mt-3" style={{ color: "var(--teal)" }}>
-      Now: {data.season?.name}
-      {data.projectCount ? ` · ${data.projectCount} land project${data.projectCount === 1 ? "" : "s"}` : ""}
-    </p>
-  );
-}
 
 /* ---------- games grid ---------- */
 
@@ -281,7 +249,7 @@ export function GameCard({ game, i }: { game: Game; i: number }) {
             {game.tagline}
           </p>
           <p className="mpe-soft leading-relaxed text-[0.97rem] flex-1">{game.blurb}</p>
-          {game.id === "regencivics" && <LiveSeasonLine />}
+          {game.id === "regencivics" && <LiveProjects className="mpe-mono text-[0.75rem] mt-3 text-[color:var(--teal)]" />}
           <div className="mt-6 pt-5 border-t border-[color:var(--line)] flex flex-wrap gap-x-5 gap-y-3 text-sm">
             {game.links.map((l) => (
               <ExtLink key={l.href} href={l.href}>
@@ -358,18 +326,7 @@ export function PlaySection({ children }: { children: ReactNode }) {
 
 /* ---------- Amora ---------- */
 
-export const AMORA_FACTS = [
-  { k: FACTS.amoraHectares, v: "hectares of protected land" },
-  { k: FACTS.amoraTrees, v: "fruit trees and hardwoods planted since 2024" },
-  { k: FACTS.amoraForestKept, v: "of the forest kept standing" },
-  { k: "4", v: "shared centers planned: community, education, retreat, wellness" },
-];
 
-export const ROLES = [
-  { Icon: Users, title: "Human Operations and Onboarding", body: "How people arrive, find their role and grow into it." },
-  { Icon: Layers, title: "Front-End and Game Platform", body: "The Amora Game itself, the screens every player touches." },
-  { Icon: Scale, title: "Organizational Design and Governance", body: "Circles, roles, seasons and how power moves." },
-];
 
 export function HiringCard() {
   return (
@@ -544,23 +501,6 @@ export function AmoraFeature() {
 
 /* ---------- The ReGen Ship ---------- */
 
-export const DECK = [
-  {
-    Icon: Sprout,
-    title: "Seeds, spring water, compost",
-    body: "The ship carries all three wherever it goes, to heal tired ground across Cascadia: pine plantations turning back toward food forests, one voyage at a time.",
-  },
-  {
-    Icon: Sun,
-    title: "A power plant that drives to the job",
-    body: "By one in the afternoon the batteries are full and the panels are still pulling. We point that surplus at pumps on wells, tools on builds, and the lights of a work camp.",
-  },
-  {
-    Icon: Anchor,
-    title: "Run on Ship's Articles",
-    body: "Real pirate ships ran on written articles. The crew voted on them, elected the captain and shared the work and the say. That's a village vote on wheels, so that's how we sail.",
-  },
-];
 
 export function ShipFeature() {
   const g = gameById("ship");

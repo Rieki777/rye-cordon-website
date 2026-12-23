@@ -1,4 +1,4 @@
-import express, { type Express } from "express";
+import express, { type Express, type Response } from "express";
 import fs from "fs";
 import { type Server } from "http";
 import { nanoid } from "nanoid";
@@ -10,6 +10,7 @@ import { apiNotFound, isApiPath, tidyTarget, isPrivatePage, isRealPage, sharedGa
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 import { jsonLdFor } from "../jsonLd";
+import { pageCodeLinks, type Manifest } from "../pageCode";
 import { plainPage } from "../plain";
 
 const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
@@ -78,12 +79,12 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
   app.get("/index.html", (_req, res) => res.redirect(301, "/"));
 
   // index: false so "/" also goes through the meta-writing fallback below.
-  // Fingerprinted /assets live a year; other files a week; HTML always revalidates.
+  // Fingerprinted /assets, fonts and files asked for with a version live a year; other files a week; HTML always revalidates.
   app.use(
     express.static(distPath, {
       index: false,
       setHeaders: (res, filePath) => {
-        res.setHeader("Cache-Control", staticCacheControl(filePath));
+        res.setHeader("Cache-Control", staticCacheControl(filePath, (res as Response).req?.originalUrl));
         // set here, before send() picks a type, so it wins
         const type = staticContentType(filePath);
         if (type) res.setHeader("Content-Type", type);
@@ -97,6 +98,12 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
   const indexPath = path.resolve(distPath, "index.html");
   let template: string | null = null;
   let policy: string | null = null;
+  let manifest: Manifest | null = null;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.resolve(distPath, ".vite/manifest.json"), "utf-8")) as Manifest;
+  } catch {
+    /* a build without the list: the app finds each page's code by itself, a little later */
+  }
   app.use("*", async (req, res) => {
     const pathname = req.originalUrl.split("?")[0];
     // an /api address nobody claimed is a JSON 404, not the page
@@ -121,8 +128,9 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
       res.set("Content-Type", "text/html; charset=utf-8");
       res.set("Content-Security-Policy", policy);
       const meta = metaFor(real ? pathname : "/__not-found__", lookups);
+      const code = pageCodeLinks(pathname, manifest);
       // a private page says nothing but its title; every other page carries its words and what it is
-      const html = injectMeta(template, meta, wedding ? {} : { words: plainPage(real ? pathname : "/__not-found__", meta), jsonLd: jsonLdFor(pathname, meta) });
+      const html = injectMeta(template, meta, wedding ? { code } : { code, words: plainPage(real ? pathname : "/__not-found__", meta), jsonLd: jsonLdFor(pathname, meta) });
       // a book held back is there for people to read about, and not yet for a search result
       const held = /^\/book\/[^/]+$/.test(pathname) && getEdition(pathname.slice(6))?.status === "withheld";
       res.send(!real || held ? notFoundHead(html) : wedding ? weddingHead(html) : html);

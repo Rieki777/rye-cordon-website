@@ -179,6 +179,8 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    // the server reads this list to name each page's code in its HTML (server/pageCode.ts)
+    manifest: true,
   },
   server: {
     host: true,

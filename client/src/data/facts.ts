@@ -17,6 +17,12 @@ export const FACTS = {
   amoraForestKept: "90%",
 } as const;
 
+/** What working together costs, in one place: every page prints these. */
+export const OFFERS = {
+  village: { from: "US$21,000", price: "US$21,000+", length: "3 months" },
+  guide: { from: "US$15,000", price: "US$15,000+", length: "1 year" },
+} as const;
+
 export type Source = { claim: string; detail: string; where: string; href?: string };
 
 export const SOURCES: Source[] = [
@@ -27,7 +33,7 @@ export const SOURCES: Source[] = [
     href: "https://joinseeds.earth",
   },
   {
-    claim: `${FACTS.moved} moved toward regeneration`,
+    claim: `${FACTS.moved} of dollars moved toward regeneration`,
     detail:
       "Funding and rewards that flowed through SEEDS and Hypha to regenerative projects and the people doing the work. Hypha alone distributed millions of dollars without ever setting up a bank account or a company. In SEEDS we also experimented with universal basic income and learned a lot.",
     where: "SEEDS and Hypha",
@@ -65,8 +71,8 @@ export const SOURCES: Source[] = [
     href: "/speaking",
   },
   {
-    claim: "Land projects in the ReGen Civics season",
-    detail: "The count on the home page is read live from the current season on the civic game board.",
+    claim: "Land projects in ReGen Civics",
+    detail: "The count on the home page is read live from the civic game board: the land projects that have joined it.",
     where: "ReGen Civics",
     href: "https://regencivics.earth",
   },
@@ -75,11 +81,5 @@ export const SOURCES: Source[] = [
     detail: `My original vision document for regenerative villages. A NeighborGood aims for ${FACTS.neighborgoodFamilies} families.`,
     where: "The Blueprint",
     href: "/blog/neighbourgood-blueprint",
-  },
-  {
-    claim: "The 60-second expedition",
-    detail: "A story, not a study: it shows why a game the whole village plays goes further than one founder carrying everything.",
-    where: "This site",
-    href: "/#play",
   },
 ];

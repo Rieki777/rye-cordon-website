@@ -3,8 +3,9 @@
  * a ring of 27 ticks for the 27 plants) drawn in ink, with a living
  * iridescent bloom breathing inside it. The bloom is a tiny WebGL2 shader:
  * six-fold petals of light, rendered at reduced resolution, only while on
- * screen and the tab is visible. The compass turns slowly as you scroll and
- * the bloom leans toward your pointer. Reduced motion: one still frame.
+ * screen and the tab is visible. The canvas is clear where there is no light,
+ * so the painted sky shows through it. The compass turns slowly as you scroll
+ * and the bloom leans toward your pointer. Reduced motion: one still frame.
  * No WebGL: a soft CSS bloom instead.
  */
 
@@ -50,8 +51,11 @@ void main(){
   col = clamp(col, 0.0, 1.0);
   float mask = 1.0 - smoothstep(0.37, 0.47, r);
   float strength = clamp(tanh(w * 0.85), 0.0, 1.0) * mask;
-  // multiplied over the paper (CSS mix-blend-mode), white means untouched
-  o = vec4(mix(vec3(1.0), col, strength), 1.0);
+  // a warm heart, and nothing at all where there is no light (premultiplied)
+  float core = exp(-r*r*34.0);
+  col = mix(col, vec3(1.0, 0.95, 0.74), core*0.75);
+  float al = clamp(max(strength*0.82, core*0.95)*mask, 0.0, 1.0);
+  o = vec4(col*al, al);
 }`;
 
 const VERT = `#version 300 es
@@ -93,7 +97,8 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     // scroll turns the compass (CSS variable, compositor only)
     let sraf = 0;
     const onScroll = () => {
-      if (sraf) return;
+      // far above the reader it holds still: turning it there cost a style pass on every frame of the page
+      if (sraf || el.classList.contains("is-away")) return;
       sraf = requestAnimationFrame(() => {
         sraf = 0;
         el.style.setProperty("--seed-turn", `${(window.scrollY * 0.045).toFixed(2)}deg`);
@@ -101,7 +106,7 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     };
     if (!reduce) window.addEventListener("scroll", onScroll, { passive: true });
 
-    const gl = LITE ? null : canvas.getContext("webgl2", { antialias: false, alpha: false });
+    const gl = LITE ? null : canvas.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true });
     if (!gl) {
       el.classList.add("seed-nogl");
       return () => window.removeEventListener("scroll", onScroll);
@@ -137,7 +142,7 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     const uT = gl.getUniformLocation(prog, "T");
     const uM = gl.getUniformLocation(prog, "M");
     const uS = gl.getUniformLocation(prog, "S");
-    gl.clearColor(1, 1, 1, 1);
+    gl.clearColor(0, 0, 0, 0);
 
     const SCALE = 0.62; // render small, let CSS scale it up: it's a soft glow
     const size = () => {
@@ -194,13 +199,15 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     };
     const io = new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
+      el.classList.toggle("is-away", !visible);
       update();
     });
     io.observe(el);
     document.addEventListener("visibilitychange", update);
     size();
     draw(performance.now());
-    el.classList.add("seed-on");
+    // shown two frames after the first light is drawn (Safari could open it as a black disc)
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("seed-on")));
     update();
 
     return () => {

@@ -56,7 +56,8 @@ function whenReady(ready: () => boolean, go: () => void) {
 export function useScrollMemory(location: string) {
   const at = useRef(location);
   const spots = useRef<Record<string, number>>({});
-  const byHistory = useRef(false);
+  // when the last Back or Forward was pressed: one that stayed on this page (it closed a film, or went back a step) says nothing about the next page
+  const byHistory = useRef(-Infinity);
   const first = useRef(true);
 
   // note where the reader is, and whether the next page comes from the Back button
@@ -76,7 +77,7 @@ export function useScrollMemory(location: string) {
       }, 250);
     };
     const onPop = () => {
-      byHistory.current = true;
+      byHistory.current = performance.now();
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     // capture, so it is known before the router re-renders for the same event
@@ -89,8 +90,8 @@ export function useScrollMemory(location: string) {
   }, []);
 
   useEffect(() => {
-    let back = byHistory.current;
-    byHistory.current = false;
+    let back = performance.now() - byHistory.current < 700;
+    byHistory.current = -Infinity;
     if (first.current) {
       first.current = false;
       spots.current = readSpots();

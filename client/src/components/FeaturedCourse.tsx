@@ -39,8 +39,8 @@ export default function FeaturedCourse({ compact = false }: { compact?: boolean 
           <Link href="/contact?path=stage" className="mpe-btn mpe-btn-gold">
             Bring a workshop to your village <ArrowRight className="w-4 h-4" />
           </Link>
-          <Link href="/reel" className="mpe-btn mpe-btn-ghost">
-            All my videos
+          <Link href="/speaking" className="mpe-btn mpe-btn-ghost">
+            My talks and formats
           </Link>
         </div>
       )}

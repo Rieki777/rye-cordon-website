@@ -47,7 +47,7 @@ export const games: Game[] = [
       { label: "amora.cr", href: "https://amora.cr" },
       { label: "The Amora Game", href: "https://amora.regencivics.earth" },
       { label: "Open roles", href: "https://amora.regencivics.earth/roles" },
-      { label: "Live at Amora", href: "https://amora.regencivics.earth/resident" },
+      { label: "Come and meet the village", href: "https://amora.cr/events/" },
     ],
   },
   {
@@ -105,9 +105,9 @@ export const games: Game[] = [
     imageAlt: "The Living Map of Amora in Village OS: the village's districts drawn over satellite imagery of the land in Dominicalito, with Maia the village guide",
     imagePosition: "center center",
     links: [
-      { label: "About Village OS", href: "https://regencivics.earth/village-os" },
-      { label: "See Amora's Living Map", href: "https://amora.regencivics.earth/map" },
       { label: "Code on GitHub", href: "https://github.com/ReGen-Civics/village-os" },
+      { label: "About Village OS", href: "https://regencivics.earth/village-os" },
+      { label: "Amora's Living Map (asks your name first)", href: "https://amora.regencivics.earth/map" },
     ],
   },
 ];

@@ -4,8 +4,10 @@
  * site is one press away, once. Rye's voice. No em-dashes.
  */
 
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUp, ArrowUpRight } from "lucide-react";
+import BrandMark from "@/components/BrandMark";
 import LetterForm from "@/components/LetterForm";
 import { games } from "@/components/games/gamesData";
 
@@ -47,6 +49,48 @@ const ELSEWHERE = [
   { href: "mailto:rieki@pm.me", label: "Email" },
 ];
 
+/**
+ * The end of the way down, on a painted page: you have walked from the sky to
+ * the roots. If you planted anything, it says your forest is waiting. The
+ * count is only fetched when the roots come into view.
+ */
+function Roots() {
+  const box = useRef<HTMLDivElement>(null);
+  const [plants, setPlants] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      (seen) => {
+        if (!seen.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        import("./living/forestStore").then((m) => setPlants(m.forestTally().plants)).catch(() => {});
+      },
+      { rootMargin: "200px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="ft-roots">
+      <BrandMark wordless />
+      <p className="ft-end">you've reached the roots. everything above you grows from here.</p>
+      {plants > 0 && (
+        <p className="ft-kept">
+          you left {plants === 1 ? "a plant" : `${plants} plants`} growing up there. {plants === 1 ? "it'll" : "they'll"} be here when you come back.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
+      >
+        Climb back to the sun
+        <ArrowUp className="w-4 h-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export default function Footer({ quiet = false }: { quiet?: boolean }) {
   const [location] = useLocation();
   // inside someone's own Space of Love: one line, so nothing recruits while two people plan their wedding
@@ -68,6 +112,7 @@ export default function Footer({ quiet = false }: { quiet?: boolean }) {
         <i />
       </span>
       <div className="container ft-in">
+        <Roots key={location} />
         <div className="ft-top">
           <div className="ft-hello">
             <p className="ft-line">

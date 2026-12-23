@@ -1,6 +1,7 @@
 /*
- * Video zeppelins: airships that fly in as you reach a section, each carrying
- * a theater screen with a film about that section. Add one by adding an entry.
+ * The film airships: they fly in as you reach a section, each carrying a
+ * theater screen with a film about that section. Add one by adding an entry.
+ * A live stream that has ended plays nothing: use the recorded film's id.
  * youtubeId null shows the poster with "landing soon".
  */
 
@@ -58,14 +59,14 @@ export const ZEPPELINS: Zeppelin[] = [
     poster: yt("0BglGyCaR0E"),
     link: { label: "Board the ship", href: "https://regencivics.earth/ship" },
   },
-  // the rest stop: two airships pass each other, one with each story
+  // the rest stop: two airships pass each other
   {
     id: "founder",
     section: "play",
     from: "left",
     sprite: "zep5",
     title: "Helping humans birth healthy organizations",
-    caption: "the founder's story",
+    caption: "a podcast on healthy organizations",
     youtubeId: "-y4dZd8nPAo",
     poster: yt("-y4dZd8nPAo"),
   },
@@ -75,9 +76,9 @@ export const ZEPPELINS: Zeppelin[] = [
     from: "right",
     sprite: "zep6",
     title: "Many ways to play the infinite game",
-    caption: "the village's story",
-    youtubeId: "LSmqqudVI-Y",
-    poster: yt("LSmqqudVI-Y"),
+    caption: "many ways to play the game",
+    youtubeId: "FMcxxaX61xA",
+    poster: yt("FMcxxaX61xA"),
   },
   {
     id: "regencivics",

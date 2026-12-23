@@ -7,8 +7,8 @@ import { Check, X, ArrowRight } from "lucide-react";
 import { Link } from "wouter";
 import "@/styles/trail.css";
 
-const RUST = "#7a5230";
-const SAP = "#4b6b3a";
+const BARK = "#7a5230";
+const SAP = "#3d5f2c";
 
 const ROWS: Array<{ what: string; before: string; now: string }> = [
   {
@@ -45,10 +45,10 @@ const ROWS: Array<{ what: string; before: string; now: string }> = [
 
 export default function BeforeAfter() {
   return (
-    <div className="ex-card fj-ruled ba">
+    <div className="ba">
       <div className="ba-head" aria-hidden="true">
         <span />
-        <p className="mpe-mono ba-col" style={{ color: RUST }}>
+        <p className="mpe-mono ba-col" style={{ color: BARK }}>
           Before · the founder's documents
         </p>
         <p className="mpe-mono ba-col" style={{ color: SAP }}>
@@ -60,7 +60,7 @@ export default function BeforeAfter() {
           <div key={r.what} className="ba-row">
             <dt className="ba-what mpe-display">{r.what}</dt>
             <dd className="ba-cell ba-before">
-              <X className="ba-icon" style={{ color: RUST }} aria-hidden="true" />
+              <X className="ba-icon" style={{ color: BARK }} aria-hidden="true" />
               <span>
                 <span className="sr-only">Before: </span>
                 {r.before}
@@ -77,11 +77,11 @@ export default function BeforeAfter() {
         ))}
       </dl>
       <div className="ba-cta">
-        <Link href="/work-with-me" className="mpe-btn mpe-btn-gold">
+        <Link href="/work-with-me#village" className="mpe-btn mpe-btn-gold">
           Design your village's Game with me <ArrowRight className="w-4 h-4" />
         </Link>
         <a href="#your-path" className="mpe-btn mpe-btn-ghost">
-          Find your path
+          Ways to work with me
         </a>
       </div>
     </div>

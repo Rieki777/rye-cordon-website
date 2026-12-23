@@ -311,73 +311,46 @@ export function Coord({ children }: { children: ReactNode }) {
   return <p className="ex-coord mb-2">{children}</p>;
 }
 
-export const LEGEND = [
-  { c: "#44702f", t: "Hiring now" },
-  { c: "#2c6464", t: "Sailing, booking voyages" },
-  { c: "#4b6b3a", t: "Season in play" },
-  { c: "#7a5312", t: "Open source" },
-];
-
-export function Legend({ className = "" }: { className?: string }) {
-  return (
-    <aside className={`ex-card ex-legend ${className}`} aria-label="Map legend">
-      <p className="mpe-mono text-[0.75rem] mb-3">Legend</p>
-      <ul className="grid gap-2.5 text-[0.95rem] leading-snug">
-        {LEGEND.map((l) => (
-          <li key={l.t} className="flex gap-2.5 items-center">
-            <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ background: l.c }} />
-            {l.t}
-          </li>
-        ))}
-        <li className="flex gap-2.5 items-center">
-          <span className="w-6 border-t-[3px] border-dotted border-[#7a5230] shrink-0" />
-          The trail
-        </li>
-      </ul>
-      <p className="mpe-hand text-2xl mt-3">6 waypoints · about 4 minutes</p>
-    </aside>
-  );
-}
-
-/* The legend as one quiet line, for inside the trailhead card. */
-export function LegendStrip({ className = "" }: { className?: string }) {
-  return (
-    <ul className={`ex-legend-strip ${className}`} aria-label="Map legend">
-      {LEGEND.map((l) => (
-        <li key={l.t}>
-          <span className="ex-legend-dot" style={{ background: l.c }} />
-          {l.t}
-        </li>
-      ))}
-      <li>
-        <span className="w-5 border-t-[3px] border-dotted border-[#7a5230] shrink-0" />
-        The trail
-      </li>
-    </ul>
-  );
-}
-
-/* A small fixed index on wide screens: where you are on the trail. */
-export function TrailIndex({ stops }: { stops: Array<{ id: string; n: string; name: string }> }) {
-  const [active, setActive] = useState<string | null>(null);
+/* A small fixed index on wide screens: where you are on the trail, and how far you've walked. It comes with the first
+   waypoint and leaves with the last, so it never lies over the sun at the top or the footer at the end. */
+export function TrailIndex({ stops, label = "Waypoints" }: { stops: Array<{ id: string; n: string; name: string }>; label?: string }) {
+  const [at, setAt] = useState(-1);
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    const els = stops.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
-    if (!els.length) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) if (e.isIntersecting) setActive(e.target.id);
-      },
-      { rootMargin: "-45% 0px -50% 0px" },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    let raf = 0;
+    const look = () => {
+      raf = 0;
+      const boxes = stops.map((s) => document.getElementById(s.id)?.getBoundingClientRect());
+      const first = boxes[0];
+      const last = boxes[boxes.length - 1];
+      if (!first || !last) return setOn(false);
+      const h = window.innerHeight;
+      setOn(first.top < h * 0.7 && last.bottom > h * 0.3);
+      // the last card whose top has passed the middle of the screen
+      let now = -1;
+      boxes.forEach((b, i) => {
+        if (b && b.top < h * 0.5) now = i;
+      });
+      setAt(now);
+    };
+    const soon = () => {
+      if (!raf) raf = requestAnimationFrame(look);
+    };
+    soon();
+    window.addEventListener("scroll", soon, { passive: true });
+    window.addEventListener("resize", soon);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", soon);
+      window.removeEventListener("resize", soon);
+    };
   }, [stops]);
   return (
-    <nav aria-label="Waypoints" className="ex-index">
+    <nav aria-label={label} className={`ex-index${on ? " is-on" : ""}`}>
       <ol>
-        {stops.map((s) => (
+        {stops.map((s, i) => (
           <li key={s.id}>
-            <a href={`#${s.id}`} aria-current={active === s.id ? "location" : undefined} title={s.name}>
+            <a href={`#${s.id}`} aria-current={i === at ? "location" : undefined} className={i < at ? "is-walked" : undefined} tabIndex={on ? undefined : -1}>
               <span className="ex-index-n">{s.n}</span>
               <span className="ex-index-name">{s.name}</span>
             </a>

@@ -252,10 +252,10 @@ const esc = (s: string) =>
 
 /**
  * Write one page into the built index.html: its head, and (when the server
- * gives them) its words and what it is in schema.org's terms. The words go
+ * gives them) its words, what it is in schema.org's terms, and its own code. The words go
  * where client/index.html leaves room for them, under the painted first frame.
  */
-export function injectMeta(html: string, meta: PageMeta, page: { words?: string; jsonLd?: string | null } = {}): string {
+export function injectMeta(html: string, meta: PageMeta, page: { words?: string; jsonLd?: string | null; code?: string[] } = {}): string {
   const t = esc(meta.title);
   const d = esc(meta.description);
   const img = meta.image ?? OG_IMAGE;
@@ -266,6 +266,7 @@ export function injectMeta(html: string, meta: PageMeta, page: { words?: string;
     ...(meta.type === "article" && meta.published
       ? [`<meta property="article:published_time" content="${esc(meta.published)}" />`, `<meta property="article:author" content="${SITE}/journey" />`]
       : []),
+    ...(page.code ?? []),
     ...(page.jsonLd ? [`<script type="application/ld+json">${page.jsonLd}</script>`] : []),
   ].join("\n    ");
   // every replacement is a function: a "$" in a title or a post is only a dollar sign

@@ -1,20 +1,16 @@
 # Fonts
 
-The site's own copies of its ten typefaces, so no visitor's address goes to Google and the page's load event waits for no one else. Each is licensed under the SIL Open Font License 1.1 (fonts.google.com lists each family's licence and designers).
+The site's own copies of its six typefaces, so no visitor's address goes to Google and the page's load event waits for no one else. Each is licensed under the SIL Open Font License 1.1 (fonts.google.com lists each family's licence and designers).
 
-Only the `latin` and `latin-ext` subsets are here, and the weights the CSS uses. The `@font-face` rules are inline in `client/index.html` (with `font-display: swap`); the browser fetches a file only when a page shows a character in its range.
+| Family | What it is for | Files | Weights |
+|---|---|---|---|
+| Newsreader | titles, quotes, long reading | upright and italic, variable, one optical size (36) | 400 to 600 |
+| Work Sans | reading and buttons' neighbours | variable | 400 to 600 |
+| IBM Plex Mono | typed labels, buttons | one | 500, used for 400 to 600 |
+| Caveat | Rye's hand | one | 600 |
+| Cinzel | the gift wheel's labels | variable | 500 to 700 |
+| Cinzel Decorative | the gift wheel's titles | one | 700 |
 
-| Family | Files | Weights |
-|---|---|---|
-| Newsreader | normal, italic (variable) | 400 to 700, italic 400 to 600 |
-| DM Sans | normal (variable), italic | 400 to 700, italic 400 |
-| DM Serif Display | one | 400 |
-| Cormorant Garamond | upright and italic (variable) | 400 to 600 |
-| Work Sans | variable | 400 to 600 |
-| IBM Plex Mono | one file per weight | 400, 500 |
-| JetBrains Mono | variable | 400 to 500 |
-| Caveat | variable | 500 to 600 |
-| Cinzel | variable (the gift wheel's labels) | 500 to 700 |
-| Cinzel Decorative | one (the gift wheel's titles) | 700 |
+These are smaller cuts of the Google Fonts files (`scripts/cut-fonts.py`): the `latin` and `latin-ext` subsets, only the weights the pages use, and one optical size for Newsreader. That took the home page's fonts from 553 KB to about 160 KB. The `@font-face` rules are inline in `client/index.html`; the browser fetches a file only when a page shows a character in its range.
 
-To change a weight, fetch the family from the Google Fonts CSS API with a modern browser's User-Agent, download the `latin` and `latin-ext` files it names, and edit the rules in `client/index.html`.
+A font file is cached for a year. When you change one, give it a new number in its name and update `client/index.html`.
