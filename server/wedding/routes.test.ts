@@ -18,6 +18,7 @@ vi.mock("../../shared/wedding/land", () => ({
   spotNumbers: (plan: { items: { id: string }[] }) => Object.fromEntries(plan.items.map((i, n) => [i.id, n + 1])),
 }));
 
+import { designName } from "../../shared/wedding/claimants";
 import type { Links, View } from "../../shared/wedding/types";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import type { Mail } from "./mail";
@@ -653,7 +654,7 @@ function suite(kind: string, makeStore: () => WeddingStore) {
       for (const k of yKeys) {
         const r = await b().open(k);
         expect(r.status).toBe(200);
-        expect(r.body.view.plan.id).toBe(Y.wid);
+        expect(r.body.view.plan.id).toBe(k === Y.links.me ? Y.wid : designName(Y.wid));
         expect(JSON.stringify(r.body)).not.toContain("X pear");
       }
       // X's old keys are dead and never land in Y

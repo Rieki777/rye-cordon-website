@@ -11,10 +11,13 @@ import { StepError } from "../../shared/wedding/steps";
 import type { DocName, Docs, Shared } from "../../shared/wedding/types";
 import {
   docPath,
+  EARLIER_EMAILS,
+  earlierEmailPath,
   emailPath,
   indexPath,
   keyPath,
   liveKeys,
+  newNameOf,
   type EmailRecord,
   type KeyRecord,
 } from "./keys";
@@ -215,6 +218,7 @@ export class WeddingRepo {
         const left = list.filter((r) => !(r.wid === rec.wid && r.seat === rec.seat));
         if (left.length) await this.store.put(emailPath(email), JSON.stringify(left));
         else await this.store.del(emailPath(email));
+        await this.store.del(earlierEmailPath(email));
       }
       for (const [k, rec] of Array.from(want)) {
         if (had.has(k)) continue;
@@ -222,6 +226,7 @@ export class WeddingRepo {
         const list = await this.emailList(email);
         if (!list.some((r) => r.wid === rec.wid && r.seat === rec.seat)) list.push(rec);
         await this.store.put(emailPath(email), JSON.stringify(list));
+        await this.store.del(earlierEmailPath(email));
       }
     };
     if (!had.size && !want.size) return Promise.resolve();
@@ -231,14 +236,45 @@ export class WeddingRepo {
     return run;
   }
 
+  /** the designs an email opens (with those of a list the housekeeping has not moved yet) */
   async emailList(email: string): Promise<EmailRecord[]> {
-    const raw = await this.store.get(emailPath(email));
-    if (!raw) return [];
-    try {
-      const v = JSON.parse(raw);
-      return Array.isArray(v) ? (v as EmailRecord[]) : [];
-    } catch {
-      return [];
+    return joined(emailRecords(await this.store.get(emailPath(email))), emailRecords(await this.store.get(earlierEmailPath(email))));
+  }
+
+  /**
+   * Housekeeping: the lists still under their earlier names move to the new
+   * ones. An earlier list goes only once the new one has been read back whole,
+   * so whatever happens on the way, a sign-in still finds its designs.
+   */
+  moveEmailLists(): Promise<number> {
+    const job = async () => {
+      let moved = 0;
+      for (const key of await this.store.list(EARLIER_EMAILS)) {
+        const to = newNameOf(key);
+        if (!to) continue;
+        const all = joined(emailRecords(await this.store.get(to)), emailRecords(await this.store.get(key)));
+        if (all.length) {
+          const body = JSON.stringify(all);
+          await this.store.put(to, body);
+          if ((await this.store.get(to)) !== body) throw new Error("a moved list did not read back whole");
+        }
+        await this.store.del(key);
+        moved += 1;
+      }
+      return moved;
+    };
+    // in the same queue as every other change to these lists
+    const run = this.emailQueue.then(job, job);
+    this.emailQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** a list that is missing (the server's secret was changed, say) is written again from the design itself */
+  private async keepEmailLists(docs: Docs): Promise<void> {
+    for (const [k, rec] of Array.from(this.emailsOf(docs))) {
+      if ((await this.emailList(k.slice(2))).some((r) => r.wid === rec.wid && r.seat === rec.seat)) continue;
+      await this.syncEmails(docs.plan.id, undefined, docs);
+      return;
     }
   }
 
@@ -293,6 +329,7 @@ export class WeddingRepo {
   /** Housekeeping: finish deletions whose three days are up, and drop weddings nobody ever began. */
   async sweep(): Promise<number> {
     let gone = 0;
+    await this.moveEmailLists().catch((e) => console.warn("[Wedding] the email lists stay where they are for now:", (e as Error).message));
     const idx = await this.store.list("weddings/index/");
     for (const k of idx) {
       const wid = k.slice("weddings/index/".length).replace(/\.json$/, "");
@@ -310,7 +347,7 @@ export class WeddingRepo {
         if (this.isDue(docs) || idle) {
           await this.remove(wid);
           gone += 1;
-        }
+        } else await this.keepEmailLists(docs);
       } catch (e) {
         console.warn("[Wedding] sweep skipped one:", (e as Error).message);
       }
@@ -318,6 +355,17 @@ export class WeddingRepo {
     return gone;
   }
 }
+
+function emailRecords(raw: string | null): EmailRecord[] {
+  try {
+    const v = JSON.parse(raw ?? "[]");
+    return Array.isArray(v) ? (v as EmailRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+/** two lists as one, each design and seat once */
+const joined = (a: EmailRecord[], b: EmailRecord[]) => [...a, ...b.filter((r) => !a.some((x) => x.wid === r.wid && x.seat === r.seat))];
 
 /** Fix-S: each document of a design in bytes, as it is stored */
 function sizesOf(docs: Docs): Record<DocName, number> {
