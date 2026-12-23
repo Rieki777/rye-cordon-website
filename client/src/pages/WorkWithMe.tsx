@@ -196,9 +196,8 @@ function Guide() {
               how you live, until you understand how your body actually works and you've set up the conditions for it to heal.
             </p>
             <p>
-              I use the terrain model of health, natural hygiene and years of my own practice and study, built into my{" "}
-              Operation Life Hack{" "}
-              framework. You can read it first, for free.
+              I use the terrain model of health, natural hygiene and years of my own practice and study, built into my
+              Operation Life Hack framework.
             </p>
           </div>
         </div>
