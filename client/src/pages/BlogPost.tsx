@@ -30,8 +30,10 @@ function draw(parts: Inline[]): ReactNode {
   return parts.map((p, i) => {
     if (p.kind === "text") return <Fragment key={i}>{p.text}</Fragment>;
     if (p.kind === "br") return <br key={i} />;
-    if (p.kind === "strong") return <strong key={i}>{draw(p.children)}</strong>;
-    if (p.kind === "em") return <em key={i}>{draw(p.children)}</em>;
+    if (p.kind !== "link") {
+      const Mark = p.kind;
+      return <Mark key={i}>{draw(p.children)}</Mark>;
+    }
     return (
       <a key={i} href={p.href} target="_blank" rel="noopener noreferrer">
         {draw(p.children)}
