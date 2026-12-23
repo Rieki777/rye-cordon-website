@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FOREST_KEY, clearForest, forestKey, forestSummary, forestTally, loadForest, parseForest, saveForest } from "../client/src/components/living/forestStore";
+import { CLEARED_KEY, FOREST_KEY, bareGardens, clearForest, emptyForest, forestKey, forestSummary, forestTally, loadForest, parseForest, saveForest } from "../client/src/components/living/forestStore";
 
 describe("parseForest", () => {
   it("returns an empty forest for nothing, junk or another version", () => {
@@ -59,7 +59,34 @@ describe("a garden on every page", () => {
       expect(forestTally()).toEqual({ plants: 2, buildings: 1, networks: 0, gardens: 3 });
       expect(forestTally("roles")).toEqual({ plants: 1, buildings: 1, networks: 0, gardens: 2 });
       clearForest();
-      expect(mem.size).toBe(0);
+      // nothing left but the word that it was cleared, for a tab open on another page
+      expect(Array.from(mem.keys())).toEqual([CLEARED_KEY]);
+    } finally {
+      g.localStorage = was;
+    }
+  });
+
+  it("keeps what two tabs found in one garden, and forgets it all when the forest is cleared", () => {
+    const mem = new Map<string, string>();
+    const g = globalThis as unknown as { localStorage?: unknown };
+    const was = g.localStorage;
+    g.localStorage = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) };
+    try {
+      const all = bareGardens();
+      saveForest({ ...emptyForest(), found: ["mango"], ships: ["whale"], fungi: ["cords"] }, "roles");
+      // the second tab never saw the mango or the whale
+      saveForest({ ...emptyForest(), plants: [{ id: "taro", u: 0.5, v: 0.5, s: 1, f: false }], found: ["taro"], ships: ["vine"] }, "roles");
+      const s = loadForest("roles");
+      expect(s.found.sort()).toEqual(["mango", "taro"]);
+      expect(s.ships.sort()).toEqual(["vine", "whale"]);
+      expect(s.fungi).toEqual(["cords"]);
+      // one garden is tended now, and the page that counts itself is not asked
+      expect(bareGardens()).toBe(all - 1);
+      expect(bareGardens("home")).toBe(all - 2);
+      clearForest();
+      saveForest({ ...emptyForest(), ships: ["vine"] }, "roles");
+      expect(loadForest("roles").found).toEqual([]);
+      expect(loadForest("roles").ships).toEqual(["vine"]);
     } finally {
       g.localStorage = was;
     }

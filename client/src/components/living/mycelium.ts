@@ -82,6 +82,8 @@ export type Net = {
   born: number;
   dying: number;
   pulses: number[];
+  /** once grown: its threads as paths in painting pixels, one per width, for a painting `size` px tall */
+  grown?: { size: number; paths: Array<{ w: number; path: Path2D }> };
 };
 
 /** small and fast: the same seed always draws the same network */
@@ -259,50 +261,70 @@ export function drawNets(
       nets.splice(i, 1);
       continue;
     }
+    // spent pulses go first, on screen or off, so the loop can rest
+    for (let j = net.pulses.length - 1; j >= 0; j--) if (now - net.pulses[j] > 1800) net.pulses.splice(j, 1);
     if (sy(net.vMax) < top || sy(net.vMin) > bottom) continue;
     const p = reduce ? 1 : Math.min(1, (now - net.born) / GROW_MS);
     const st = STYLE[net.f.id];
     const fox = net.f.id === "foxfire";
-    // each segment, cut to how far it has grown
-    const shown: Array<{ pts: Array<[number, number]>; w: number; tip: boolean }> = [];
-    for (const s of net.segs) {
-      if (p <= s.t0) continue;
-      const g = Math.min(1, (p - s.t0) / (s.t1 - s.t0 || 1));
-      const m = g * (s.pts.length - 1);
-      const whole = Math.floor(m);
-      const pts = s.pts.slice(0, whole + 1).map(([u, v]) => [sx(u), sy(v)] as [number, number]);
-      if (g < 1 && whole + 1 < s.pts.length) {
-        const [u0, v0] = s.pts[whole];
-        const [u1, v1] = s.pts[whole + 1];
-        const f = m - whole;
-        pts.push([sx(u0 + (u1 - u0) * f), sy(v0 + (v1 - v0) * f)]);
-      }
-      if (pts.length > 1) shown.push({ pts, w: s.w * k, tip: g < 1 });
-    }
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     // two passes: a soft halo, then the thread itself
-    for (const pass of [0, 1]) {
-      for (const s of shown) {
-        ctx.beginPath();
-        ctx.moveTo(s.pts[0][0], s.pts[0][1]);
-        for (let j = 1; j < s.pts.length; j++) ctx.lineTo(s.pts[j][0], s.pts[j][1]);
-        if (pass === 0) {
-          ctx.strokeStyle = `rgba(${st.under},${(fox ? 0.22 : 0.3) * fade})`;
-          ctx.lineWidth = s.w + st.underW * k;
-        } else {
-          ctx.strokeStyle = `rgba(${st.line},${0.92 * fade})`;
-          ctx.lineWidth = s.w;
+    const stroke = (w: number, line: () => void) => {
+      ctx.strokeStyle = `rgba(${st.under},${(fox ? 0.22 : 0.3) * fade})`;
+      ctx.lineWidth = w + st.underW * k;
+      line();
+      ctx.strokeStyle = `rgba(${st.line},${0.92 * fade})`;
+      ctx.lineWidth = w;
+      line();
+    };
+    /** where each thread ends right now, for the glowing tips */
+    const tips: Array<{ x: number; y: number; growing: boolean }> = [];
+    if (p >= 1) {
+      // grown: traced once, then only carried along as the painting moves
+      const size = sy(1) - sy(0);
+      if (net.grown?.size !== size) {
+        const byWidth = new Map<number, Path2D>();
+        for (const s of net.segs) {
+          const path = byWidth.get(s.w) ?? new Path2D();
+          byWidth.set(s.w, path);
+          s.pts.forEach(([u, v], j) => (j ? path.lineTo(sx(u) - sx(0), sy(v) - sy(0)) : path.moveTo(sx(u) - sx(0), sy(v) - sy(0))));
         }
-        ctx.stroke();
+        net.grown = { size, paths: Array.from(byWidth, ([w, path]) => ({ w, path })) };
+      }
+      ctx.save();
+      ctx.translate(sx(0), sy(0));
+      for (const { w, path } of net.grown.paths) stroke(w * k, () => ctx.stroke(path));
+      ctx.restore();
+      if (fox) for (const s of net.segs) tips.push({ x: sx(s.pts[s.pts.length - 1][0]), y: sy(s.pts[s.pts.length - 1][1]), growing: false });
+    } else {
+      for (const s of net.segs) {
+        if (p <= s.t0) continue;
+        // each segment, cut to how far it has grown
+        const g = Math.min(1, (p - s.t0) / (s.t1 - s.t0 || 1));
+        const m = g * (s.pts.length - 1);
+        const whole = Math.floor(m);
+        const pts = s.pts.slice(0, whole + 1).map(([u, v]) => [sx(u), sy(v)] as [number, number]);
+        if (g < 1 && whole + 1 < s.pts.length) {
+          const [u0, v0] = s.pts[whole];
+          const [u1, v1] = s.pts[whole + 1];
+          const f = m - whole;
+          pts.push([sx(u0 + (u1 - u0) * f), sy(v0 + (v1 - v0) * f)]);
+        }
+        if (pts.length < 2) continue;
+        const [x, y] = pts[pts.length - 1];
+        if (g < 1 || fox) tips.push({ x, y, growing: g < 1 });
+        stroke(s.w * k, () => {
+          ctx.beginPath();
+          pts.forEach(([x, y], j) => (j ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+        });
       }
     }
     // growing tips glow; foxfire glows at every tip, always
     const tipGlow = glow(st.tip, fox ? 9 : 6);
-    for (const s of shown) {
-      if (!s.tip && !fox) continue;
-      const [x, y] = s.pts[s.pts.length - 1];
-      ctx.globalAlpha = (s.tip ? 0.95 : 0.55 + 0.25 * Math.sin(now / 700 + x)) * fade;
+    for (const { x, y, growing } of tips) {
+      ctx.globalAlpha = (growing ? 0.95 : 0.55 + 0.25 * Math.sin(now / 700 + x)) * fade;
       ctx.drawImage(tipGlow, x - tipGlow.width / 2, y - tipGlow.height / 2);
     }
     // the two spores it grew between
@@ -316,10 +338,6 @@ export function drawNets(
     for (let j = net.pulses.length - 1; j >= 0; j--) {
       const t = (now - net.pulses[j]) / 1800;
       if (t < 0) continue;
-      if (t > 1) {
-        net.pulses.splice(j, 1);
-        continue;
-      }
       const [u, v] = pointAlong(net.trunk, t);
       ctx.globalAlpha = Math.sin(t * Math.PI) * fade;
       ctx.drawImage(pulse, sx(u) - 14, sy(v) - 14);

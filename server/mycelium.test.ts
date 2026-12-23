@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FUNGI, buildNet } from "../client/src/components/living/mycelium";
-import { clearForest, forestTally, loadForest, parseForest, saveForest, emptyForest } from "../client/src/components/living/forestStore";
+import { CLEARED_KEY, clearForest, forestTally, loadForest, parseForest, saveForest, emptyForest } from "../client/src/components/living/forestStore";
 
 const soil = (_u: number, v: number) => v > 0.8;
 
@@ -62,7 +62,7 @@ describe("mycelial networks", () => {
       expect(loadForest("home").nets).toEqual([]);
       expect(forestTally()).toMatchObject({ networks: 1, gardens: 1 });
       clearForest();
-      expect(mem.size).toBe(0);
+      expect(Array.from(mem.keys())).toEqual([CLEARED_KEY]);
     } finally {
       g.localStorage = was;
     }

@@ -1,30 +1,149 @@
 /* =====================================================================
- * The living layer (v5): food forest ground, the sacred seed, helix trail.
+ * The living layer: the food forest's canvas, the field guide and its round
+ * button, the airships in the sky, the sacred seed, and the village builder.
  * ===================================================================== */
-.lg-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
-/* the field guide chip and panel */
-.lg-guide { position: fixed; left: 14px; bottom: 14px; z-index: 45; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: calc(100vw - 88px); }
+/* sized in px by LivingGround, so the drawing and the screen always agree */
+.lg-canvas { position: fixed; left: 0; top: 0; z-index: -1; pointer-events: none; }
+
+/* the height of the site bar (styles/frame.css) */
+.lg-guide, .lg-build { --bar: 4rem; }
+@media (min-width: 768px) { .lg-guide, .lg-build { --bar: 5rem; } }
+@media (max-height: 480px) and (orientation: landscape) { .lg-guide, .lg-build { --bar: 3.25rem; } }
+
+/* ---------- the field guide's round button ----------
+   The guide's box never catches a tap; only what you can see in it does. */
+.lg-guide { position: fixed; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 45; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 12px; max-width: calc(100vw - 28px); pointer-events: none; }
 @media (min-width: 768px) { .lg-guide { left: 22px; bottom: 22px; } }
-.lg-chip { display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px 9px 11px; border-radius: 999px; background: #f8f2e3; color: #24261d; border: 1.5px solid #24261d; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: transform .2s, box-shadow .2s; }
-.lg-chip:hover { transform: translateY(-1px); box-shadow: 5px 7px 0 rgba(201,184,143,.95); }
-.lg-chip:focus-visible, .lg-btn:focus-visible { outline: 2px solid #2c6464; outline-offset: 3px; }
-.lg-chip svg { color: #4b6b3a; }
-.lg-chip-n { font: 600 .95rem 'Newsreader', serif; letter-spacing: 0; color: #7a5230; font-variant-numeric: tabular-nums; }
-.lg-chip.is-empty { animation: lg-call 2.8s ease-in-out 3s 3; }
-.lg-toast { margin: 0; font: 600 1.35rem/1.15 'Caveat', cursive; color: #2c6464; background: rgba(248,242,227,.95); border: 1.5px dashed rgba(36,38,29,.55); border-radius: 8px; padding: 6px 12px 8px; max-width: 320px; animation: lg-in .5s cubic-bezier(.2,1.4,.4,1) both; }
-.lg-toast { border-style: solid; border-color: #24261d; box-shadow: 4px 5px 0 rgba(201,184,143,.95); }
-.lg-panel { width: min(400px, calc(100vw - 28px)); max-height: min(70vh, 620px); overflow: auto; background: rgba(248,242,227,.98); border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 16px 16px 14px; animation: lg-in .35s ease-out both; }
-.lg-layers { display: grid; gap: 5px; }
-.lg-layers li { display: grid; grid-template-columns: 20px 92px 1fr; align-items: center; gap: 6px; font-size: .8rem; }
-.lg-layer-n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #24261d; color: #f8f2e3; font: 600 0.75rem 'Newsreader', serif; }
-.lg-layer-name { font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; color: #4a4a3c; }
-.lg-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.lg-slot { border: 1px dashed rgba(36,38,29,.35); border-radius: 5px; padding: 3px 4px; text-align: center; color: rgba(36,38,29,.62); font-size: 0.75rem; line-height: 1.15; min-height: 22px; overflow-wrap: anywhere; }
-.lg-slot.is-found { border: 1px solid #4b6b3a; background: rgba(75,107,58,.12); color: #24261d; animation: lg-in .4s ease-out both; }
-.lg-btn { font: 500 0.75rem 'IBM Plex Mono', monospace; letter-spacing: .08em; text-transform: uppercase; padding: 8px 10px; border-radius: 6px; border: 1.5px solid #24261d; background: #fbf7ec; color: #24261d; cursor: pointer; }
-.lg-btn-ink { background: #24261d; color: #f8f2e3; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
-.lg-btn:disabled { opacity: .45; cursor: default; }
-@media (prefers-reduced-motion: reduce) { .lg-chip.is-empty, .lg-toast, .lg-panel, .lg-slot.is-found { animation: none; } }
+.lg-dock { position: relative; }
+.lg-dock[hidden] { display: none; }
+/* a round button and the paper label beside it. It steps away while you scroll and wherever paper is
+   under it; a keyboard that reaches it still sees it, right where focus is */
+.lg-pin { position: relative; width: 48px; height: 48px; transition: opacity .2s ease, transform .2s ease; }
+.lg-pin-build { position: absolute; left: 0; bottom: 60px; }
+.lg-pin.is-away { opacity: 0; transform: translateY(8px); }
+.lg-pin.is-away:has(:focus-visible) { opacity: 1; transform: none; }
+.lg-chip { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1.5px solid #24261d; border-radius: 50%; background: #f8f2e3; color: #44702f; box-shadow: 3px 4px 0 rgba(201,184,143,.95); cursor: pointer; pointer-events: auto; transition: transform .2s cubic-bezier(.2,1.4,.4,1), box-shadow .2s, background-color .2s; }
+.lg-pin.is-away .lg-chip { pointer-events: none; }
+.lg-pin.is-away .lg-chip:focus-visible { pointer-events: auto; }
+@media (hover: hover) { .lg-chip:hover { transform: translate(-1px, -1px); box-shadow: 4px 6px 0 rgba(201,184,143,.95); background: #fffdf6; } }
+.lg-chip:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(201,184,143,.95); }
+.lg-chip:focus-visible, .lg-guide .lg-btn:focus-visible, .lg-close:focus-visible, .lg-switch:focus-visible, button.lg-plate:focus-visible { outline: 2.5px solid #2c6464; outline-offset: 3px; }
+/* the home page's sun, small: 27 rays, one lit for every plant you find */
+.lg-rays { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lg-rays path { stroke: rgba(122,82,48,.36); stroke-width: 1.1; stroke-linecap: round; transition: stroke .5s ease, stroke-width .5s ease; }
+.lg-rays .is-lit { stroke: #b9741a; stroke-width: 2.3; }
+.lg-sprout { position: relative; margin-top: -2px; }
+.lg-chip-n { position: absolute; top: -7px; right: -8px; min-width: 23px; padding: 1px 6px 2px; border-radius: 999px; background: #24261d; color: #f8f2e3; font: 600 .84rem/1.3 'Newsreader', serif; font-variant-numeric: tabular-nums; text-align: center; }
+.lg-chip-n[hidden] { display: none; }
+/* the label slides out from behind the button; the hint is the same slip of paper, in Rye's hand */
+.lg-tag { position: absolute; left: 100%; top: 50%; margin-left: 10px; padding: 6px 12px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; color: #24261d; box-shadow: 3px 4px 0 rgba(201,184,143,.95); white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-14px, -50%); transition: opacity .2s ease, transform .28s cubic-bezier(.2,1.1,.4,1); }
+.lg-label { font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+@media (hover: hover) { .lg-chip:hover ~ .lg-label { opacity: 1; transform: translate(0, -50%); } }
+.lg-chip:focus-visible ~ .lg-label { opacity: 1; transform: translate(0, -50%); }
+.lg-chip ~ .lg-label.is-off { opacity: 0; transform: translate(-14px, -50%); }
+.lg-hint { padding: 5px 13px 7px; font: 600 1.45rem/1.1 'Caveat', cursive; color: #1f5757; transform: translate(-14px, -50%) rotate(-1.5deg); }
+.lg-hint[data-two="true"] { width: min-content; min-width: 11.2rem; white-space: normal; text-wrap: balance; line-height: 1; }
+.lg-hint.is-on { opacity: 1; transform: translate(0, -50%) rotate(-1.5deg); }
+/* what just grew, or a word from the land: it never stands between a finger and the painting */
+.lg-toast { margin: 0; max-width: min(330px, calc(100vw - 28px)); padding: 7px 13px 9px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; color: #1f5757; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 600 1.4rem/1.12 'Caveat', cursive; text-wrap: balance; pointer-events: none; animation: lg-in .4s cubic-bezier(.2,1.3,.4,1) both; }
+.lg-guide.has-build .lg-toast { margin-bottom: 60px; }
+/* the hand is at work down there: the words go up under the site bar, clear of what is growing */
+.lg-guide .lg-toast.is-high { position: fixed; left: 14px; top: calc(var(--bar) + 12px); bottom: auto; margin: 0; }
+/* a new find on its way from the ground to the button */
+.lg-skyway { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.lg-skyway .lg-art { position: absolute; left: 0; top: 0; }
+
+/* ---------- the painted sheets, one sprite at a time (the canvas loads the same files) ---------- */
+.lg-art { display: block; flex: none; background-repeat: no-repeat; }
+.lg-art-plants { background-image: url("/images/plants/food-forest-v3-sm.webp"); }
+html.avif-ok .lg-art-plants { background-image: url("/images/plants/food-forest-v3-sm.avif"); }
+@media (min-width: 760px) {
+  .lg-art-plants { background-image: url("/images/plants/food-forest-v3.webp"); }
+  html.avif-ok .lg-art-plants { background-image: url("/images/plants/food-forest-v3.avif"); }
+}
+.lg-art-ships { background-image: url("/images/plants/airships-2.webp"); }
+html.avif-ok .lg-art-ships { background-image: url("/images/plants/airships-2.avif"); }
+.lg-tile-art { background-image: url("/images/plants/village-2.webp"); }
+html.avif-ok .lg-tile-art { background-image: url("/images/plants/village-2.avif"); }
+.lg-art-soil { width: 92px; height: 48px; border-radius: 5px; background: linear-gradient(#6d4a2a, #3b2716); }
+
+/* ---------- the guide itself ---------- */
+.lg-panel { width: min(430px, calc(100vw - 28px)); max-height: min(780px, calc(100dvh - 5rem - 112px)); margin-bottom: 8px; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; border: 1.5px solid #24261d; border-radius: 10px; background: #f8f2e3; color: #24261d; box-shadow: 7px 9px 0 rgba(201,184,143,.95); pointer-events: auto; scrollbar-width: thin; scrollbar-color: rgba(122,82,48,.5) transparent; animation: lg-in .35s ease-out both; }
+.lg-panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 -20px; padding: 16px 12px 10px 20px; background: #f8f2e3; border-bottom: 1px dashed rgba(36,38,29,.28); }
+.lg-eyebrow { margin: 0; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #4b6b3a; font-variant-numeric: tabular-nums; }
+.lg-panel-title { margin: 3px 0 0; font-size: 1.6rem; line-height: 1.08; }
+.lg-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-top: -4px; border-radius: 50%; color: #24261d; cursor: pointer; transition: background-color .2s; }
+.lg-close:hover { background: rgba(75,107,58,.14); }
+.lg-close:active { background: rgba(75,107,58,.24); }
+.lg-say { margin: 14px 0 0; font-size: .95rem; line-height: 1.5; color: rgba(36,38,29,.84); text-wrap: pretty; }
+.lg-small { margin: 0; font-size: .875rem; line-height: 1.5; color: rgba(36,38,29,.8); text-wrap: pretty; }
+.lg-trail { margin-top: .5rem; color: #2c6464; }
+.lg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; color: #24261d; font: 500 .75rem/1.25 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; text-align: center; text-wrap: balance; cursor: pointer; transition: transform .15s, box-shadow .15s, background-color .15s; }
+.lg-btn[hidden] { display: none; }
+@media (hover: hover) { .lg-btn:hover { background: #e7efd9; } .lg-btn-ink:hover { background: #26452c; } .lg-btn-bark:hover { background: #64421f; } }
+.lg-btn:active { transform: translate(1px, 2px); }
+.lg-btn-ink { background: #2f5236; color: #f8f2e3; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
+.lg-btn-ink:active { box-shadow: 1px 1px 0 rgba(201,184,143,.95); }
+.lg-btn-bark { background: #7a5230; color: #fffdf6; }
+.lg-btn-quiet { border-color: transparent; background: none; padding-inline: 0; color: #6a4524; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+.lg-btn-quiet:hover { background: none; text-decoration-thickness: 2px; }
+.lg-btn:disabled, .lg-btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+.lg-grow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+
+/* the nine layers: a plate for every plant, a shadow until it's found */
+.lg-layers { display: grid; gap: 16px; margin: 22px 0 0; padding: 0; list-style: none; }
+.lg-layer-name { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 500 .8rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; overflow-wrap: normal; color: #3c3d30; }
+.lg-layer-name b { min-width: .8em; font: italic 500 1.2rem/1 'Newsreader', serif; letter-spacing: 0; color: #7a5230; }
+.lg-layer-name span { margin-left: auto; font-size: .75rem; letter-spacing: .02em; text-transform: none; color: #5b5a48; font-variant-numeric: tabular-nums; }
+.lg-layer-name .is-full { color: #3d6429; }
+.lg-layer-name .is-full::before { content: "\2713\00a0"; }
+.lg-plates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lg-plates > li { display: grid; min-width: 0; }
+.lg-plate { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; width: 100%; min-height: 104px; padding: 8px 4px 6px; border: 1.5px dashed rgba(36,38,29,.3); border-radius: 7px; background: none; color: #24261d; }
+.lg-plate-art { display: flex; flex: 1; align-items: flex-end; justify-content: center; }
+.lg-plate:not(.is-found) { justify-content: center; }
+.lg-plate:not(.is-found) .lg-plate-art { align-items: center; }
+.lg-plate:not(.is-found) .lg-art { filter: brightness(0) invert(.2) sepia(1); opacity: .3; }
+.lg-plate:not(.is-found) .lg-art-soil { filter: grayscale(1); opacity: .22; }
+.lg-plate.is-found { border: 1.5px solid #24261d; background: #fffdf6; cursor: pointer; transition: transform .18s cubic-bezier(.2,1.3,.4,1), background-color .18s; }
+@media (hover: hover) { .lg-plate.is-found:hover { transform: translateY(-2px); } }
+.lg-plate.is-found:active { transform: translateY(1px); }
+.lg-plate[aria-expanded="true"] { background: #e7efd9; }
+.lg-plate-name { font: 600 1.16rem/.98 'Caveat', cursive; color: #1f5757; text-align: center; text-wrap: balance; overflow-wrap: normal; }
+.lg-plate.is-fresh .lg-art { animation: lg-arrive .7s cubic-bezier(.2,1.4,.4,1) .15s both; }
+/* seven ships: a row of four, and three under it */
+.lg-plates-sky { display: flex; flex-wrap: wrap; justify-content: center; }
+.lg-plates-sky > li { flex: 0 0 calc((100% - 24px) / 4); }
+.lg-plates-sky .lg-plate { min-height: 88px; }
+.lg-note { margin: 8px 0 0; padding: 8px 12px 9px; scroll-margin-block: 84px 14px; border-left: 3px solid #8fa86a; background: rgba(143,168,106,.16); border-radius: 0 6px 6px 0; font: 600 1.28rem/1.15 'Caveat', cursive; color: #1f5757; text-wrap: pretty; animation: lg-in .3s ease-out both; }
+.lg-row { margin: 20px 0 0; padding-top: 16px; border-top: 1px dashed rgba(36,38,29,.28); }
+.lg-row > .lg-plates + .lg-small, .lg-row > .lg-note + .lg-small { margin-top: 10px; }
+.lg-settings { display: grid; gap: 2px; padding-block: 8px 0; }
+.lg-switch { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font: 500 .95rem/1.3 'Work Sans', system-ui, sans-serif; color: #24261d; text-align: left; cursor: pointer; }
+.lg-switch i { position: relative; flex: none; width: 46px; height: 26px; border: 1.5px solid #24261d; border-radius: 999px; background: #e6dcc3; transition: background-color .2s; }
+.lg-switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid #24261d; background: #fffdf6; transition: transform .22s cubic-bezier(.2,1.3,.4,1); }
+.lg-switch[aria-checked="true"] i { background: #44702f; }
+.lg-switch[aria-checked="true"] i::after { transform: translateX(20px); }
+.lg-calm { display: flex; align-items: center; min-height: 44px; }
+.lg-clear-q { margin: 0 0 12px; font-size: .95rem; line-height: 1.45; color: #24261d; text-wrap: pretty; }
+/* a phone held sideways: the guide stands beside its button, not on top of it */
+@media (max-height: 520px) {
+  .lg-guide:has(.lg-panel) { flex-direction: row; align-items: flex-end; }
+  .lg-panel { width: min(430px, calc(100vw - 90px)); max-height: calc(100dvh - 5rem - 34px); margin-bottom: 0; }
+}
+@media (max-width: 767px) {
+  .lg-panel { max-height: calc(100dvh - 4rem - 98px - env(safe-area-inset-bottom, 0px)); padding: 0 16px 18px; }
+  .lg-grow .lg-btn { padding-inline: 6px; letter-spacing: .03em; }
+  .lg-panel-head { margin-inline: -16px; padding: 14px 8px 9px 16px; }
+}
+@media (max-width: 767px) and (max-height: 520px) { .lg-panel { max-height: calc(100dvh - 4rem - 26px); } }
+@media (prefers-reduced-motion: reduce) {
+  .lg-pin, .lg-chip, .lg-tag, .lg-btn, .lg-plate.is-found, .lg-switch i, .lg-switch i::after, .lg-rays path { transition-duration: .01s; }
+  .lg-pin.is-away { transform: none; }
+  .lg-toast, .lg-panel, .lg-note, .lg-plate.is-fresh .lg-art { animation: none; }
+}
+@media (forced-colors: active) { .lg-chip, .lg-tag, .lg-toast, .lg-btn { border: 2px solid ButtonText; } .lg-switch[aria-checked="true"] i { background: Highlight; } }
+
 /* the sacred seed */
 .seed { position: relative; aspect-ratio: 1; pointer-events: none; }
 .seed-gl, .seed-bloom-css { position: absolute; inset: 9%; width: 82%; height: 82%; border-radius: 50%; }
@@ -44,30 +163,11 @@
   .seed-draw { animation: none; stroke-dashoffset: 0; }
   .seed-gl { transition: none; }
 }
-@media (max-width: 767px) {
-  .lg-chip { padding: 0; width: 48px; height: 48px; justify-content: center; border-radius: 50%; position: relative; }
-  .lg-chip .lg-chip-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .lg-chip-n { position: absolute; top: -8px; right: -10px; background: #24261d; color: #f8f2e3; border-radius: 999px; padding: 1px 6px; font-size: 0.75rem; line-height: 1.35; }
-  .lg-chip svg { width: 22px; height: 22px; }
-  .lg-layers li { grid-template-columns: 18px 70px 1fr; gap: 5px; }
-  .lg-layer-name { font-size: 0.75rem; letter-spacing: .04em; }
-  .lg-slot { font-size: 0.75rem; padding: 3px 2px; overflow-wrap: normal; hyphens: manual; }
-}
-.lg-slot { overflow-wrap: normal; hyphens: manual; }
-@media (max-width: 767px) {
-  .lg-chip.is-hint { width: auto; max-width: 100%; height: auto; min-height: 48px; padding: 6px 14px 6px 12px; border-radius: 999px; }
-  /* the hint wraps on a narrow phone rather than running under the back-to-top button */
-.lg-chip.is-hint .lg-chip-t { position: static; width: auto; height: auto; clip: auto; white-space: normal; text-align: left; line-height: 1.25; }
-  .lg-chip.is-hint .lg-chip-n { display: none; }
-}
-/* the hint's second line says, in plain words, what a tap does */
-.lg-chip-sub { display: block; margin-top: 3px; font: 400 0.8rem/1.3 'Work Sans', system-ui, sans-serif; letter-spacing: 0; text-transform: none; color: #4a4a3c; }
-.lg-chip:not(.is-hint) .lg-chip-sub { display: none; }
-@media (min-width: 768px) { .lg-chip-sub { display: none; } }
 /* over plantable land the cursor becomes a seed */
-html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%239a4a26' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
+html.lg-plantable body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%23f8f2e3' fill-opacity='.85' stroke='%237a5230' stroke-width='1.2'/%3E%3Cpath d='M14 21v-7' stroke='%234b6b3a' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M14 14c0-3 2.2-5 5.2-5 0 3-2.2 5-5.2 5Z' fill='%234b6b3a'/%3E%3Cpath d='M14 16c0-2.3-1.8-3.9-4.2-3.9 0 2.3 1.8 3.9 4.2 3.9Z' fill='%236b8f4a'/%3E%3C/svg%3E") 14 14, crosshair; }
 /* over the soil: a spore, for growing mycelium */
 html.lg-soil body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Ccircle cx='14' cy='14' r='12' fill='%233b2a1a' fill-opacity='.7' stroke='%23f6ce80' stroke-width='1.2'/%3E%3Ccircle cx='14' cy='14' r='3' fill='%23ffe7aa'/%3E%3Cpath d='M14 11V5M14 17v6M11 14H5M17 14h6' stroke='%23f6ce80' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E") 14 14, crosshair; }
+html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: none; }
 /* the seed fills in as the forest grows */
 .seed-lit { transform-box: fill-box; transform-origin: center; animation: seed-lit .9s cubic-bezier(.2,1.6,.4,1) both; }
 @media (prefers-reduced-motion: reduce) { .seed-lit { animation: none; } }
@@ -75,12 +175,12 @@ html.lg-soil body { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.
 .lg-sky { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
 .lg-sky-track { position: absolute; left: 0; top: 0; width: 100%; height: 0; will-change: transform; }
 .lg-ship { position: absolute; width: 0; height: 0; animation: lg-ship-drift var(--dur, 44s) ease-in-out infinite alternate; }
-.lg-ship-art { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); background-image: url("/images/plants/airships.webp"); background-repeat: no-repeat;
+.lg-ship-art { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); background-image: url("/images/plants/airships-2.webp"); background-repeat: no-repeat;
   animation: lg-ship-pop 1.1s cubic-bezier(.2, 1.5, .35, 1) both, lg-ship-bob var(--bob, 6s) ease-in-out 1.1s infinite alternate; filter: drop-shadow(0 10px 12px rgba(122, 74, 38, .18)); }
 /* the AVIF sheet, only once the page has shown it can decode one (components/living/avif.ts): the WebP above stays the default */
-html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships.avif"); }
-.lg-ship-tag { position: absolute; left: 0; top: 0; transform: translate(-50%, 0); margin-top: 4px; white-space: nowrap; font: 600 1.3rem/1 'Caveat', cursive; color: #2c6464;
-  text-shadow: 0 0 6px #f8f2e3, 0 0 2px #f8f2e3, 0 0 10px #f8f2e3; animation: lg-tag 3.6s ease both; }
+html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships-2.avif"); }
+.lg-ship-tag { position: absolute; left: 0; top: calc(var(--h, 100px) / 2 - 2px); transform: translate(-50%, 0); margin-top: 4px; white-space: nowrap; font: 600 1.3rem/1 'Caveat', cursive; color: #1f5f5c;
+  text-shadow: 0 0 6px #f8f2e3, 0 0 3px #f8f2e3, 0 0 12px #f8f2e3, 0 0 2px #f8f2e3; animation: lg-tag 3.6s ease both; }
 .lg-ship.is-leaving { transition: opacity 1.6s ease, translate 1.8s ease-in; opacity: 0; translate: calc(var(--drift, 1) * 160px) -90px; }
 .lg-sky.is-away .lg-ship, .lg-sky.is-away .lg-ship-art { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
@@ -88,112 +188,88 @@ html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships.avif"
   .lg-ship-art { transform: translate(-50%, -50%); }
   .lg-ship-tag { animation: lg-tag 3.6s linear both; }
 }
-.lg-sky-row { display: grid; gap: 5px; margin-bottom: 9px; padding-bottom: 9px; border-bottom: 1px dashed rgba(36,38,29,.25); }
-.lg-ships { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-/* field guide: chip first in the DOM, drawn at the bottom */
-.lg-guide { flex-direction: column-reverse; }
-html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: none; }
-.lg-chip { transition: transform .35s ease, opacity .35s ease, box-shadow .2s; }
-.lg-chip.is-tucked { transform: translateX(-70%); opacity: .55; }
-.lg-btn { min-height: 40px; }
-.lg-ship-tag { top: calc(var(--h, 100px) / 2 - 2px); text-shadow: 0 0 6px #f8f2e3, 0 0 3px #f8f2e3, 0 0 12px #f8f2e3, 0 0 2px #f8f2e3; color: #1f5f5c; }
-@media (prefers-reduced-motion: reduce) { .lg-chip { transition: none; } }
+/* only the newest airship wears its name, so names never pile up */
+.lg-ship.is-quiet .lg-ship-tag { visibility: hidden; }
+
+/* ---------- open land between a phone's cards ---------- */
+/* a wide screen has land beside its cards, so the clearing folds away there */
+.lg-clearing { display: none; }
+/* the sign keeps its place in the page; LivingGround shows it (is-on) only while meadow is truly behind it */
 .ex-plant-hint { display: none; }
 @media (max-width: 859px) {
-  html:not(.lg-planted) .ex-plant-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: -6.5rem auto 3.5rem; pointer-events: none; font: 600 1.35rem/1 'Caveat', cursive; color: #1f5f5c; text-shadow: 0 0 8px #f8f2e3, 0 0 3px #f8f2e3; }
-  .ex-plant-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #2f5236; background: rgba(248,242,227,.8); position: relative; animation: ex-tap 1.8s ease-out infinite; }
-  .ex-plant-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #44702f; animation: ex-ring 1.8s ease-out infinite; }
-}
-@media (prefers-reduced-motion: reduce) { .ex-plant-hint i, .ex-plant-hint i::after { animation: none; } }
-.lg-clearing { display: none; }
-@media (max-width: 859px) {
   .lg-clearing { display: flex; align-items: center; justify-content: center; height: 38svh; min-height: 220px; }
-  html:not(.lg-planted) .lg-clearing .ex-plant-hint { margin: 0 auto; }
+  .ex-plant-hint { display: flex; align-items: center; gap: 10px; width: max-content; margin: -6.5rem auto 3.5rem; padding: 5px 14px 7px 8px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; box-shadow: 3px 4px 0 rgba(201,184,143,.95); font: 600 1.35rem/1 'Caveat', cursive; color: #1f5757; pointer-events: none; opacity: 0; transform: translateY(6px) rotate(-1.5deg); transition: opacity .25s ease, transform .25s ease; }
+  .lg-clearing .ex-plant-hint { margin: 0; }
+  html:not(.lg-planted) .ex-plant-hint.is-on { opacity: 1; transform: rotate(-1.5deg); }
+  .ex-plant-hint i { position: relative; flex: none; width: 24px; height: 24px; border: 2px solid #2f5236; border-radius: 50%; }
+  html:not(.lg-planted) .ex-plant-hint.is-on i { animation: ex-tap 1.8s ease-out infinite; }
+  html:not(.lg-planted) .ex-plant-hint.is-on i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #44702f; animation: ex-ring 1.8s ease-out infinite; }
 }
-.lg-ship.is-quiet .lg-ship-tag { visibility: hidden; }
-/* the lookout flyover: the trail steps aside so the forest shows */
-html.lg-lookout .ex-wrap > *, html.lg-lookout .ex-index, html.lg-lookout .lg-guide { opacity: .05 !important; transition: opacity .8s ease; pointer-events: none; }
-@media (max-width: 767px) {
-  .lg-guide.is-top { opacity: 0; pointer-events: none; transform: translateY(12px); transition: opacity .3s, transform .3s; }
-  .lg-guide { transition: opacity .3s, transform .3s; }
-}
-/* ==========================================================================
-   THE FOREST REMEMBERS, SEE MY FOREST, AND THE VILLAGE BUILDER
-   (claude/builder) New rules for this feature live in this block only.
-   ========================================================================== */
-/* see my forest: the cards step aside right where you are, no scrolling.
-   .lg-cards marks the card column on pages laid out without .ex-wrap */
-html.lg-seeing .ex-wrap > *, html.lg-seeing .lg-cards > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
-html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building .ex-index, html.lg-building #base-camp > * { opacity: .05 !important; transition: opacity .6s ease; pointer-events: none; }
-/* while building, the cards stay faintly visible so you can see where the land is open */
-html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building #base-camp > * { opacity: .16 !important; }
-/* for the moment a tap is checked, the faded cards still count as cards */
-html.lg-hittest .ex-wrap > *, html.lg-hittest .lg-cards > *, html.lg-hittest .ex-index, html.lg-hittest #base-camp > * { pointer-events: auto !important; }
+@media (prefers-reduced-motion: reduce) { .ex-plant-hint { transition: none; } html:not(.lg-planted) .ex-plant-hint.is-on i, html:not(.lg-planted) .ex-plant-hint.is-on i::after { animation: none; } }
+
+/* ---------- the lookout, see my forest and the village builder ----------
+   .lg-cards marks the card column on pages laid out without .ex-wrap; .reel-room is Media's */
+/* every layer alive, or all 27: the cards step aside for a moment and the news stands over the forest */
+html.lg-lookout :is(.ex-wrap > *, .lg-cards > *, .reel-room > *, #base-camp > *, .ex-index, .lg-dock, .lg-panel) { opacity: 0 !important; transition: opacity .8s ease; pointer-events: none; }
+html.lg-lookout .lg-guide .lg-toast { position: fixed; left: 50%; top: max(14svh, calc(var(--bar) + 14px)); bottom: auto; margin: 0; width: max-content; max-width: min(34rem, calc(100vw - 32px)); padding: 14px 24px 18px; translate: -50% 0; rotate: -1.5deg; font-size: clamp(1.8rem, 6vw, 2.6rem); line-height: 1.05; text-align: center; box-shadow: 6px 8px 0 rgba(201,184,143,.95); }
+/* the last plant went in near the top of the screen: the news stands low, so it never covers it */
+html.lg-lookout.lg-news-low .lg-guide .lg-toast { top: auto; bottom: 9svh; }
+/* Media can dim the land for a film; the land has the stage now */
+html:is(.lg-lookout, .lg-seeing, .lg-building) .reel-dusk { opacity: 0 !important; }
+/* see my forest, and building: the cards step aside right where you are, no scrolling, and out of the Tab order too */
+html:is(.lg-seeing, .lg-building) :is(.ex-wrap > *, .lg-cards > *, .reel-room > *, .ex-index, #base-camp > *) { opacity: 0 !important; visibility: hidden; pointer-events: none; transition: opacity .6s ease, visibility 0s .6s; }
 html.lg-building body { cursor: crosshair; }
-.lg-see, .lg-build, .lg-hut-pop { background: rgba(248,242,227,.98); border: 1.5px solid #24261d; color: #24261d; }
-.lg-see { position: fixed; z-index: 46; left: 0; right: 0; bottom: 22px; margin: 0 auto; width: min(430px, calc(100vw - 32px)); border-radius: 10px; box-shadow: 6px 8px 0 rgba(201,184,143,.95); padding: 12px 14px; animation: lg-in .35s ease-out both; }
-.lg-see-t { margin: 0; font: 600 1.45rem/1.1 'Caveat', cursive; color: #2c6464; }
-.lg-see-s { margin: 2px 0 10px; font-size: .84rem; color: rgba(36,38,29,.78); }
-.lg-see-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.lg-see, .lg-build, .lg-hut-pop { background: #f8f2e3; border: 1.5px solid #24261d; color: #24261d; }
+.lg-see { position: fixed; z-index: 46; left: 0; right: 0; bottom: 22px; margin: 0 auto; width: min(430px, calc(100vw - 28px)); border-radius: 10px; box-shadow: 6px 8px 0 rgba(201,184,143,.95); padding: 14px 18px 18px; animation: lg-in .35s ease-out both; }
+.lg-see-t { margin: 0; font: 600 1.5rem/1.1 'Caveat', cursive; color: #1f5757; }
+.lg-see-s { margin: 3px 0 12px; font-size: .9rem; color: rgba(36,38,29,.8); }
+.lg-see-btns { display: flex; flex-wrap: wrap; gap: 10px; }
 /* the village builder palette */
-.lg-build { position: fixed; z-index: 46; right: 22px; bottom: 22px; width: 400px; max-width: calc(100vw - 32px); border-radius: 12px; box-shadow: 8px 10px 0 rgba(201,184,143,.95); padding: 12px 12px 10px; animation: lg-in .35s ease-out both; }
-.lg-build-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
-.lg-build-title { font-size: 1.3rem; line-height: 1.1; margin: 2px 0 0; }
-.lg-build-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+.lg-build { position: fixed; z-index: 46; right: 22px; bottom: 22px; width: 440px; max-width: calc(100vw - 28px); border-radius: 10px; box-shadow: 7px 9px 0 rgba(201,184,143,.95); padding: 14px 16px 16px; animation: lg-in .35s ease-out both; }
+.lg-build-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.lg-build-title { font-size: 1.4rem; line-height: 1.1; margin: 2px 0 0; }
+.lg-build-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lg-build-actions .lg-btn { flex: 1 1 auto; }
 .lg-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.lg-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 80px; padding: 6px 3px; border: 1.5px solid rgba(36,38,29,.32); border-radius: 8px; background: #fbf7ec; color: #24261d; cursor: pointer; font: 500 0.75rem/1.15 'IBM Plex Mono', monospace; letter-spacing: .03em; text-transform: uppercase; text-align: center; transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
+.lg-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; min-height: 86px; padding: 6px 2px; border: 1.5px solid rgba(36,38,29,.32); border-radius: 8px; background: #fffdf6; color: #24261d; cursor: pointer; font: 500 .75rem/1.15 'Work Sans', system-ui, sans-serif; text-align: center; transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
 .lg-tile:hover { border-color: #24261d; transform: translateY(-1px); }
 .lg-tile[aria-pressed="true"] { border-color: #2c6464; background: rgba(44,100,100,.13); box-shadow: inset 0 0 0 1.5px #2c6464; }
-.lg-tile:focus-visible, .lg-hut-pop .lg-btn:focus-visible, .lg-see .lg-btn:focus-visible, .lg-build .lg-btn:focus-visible { outline: 2px solid #2c6464; outline-offset: 2px; }
+.lg-tile:focus-visible, .lg-hut-pop .lg-btn:focus-visible, .lg-see .lg-btn:focus-visible, .lg-build .lg-btn:focus-visible { outline: 2.5px solid #2c6464; outline-offset: 2px; }
 .lg-tile-art { display: block; flex-shrink: 0; background-repeat: no-repeat; }
 .lg-tile-name { display: block; }
-.lg-build-msg { margin: 8px 2px 0; min-height: 1.25em; font: 600 1.2rem/1.15 'Caveat', cursive; color: #2c6464; }
+.lg-build-msg { margin: 10px 2px; min-height: 2.3em; font: 600 1.25rem/1.15 'Caveat', cursive; color: #1f5757; text-wrap: pretty; }
 /* tap a building: keep it or remove it */
-.lg-hut-pop { position: fixed; z-index: 47; transform: translate(-50%, -100%); width: max-content; max-width: 250px; border-radius: 10px; box-shadow: 5px 6px 0 rgba(201,184,143,.95); padding: 8px 12px 10px; text-align: center; animation: lg-fade .25s ease-out both; }
-.lg-hut-name { margin: 0; font: 600 1.4rem/1 'Caveat', cursive; color: #2c6464; }
-.lg-hut-note { margin: 3px 0 8px; font-size: .82rem; line-height: 1.3; color: rgba(36,38,29,.8); }
+.lg-hut-pop { position: fixed; z-index: 47; transform: translate(-50%, -100%); width: max-content; max-width: 250px; border-radius: 10px; box-shadow: 5px 6px 0 rgba(201,184,143,.95); padding: 10px 14px 14px; text-align: center; animation: lg-fade .25s ease-out both; }
+.lg-hut-name { margin: 0; font: 600 1.45rem/1 'Caveat', cursive; color: #1f5757; }
+.lg-hut-note { margin: 4px 0 10px; font-size: .875rem; line-height: 1.35; color: rgba(36,38,29,.82); }
 .lg-hut-pop .lg-see-btns { justify-content: center; }
 .lg-hut-pop.is-below { transform: translate(-50%, 0); }
-/* phones: a bottom sheet beside the field guide chip, never over it, with 44px targets */
-@media (max-width: 767px) {
-  .lg-see, .lg-build { left: 72px; right: 8px; bottom: 8px; width: auto; max-width: none; margin: 0; }
-  .lg-build { padding: 10px 10px 8px; box-shadow: 4px 5px 0 rgba(201,184,143,.95); }
-  .lg-build-head { margin-bottom: 7px; }
-  .lg-build-title { font-size: 1.05rem; }
-  .lg-tiles { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 4px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
-  .lg-tile { flex: 0 0 78px; min-height: 84px; scroll-snap-align: start; }
-  .lg-build-msg { font-size: 1.1rem; margin-top: 5px; }
-  .lg-see .lg-btn, .lg-build .lg-btn, .lg-hut-pop .lg-btn { min-height: 44px; min-width: 44px; }
+/* phones: a sheet along the bottom, its tiles in a row to swipe */
+@media (max-width: 767px), (max-height: 520px) {
+  .lg-see, .lg-build { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .lg-build { left: 10px; right: 10px; width: auto; max-width: none; padding: 10px 12px 12px; box-shadow: 4px 5px 0 rgba(201,184,143,.95); }
+  .lg-build-head { margin-bottom: 9px; }
+  .lg-build-title { font-size: 1.25rem; }
+  .lg-tiles { display: flex; overflow-x: auto; margin-inline: -12px; padding: 1px 12px 5px; scroll-padding-inline: 12px; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+  .lg-tile { flex: 0 0 82px; min-height: 84px; scroll-snap-align: start; }
+  .lg-build-msg { margin-block: 7px 8px; font-size: 1.2rem; }
+  .lg-build-actions .lg-btn { padding-inline: 8px; letter-spacing: .02em; }
+}
+/* a phone held sideways: the sheet docks to the right, and the left of the land stays open to build on */
+@media (max-height: 520px) {
+  .lg-see { left: auto; right: 10px; width: min(340px, 44vw); }
+  .lg-build { left: auto; right: 10px; width: min(340px, 44vw); max-height: calc(100dvh - var(--bar) - 20px); overflow-y: auto; overscroll-behavior: contain; }
+  .lg-build-msg { min-height: 1.2em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html.lg-seeing .ex-wrap > *, html.lg-seeing .lg-cards > *, html.lg-seeing .ex-index, html.lg-seeing .lg-guide, html.lg-seeing #base-camp > *,
-    html.lg-building .ex-wrap > *, html.lg-building .lg-cards > *, html.lg-building .ex-index, html.lg-building #base-camp > *, .ex-wrap > *, .lg-cards > *, #base-camp > * { transition: none !important; }
+  .ex-wrap > *, .lg-cards > *, .reel-room > *, #base-camp > *, html:is(.lg-seeing, .lg-building, .lg-lookout) :is(.ex-wrap > *, .lg-cards > *, .reel-room > *, .ex-index, #base-camp > *) { transition: none !important; }
   .lg-see, .lg-build, .lg-hut-pop { animation: none; }
-  .lg-tile { transition: none; }
-  .lg-tile:hover { transform: none; }
+  .lg-tile, .lg-tile:hover { transition: none; transform: none; }
 }
-/* the food forest chip is a full tap target on every screen */
-.lg-chip { min-height: 44px; }
-/* the Build button beside the chip, once all nine layers are alive */
-.lg-build-chip { position: absolute; left: calc(100% + 10px); bottom: 0; gap: 6px; padding: 9px 14px 9px 11px; width: auto !important; border-radius: 999px !important; white-space: nowrap; }
-.lg-build-chip span { position: static !important; width: auto !important; height: auto !important; clip: auto !important; }
-/* on a phone the chip is a 48px circle: sit beside it, not beside the guide, which widens while a note shows */
-@media (max-width: 767px) { .lg-build-chip { left: 58px; } }
-.lg-trail { color: #2c6464; }
-/* the field guide's messages never sit between a finger and the land */
-.lg-guide { pointer-events: none; }
-.lg-guide > :not(.lg-toast):not(.lg-hint) { pointer-events: auto; }
-.lg-toast { pointer-events: none; }
-html.lg-seeing .lg-guide > *, html.lg-lookout .lg-guide > * { pointer-events: none !important; }
-@media (max-width: 767px) { .lg-guide.is-top > * { pointer-events: none; } }
-/* any width: the chip steps aside while the home page's hello card has a button or its "New here?" box in the chip's corner */
-.lg-guide { transition: opacity .3s, transform .3s; }
-.lg-guide.is-aside { opacity: 0; transform: translateY(12px); }
-.lg-guide.is-aside > :not(.lg-toast):not(.lg-hint) { pointer-events: none; }
-/* a keyboard that Tabs to the stepped-aside chip sees it where focus is, and can use it (on a phone's top too) */
-.lg-guide.is-aside:focus-within, .lg-guide.is-top:focus-within { opacity: 1; transform: none; }
-.lg-guide.is-aside:focus-within > :not(.lg-toast):not(.lg-hint), .lg-guide.is-top:focus-within > :not(.lg-toast):not(.lg-hint) { pointer-events: auto; }
-@keyframes lg-call { 0%,100% { box-shadow: 4px 5px 0 rgba(201,184,143,.95), 0 0 0 0 rgba(75,107,58,0); } 50% { box-shadow: 4px 5px 0 rgba(201,184,143,.95), 0 0 0 7px rgba(75,107,58,.22); } }
+/* the field guide's own switch for a visitor who wants the land to hold still (LivingGround and its canvas ask for lg-still too) */
+html.lg-still :is(.lg-ship, .lg-ship-art, .zep-craft, .zep-play, .seed-flower, .ex-tip-glow, .ex-plant-hint i, .lg-soil-hint i, .ft-net i), html.lg-still :is(.ex-plant-hint i, .lg-soil-hint i, .ex-pin, .zep-play)::after, html.lg-still .ex-pin::before { animation: none !important; }
+html.lg-still .lg-ship-art { transform: translate(-50%, -50%); }
+@keyframes lg-arrive { 0% { opacity: 0; transform: scale(.55); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @keyframes lg-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes seed-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
 @keyframes seed-ink { to { stroke-dashoffset: 0; } }
