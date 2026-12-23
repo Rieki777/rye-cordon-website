@@ -35,7 +35,8 @@ function returning() {
 
 /**
  * Run `go` once the page is ready for it, and once more after its pictures
- * have settled. A reader who moves first wins. Returns a cancel.
+ * have settled. On a slow line that can take a while; a reader who moves first
+ * wins. Returns a cancel.
  */
 function whenReady(ready: () => boolean, go: () => void) {
   const start = performance.now();
@@ -52,7 +53,7 @@ function whenReady(ready: () => boolean, go: () => void) {
         go();
         stop();
       }, 350);
-    } else if (performance.now() - start < 4000) {
+    } else if (performance.now() - start < 15000) {
       timer = window.setTimeout(look, 40);
     } else stop();
   };

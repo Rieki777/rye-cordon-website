@@ -2,7 +2,6 @@ import { Suspense, useEffect } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Layout from "./components/Layout";
-import { ThemeProvider } from "./contexts/ThemeContext";
 import { LITE } from "./lib/lite";
 import { NOT_FOUND, PAGES, warmPage } from "./routes";
 
@@ -50,9 +49,7 @@ function Router() {
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider defaultTheme="light">
-        <Router />
-      </ThemeProvider>
+      <Router />
     </ErrorBoundary>
   );
 }

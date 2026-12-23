@@ -9,6 +9,8 @@ import "./lib/lite";
 import { guardAgainstTranslation } from "./lib/translateGuard";
 
 guardAgainstTranslation();
+// a picture that failed shows its description instead of an empty space (index.css hides it only while a picture is on its way)
+document.addEventListener("error", (e) => e.target instanceof HTMLImageElement && (e.target.dataset.failed = ""), true);
 
 const queryClient = new QueryClient();
 

@@ -1,137 +1,14 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@custom-variant dark (&:is(.dark *));
-@theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  /* Custom theme colors */
-  --color-emerald-deep: oklch(0.35 0.08 160);
-  --color-gold-warm: oklch(0.72 0.12 75);
-  /* gold for words on a light ground: gold-warm is 2.3:1 on cream, this is 6:1 */
-  --color-gold-ink: #6a4524;
-  --color-gold-light: oklch(0.85 0.08 80);
-  --color-sage: oklch(0.78 0.06 145);
-  --color-sage-light: oklch(0.92 0.03 145);
-  --color-cream: oklch(0.98 0.01 85);
-  --color-earth: oklch(0.48 0.08 65);
-  --font-display: 'Newsreader', Georgia, serif;
-  --font-body: 'Work Sans', system-ui, sans-serif;
-  --font-accent: 'Newsreader', Georgia, serif;
-}
-:root {
-  --radius: 0.5rem;
-  --background: oklch(0.98 0.008 85);
-  --foreground: oklch(0.22 0.01 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.01 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.01 60);
-  --primary: oklch(0.35 0.08 160);
-  --primary-foreground: oklch(0.98 0.01 85);
-  --secondary: oklch(0.92 0.03 145);
-  --secondary-foreground: oklch(0.30 0.06 160);
-  --muted: oklch(0.95 0.01 85);
-  --muted-foreground: oklch(0.50 0.02 60);
-  --accent: oklch(0.72 0.12 75);
-  --accent-foreground: oklch(0.20 0.02 60);
-  --destructive: oklch(0.55 0.15 145);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.90 0.02 85);
-  --input: oklch(0.90 0.02 85);
-  --ring: oklch(0.72 0.12 75);
-  --chart-1: oklch(0.35 0.08 160);
-  --chart-2: oklch(0.72 0.12 75);
-  --chart-3: oklch(0.78 0.06 145);
-  --chart-4: oklch(0.48 0.08 65);
-  --chart-5: oklch(0.60 0.10 160);
-  --sidebar: oklch(0.96 0.01 85);
-  --sidebar-foreground: oklch(0.22 0.01 60);
-  --sidebar-accent: oklch(0.92 0.03 145);
-  --sidebar-accent-foreground: oklch(0.22 0.01 60);
-  --sidebar-border: oklch(0.90 0.02 85);
-  --sidebar-ring: oklch(0.72 0.12 75);
-  --sidebar-primary: oklch(0.35 0.08 160);
-  --sidebar-primary-foreground: oklch(0.98 0.01 85);
-}
-.dark {
-  --background: oklch(0.16 0.03 160);
-  --foreground: oklch(0.92 0.01 85);
-  --card: oklch(0.20 0.03 160);
-  --card-foreground: oklch(0.92 0.01 85);
-  --popover: oklch(0.20 0.03 160);
-  --popover-foreground: oklch(0.92 0.01 85);
-  --primary: oklch(0.55 0.12 160);
-  --primary-foreground: oklch(0.98 0.01 85);
-  --secondary: oklch(0.25 0.04 160);
-  --secondary-foreground: oklch(0.85 0.03 145);
-  --muted: oklch(0.22 0.02 160);
-  --muted-foreground: oklch(0.65 0.02 85);
-  --accent: oklch(0.72 0.12 75);
-  --accent-foreground: oklch(0.16 0.03 160);
-  --destructive: oklch(0.55 0.15 145);
-  --destructive-foreground: oklch(0.985 0 0);
-  --border: oklch(0.28 0.03 160);
-  --input: oklch(0.28 0.03 160);
-  --ring: oklch(0.72 0.12 75);
-  --chart-1: oklch(0.55 0.12 160);
-  --chart-2: oklch(0.72 0.12 75);
-  --chart-3: oklch(0.65 0.06 145);
-  --chart-4: oklch(0.55 0.08 65);
-  --chart-5: oklch(0.50 0.10 160);
-  --sidebar: oklch(0.18 0.03 160);
-  --sidebar-foreground: oklch(0.92 0.01 85);
-  --sidebar-accent: oklch(0.25 0.04 160);
-  --sidebar-accent-foreground: oklch(0.92 0.01 85);
-  --sidebar-border: oklch(0.28 0.03 160);
-  --sidebar-ring: oklch(0.72 0.12 75);
-  --sidebar-primary: oklch(0.55 0.12 160);
-  --sidebar-primary-foreground: oklch(0.98 0.01 85);
-}
+
 @layer base {
-  * {
-    @apply border-border outline-ring/50;
-  }
+  * { border-color: oklch(0.90 0.02 85); }
   /* The page's ground is the canvas: client/index.html gives <html> its colour, and
      the paintings (PaintedWorld) sit fixed behind the page at a
      negative z-index. A body with its own colour is an opaque box over them, so it
      stays transparent here. A page that wants a ground of its own paints it on its
      own wrapper. */
   body {
-    @apply text-foreground;
+    color: #24261d;
     font-family: 'Work Sans', system-ui, sans-serif;
     /* rem, so a reader who asks their browser for larger letters gets them */
     font-size: 1rem;
@@ -161,7 +38,7 @@
   select:not(:disabled),
   input[type="checkbox"]:not(:disabled),
   input[type="radio"]:not(:disabled) {
-    @apply cursor-pointer;
+    cursor: pointer;
   }
 }
 @layer components {
@@ -200,6 +77,8 @@ html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; scroll-padding-botto
 
 /* a picture on its way is quiet paper, not its description in the middle of the page (readers of descriptions still get it) */
 main img[loading="lazy"] { color: transparent; }
+/* one that never came does say what it was (main.tsx marks it) */
+main img[data-failed] { color: inherit; }
 
 /* where the system picks the colours, what is chosen keeps a line around it */
 @media (forced-colors: active) {

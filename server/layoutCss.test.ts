@@ -52,4 +52,12 @@ describe("the stylesheets", () => {
     expect(page).toMatch(/<h1 className="mpe-display reel-h1">Media<\/h1>/);
     for (const b of blocks(".reel-h1")) expect(b).not.toMatch(/display:\s*none/);
   });
+
+  it("keeps the look the whole site shares: nothing of the older glass, night and gold comes back", () => {
+    const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? walk(path.join(dir, f.name)) : /\.(?:tsx?|css)$/.test(f.name) ? [path.join(dir, f.name)] : []));
+    for (const f of walk(SRC)) {
+      const old = readFileSync(f, "utf8").match(/GlassCard|ParallaxPage|DM Serif|Cormorant|emerald-deep|gold-warm|mpe-night|framer-motion/);
+      expect(old?.[0], path.relative(SRC, f)).toBeUndefined();
+    }
+  });
 });
