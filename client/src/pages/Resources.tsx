@@ -1,538 +1,406 @@
 /*
- * Resources page: Parallax bg. Glassmorphic cards. Featured book + NeighbourGood.
- * SEEDS/Hypha/RegenCivics logos with website buttons. Authorship clarification.
+ * The toolkit: a field kit to rummage in. One place to start, then a cabinet
+ * with a drawer per shelf and an index card per guide. Each card says what it
+ * is, how big it is and who wrote it. A new guide is one entry in CARDS.
  * Rye's voice. No em-dashes.
  */
 
-import { useEffect, useRef, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Download, BookOpen, Heart, Leaf, Sprout, Users, Star, X, Sparkles, BookMarked, ExternalLink, Globe } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
+import { useRef, type CSSProperties, type ReactNode } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { ArrowDown, ArrowRight, ArrowUpRight, Download } from "lucide-react";
+import { Clearing, JournalCard, JournalHead, JournalPage, Plate, Polaroid } from "@/components/journal/Journal";
+import { PLANTS } from "@/components/living/forest";
+import { FACTS } from "@/data/facts";
+import { bookSizes, bookSrcSet } from "@/lib/bookImage";
+/* the painted plants on the cards: their sheet is named here, and the planting layer that also brings it arrives later */
+import "@/styles/living.css";
+import "@/styles/toolkit.css";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" as const },
-  }),
-};
+type ShelfId = "economies" | "health" | "how-i-work";
 
-const BG = "/images/bg/resources.webp";
-const VILLAGE_IMG = "/storage/multiplayer/legacy/pCByqDVmfpRgbzjE.png";
-const SEEDS_ICON = "/images/legacy/seeds-icon-96.webp";
-const HYPHA_ICON = "/images/legacy/hypha-icon-96.webp";
-const REGENCIVICS_ICON = "/images/legacy/regen-civics-icon-96.webp";
-
-const BOOK_CHILDRENS = "/storage/multiplayer/legacy/QFfHxSeZHaGRfLsE.pdf";
-const BOOK_FULL = "/storage/multiplayer/legacy/SYbsbMzlBalxPPVw.pdf";
-const LIFEHACK_PDF = "/storage/multiplayer/legacy/tJDipmbuNVGCXHdm.pdf";
-const TERRAIN_PDF = "/storage/multiplayer/legacy/KGuZbIegxKFTRAhi.pdf";
-const HEART_PDF = "/storage/multiplayer/legacy/ahfdIElWoYHzPtyh.pdf";
-
-interface ResourceItem {
-  title: string;
-  subtitle: string;
-  description: string;
-  icon: typeof BookOpen;
-  url: string;
-  urlLabel?: string;
-  featured?: boolean;
-  image?: string;
-  logo?: string;
-  websiteUrl?: string;
-  websiteLabel?: string;
-  isExternal?: boolean;
-}
-
-interface ResourceGroup {
-  category: string;
-  items: ResourceItem[];
-}
-
-const resources: ResourceGroup[] = [
+/** the drawers, in order. The id is what the address says: /resources?shelf=health */
+const SHELVES: Array<{ id: ShelfId; name: string; color: string; plant: string; note: string }> = [
   {
-    category: "Featured",
-    items: [
-      {
-        title: "A Day in the Life of a ReGen NeighborGood",
-        subtitle: "Free Illustrated Book",
-        description:
-          "Spend one day inside a neighborhood designed for life. Sunrise garden walks, a school that looks like a forest, a market that runs on gratitude, a fire ceremony under the stars. Original artwork for every chapter.",
-        icon: BookOpen,
-        url: "#book-modal",
-        featured: true,
-        image: VILLAGE_IMG,
-      },
-      {
-        title: "Our NeighbourGood: A Blueprint",
-        subtitle: "The Original Vision Document",
-        description:
-          "This is where it all started. My original blueprint for co-creating societies designed for the 21st century and beyond, first published in 2017. A detailed vision for regenerative village organizing that became the foundation for everything I've built since.",
-        icon: Star,
-        url: "/storage/multiplayer/legacy/RkIIOGRbRQxLbRuC.pdf",
-        featured: true,
-      },
-    ],
+    id: "economies",
+    name: "Village economies",
+    color: "#2f5236",
+    plant: "cacao",
+    note: "How people who share a village can share its money, roles and decisions too.",
   },
   {
-    category: "Health & Wellness",
-    items: [
-      {
-        title: "Operation Life Hack",
-        subtitle: "Health Coaching Guide",
-        description:
-          "A full guide for reclaiming your health through the terrain model, fasting, whole foods, and natural hygiene. I use this with my coaching clients who are ready to take ownership of their health.",
-        icon: Heart,
-        url: LIFEHACK_PDF,
-      },
-      {
-        title: "Getting Started with the Terrain Model Diet",
-        subtitle: "Natural Hygiene Guide",
-        description:
-          "A practical introduction to the terrain model of health and natural hygiene. Understanding how to create the conditions for your body to heal itself through diet, rest, and lifestyle.",
-        icon: Leaf,
-        url: TERRAIN_PDF,
-      },
-    ],
+    id: "health",
+    name: "Health",
+    color: "#2c6464",
+    plant: "tulsi",
+    note: "I'm a coach, not a doctor. Nothing in this drawer is medical advice, so keep your own doctor in the loop.",
   },
   {
-    category: "Philosophy & Framework",
-    items: [
-      {
-        title: "Lead with Heart, Manage with Mind, Know with Gut",
-        subtitle: "Personal Framework",
-        description:
-          "The HEART framework that underlies all of my work. Holism, Ecocentrism, Altruism, Regenerative, Transformative. A guide for navigating complexity through the wisdom of heart, mind, and gut.",
-        icon: Heart,
-        url: HEART_PDF,
-      },
-    ],
-  },
-  {
-    category: "Regenerative Economics & Governance",
-    items: [
-      {
-        title: "SEEDS Guide V0.8.5",
-        subtitle: "Community Edition",
-        description:
-          "The full guide to the SEEDS regenerative economic system. I crafted this document in conjunction with hundreds of community members giving feedback. It covers the economic model, governance, community tools, and the vision for a regenerative financial system. This is the document that explains how we designed money to flow toward regeneration.",
-        icon: Sprout,
-        url: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/",
-        urlLabel: "Read the SEEDS Guide",
-        isExternal: true,
-        logo: SEEDS_ICON,
-        websiteUrl: "https://joinseeds.earth",
-        websiteLabel: "joinseeds.earth",
-      },
-      {
-        title: "SEEDS Constitution",
-        subtitle: "Foundational Governance Document",
-        description:
-          "The constitutional framework for the SEEDS ecosystem. I led the drafting of this document with input and feedback from hundreds of SEEDS citizens. It establishes the principles, rights, and governance structures for a regenerative economic system.",
-        icon: Sprout,
-        url: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/",
-        urlLabel: "Read the SEEDS Constitution",
-        isExternal: true,
-        logo: SEEDS_ICON,
-        websiteUrl: "https://joinseeds.earth",
-        websiteLabel: "joinseeds.earth",
-      },
-      {
-        title: "Hypha Handbook V0.3",
-        subtitle: "DAO Operations Guide",
-        description:
-          "The operational handbook for Hypha DAO. I crafted this document with extensive community input. It covers decentralized governance, role-based compensation, proposal systems, and how to coordinate without hierarchy. A practical guide for anyone building regenerative organizations.",
-        icon: Users,
-        url: "https://docs.google.com/document/d/1hFJPe1N0yyntJ9g-iQFvhtf9j2pDsxmmG-ufxqnAt5g/edit?usp=sharing",
-        urlLabel: "Read the Hypha Handbook",
-        isExternal: true,
-        logo: HYPHA_ICON,
-        websiteUrl: "https://hypha.earth",
-        websiteLabel: "hypha.earth",
-      },
-      {
-        title: "ReGen Civics",
-        subtitle: "Civic game board",
-        description:
-          "Where land projects design their village economies and play them for real. Seasons, quests and a shared game board that helps land projects find their people, their money and their governance. This is the current focus of my work.",
-        icon: Globe,
-        url: "https://regencivics.earth",
-        urlLabel: "Visit ReGen Civics",
-        isExternal: true,
-        logo: REGENCIVICS_ICON,
-        websiteUrl: "https://regencivics.earth",
-        websiteLabel: "regencivics.earth",
-      },
-    ],
+    id: "how-i-work",
+    name: "How I work",
+    color: "#7a5230",
+    plant: "hibiscus",
+    note: "How I make a choice when there's too much to know.",
   },
 ];
 
-export default function Resources() {
-  const [showBookModal, setShowBookModal] = useState(false);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
+type Card = {
+  shelf: ShelfId;
+  title: string;
+  /** what it is, on the card's coloured tab */
+  kind: string;
+  /** how big, which version, or where it lives: typed beside the number */
+  size: string;
+  /** the plant pressed onto the card, by its id in the food forest */
+  plant: string;
+  about: ReactNode;
+  action: string;
+  href: string;
+  /** a file of ours: what it is called once it is saved */
+  saveAs?: string;
+  /** another way into it, here or on another site */
+  also?: { href: string; label: string };
+};
 
-  // the edition picker is a real dialog: focus goes in, Tab stays in, Escape closes, focus comes back
-  useEffect(() => {
-    if (!showBookModal) return;
-    openerRef.current = document.activeElement as HTMLElement | null;
-    const t = window.setTimeout(() => panelRef.current?.querySelector<HTMLElement>("button, a[href]")?.focus(), 30);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setShowBookModal(false);
-        return;
-      }
-      if (e.key !== "Tab" || !panelRef.current) return;
-      const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>("button, a[href]"));
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const inside = panelRef.current.contains(document.activeElement);
-      if (e.shiftKey && (document.activeElement === first || !inside)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(t);
-      document.removeEventListener("keydown", onKey);
-      openerRef.current?.focus({ preventScroll: true });
-    };
-  }, [showBookModal]);
+const PDF = "/storage/multiplayer/legacy";
+
+const CARDS: Card[] = [
+  {
+    shelf: "economies",
+    title: "The SEEDS Guide",
+    kind: "Web guide",
+    size: "V0.8.5",
+    plant: "clover",
+    about: "How we designed money to flow toward regeneration. I wrote it with feedback from hundreds of community members. Start here for the economics.",
+    action: "Read the guide",
+    href: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/",
+  },
+  {
+    shelf: "economies",
+    title: "The SEEDS Constitution",
+    kind: "PDF",
+    size: "V1.0 · 3.5 MB",
+    plant: "grape",
+    about: "The agreements SEEDS citizens ratified by vote in July 2021. I led the drafting, with hundreds of citizens weighing in. Useful if you're writing your own.",
+    action: "Read the constitution",
+    href: "https://joinseeds.earth/pdf/Official_SEEDS_Constitution_V_1_July_10_2021.pdf",
+    also: {
+      href: "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/watch-the-constitution-come-to-life/co-creation-process",
+      label: "See how it was written",
+    },
+  },
+  {
+    shelf: "economies",
+    title: "The Hypha Handbook",
+    kind: "Google Doc",
+    size: "V0.3",
+    plant: "oyster",
+    about: "How we ran Hypha day to day: proposals, roles, pay and decisions, with no bosses. Borrow whatever helps.",
+    action: "Read the handbook",
+    href: "https://docs.google.com/document/d/1hFJPe1N0yyntJ9g-iQFvhtf9j2pDsxmmG-ufxqnAt5g/edit?usp=sharing",
+  },
+  {
+    shelf: "economies",
+    title: "ReGen Civics",
+    kind: "Civic game board",
+    size: "regencivics.earth",
+    plant: "passionfruit",
+    about: "Land projects design their village economies here and play them for real, with seasons, quests and a shared board. It's the campaign I came back for.",
+    action: "Visit the board",
+    href: "https://regencivics.earth",
+  },
+  {
+    shelf: "health",
+    title: "Operation Life Hack",
+    kind: "PDF",
+    size: "12 pages · 1.3 MB",
+    plant: "comfrey",
+    about: (
+      <>
+        The year I take my coaching clients through: whole foods, fasting, breath and daily habits. For how it works today, see{" "}
+        <Link href="/work-with-me#seeker" className="tk-inline">
+          Work with me
+        </Link>
+        .
+      </>
+    ),
+    action: "Download the PDF",
+    href: `${PDF}/tJDipmbuNVGCXHdm.pdf`,
+    saveAs: "operation-life-hack.pdf",
+  },
+  {
+    shelf: "health",
+    title: "Getting Started with the Terrain Model Diet",
+    kind: "PDF",
+    size: "9 pages · 0.3 MB",
+    plant: "papaya",
+    about: (
+      <>
+        Written by Lauren Whiteman of{" "}
+        <a href="https://www.therawkey.com/" target="_blank" rel="noopener noreferrer" className="tk-inline">
+          The Raw Key
+        </a>
+        . A first introduction to the terrain model and natural hygiene: how food, rest and the way you live set your body up to heal.
+      </>
+    ),
+    action: "Download the PDF",
+    href: `${PDF}/KGuZbIegxKFTRAhi.pdf`,
+    saveAs: "terrain-model-diet-lauren-whiteman.pdf",
+  },
+  {
+    shelf: "how-i-work",
+    title: "Lead with Heart, Manage with Mind, Know with Gut",
+    kind: "PDF",
+    size: "3 pages · 0.2 MB",
+    plant: "strawberry",
+    about: "Three centers for making sense of the world: heart, mind and gut, and how I use each one to decide. For the days when you feel lost.",
+    action: "Download the PDF",
+    href: `${PDF}/ahfdIElWoYHzPtyh.pdf`,
+    saveAs: "lead-with-heart.pdf",
+    also: { href: "/blog/lead-with-heart", label: "Read my first essay on it" },
+  },
+];
+
+/** the Blueprint is No. 01, on its own card at the top; the cabinet counts on from there */
+const specimen = (n: number) => `No. ${String(n).padStart(2, "0")}`;
+const numberOf = (card: Card) => specimen(CARDS.indexOf(card) + 2);
+const on = (shelf: ShelfId) => CARDS.filter((c) => c.shelf === shelf);
+
+/** the size of the food forest's sheet; the site has already loaded it for planting, so a pressed plant costs nothing */
+const SHEET = { w: 1024, h: 1668 };
+
+/** One plant from the food forest, pressed flat onto the paper. The stylesheet can press it smaller with --k. */
+function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
+  const plant = PLANTS.find((p) => p.id === id);
+  if (!plant) return null;
+  const [x, y, rw, rh] = plant.rect;
+  const s = Math.min(w / rw, h / rh);
+  const px = (n: number) => `calc(${(n * s).toFixed(2)}px * var(--k, 1))`;
+  return (
+    <span
+      className="tk-pressed lg-art lg-art-plants"
+      aria-hidden="true"
+      style={{
+        width: px(rw),
+        height: px(rh),
+        backgroundSize: `${px(SHEET.w)} ${px(SHEET.h)}`,
+        backgroundPosition: `${px(-x)} ${px(-y)}`,
+      }}
+    />
+  );
+}
+
+function IndexCard({ card, tab }: { card: Card; tab: number }) {
+  const shelf = SHELVES.find((s) => s.id === card.shelf);
+  const Icon = card.saveAs ? Download : ArrowUpRight;
+  return (
+    <li className="tk-card" style={{ ["--c" as string]: shelf?.color, ["--tab" as string]: tab } as CSSProperties}>
+      <span className="tk-tab">{card.kind}</span>
+      <p className="tk-line">
+        <span>{numberOf(card)}</span>
+        <span>{card.size}</span>
+      </p>
+      <div className="tk-face">
+        <Pressed id={card.plant} w={86} h={96} />
+        <h4 className="jr-h3">{card.title}</h4>
+        <p className="tk-about">{card.about}</p>
+      </div>
+      <div className="tk-do">
+        <a
+          href={card.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          download={card.saveAs}
+          className="mpe-btn mpe-btn-ghost"
+          aria-label={`${card.action}: ${card.title}${card.saveAs ? "" : ", opens in a new tab"}`}
+        >
+          {card.action}
+          <Icon className="w-4 h-4" aria-hidden="true" />
+        </a>
+        {card.also &&
+          (card.also.href.startsWith("http") ? (
+            <a href={card.also.href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
+              {card.also.label}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <Link href={card.also.href} className="mpe-link mpe-link-solo">
+              {card.also.label}
+            </Link>
+          ))}
+      </div>
+    </li>
+  );
+}
+
+export default function Resources() {
+  const [, go] = useLocation();
+  const asked = new URLSearchParams(useSearch()).get("shelf");
+  const open = SHELVES.find((s) => s.id === asked)?.id ?? null;
+  const cabinet = useRef<HTMLElement>(null);
+  const shown = SHELVES.filter((s) => !open || s.id === open);
+  const count = open ? on(open).length : CARDS.length;
+
+  // the drawer lives in the address, so a link to one shelf works and Back finds it as it was left
+  const pull = (id: ShelfId | null) => go(id ? `/resources?shelf=${id}` : "/resources", { replace: true });
+  const pullFromAbove = (id: ShelfId) => {
+    pull(id);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cabinet.current?.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    // the keyboard comes along: the next Tab is in the drawer that just opened
+    requestAnimationFrame(() => document.getElementById(`shelf-${id}`)?.focus({ preventScroll: true }));
+  };
 
   return (
-    <>
-    <ParallaxPage bgImage={BG} speed={0.3} overlay="rgba(255,255,255,0.1)">
-      {/* Hero */}
-      <section className="pt-28 pb-16 md:pt-36 md:pb-20">
-        <div className="container text-center">
-          <GlassCard variant="medium" className="p-8 md:p-12 max-w-3xl mx-auto">
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
+    <JournalPage className="tk">
+      <JournalHead
+        className="tk-head"
+        eyebrow="Toolkit · take what helps"
+        title={
+          <>
+            Game manuals and <span className="mpe-gold-text">blueprints.</span>
+          </>
+        }
+        lede="Guides, frameworks and handbooks from a decade of designing Games for Earth."
+        actions={
+          <>
+            <a href="#start" className="mpe-btn mpe-btn-gold">
+              Start with the Blueprint
+              <ArrowDown className="w-4 h-4" aria-hidden="true" />
+            </a>
+            <a href="#cabinet" className="mpe-btn mpe-btn-ghost">
+              Open the cabinet
+            </a>
+          </>
+        }
+        art={
+          <ul className="tk-fan" aria-label="The three drawers">
+            {SHELVES.map((s) => (
+              <li key={s.id} style={{ ["--c" as string]: s.color } as CSSProperties}>
+                <button type="button" onClick={() => pullFromAbove(s.id)} aria-label={`Open the drawer: ${s.name}`}>
+                  <span className="tk-fan-name">{s.name}</span>
+                  <Pressed id={s.plant} w={132} h={168} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        }
+      >
+        <p>Everything here is free. I'd start with the one that started it all.</p>
+      </JournalHead>
+
+      <JournalCard id="start" side="left" width={1060} className="tk-start">
+        <Polaroid
+          src="/images/covers/owvbnOxfSkHvULCu-960.webp"
+          srcSet="/images/covers/owvbnOxfSkHvULCu-480.webp 480w, /images/covers/owvbnOxfSkHvULCu-960.webp 960w"
+          sizes="(min-width: 860px) 470px, 88vw"
+          width={960}
+          height={536}
+          tilt={-1.6}
+          alt="Watercolor of a village from above: round homes with living roofs and gardens, circled around a shared fire"
+          caption="this is where it all started"
+        />
+        <div>
+          <p className="jr-eyebrow">Start here · {specimen(1)}</p>
+          <h2 className="mpe-display jr-h2">Our NeighbourGood: A Blueprint</h2>
+          <p className="tk-about">
+            My original blueprint for co-creating societies designed for the 21st century and beyond, first published in {FACTS.blueprintYear}. It
+            became the foundation for everything I've built since.
+          </p>
+          <p className="tk-size">PDF · 24 pages · 3.4 MB</p>
+          <div className="tk-do">
+            <a
+              href={`${PDF}/RkIIOGRbRQxLbRuC.pdf`}
+              target="_blank"
+              rel="noopener noreferrer"
+              download="our-neighbourgood-blueprint.pdf"
+              className="mpe-btn mpe-btn-gold"
             >
-              The Toolkit
-            </motion.p>
-            <motion.h1
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35 }}
-              className="text-3xl md:text-5xl text-emerald-deep mb-4"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              Game Manuals & Blueprints
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="text-foreground/70 max-w-lg mx-auto leading-relaxed"
-              style={{
-                fontFamily: "'Cormorant Garamond', serif",
-                fontSize: "1.15rem",
-              }}
-            >
-              Guides, frameworks, and handbooks from a decade of designing Games
-              for Earth. All free to download and share.
-            </motion.p>
-          </GlassCard>
+              Download the Blueprint
+              <Download className="w-4 h-4" aria-hidden="true" />
+            </a>
+            <Link href="/blog/neighbourgood-blueprint" className="mpe-link mpe-link-solo">
+              Read the short version here
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
-      </section>
+      </JournalCard>
 
-      {/* Resources */}
-      <section className="py-12 md:py-16">
-        <div className="container max-w-4xl">
-          {resources.map((group, gi) => (
-            <div key={group.category} className={gi > 0 ? "mt-14" : ""}>
-              <motion.div
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true }}
-                variants={fadeUp}
-                custom={0}
-              >
-                <GlassCard variant="light" className="inline-block px-6 py-2 mb-6">
-                  <h2
-                    className="text-xl md:text-2xl text-emerald-deep"
-                    style={{ fontFamily: "'DM Serif Display', serif" }}
-                  >
-                    {group.category}
-                  </h2>
-                </GlassCard>
-              </motion.div>
-
-              <div className="space-y-6">
-                {group.items.map((item, i) => (
-                  <motion.div
-                    key={item.title}
-                    initial="hidden"
-                    whileInView="visible"
-                    viewport={{ once: true, margin: "-40px" }}
-                    variants={fadeUp}
-                    custom={i}
-                  >
-                    {item.featured ? (
-                      /* Featured card */
-                      <GlassCard variant="heavy" className="overflow-hidden">
-                        {item.image && (
-                          <div className="relative h-48 md:h-64 overflow-hidden">
-                            <img
-                              src={item.image}
-                              alt={item.title}
-                              className="w-full h-full object-cover hover:scale-105 transition-transform duration-700"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-emerald-deep/60 to-transparent" />
-                            <div className="absolute bottom-4 left-6">
-                              <span className="bg-[#7a5230] text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
-                                Free Book
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                        <div className="p-6 md:p-8">
-                          <h3
-                            className="text-2xl text-emerald-deep mb-1"
-                            style={{ fontFamily: "'DM Serif Display', serif" }}
-                          >
-                            {item.title}
-                          </h3>
-                          <p
-                            className="text-gold-ink text-sm mb-3"
-                            style={{
-                              fontFamily: "'Cormorant Garamond', serif",
-                              fontStyle: "italic",
-                            }}
-                          >
-                            {item.subtitle}
-                          </p>
-                          <p className="text-foreground/70 leading-relaxed mb-6">
-                            {item.description}
-                          </p>
-                          {item.url === "#book-modal" ? (
-                            <Button
-                              className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6"
-                              onClick={() => setShowBookModal(true)}
-                            >
-                              <Download className="w-4 h-4 mr-2" />
-                              Choose Your Edition
-                            </Button>
-                          ) : (
-                            <Button asChild className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream h-11 px-6">
-                              <a
-                              href={item.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                                <Download className="w-4 h-4 mr-2" />
-                                Download Free PDF
-                              </a>
-                            </Button>
-                          )}
-                        </div>
-                      </GlassCard>
-                    ) : (
-                      /* Regular card */
-                      <GlassCard
-                        variant="medium"
-                        className="p-6 hover:bg-white/85 transition-all hover:shadow-xl hover:-translate-y-1 duration-300"
-                      >
-                        <div className="flex items-start gap-4">
-                          <div className="w-12 h-12 rounded-lg bg-sage-light/80 flex items-center justify-center shrink-0 overflow-hidden">
-                            {item.logo ? (
-                              <img
-                                src={item.logo}
-                                alt={item.title}
-                                className="w-10 h-10 object-contain"
-                              />
-                            ) : (
-                              <item.icon className="w-5 h-5 text-emerald-deep" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <h3
-                              className="text-lg text-emerald-deep mb-0.5"
-                              style={{ fontFamily: "'DM Serif Display', serif" }}
-                            >
-                              {item.title}
-                            </h3>
-                            <p
-                              className="text-gold-ink text-sm mb-2"
-                              style={{
-                                fontFamily: "'Cormorant Garamond', serif",
-                                fontStyle: "italic",
-                              }}
-                            >
-                              {item.subtitle}
-                            </p>
-                            <p className="text-foreground/70 text-sm leading-relaxed mb-4">
-                              {item.description}
-                            </p>
-                            <div className="flex flex-wrap gap-3">
-                              <Button asChild
-                                  size="sm"
-                                  variant="outline"
-                                  className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream text-xs"
-                                >
-                                <a
-                                href={item.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              >
-                                  {item.isExternal ? (
-                                    <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
-                                  ) : (
-                                    <Download className="w-3.5 h-3.5 mr-1.5" />
-                                  )}
-                                  {item.urlLabel || "Download PDF"}
-                                </a>
-                              </Button>
-                              {item.websiteUrl && (
-                                <Button asChild
-                                    size="sm"
-                                    variant="outline"
-                                    className="border-gold-warm/60 text-gold-ink hover:bg-gold-ink hover:text-cream text-xs"
-                                  >
-                                  <a
-                                  href={item.websiteUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                    <Globe className="w-3.5 h-3.5 mr-1.5" />
-                                    {item.websiteLabel || "Visit Website"}
-                                  </a>
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </GlassCard>
-                    )}
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <div className="h-20" />
-    </ParallaxPage>
-
-    {/* ===== BOOK DOWNLOAD MODAL ===== */}
-    <AnimatePresence>
-      {showBookModal && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-          onClick={() => setShowBookModal(false)}
-        >
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            ref={panelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="book-modal-title"
-            className="relative bg-white/95 backdrop-blur-xl rounded-2xl shadow-2xl max-w-lg w-full p-6 md:p-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={() => setShowBookModal(false)}
-              className="absolute top-3 right-3 p-2 rounded-full text-foreground/70 hover:text-foreground/80 transition-colors"
-            >
-              <X className="w-5 h-5" aria-hidden="true" />
+      <section id="cabinet" ref={cabinet} className="tk-cabinet scroll-mt-28" aria-labelledby="cabinet-title">
+        <div className="ex-card tk-top">
+          <h2 id="cabinet-title" className="mpe-display jr-h2">
+            Open a <em>drawer.</em>
+          </h2>
+          <div className="tk-filter" role="group" aria-label="Show one drawer">
+            <button type="button" aria-pressed={!open} onClick={() => pull(null)}>
+              All <span>{CARDS.length}</span>
             </button>
-
-            <div className="text-center mb-6">
-              <BookOpen className="w-10 h-10 text-gold-warm mx-auto mb-3" />
-              <h3
-                id="book-modal-title"
-                className="text-2xl md:text-3xl text-emerald-deep mb-2"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
+            {SHELVES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={open === s.id}
+                onClick={() => pull(s.id)}
+                style={{ ["--c" as string]: s.color } as CSSProperties}
               >
-                Choose Your Edition
-              </h3>
-              <p className="text-foreground/70 text-sm">
-                A Day in the Life of a ReGen NeighborGood
-              </p>
+                <i aria-hidden="true" />
+                {s.name} <span>{on(s.id).length}</span>
+              </button>
+            ))}
+          </div>
+          <p className="sr-only" role="status">
+            {count === 1 ? "1 guide" : `${count} guides`}
+          </p>
+        </div>
+
+        {shown.map((s) => (
+          <section key={s.id} className="tk-shelf" aria-labelledby={`shelf-${s.id}`}>
+            <div className="tk-drawer">
+              <div className="tk-label">
+                <h3 id={`shelf-${s.id}`} tabIndex={-1} className="mpe-display">
+                  {s.name}
+                </h3>
+                <p>{s.note}</p>
+              </div>
+              <span className="tk-pull" aria-hidden="true" />
             </div>
+            <ul className="tk-cards">
+              {on(s.id).map((c, i) => (
+                <IndexCard key={c.title} card={c} tab={i % 3} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </section>
 
-            <div className="space-y-4">
-              <a
-                href={BOOK_CHILDRENS}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block group"
-              >
-                <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-ink/5 transition-all">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-full bg-gold-warm/15 flex items-center justify-center shrink-0">
-                      <Sparkles className="w-6 h-6 text-gold-warm" />
-                    </div>
-                    <div className="flex-1">
-                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
-                        Illustrated Children's Edition
-                      </h4>
-                      <p className="text-foreground/70 text-sm mt-1">
-                        A playful, image-rich version with watercolor illustrations on every page. Great for sharing the vision with all ages.
-                      </p>
-                      <p className="text-gold-ink text-xs font-medium mt-2 flex items-center gap-1">
-                        <Download className="w-3.5 h-3.5" />
-                        44 pages, illustrated PDF
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </a>
+      <Clearing />
 
-              <a
-                href={BOOK_FULL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block group"
-              >
-                <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-emerald-deep hover:bg-emerald-deep/5 transition-all">
-                  <div className="flex items-start gap-4">
-                    <div className="w-12 h-12 rounded-full bg-emerald-deep/15 flex items-center justify-center shrink-0">
-                      <BookMarked className="w-6 h-6 text-emerald-deep" />
-                    </div>
-                    <div className="flex-1">
-                      <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
-                        Complete Edition
-                      </h4>
-                      <p className="text-foreground/70 text-sm mt-1">
-                        The full manuscript with all the detail, philosophy, and world-building. Alternating illustrated and text pages for an immersive read.
-                      </p>
-                      <p className="text-emerald-deep text-xs font-medium mt-2 flex items-center gap-1">
-                        <Download className="w-3.5 h-3.5" />
-                        46 pages, full text + illustrations PDF
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </a>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-    </>
+      <JournalCard side="right" width={1040} className="tk-book">
+        <div>
+          <p className="jr-eyebrow">The free book</p>
+          <h2 className="mpe-display jr-h2">
+            Rather have <em>a story?</em>
+          </h2>
+          <p className="tk-about">
+            Spend one day inside a neighborhood designed for life. Sunrise garden walks, a school that looks like a forest, a market that runs on
+            gratitude, a fire ceremony under the stars.
+          </p>
+          <div className="tk-do">
+            <Link href="/book" className="mpe-btn mpe-btn-gold">
+              Read the book free
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+        <Plate
+          src="/images/book/v1-cover-neighborgood-w1280.webp"
+          srcSet={bookSrcSet("/images/book/v1-cover-neighborgood.webp")}
+          sizes={bookSizes(500)}
+          width={2816}
+          height={1536}
+          alt="Watercolor of a village at sunrise: a stone tower, homes with living roofs, neighbors swimming in a pond and sharing a meal under a big open roof"
+        />
+      </JournalCard>
+    </JournalPage>
   );
 }

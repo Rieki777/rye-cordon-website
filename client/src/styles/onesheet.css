@@ -1,60 +1,95 @@
-/* ==========================================================================
-   THE ONE-SHEET (/speaking/one-sheet) and the STORYTELLER'S QUICK BOOKING FORM
-   (/contact?path=stage)
-   ========================================================================== */
-/* the one-sheet on screen: a paper page on the desk */
-.os-wrap { position: relative; z-index: 2; min-height: 100vh; padding: 6.5rem 16px 4rem; background: #ece3cc; }
-.os-tools { max-width: 8.5in; margin: 0 auto 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.os-tool-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: #2f5236; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.os-tool-link:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
-.os-sheet { max-width: 8.5in; margin: 0 auto; padding: 0.55in 0.6in; background: #fffdf6; color: #24261d; border: 1.5px solid #24261d; border-radius: 6px; box-shadow: 8px 10px 0 rgba(201, 184, 143, 0.95); }
-.os-head { display: grid; grid-template-columns: 1.8in 1fr; gap: 0.38in; align-items: start; }
-.os-photo { display: block; width: 100%; height: auto; aspect-ratio: 480 / 893; object-fit: cover; border: 1.5px solid #24261d; border-radius: 6px; }
-.os-eyebrow { font: 500 0.75rem/1 'IBM Plex Mono', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: #7a5230; }
-.os-name { font-family: 'Newsreader', Georgia, serif; font-size: 2.4rem; line-height: 1.05; color: #2f5236; margin: 0.45rem 0 0.3rem; }
-.os-role { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.2rem; color: #7a5230; margin-bottom: 0.9rem; }
-.os-bio { font-size: 1rem; line-height: 1.6; }
-.os-h2 { font-family: 'Newsreader', Georgia, serif; font-size: 1.3rem; color: #2f5236; border-bottom: 1.5px solid #24261d; padding-bottom: 4px; margin: 0.32in 0 0.14in; }
-.os-talks ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.os-talk-title { font-family: 'Newsreader', Georgia, serif; font-size: 1.12rem; line-height: 1.2; }
-.os-talk-sub { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-weight: 400; font-size: 1.02rem; color: #7a5230; margin: 2px 0 4px; }
-.os-talk-desc { font-size: 0.9rem; line-height: 1.5; }
-.os-contact dl { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 6px 32px; margin: 0; }
-.os-contact dt { font: 600 0.75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(36, 38, 29, 0.66); }
-.os-contact dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
-.os-contact dd a { color: #2f5236; text-decoration: underline; text-underline-offset: 2px; }
-.os-formats { margin-top: 12px; font-size: 0.88rem; color: rgba(36, 38, 29, 0.72); }
-@media (max-width: 640px) {
-  .os-sheet { padding: 24px 18px; }
-  .os-head { grid-template-columns: 1fr; gap: 18px; }
-  .os-photo { max-width: 200px; }
-  .os-name { font-size: 2rem; }
-  .os-contact dl { grid-template-columns: 1fr; }
+/* =====================================================================
+ * The speaker one-sheet (/speaking/one-sheet): a sheet of paper on a desk,
+ * and one page of Letter or A4 when it is printed. Prefix os-.
+ * ===================================================================== */
+.os-wrap { position: relative; z-index: 2; min-height: 100vh; padding: 6.25rem 14px 4.5rem; background: #ece3cc; color: #24261d; font-family: 'Work Sans', system-ui, sans-serif; }
+.os-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; max-width: 8.5in; margin: 0 auto 1.35rem; }
+.os-back { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: #24261d; font-weight: 500; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .4); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.os-back:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+@media (max-width: 479px) { .os-tools > .mpe-btn { width: 100%; } }
+@media screen and (min-width: 768px) { .os-wrap { padding-top: 8.25rem; } }
+@media (hover: hover) { .os-back:hover { color: #7a5230; text-decoration-color: currentColor; } }
+.os-back:active { color: #5a4426; }
+.os-sheet { max-width: 8.5in; margin: 0 auto; padding: 1.35rem 1.15rem 1.6rem; background: #fffdf6; border: 1.5px solid #24261d; border-radius: 6px; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.os-sheet :is(h1, h2, h3, p, dl, dd, ul, ol) { margin: 0; }
+.os-sheet :is(ul, ol) { padding: 0; list-style: none; }
+
+/* the letterhead: what it is, and whose */
+.os-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: .7rem; border-bottom: 1.5px solid #24261d; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .11em; text-transform: uppercase; white-space: nowrap; color: #4b6b3a; }
+.os-brand { display: flex; align-items: center; gap: .6rem; font: 500 1.12rem/1 'Newsreader', serif; letter-spacing: -.01em; text-transform: none; color: #24261d; }
+.os-brand i { color: #44702f; }
+.os-brand img { display: block; width: 46px; height: 46px; }
+@media screen and (max-width: 479px) { .os-top { gap: .5rem; letter-spacing: .03em; } .os-brand { gap: .45rem; font-size: 1rem; } .os-brand img { width: 38px; height: 38px; } }
+
+.os-head { display: grid; grid-template-columns: 7.4rem minmax(0, 1fr); gap: 1.1rem; align-items: center; padding-top: 1.35rem; }
+.os-photo { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 84%; border: 1.5px solid #24261d; border-radius: 6px; background: #e9dcbf; }
+.os-name { font: 500 clamp(1.85rem, 8.4vw, 2.9rem)/1 'Newsreader', serif; letter-spacing: -.02em; }
+.os-role { padding-top: .5rem; font: italic 400 1.28rem/1.25 'Newsreader', serif; color: #4b6b3a; text-wrap: balance; }
+.os-bio { grid-column: 1 / -1; font-size: 1.0625rem; line-height: 1.6; text-wrap: pretty; }
+.os-h2 { padding-top: 1.75rem; font: 500 1.7rem/1.1 'Newsreader', serif; letter-spacing: -.015em; }
+.os-talks { padding-top: .4rem; }
+.os-talks li { padding: .95rem 0 1rem; }
+.os-talks li + li { border-top: 1px dashed rgba(36, 38, 29, .34); }
+.os-talks h3 { font: 500 1.28rem/1.15 'Newsreader', serif; letter-spacing: -.01em; }
+.os-sub { padding-top: .2rem; font: italic 400 1.08rem/1.3 'Newsreader', serif; color: #7a5230; text-wrap: pretty; }
+.os-desc { padding-top: .4rem; font-size: 1rem; line-height: 1.55; text-wrap: pretty; }
+
+/* the foot of the page: how long, what to watch, where to write */
+.os-formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-block: 1.5px solid #24261d; font: 500 .8rem/1.4 'IBM Plex Mono', ui-monospace, monospace; color: #5a4426; }
+.os-formats li { padding: .55rem 0; }
+.os-formats b { display: block; font: 500 1.08rem/1.2 'Newsreader', serif; color: #24261d; }
+.os-lines { display: grid; gap: .9rem; padding-top: 1.1rem; }
+.os-lines dt { font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: #4b6b3a; }
+.os-lines dd span { display: block; font-size: .95rem; line-height: 1.4; color: rgba(36, 38, 29, .8); text-wrap: pretty; }
+/* an address is retyped from paper, so it never breaks */
+.os-lines a { display: inline-flex; align-items: center; min-height: 44px; font-size: clamp(.9rem, 4.1vw, 1.0625rem); font-weight: 500; white-space: nowrap; color: #24261d; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .4); text-underline-offset: 3px; }
+.os-lines a:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 2px; }
+@media (hover: hover) { .os-lines a:hover { color: #7a5230; text-decoration-color: currentColor; } }
+.os-lines a:active { color: #5a4426; }
+
+@media screen and (min-width: 700px) {
+  .os-sheet { padding: .5in .6in .55in; }
+  .os-head { grid-template-columns: 2in minmax(0, 1fr); gap: .9rem .4in; align-items: start; }
+  .os-photo { grid-row: 1 / span 2; }
+  .os-bio { grid-column: 2; }
+  .os-formats { grid-template-columns: repeat(5, auto); justify-content: space-between; }
+  .os-lines dd span { font-size: .875rem; white-space: nowrap; }
+  .os-lines a { min-height: 30px; font-size: 1rem; }
 }
+/* three columns once the talk's title and place each fit on one line */
+@media screen and (min-width: 820px) { .os-lines { grid-template-columns: 1fr auto auto; gap: 1.4rem; } }
+
 @media print {
-  @page { margin: 0.45in; }
+  @page { margin: .5in; }
   html.mpe-onesheet, html.mpe-onesheet body { background: #fff !important; }
-  html.mpe-onesheet header.fixed,
-    html.mpe-onesheet footer:not(.os-contact),
-    html.mpe-onesheet .skip-to-content,
-    html.mpe-onesheet .day-arc-layer,
-    html.mpe-onesheet [data-sonner-toaster],
-    html.mpe-onesheet .os-tools { display: none !important; }
-  html.mpe-onesheet main { padding: 0 !important; margin: 0 !important; animation: none !important; }
+  html.mpe-onesheet :is(.bar, .ft, .ft-quiet, .to-top, .lg-underground, .skip-to-content, [data-sonner-toaster], .os-tools) { display: none !important; }
+  html.mpe-onesheet main { margin: 0 !important; padding: 0 !important; animation: none !important; }
   html.mpe-onesheet .min-h-screen { min-height: 0 !important; }
   .os-wrap { min-height: 0; padding: 0; background: none; }
-  .os-sheet { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-  .os-head { grid-template-columns: 1.55in 1fr; gap: 0.3in; }
-  .os-name { font-size: 2.2rem; }
-  .os-bio { font-size: 0.95rem; line-height: 1.55; }
-  .os-h2 { margin: 0.24in 0 0.12in; }
-  .os-talks ol { gap: 10px; }
-  .os-talk-desc { font-size: 0.85rem; line-height: 1.45; }
-  .os-photo { max-width: none; }
-  .os-contact dl { grid-template-columns: repeat(3, auto); }
-  .os-sheet a { color: #24261d; text-decoration: none; }
-  .os-sheet, .os-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .os-talks li, .os-contact { break-inside: avoid; }
+  /* white paper to the edge, and the booking lines at its foot: 9.9in fits Letter's 10in and A4's 10.69in */
+  .os-sheet { display: flex; flex-direction: column; max-width: none; min-height: 9.9in; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  .os-contact { margin-top: auto; break-inside: avoid; }
+  .os-top { padding-bottom: 6pt; font-size: 8pt; }
+  .os-brand { font-size: 13pt; }
+  .os-brand img { width: .5in; height: .5in; }
+  .os-head { grid-template-columns: 1.75in minmax(0, 1fr); gap: 8pt .32in; padding-top: .2in; }
+  .os-photo { grid-row: 1 / span 2; }
+  .os-who { align-self: end; }
+  .os-name { font-size: 31pt; }
+  .os-role { padding-top: 5pt; font-size: 14pt; }
+  .os-bio { grid-column: 2; align-self: start; font-size: 10.5pt; line-height: 1.5; }
+  .os-h2 { padding-top: .2in; font-size: 17pt; }
+  .os-talks { padding-top: 0; }
+  .os-talks li { padding: 8pt 0; break-inside: avoid; }
+  .os-talks h3 { font-size: 13.5pt; }
+  .os-sub { font-size: 11.5pt; }
+  .os-desc { padding-top: 3pt; font-size: 9.75pt; line-height: 1.48; }
+  .os-formats { grid-template-columns: repeat(5, auto); justify-content: space-between; font-size: 8.5pt; }
+  .os-formats li { padding: 5pt 0; }
+  .os-formats b { font-size: 11.5pt; }
+  .os-lines { grid-template-columns: 1fr auto auto; gap: .3in; padding-top: 9pt; }
+  .os-lines dt { font-size: 8pt; }
+  .os-lines a { display: block; min-height: 0; padding: 2pt 0; font-size: 10.5pt; text-decoration: none; }
+  .os-lines dd span { font-size: 8.5pt; }
+  .os-photo, .os-brand img { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
-/* the one-sheet's contact links on a phone screen (paper keeps them as they print) */
-@media screen and (max-width: 767px) { .os-contact dd a { display: inline-flex; align-items: center; min-height: 44px; } }
