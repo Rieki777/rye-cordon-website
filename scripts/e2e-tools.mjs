@@ -1903,6 +1903,37 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
         await closeFull(page).catch(() => {});
       }
     });
+
+    // an Escape pressed while typing in the thing's own fields is the field's: the thing stays selected and what was typed
+    // is kept (the read of PR 101: renamed "the pond renamed", Escape let go of the pond and its name stayed "the pond"),
+    // and an Escape that ends a composition (choosing among an input method's suggestions) lets go of nothing
+    await check(`full ${tag}: in full screen, Escape while typing a thing's name keeps the thing selected and the name typed`, page, async () => {
+      const before = await itemsOf(ctx, sid);
+      const it = before.find((i) => i.at && !i.row && !i.area);
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await toolInFull(page, "Select a thing");
+        await tapFull(page, it.at);
+        const s = await detailsInFull(page);
+        const panel = s.getByRole("tabpanel", { name: "Details", exact: true });
+        const name = panel.getByLabel(/^(What we call it|Its name)/).first();
+        await name.waitFor({ timeout: WAIT });
+        const typed = `${it.label} renamed`;
+        await name.fill(typed);
+        await page.keyboard.press("Escape");
+        await painted(page);
+        await until(async () => (await itemsOf(ctx, sid)).find((i) => i.id === it.id)?.label === typed, WAIT, `the name typed before Escape ("${typed}") to be kept; it is "${(await itemsOf(ctx, sid)).find((i) => i.id === it.id)?.label}"`);
+        must(await name.isVisible(), `Escape in the name field let go of ${it.label}`);
+        // an input method's Escape: it ends the composition, and nothing else
+        await name.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true })));
+        await painted(page);
+        must(await name.isVisible(), `an Escape that ends a composition let go of ${it.label}`);
+      } finally {
+        await closeFull(page).catch(() => {});
+        if (it) await apiDo(ctx, sid, { step: "item.update", id: it.id, patch: { label: it.label } }).catch(() => {});
+      }
+    });
   }
 
   await check(`full ${tag}: every More tool works in full screen: a row, an area, a line, a child's tree and a note`, page, async () => {
@@ -2724,14 +2755,80 @@ async function keyboardWay({ ctx, page, sid, tag }) {
     await check(`keys ${tag}: with smooth scrolling on, a thing's half sheet still keeps Tab and Shift+Tab off what it covers`, page, async () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       try {
+        const sheet = await halfSheet();
+        // read once the design is open: the page's smooth scrolling is the design's own (the read of PR 101: read before it
+        // opened, the land's page said "auto")
         const smooth = await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
         must(smooth === "smooth", `the page scrolls "${smooth}", not smoothly, so this check would not see a glide`);
-        const sheet = await halfSheet();
         await sheet.locator("h2").focus();
         const ahead = await coveredWalk(page, "Tab", 40);
         await sheet.locator("h2").focus();
         const back = await coveredWalk(page, "Shift+Tab", 40);
         must(!ahead.length && !back.length, `with smooth scrolling on and the half sheet open, the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+        await closeDetails(page);
+      } finally {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
+    });
+
+    // with motion on, the half sheet's opening lift (the tabs brought up above it) glides as the page's scrolls do, and
+    // lands once: the read of PR 101 saw it jump 300 px in one frame, where main glided over about 300 ms
+    await check(`keys ${tag}: with smooth scrolling on, the half sheet's opening lift glides once to its place, the tabs above the sheet`, page, async () => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      try {
+        // the sample's design, from the top of its page: there the tabs sit lower than a half sheet starts (the
+        // closing proof's iPhone 13), so the sheet lifts them; a design of the check's own already has them above it
+        await page.goto(`${BASE}/games/wedding/sample/design`);
+        await ready(page);
+        await mapSvg(page).waitFor({ timeout: WAIT });
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await painted(page);
+        // a thing whose middle is in sight on the map, in its upper half, to tap
+        const at = await page.evaluate(() => {
+          const svg = document.querySelector(".wr-frame-view svg");
+          const w = svg.getBoundingClientRect();
+          for (const g of Array.from(svg.querySelectorAll("g[data-hit]"))) {
+            const r = g.getBoundingClientRect();
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
+            const hit = document.elementFromPoint(x, y);
+            if (r.width < 60 && y > Math.max(w.top, 90) + 20 && y < w.top + w.height / 2 && hit && g.contains(hit)) return { x, y };
+          }
+          return null;
+        });
+        if (!at) throw new NoCase("no thing alone under the finger in the upper half of the sample's map");
+        // every place the page stands at, frame by frame, from just before the tap for 2 s (the lift runs in the same moment
+        // as the sheet appears, so the page is watched from before it)
+        await page.evaluate(() => {
+          const w = window;
+          w.__lift = { ys: [Math.round(scrollY)], done: false };
+          const t0 = performance.now();
+          const f = () => {
+            const y = Math.round(scrollY);
+            if (y !== w.__lift.ys.at(-1)) w.__lift.ys.push(y);
+            if (performance.now() - t0 < 2000) requestAnimationFrame(f);
+            else w.__lift.done = true;
+          };
+          requestAnimationFrame(f);
+        });
+        await page.touchscreen.tap(at.x, at.y);
+        const sheet = detailSheet(page);
+        await sheet.waitFor({ timeout: WAIT });
+        if (await sheet.getByRole("button", { name: "Show the map again", exact: true }).count()) throw new NoCase("the sheet opened at full height, which is not lifted");
+        await until(() => page.evaluate(() => window.__lift.done), WAIT, "2 s from the tap to pass");
+        const ys = await page.evaluate(() => window.__lift.ys);
+        const moved = Math.abs(ys.at(-1) - ys[0]);
+        if (moved < 60) throw new NoCase(`the tabs were already above the sheet (the page moved ${moved} px: ${ys.join(" ")})`);
+        must(ys.length >= 4, `the opening lift moved the page ${moved} px in ${ys.length - 1} step(s): ${ys.join(" ")}`);
+        // once: never past its place and back
+        const dir = Math.sign(ys.at(-1) - ys[0]);
+        must(ys.every((y, i) => i === 0 || Math.sign(y - ys[i - 1]) === dir), `the opening lift went back and forth: ${ys.join(" ")}`);
+        const clear = await page.evaluate(() => {
+          const sh = document.querySelector('section[role="region"].fixed').getBoundingClientRect().top;
+          const tabs = document.querySelector('[role=tablist][aria-label="The design"]')?.getBoundingClientRect().bottom ?? 0;
+          return tabs <= sh + 1;
+        });
+        must(clear, "after the lift the sheet lies over the tabs");
         await closeDetails(page);
       } finally {
         await page.emulateMedia({ reducedMotion: "reduce" });
