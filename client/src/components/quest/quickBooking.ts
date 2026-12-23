@@ -10,13 +10,18 @@ export interface QuickBooking {
   dates: string;
   city: string;
   audience: string;
+  talk: string;
+  format: string;
   budget: string;
   notes: string;
 }
 
 export type QuickField = keyof QuickBooking;
 
-export const EMPTY_QUICK: QuickBooking = { event: "", dates: "", city: "", audience: "", budget: "", notes: "" };
+export const EMPTY_QUICK: QuickBooking = { event: "", dates: "", city: "", audience: "", talk: "", format: "", budget: "", notes: "" };
+
+export const HELP_ME_CHOOSE = "Help me choose";
+export const FORMATS = ["Keynote", "Workshop", "Panel", "Podcast or interview", "Multi-day intensive"];
 
 /** Required fields in the order they appear, so focus goes to the first one missing. */
 export const QUICK_REQUIRED: QuickField[] = ["event", "dates", "city", "audience"];
@@ -43,9 +48,23 @@ const lines = (...pairs: Array<[string, string]>) =>
 /** Map the form into the quest's answers, keeping only the non-empty ones. */
 export function quickAnswers(q: QuickBooking): Array<{ prompt: string; text: string }> {
   return [
-    { prompt: "Event and date", text: lines(["Event", q.event], ["Date", q.dates]) },
+    { prompt: "Event and date", text: lines(["Event", q.event], ["Date", q.dates], ["Kind of session", q.format], ["Talk", q.talk]) },
     { prompt: "City and audience", text: lines(["City", q.city], ["Audience size", q.audience]) },
     { prompt: "Budget range", text: q.budget.trim() },
     { prompt: "Anything else I should know?", text: q.notes.trim() },
   ].filter((a) => a.text);
+}
+
+/** the same words as one piece of writing, for someone who fills in part of the form and then tells me the rest by voice */
+export const quickNote = (q: QuickBooking) =>
+  [
+    lines(["Event", q.event], ["Date", q.dates], ["Kind of session", q.format], ["Talk", q.talk], ["City", q.city], ["Audience size", q.audience], ["Budget range", q.budget]),
+    q.notes.trim(),
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+/** "Book this talk" on /speaking sends the talk's name in the note: here it picks that talk in the list */
+export function talkInNote(note: string, titles: string[]): string | undefined {
+  return titles.find((t) => note.trim() === `I'd love your talk "${t}".`);
 }

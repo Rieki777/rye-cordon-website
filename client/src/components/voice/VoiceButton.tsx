@@ -21,7 +21,7 @@ export default function VoiceButton({ voice, name, className = "" }: { voice: Vo
     if (!el.current) {
       const a = new Audio(voice.url);
       a.preload = "auto";
-      a.addEventListener("timeupdate", () => setP(a.duration ? a.currentTime / a.duration : 0));
+      a.addEventListener("timeupdate", () => setP(Math.min(1, a.currentTime / Math.max(1, voice.seconds))));
       a.addEventListener("play", () => setPlaying(true));
       a.addEventListener("pause", () => setPlaying(false));
       a.addEventListener("ended", () => {

@@ -1,120 +1,129 @@
 /*
- * The Storyteller's quick form on /contact. Validation works like the
- * "About you" step: messages appear under each field, the field is marked
- * aria-invalid and points at its message, and focus moves to the first
- * field that needs attention. Rye's voice. No em-dashes.
+ * The Storyteller's booking form: the event first, then how to reach you, on
+ * one page. Messages appear under the field they are about, the field is
+ * marked aria-invalid and points at its message, and focus moves to the
+ * first one that needs attention. Rye's voice. No em-dashes.
  */
 
-import { useState } from "react";
-import { ArrowLeft, Send } from "lucide-react";
-import { QUICK_REQUIRED, quickErrors, type QuickBooking, type QuickField } from "./quickBooking";
+import { useState, type ReactNode } from "react";
+import { Mic, Send } from "lucide-react";
+import { TALKS } from "@/components/speaking/speakerData";
+import { Choice, Field, WhatNext, WithEmail } from "./bits";
+import { LIMITS, emailTrouble, setQuick, setWho, type Draft } from "./draft";
+import { characterById } from "./questData";
+import { FORMATS, HELP_ME_CHOOSE, QUICK_REQUIRED, quickErrors, type QuickField } from "./quickBooking";
 
-const FIELDS: Array<{ id: QuickField; label: string; auto?: string; hint?: string; textarea?: boolean; max: number }> = [
-  { id: "event", label: "Event name", max: 200 },
-  { id: "dates", label: "Date or dates", hint: "A rough window is fine", max: 200 },
-  { id: "city", label: "City, or \"online\"", auto: "address-level2", max: 200 },
-  { id: "audience", label: "Audience size", hint: "A guess is fine", max: 120 },
-  { id: "budget", label: "Your budget range (optional)", hint: "Whatever you have set aside, even if it's a range", max: 200 },
-  { id: "notes", label: "Anything else I should know? (optional)", textarea: true, max: 4000 },
-];
-
-const inputCls =
-  "mt-2 w-full rounded-md bg-[#fffdf6] border-[1.5px] border-[color:var(--ink)] px-4 text-[1rem] focus:outline-none focus:border-[color:var(--gold)]";
+export const TALK_TITLES = TALKS.map((t) => t.title);
 
 export default function QuickBookingForm({
-  value,
-  onChange,
+  draft,
   onSend,
-  onBack,
+  onTalk,
   sending,
   error,
+  children,
 }: {
-  value: QuickBooking;
-  onChange: (v: QuickBooking) => void;
+  draft: Draft;
   onSend: () => void;
-  onBack: () => void;
+  /** tell me about it by voice instead */
+  onTalk: () => void;
   sending: boolean;
   error: string | null;
+  /** the honeypot */
+  children?: ReactNode;
 }) {
   const [tried, setTried] = useState(false);
-  const errors = quickErrors(value);
+  const { quick, who } = draft;
+  const missing = quickErrors(quick);
+  const noName = who.name.trim() ? null : "Add your name, so I know who I'm writing to";
+  const noEmail = emailTrouble(who.email);
+  const show = (m: string | null | undefined) => (tried ? m : undefined);
+  const q = (id: QuickField) => ({
+    id: `qb-${id}`,
+    name: id,
+    value: quick[id],
+    onChange: (v: string) => setQuick({ [id]: v }),
+    trouble: show(missing[id]),
+    required: QUICK_REQUIRED.includes(id),
+  });
 
   return (
     <form
       noValidate
-      className="max-w-xl"
-      aria-label="Quick booking form"
+      aria-label="Book me to speak"
       onSubmit={(e) => {
         e.preventDefault();
-        const first = QUICK_REQUIRED.find((f) => errors[f]);
+        const field = QUICK_REQUIRED.find((f) => missing[f]);
+        const first = field ? `qb-${field}` : noName ? "q-name" : noEmail ? "q-email" : null;
         if (first) {
           setTried(true);
-          document.getElementById(`qb-${first}`)?.focus();
+          document.getElementById(first)?.focus();
           return;
         }
-        setTried(false);
-        onSend();
+        if (!sending) onSend();
       }}
     >
-      <div className="space-y-5">
-        {FIELDS.map((f) => {
-          const id = `qb-${f.id}`;
-          const msg = tried ? errors[f.id] : undefined;
-          const describedBy = [f.hint ? `${id}-hint` : null, msg ? `${id}-msg` : null].filter(Boolean).join(" ") || undefined;
-          const common = {
-            id,
-            name: f.id,
-            value: value[f.id],
-            maxLength: f.max,
-            required: QUICK_REQUIRED.includes(f.id),
-            "aria-invalid": msg ? true : undefined,
-            "aria-describedby": describedBy,
-            autoComplete: f.auto ?? "off",
-          } as const;
-          return (
-            <label key={f.id} htmlFor={id} className="block">
-              <span className="mpe-mono text-[0.75rem] mpe-soft">{f.label}</span>
-              {f.hint && (
-                <span id={`${id}-hint`} className="block mpe-faint text-sm mt-0.5">
-                  {f.hint}
-                </span>
-              )}
-              {f.textarea ? (
-                <textarea
-                  {...common}
-                  rows={4}
-                  onChange={(e) => onChange({ ...value, [f.id]: e.target.value })}
-                  className={`${inputCls} py-3 min-h-[7.5rem]`}
-                />
-              ) : (
-                <input
-                  {...common}
-                  type="text"
-                  onChange={(e) => onChange({ ...value, [f.id]: e.target.value })}
-                  className={`${inputCls} h-12`}
-                />
-              )}
-              {msg && (
-                <span id={`${id}-msg`} className="block text-sm mt-1.5" style={{ color: "#8a3b1e" }}>
-                  {msg}
-                </span>
-              )}
-            </label>
-          );
-        })}
+      <p className="ct-lead">
+        A few lines are enough, and a guess is fine anywhere. Rather talk it out?{" "}
+        <button type="button" className="ct-linkbtn" onClick={onTalk}>
+          <Mic className="w-4 h-4" aria-hidden="true" />
+          Tell me by voice
+        </button>
+      </p>
+
+      <div className="ct-fields">
+        <Field {...q("event")} label="What's the event called?" max={200} className="is-wide" />
+        <Field {...q("dates")} label="When is it?" hint="A rough window is fine" max={200} />
+        <Field {...q("city")} label="Which city?" hint={'Write "online" if it\'s on a screen'} max={200} />
+        <Field {...q("audience")} label="How many people?" max={120} />
+        <Choice {...q("format")} label="What kind of session? (optional)" empty="Not sure yet" options={FORMATS} />
+        <Choice {...q("talk")} label="Which talk? (optional)" empty="No talk in mind" options={[HELP_ME_CHOOSE, ...TALK_TITLES]} className="is-wide" />
+        <Field {...q("budget")} label="Your budget range (optional)" max={200} className="is-wide" />
+        <Field {...q("notes")} label="Anything else I should know? (optional)" rows={3} max={4000} className="is-wide" />
       </div>
+
+      {/* city and link are the event's, so neither asks the browser to fill in the visitor's own */}
+      <fieldset className="ct-reach">
+        <legend>And how do I reach you?</legend>
+        <div className="ct-fields">
+          <Field id="q-name" name="name" label="Your name" value={who.name} onChange={(name) => setWho({ name })} trouble={show(noName)} max={LIMITS.name} required auto="name" />
+          <Field
+            id="q-email"
+            name="email"
+            label="Your email"
+            type="email"
+            inputMode="email"
+            value={who.email}
+            onChange={(email) => setWho({ email })}
+            trouble={show(noEmail)}
+            max={LIMITS.email}
+            required
+            auto="email"
+          />
+          <Field
+            id="q-link"
+            name="link"
+            label="A link to the event (optional)"
+            inputMode="url"
+            value={who.link}
+            onChange={(link) => setWho({ link })}
+            max={LIMITS.link}
+            className="is-wide"
+          />
+        </div>
+      </fieldset>
+      {children}
+
+      <WhatNext c={characterById("stage")} />
       {error && (
-        <p role="alert" className="mt-6 font-medium" style={{ color: "#8a3b1e" }}>
-          {error}
+        <p role="alert" className="ct-err">
+          <WithEmail text={error} />
         </p>
       )}
-      <div className="flex flex-wrap gap-4 mt-8">
-        <button type="button" onClick={onBack} className="mpe-btn mpe-btn-ghost" disabled={sending}>
-          <ArrowLeft className="w-4 h-4" /> Back
-        </button>
-        <button type="submit" disabled={sending} className="mpe-btn mpe-btn-gold disabled:opacity-60">
-          <Send className="w-4 h-4" />
-          {sending ? "Sending to Rye..." : "Send it to Rye"}
+      <div className="ct-do">
+        <button type="submit" aria-disabled={sending || undefined} className="mpe-btn mpe-btn-gold">
+          <Send className="w-4 h-4" aria-hidden="true" />
+          {sending ? "Sending it to me..." : "Send it to me"}
         </button>
       </div>
     </form>
