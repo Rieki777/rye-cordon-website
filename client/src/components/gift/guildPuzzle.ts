@@ -25,20 +25,19 @@ export interface Land {
   tree: string;
   climate: Climate;
   zone: number;
-  emoji: string;
 }
 
 /** a few real places a fruit tree grows, each one solvable (the tests check) */
 export const LANDS: Land[] = [
-  { tree: "apple", climate: "temperate", zone: 6, emoji: "🍎" },
-  { tree: "pear", climate: "cold", zone: 4, emoji: "🍐" },
-  { tree: "sour-cherry", climate: "cold", zone: 5, emoji: "🍒" },
-  { tree: "peach", climate: "temperate", zone: 7, emoji: "🍑" },
-  { tree: "fig", climate: "mediterranean", zone: 9, emoji: "" },
-  { tree: "olive", climate: "mediterranean", zone: 9, emoji: "🫒" },
-  { tree: "orange", climate: "subtropical", zone: 10, emoji: "🍊" },
-  { tree: "avocado", climate: "subtropical", zone: 10, emoji: "🥑" },
-  { tree: "mango", climate: "tropical", zone: 11, emoji: "🥭" },
+  { tree: "apple", climate: "temperate", zone: 6 },
+  { tree: "pear", climate: "cold", zone: 4 },
+  { tree: "sour-cherry", climate: "cold", zone: 5 },
+  { tree: "peach", climate: "temperate", zone: 7 },
+  { tree: "fig", climate: "mediterranean", zone: 9 },
+  { tree: "olive", climate: "mediterranean", zone: 9 },
+  { tree: "orange", climate: "subtropical", zone: 10 },
+  { tree: "avocado", climate: "subtropical", zone: 10 },
+  { tree: "mango", climate: "tropical", zone: 11 },
 ];
 
 export interface Card {
@@ -52,6 +51,8 @@ export interface Card {
   /** what it costs the guild, and why */
   harm?: number;
   harmWhy?: string;
+  /** what its card says before planting: true, and no more than a nursery label would tell you */
+  tell?: string;
   /** the tree's own named companions in the library */
   favorite?: boolean;
   /** grown as an annual on this land: sown each year, supporting the guild while the perennials settle */
@@ -71,6 +72,7 @@ const TRAPS: Card[] = [
     jobs: [],
     harm: 1,
     harmWhy: "Its dense roots take the water and nitrogen a young tree needs. Grass at the foot is what a guild replaces.",
+    tell: "A soft green carpet with dense roots",
     color: "#7cae5a",
   },
   {
@@ -83,7 +85,8 @@ const TRAPS: Card[] = [
     jobs: [],
     harm: 2,
     harmWhy: "Its roots give off juglone, which stunts many fruit trees and garden plants nearby.",
-    color: "#4a3b2a",
+    tell: "Tall shade, deep roots, rich nuts",
+    color: "#5f8a42",
   },
 ];
 
@@ -98,7 +101,7 @@ const toCard = (p: Plant, tree: Plant, land: Land): Card => ({
   jobs: p.jobs.filter((j) => CORE.has(j)) as CoreJob[],
   favorite: tree.companions.includes(p.id),
   color: p.colors.blossom ?? p.colors.leaf,
-  ...(tooKeenAtFoot(p.id) ? { harm: 1, harmWhy: "It spreads by its roots so hard that it takes over the tree's foot and crowds out the other helpers." } : {}),
+  ...(tooKeenAtFoot(p.id) ? { harm: 1, tell: "Spreads fast", harmWhy: "It spreads by its roots so hard that it takes over the tree's foot and crowds out the other helpers." } : {}),
 });
 
 /** every understory plant in the library that does at least one guild job, perennial or annual */
@@ -127,7 +130,8 @@ export const guildSeeds = (score: number) => (score >= MAX_SCORE ? 2 : score >= 
 
 const layerName = (l: Layer) => LAYERS.find((x) => x.id === l)?.name ?? "Plant";
 const jobTitle = (j: CoreJob) => JOBS.find((x) => x.job === j)!.title.toLowerCase();
-const climateWord = (c: Climate) => (c === "mediterranean" ? "Mediterranean" : c);
+/** a climate inside a sentence */
+export const climateWord = (c: Climate) => (c === "mediterranean" ? "Mediterranean" : c);
 
 /** score the four helpers the way the land would: only what lives does its jobs */
 export function scoreGuild(picked: Card[], land: Land): GuildResult {
@@ -188,7 +192,7 @@ export interface Deal {
   land: Land;
   tree: Plant;
   hand: Card[];
-  /** one perfect answer, kept for the tests */
+  /** one perfect answer, shown after a near miss */
   answer: string[];
 }
 
@@ -259,6 +263,23 @@ export function dealGuild(rnd: () => number = Math.random, landIndex?: number): 
     return { land, tree, hand, answer: answer.map((c) => c.id) };
   }
   throw new Error("no guild puzzle could be dealt");
+}
+
+/** the single trade that would have made this guild perfect, when there is one */
+export function oneSwap(picked: Card[], hand: Card[], land: Land): { out: Card; into: Card } | null {
+  for (const out of picked) {
+    for (const into of hand) {
+      if (picked.includes(into)) continue;
+      if (scoreGuild([...picked.filter((c) => c !== out), into], land).score >= MAX_SCORE) return { out, into };
+    }
+  }
+  return null;
+}
+
+/** what the guild earned, in one line that adds up: jobs and layers, less what the harmful plants took */
+export function scoreLine(r: GuildResult): string {
+  const sum = `${r.jobs.size} of ${JOBS.length} jobs and ${Math.min(LAYERS_NEEDED, r.layers.size)} of ${LAYERS_NEEDED} layers`;
+  return `${sum}${r.harm ? `, less ${r.harm} for the harm done` : ""}: ${r.score}\u00a0of\u00a0${MAX_SCORE}\u00a0points.`;
 }
 
 export const climateLabel = (c: Climate) => (c === "mediterranean" ? "Mediterranean" : c[0].toUpperCase() + c.slice(1));

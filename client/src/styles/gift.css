@@ -1,0 +1,400 @@
+/* =====================================================================
+ * A gift (/gift, /gift1): a present with a gold ribbon, a wheel of stained
+ * glass, and two small games. Cinzel is the gift's own face, for titles and
+ * the wheel; everything else is the field journal's.
+ * ===================================================================== */
+
+/* While the titles' face is on its way, stand-ins set to its width and height hold the lines where they will be. */
+@font-face { font-family: "gf hold a"; src: local("Georgia"); size-adjust: 141%; ascent-override: 69.2%; descent-override: 26.4%; line-gap-override: 0%; }
+@font-face { font-family: "gf hold b"; src: local("Times New Roman"), local("Noto Serif"); size-adjust: 154%; ascent-override: 63.4%; descent-override: 24.2%; line-gap-override: 0%; }
+@font-face { font-family: "gf hold c"; src: local("Arial"), local("Roboto"); size-adjust: 144%; ascent-override: 67.8%; descent-override: 25.8%; line-gap-override: 0%; }
+
+.gf { --bar: 4rem; --ribbon: #e8b04a; --edge: 1.5px solid #24261d; padding-top: calc(var(--bar) + 1rem); padding-bottom: 10rem; }
+@media (min-width: 768px) { .gf { --bar: 5rem; padding-bottom: 12rem; } }
+/* (html already pads its scrolling by 5.5rem for the bar: the margins below only trim that) */
+/* a game gets the whole window: the footer waits below it, and the field can always come to the top */
+.gf:has(.gf-guild, .gf-bees, .gf-harvest) { min-height: calc(100svh + 17rem); }
+
+/* ---------- words ---------- */
+.gf-elven { margin: 0; font-family: "Cinzel Decorative", "gf hold a", "gf hold b", "gf hold c", Georgia, serif; font-weight: 700; letter-spacing: .005em; color: #24261d; text-wrap: balance; overflow-wrap: break-word; }
+.gf-accent { color: #44702f; }
+.gf-h1 { font-size: clamp(1.95rem, 8.2vw, 3.1rem); line-height: 1.08; }
+.gf-h1.is-long { font-size: clamp(1.6rem, 6.7vw, 2.6rem); }
+.gf-h2 { font-size: clamp(1.6rem, 6.4vw, 2.3rem); line-height: 1.12; }
+.gf-h3 { font-size: 1.3rem; line-height: 1.15; }
+.gf-eyebrow { margin-bottom: .6rem; }
+.gf-lede { margin-top: .8rem; font-size: clamp(1.2rem, 4.6vw, 1.5rem); line-height: 1.32; color: #24261d; }
+.gf-lede p { margin: 0; line-height: inherit; text-wrap: balance; }
+.gf-lede p + p { margin-top: .5em; }
+.gf-say { margin: .8rem auto 0; max-width: 38rem; line-height: 1.55; color: rgba(36, 38, 29, .8); text-wrap: balance; }
+.gf-say strong, .gf-rules strong { font-weight: 600; color: #24261d; }
+.gf-small { margin: 1rem auto 0; max-width: 38rem; font-size: .9rem; line-height: 1.5; color: rgba(36, 38, 29, .8); text-wrap: pretty; }
+.gf-link { min-height: 44px; margin-top: .4rem; font-size: .95rem; cursor: pointer; }
+.gf-link::after { bottom: 9px; }
+
+/* ---------- cards ---------- */
+.gf-card { max-width: 46rem; margin-inline: auto; padding: 1.75rem 1.15rem 1.35rem; text-align: center; }
+.gf-wait { display: grid; place-items: center; min-height: 70svh; }
+.gf-go { margin-top: 1.4rem; }
+@media (min-width: 640px) { .gf-card { padding: 2.2rem 2.25rem 1.9rem; } }
+@media (prefers-reduced-motion: no-preference) {
+  .gf-chooser, .gf-guild, .gf-bees, .gf-harvest { animation: gf-in .45s cubic-bezier(.2, .8, .3, 1) backwards; }
+}
+@keyframes gf-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* ---------- the present ---------- */
+/* (on a phone the way down is short, so the first game's button is on the first screen) */
+.gf-present { position: relative; padding-top: 5.4rem; }
+.gf-present-card { padding: 2.4rem 1rem 1.2rem; background: #f8f2e3; text-align: center; }
+/* the wheel behind it, rising like a sun: only its top shows, so its lower half costs no room */
+.gf-dawn { position: absolute; inset: 0 0 auto; height: 7rem; overflow: hidden; }
+.gf-dawn .gf-wheel { --d: min(76vw, 24rem); position: absolute; left: 50%; top: .4rem; margin-left: calc(var(--d) / -2); }
+@media (prefers-reduced-motion: no-preference) {
+  .gf-dawn .gf-wheel { animation: gf-rise 1.5s cubic-bezier(.16, .8, .3, 1) backwards; }
+  .gf-present .gf-bow { animation: gf-tie .7s .25s cubic-bezier(.2, 1.4, .4, 1) backwards; }
+}
+@keyframes gf-rise { from { transform: translateY(65%) rotate(-70deg); } }
+@keyframes gf-tie { from { transform: scale(.4); opacity: 0; } }
+/* the ribbon runs along the lid, and its bow sits on the edge */
+.gf-ribbon { position: absolute; inset: 0 0 auto; height: 13px; border-bottom: var(--edge); border-radius: 8px 8px 0 0; background: linear-gradient(#f3cd7a 0 28%, var(--ribbon) 28% 74%, #d1943a 74%); }
+.gf-bow { position: absolute; z-index: 1; left: 50%; top: -31px; width: 108px; margin-left: -54px; overflow: visible; }
+.gf-gate, .gf-lost { display: grid; gap: 1.4rem; }
+.gf-chooser { padding-top: 1.3rem; }
+.gf-chooser .gf-games { margin-top: 1rem; }
+.gf-pick { display: none; }
+@media (max-width: 639px) and (max-height: 700px) { .gf-pick { display: inline-flex; align-items: center; margin-bottom: -.5rem; } }
+.gf-lost { max-width: 40rem; min-height: 78svh; margin-inline: auto; align-content: start; }
+@media (min-width: 640px) {
+  .gf-present { padding-top: 6.4rem; }
+  .gf-dawn { height: 8rem; }
+  .gf-present-card { padding: 3.2rem 2.25rem 2.1rem; }
+  .gf-gate, .gf-lost { gap: 2.25rem; }
+  .gf-chooser { padding-top: 2.2rem; }
+  .gf-chooser .gf-games { margin-top: 1.3rem; }
+}
+@media (min-width: 1080px) {
+  /* side by side, so the present and both games share the first screen */
+  .gf-gate { grid-template-columns: minmax(0, .82fr) minmax(0, 1fr); gap: 3.5rem; align-items: center; max-width: 72rem; min-height: calc(100svh - var(--bar) - 4rem); margin-inline: auto; }
+  .gf-present { padding-top: 11rem; }
+  .gf-dawn { height: 13rem; }
+  .gf-present-card { padding: 3.6rem 2.25rem 2.6rem; }
+}
+
+/* ---------- the two games to choose from ---------- */
+.gf-games { display: grid; gap: .8rem; margin: 0; padding: 0; list-style: none; text-align: left; }
+.gf-game { position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr); column-gap: .9rem; padding: .8rem; border: var(--edge); border-radius: 8px; background: #fffdf6; transition: background-color .2s; }
+.gf-game-art { align-self: start; border: var(--edge); border-radius: 6px; overflow: hidden; background: #dcebb8 url(/images/space/meadow-summer-sm.webp) center / 240px; }
+.gf-game-art svg { display: block; width: 100%; transition: transform .35s cubic-bezier(.2, 1.3, .4, 1); }
+.gf-game-words p { margin: .3rem 0 0; font-size: .95rem; line-height: 1.42; color: rgba(36, 38, 29, .8); }
+.gf-game-words .gf-kind { margin: 0 0 .15rem; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: #4b6b3a; }
+.gf-play { grid-column: 1 / -1; margin-top: .75rem; }
+/* the whole card presses its button */
+.gf-play::before { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.gf-play:hover, .gf-play:active { transform: none; }
+.gf-played { grid-column: 1 / -1; margin: .6rem 0 0; text-align: center; font: 500 .8rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: #4b6b3a; }
+.gf-game.is-done { background: transparent; border-style: dashed; }
+.gf-game.is-done .gf-game-art { opacity: .55; }
+.gf-game:has(.gf-play:active) { background: #eef4dc; }
+@media (hover: hover) {
+  .gf-game:has(.gf-play:hover) { background: #f3f7e4; }
+  .gf-game:has(.gf-play:hover) .gf-game-art svg { transform: scale(1.06) rotate(-1.5deg); }
+}
+@media (min-width: 560px) {
+  .gf-game { grid-template-columns: 116px minmax(0, 1fr) auto; column-gap: 1.2rem; align-items: center; padding: 1rem; }
+  .gf-game-art { align-self: center; }
+  .gf-play, .gf-played { grid-column: auto; margin: 0; }
+}
+.gf-sure { margin-top: .9rem; padding: .9rem 1rem .5rem; border: 1.5px dashed rgba(36, 38, 29, .5); border-radius: 8px; }
+.gf-sure > p { margin: 0 0 .7rem; font-size: .95rem; }
+.gf-sure-ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3rem 1.2rem; }
+.gf-sure-ways .gf-link { margin: 0; }
+
+/* ---------- seeds ---------- */
+.gf-seeds { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: .35rem; }
+.gf-seed { width: 14px; height: 18px; border: 1.5px dashed rgba(36, 38, 29, .5); border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; }
+.gf-seed.is-won { border: 1.5px solid #24261d; background: radial-gradient(circle at 34% 30%, #fbe3a6 0 14%, #e8b04a 34%, #a8742e 100%); }
+.gf-seed.is-spent { border: 1.5px solid rgba(36, 38, 29, .4); background: rgba(168, 116, 46, .16); }
+.gf-seeds.is-big { gap: .8rem; margin: 1.3rem 0 .2rem; }
+.gf-seeds.is-big .gf-seed { width: 27px; height: 35px; }
+@media (prefers-reduced-motion: no-preference) { .gf-seed.is-new { animation: gf-drop .7s cubic-bezier(.2, 1.5, .4, 1) backwards; } }
+@keyframes gf-drop { from { opacity: 0; transform: translateY(-34px) rotate(-30deg) scale(.6); } }
+.gf-harvest-line { margin: .9rem auto 0; max-width: 32rem; font-size: 1.3rem; line-height: 1.35; color: #2c6464; text-wrap: balance; }
+
+/* ---------- the wheel ---------- */
+.gf-wheel { position: relative; width: var(--d); height: var(--d); }
+.gf-wheel-face { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
+.gf-dawn .gf-wheel-face { will-change: auto; }
+.gf-wheel-shadow { position: absolute; inset: 3.7%; border-radius: 50%; background: #c9b88f; transform: translate(2%, 2.6%); }
+/* paper under the glass, for the calm version, where the face fades away and back */
+.gf-wheel-shadow::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #f8f2e3; transform: translate(-2%, -2.6%); }
+.gf-slice-name { font-family: Cinzel, Newsreader, Georgia, serif; font-weight: 600; letter-spacing: .01em; fill: #1f2036; }
+.gf-slice { transition: opacity .45s ease; }
+.has-won .gf-slice:not(.is-won) { opacity: .4; }
+.gf-won { fill: rgba(255, 255, 255, .22); stroke: #e8b04a; stroke-width: 3.4; stroke-linejoin: round; paint-order: stroke; animation: gf-shine 1s ease-out backwards; }
+@keyframes gf-shine { 0% { opacity: 0; } 30% { opacity: 1; } 55% { opacity: .35; } 100% { opacity: 1; } }
+/* the crystal hangs from its own point, over the pegs */
+.gf-crystal { position: absolute; left: 50%; top: -5%; width: 9.2%; margin-left: -4.6%; transform-origin: 50% 8%; pointer-events: none; }
+.gf-crystal svg { display: block; width: 100%; }
+
+/* ---------- the wheel's own screen: tag, wheel and button in one view, whatever the window ---------- */
+.gf-stage {
+  /* what the tag, the gaps and the button need around the wheel */
+  --around: 12.75rem;
+  /* clear of the site bar's soft lower edge, and further where the window has the room */
+  --drop: clamp(.6rem, (100svh - 640px) * .12 + .6rem, 1.5rem);
+  --d: min(100vw - 28px, 35rem, 100svh - var(--bar) - var(--around) - var(--drop));
+  display: flex; flex-direction: column; align-items: center;
+  min-height: calc(100svh - var(--bar) - 1rem); margin-top: calc(var(--drop) - .35rem); scroll-margin-top: calc(var(--bar) + .65rem + var(--drop));
+}
+.gf-stage:has(.gf-seeds) { --around: 14rem; }
+/* (the tag, the prize and the list ride over the petals: they are what gets read, and photographed) */
+.gf-tag { position: relative; z-index: 45; max-width: 100%; padding: .55rem 1.3rem .6rem; border: var(--edge); border-radius: 8px; background: #f8f2e3; box-shadow: 4px 5px 0 #c9b88f; text-align: center; }
+.gf-tag-title { font-size: clamp(1.05rem, 4.7vw, 1.55rem); line-height: 1.15; }
+.gf-tag .gf-seeds { display: flex; margin: .4rem 0 .1rem; }
+.gf-wheel-place { margin-top: calc(var(--d) * .05 + .45rem); }
+.gf-press { display: grid; place-items: center; margin-top: 1.1rem; min-height: 3.75rem; }
+.gf-spin { min-width: 15rem; min-height: 56px; font-size: .95rem; }
+.gf-spin[aria-disabled] { background: #f8f2e3; color: #24261d; border-color: #24261d; cursor: default; transform: none; }
+
+/* the prize, over the lower half of the wheel: the crystal and the slice it chose stay in sight */
+.gf-prize { position: relative; z-index: 45; width: min(100%, 33rem); margin-top: calc(var(--d) * -.415); }
+/* never shorter than what is left of the wheel under it: a prize with few words would let the rim show below */
+.gf-prize-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-height: calc(var(--d) * .42); overflow: hidden; padding: 1.75rem 1.15rem 1.2rem; border: var(--edge); border-radius: 10px; background: #f8f2e3; text-align: center; }
+.gf-prize::before { content: ""; position: absolute; inset: 0; border-radius: 10px; background: #c9b88f; transform: translate(8px, 10px); }
+.gf-prize .gf-eyebrow { margin-bottom: .35rem; }
+.gf-prize-name { font-size: clamp(1.65rem, 7.4vw, 2.7rem); line-height: 1.08; color: #2f5236; }
+.gf-prize-name.is-long { font-size: clamp(1.3rem, 5.6vw, 2.05rem); }
+.gf-prize-note { margin: .55rem auto 0; max-width: 28rem; font-size: clamp(1.1rem, 4.4vw, 1.3rem); line-height: 1.32; color: #2c6464; text-wrap: balance; }
+.gf-closing { margin: .75rem auto .2rem; max-width: 24rem; font-size: 1.55rem; line-height: 1.12; text-wrap: balance; }
+.gf-choice { display: grid; justify-items: center; gap: .6rem; margin-top: 1rem; }
+.gf-choice .mpe-btn { width: min(100%, 21rem); }
+.gf-choice .gf-small { margin-top: .1rem; text-wrap: balance; }
+@media (min-width: 640px) { .gf-prize-card { padding: 2.1rem 2.25rem 1.5rem; } }
+/* keep it or spin again: both ways, and the word that the last spin is final, fit under the wheel in any window */
+@media (min-width: 640px) and (max-height: 980px) {
+  .gf-prize { width: min(100%, 36rem); }
+  .gf-prize-card { padding: 1.5rem 1.5rem 1rem; }
+  .gf-prize-name { font-size: clamp(1.9rem, (100svh - 640px) * .17, 2.7rem); }
+  .gf-prize-name.is-long { font-size: clamp(1.6rem, (100svh - 640px) * .13, 2.05rem); }
+  .gf-prize-note { max-width: 31rem; font-size: 1.1rem; }
+  .gf-choice { margin-top: .7rem; }
+  .gf-choice.is-pair { grid-template-columns: 1fr 1fr; }
+  .gf-choice.is-pair .mpe-btn { width: 100%; padding-inline: .6rem; }
+  .gf-choice.is-pair .gf-small { grid-column: 1 / -1; }
+}
+@media (max-width: 639px) and (max-height: 700px) {
+  /* up to the gem and no further: the whole winning slice stays above it */
+  .gf-prize { margin-top: calc(var(--d) * -.5); }
+  .gf-prize-card { padding: 1.3rem 1rem .75rem; }
+  .gf-prize .gf-eyebrow { margin-bottom: .2rem; }
+  .gf-prize-note { margin-top: .4rem; line-height: 1.26; }
+  .gf-choice { gap: .4rem; margin-top: .6rem; }
+  .gf-choice.is-pair { grid-template-columns: minmax(0, .72fr) minmax(0, 1fr); gap: .4rem .7rem; }
+  .gf-choice.is-pair .mpe-btn { width: 100%; padding: .3rem .4rem; line-height: 1.25; text-wrap: balance; }
+  .gf-choice.is-pair .gf-small { grid-column: 1 / -1; font-size: .85rem; line-height: 1.4; }
+}
+
+/* won just now: it arrives wrapped, the bow comes undone and the paper parts */
+.gf-prize.is-fresh { animation: gf-land .42s cubic-bezier(.2, 1.35, .4, 1) backwards; }
+@keyframes gf-land { from { opacity: 0; transform: translateY(26px) scale(.9); } }
+.gf-wrap { position: absolute; inset: 0; pointer-events: none; }
+.gf-wrap-half { position: absolute; top: 0; bottom: 0; width: 50.2%; background: #4f7f4a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23f8f2e3' stroke-opacity='.62' stroke-width='1.3'%3E%3Ccircle cx='14' cy='14' r='4.6'/%3E%3Ccircle cx='14' cy='9.4' r='4.6'/%3E%3Ccircle cx='14' cy='18.6' r='4.6'/%3E%3Ccircle cx='18' cy='11.7' r='4.6'/%3E%3Ccircle cx='10' cy='11.7' r='4.6'/%3E%3Ccircle cx='18' cy='16.3' r='4.6'/%3E%3Ccircle cx='10' cy='16.3' r='4.6'/%3E%3C/g%3E%3Cg fill='%23e8b04a'%3E%3Ccircle cx='42' cy='42' r='2.4'/%3E%3Ccircle cx='42' cy='14' r='1.3'/%3E%3Ccircle cx='14' cy='42' r='1.3'/%3E%3C/g%3E%3C/svg%3E"); animation: gf-part-l .75s .82s cubic-bezier(.6, 0, .3, 1) both; }
+.gf-wrap-half.is-l { left: 0; border-right: 11px solid var(--ribbon); box-shadow: inset -1.5px 0 0 #24261d; }
+.gf-wrap-half.is-r { right: 0; border-left: 11px solid var(--ribbon); box-shadow: inset 1.5px 0 0 #24261d; animation-name: gf-part-r; background-position-x: 28px; }
+@keyframes gf-part-l { to { transform: translateX(-103%); visibility: hidden; } }
+@keyframes gf-part-r { to { transform: translateX(103%); visibility: hidden; } }
+.gf-bow.is-untying { top: 50%; width: 132px; margin: -48px 0 0 -66px; pointer-events: none; animation: gf-bow-off .3s .78s ease-in both; }
+.gf-bow.is-untying .gf-bow-loop, .gf-bow.is-untying .gf-bow-tail { transform-box: view-box; transform-origin: 50% 46%; animation: gf-slip-l .5s .5s ease-in both; }
+.gf-bow.is-untying .is-r { animation-name: gf-slip-r; }
+@keyframes gf-slip-l { to { transform: rotate(-24deg) scale(.45); } }
+@keyframes gf-slip-r { to { transform: rotate(24deg) scale(.45); } }
+@keyframes gf-bow-off { to { opacity: 0; transform: translateY(26px); visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .gf-prize.is-fresh { animation: gf-fade .5s ease-out backwards; }
+  .gf-won { animation: none; }
+}
+@keyframes gf-fade { from { opacity: 0; } }
+
+/* the prizes in plain reading size, under the wheel */
+.gf-list { position: relative; z-index: 45; width: min(100%, 46rem); margin: 1.5rem auto 0; padding: 1.2rem 1.15rem 1.3rem; border: var(--edge); border-radius: 10px; background: rgba(248, 242, 227, .97); }
+.gf-list h2 { margin-bottom: .7rem; }
+.gf-list ul { display: grid; gap: .5rem 1.6rem; margin: 0; padding: 0; list-style: none; }
+.gf-list li { display: flex; align-items: baseline; gap: .65rem; line-height: 1.4; }
+.gf-list i { flex: none; width: 12px; height: 12px; border: 1.2px solid #24261d; border-radius: 50%; transform: translateY(1px); }
+.gf-list .is-won { font-weight: 600; }
+@media (min-width: 560px) { .gf-list ul { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- the celebration: behind the prize, over everything else ---------- */
+.gf-celebrate { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }
+.gf-petal-fall { position: absolute; top: -40px; opacity: 0; animation: gf-petal-fall linear forwards; }
+@keyframes gf-petal-fall { 0% { transform: translate(0, 0); opacity: 0; } 6%, 85% { opacity: 1; } 100% { transform: translate(var(--wind), 112vh); opacity: 0; } }
+.gf-petal-sway { display: block; animation: gf-petal-sway ease-in-out infinite alternate; }
+@keyframes gf-petal-sway { from { transform: translateX(calc(var(--sway) * -1)) rotate(-18deg); } to { transform: translateX(var(--sway)) rotate(18deg); } }
+.gf-petal-tumble { display: block; animation: gf-petal-tumble linear infinite; }
+@keyframes gf-petal-tumble { from { transform: rotate3d(1, .6, .2, 0deg); } to { transform: rotate3d(1, .6, .2, 360deg); } }
+.gf-firefly { position: absolute; opacity: 0; animation: gf-firefly-rise ease-out forwards; }
+.gf-firefly::after { content: ""; position: absolute; inset: -160%; border-radius: 50%; background: radial-gradient(circle, #fff 0 9%, #fffbd0 14%, rgba(255, 228, 92, .85) 24%, rgba(255, 210, 60, .3) 46%, rgba(255, 200, 60, 0) 70%); animation: gf-blink var(--blink) ease-in-out infinite; }
+@keyframes gf-firefly-rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 1; } 50% { transform: translate(calc(var(--drift) * .6), calc(var(--rise) * .5)); } 80% { opacity: .9; } 100% { transform: translate(var(--drift), var(--rise)); opacity: 0; } }
+@keyframes gf-blink { 50% { opacity: .5; transform: scale(.8); } }
+
+/* ---------- Guild Builder ---------- */
+.gf-guild { max-width: 58rem; }
+/* the verdicts arrive one at a time: hold their room, so the footer never slides in under them */
+.gf-guild.is-planted { min-height: calc(100svh + 6rem); }
+.gf-rules { display: grid; gap: .3rem; max-width: 36rem; margin: .9rem auto 0; padding-left: 1.3rem; list-style: decimal; text-align: left; font-size: .95rem; line-height: 1.45; color: rgba(36, 38, 29, .8); }
+.gf-rules li::marker { color: #7a5230; font-weight: 600; }
+/* the land from above: grass, the crown, four spots around it */
+.gf-board { position: relative; width: min(100%, 21rem); aspect-ratio: 1; margin: 1.4rem auto 0; scroll-margin-top: calc(var(--bar) + .75rem - 5.5rem); border: var(--edge); border-radius: 50%; background: #dcebb8 url(/images/space/meadow-summer-sm.webp) center / cover; }
+.gf-crown { position: absolute; left: 50%; top: 50%; width: 128px; height: 128px; margin: -64px 0 0 -64px; display: grid; place-items: center; transition: transform .8s cubic-bezier(.2, 1.4, .4, 1); }
+.gf-crown > * { grid-area: 1 / 1; }
+.gf-crown svg { width: 116px; height: 116px; opacity: 0; transition: opacity .6s .3s; }
+.gf-crown.is-thriving { transform: scale(1.2); }
+.gf-crown.is-thriving svg { opacity: 1; }
+.gf-sprite { display: grid; place-items: center; flex: none; }
+.gf-sprite > span, .gf-crown > span { display: block; }
+.gf-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #24261d; }
+.gf-spot { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 29%; aspect-ratio: 1; padding: 0 2px; transform: translate(-50%, -50%); border: 1.5px dashed rgba(36, 38, 29, .6); border-radius: 50%; background: rgba(255, 253, 246, .72); color: #24261d; transition: background-color .3s, border-color .3s; }
+.gf-spot.is-0 { left: 50%; top: 16.5%; } .gf-spot.is-1 { left: 83.5%; top: 50%; } .gf-spot.is-2 { left: 50%; top: 83.5%; } .gf-spot.is-3 { left: 16.5%; top: 50%; }
+.gf-spot.is-full { border: var(--edge); background: #fffdf6; cursor: pointer; }
+.gf-spot.is-full:disabled { cursor: default; }
+.gf-spot-name { max-width: 100%; font-size: .75rem; font-weight: 600; line-height: 1.08; overflow-wrap: anywhere; }
+.gf-spot-n { font: 600 1.3rem/1 'Caveat', cursive; color: #5a4426; }
+.gf-spot-mark { position: absolute; right: 2%; top: 2%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: var(--edge); background: #2f5236; color: #f8f2e3; font-size: .8rem; line-height: 1; }
+.gf-spot.is-lives { background: #e1efcb; }
+.gf-spot.is-dies { background: #ecdcc0; }
+.gf-spot.is-dies .gf-spot-mark { background: #7a5230; }
+.gf-spot.is-dies .gf-sprite { filter: sepia(.85) saturate(.6); }
+@media (hover: hover) { .gf-spot.is-full:not(:disabled):hover { background: #f1e6cd; } }
+
+/* the bar that stays while the hand scrolls: the land, the six jobs, the layers, and the button once four are chosen */
+.gf-bar { position: sticky; z-index: 5; top: calc(var(--bar) + 1.5px); display: grid; gap: .4rem; margin: 1.4rem -1.15rem .9rem; padding: .6rem 1.15rem .7rem; border-block: var(--edge); background: #efe4cc; }
+.gf-bar-land { display: flex; flex-wrap: wrap; gap: 0 .7rem; margin: 0; font-size: .92rem; line-height: 1.3; text-align: left; }
+.gf-bar-land strong { font-weight: 600; }
+.gf-bar-count { margin-left: auto; font-weight: 600; color: #44702f; }
+.gf-bar-say { margin: 0; font: 500 .75rem/1.2 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .02em; text-align: left; color: #6b4526; }
+.gf-pips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.gf-pips.is-layers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.gf-pips li { padding: .24rem 0; border: 1.5px solid rgba(36, 38, 29, .3); border-radius: 5px; background: rgba(255, 253, 246, .75); font-size: .75rem; font-weight: 500; line-height: 1.2; color: rgba(36, 38, 29, .8); text-align: center; transition: background-color .25s, color .25s; }
+.gf-pips.is-layers li { border-radius: 999px; }
+.gf-pips .is-on { border-color: #2f5236; background: #2f5236; color: #f8f2e3; }
+.gf-plant-it { width: 100%; margin-top: .2rem; }
+@media (min-width: 640px) {
+  .gf-bar { grid-template-columns: 3fr 2fr; margin-inline: -2.25rem; padding-inline: 2.25rem; }
+  .gf-bar-land, .gf-bar-say, .gf-plant-it { grid-column: 1 / -1; }
+  .gf-plant-it { justify-self: center; width: min(100%, 22rem); }
+}
+.gf-hand { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 560px) { .gf-hand { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .gf-hand { grid-template-columns: repeat(3, 1fr); } }
+.gf-plant { display: flex; gap: .7rem; width: 100%; height: 100%; padding: .6rem .7rem; border: 1.5px solid rgba(36, 38, 29, .4); border-radius: 8px; background: #fffdf6; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.gf-plant-words { display: grid; align-content: start; min-width: 0; }
+.gf-plant-name { font-weight: 600; line-height: 1.25; }
+.gf-plant-facts { display: block; font-size: .8rem; line-height: 1.4; color: #245353; }
+.gf-plant-jobs { margin-top: .15rem; font-size: .85rem; line-height: 1.35; color: #24261d; }
+.gf-fav { color: #8a5a12; }
+.gf-plant.is-on { border-color: #24261d; background: #e1efcb; box-shadow: 3px 4px 0 #c9b88f; }
+.gf-plant:active:not(:disabled) { background: #eef4dc; }
+.gf-plant:disabled { cursor: default; border-style: dashed; background: transparent; }
+@media (hover: hover) { .gf-plant:not(:disabled):hover { border-color: #24261d; } }
+.gf-more { max-width: 40rem; margin: 1rem auto 0; text-align: left; font-size: .95rem; line-height: 1.5; }
+.gf-more summary { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; cursor: pointer; font-weight: 500; color: #245353; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(44, 100, 100, .45); }
+.gf-more summary::-webkit-details-marker { display: none; }
+.gf-more p { margin: .4rem 0 .8rem; }
+.gf-more dt { margin-top: .7rem; font-weight: 600; }
+.gf-more dd { margin: 0; color: rgba(36, 38, 29, .8); }
+.gf-strength { margin-left: .3rem; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .04em; color: #4b6b3a; }
+.gf-answer { display: grid; gap: .7rem; margin: .4rem 0 0; padding: 0; list-style: none; }
+.gf-answer li { display: flex; align-items: center; gap: .8rem; }
+.gf-answer strong { font-weight: 600; }
+.gf-latin { display: block; font-size: .9rem; line-height: 1.3; color: rgba(36, 38, 29, .8); }
+.gf-verdict { margin-top: 1.2rem; }
+.gf-verdicts { display: grid; gap: .5rem; max-width: 40rem; margin: .8rem auto 0; padding: 0; list-style: none; text-align: left; }
+.gf-verdicts li { display: grid; grid-template-columns: 1.1rem 1fr; gap: .5rem; padding: .55rem .8rem; border: var(--edge); border-radius: 8px; font-size: .95rem; line-height: 1.42; }
+.gf-verdicts .is-lives { background: #e1efcb; }
+.gf-verdicts .is-dies { background: #ecdcc0; }
+@media (prefers-reduced-motion: no-preference) { .gf-verdicts li { animation: gf-in .4s cubic-bezier(.2, .8, .3, 1) backwards; } }
+@media (prefers-reduced-motion: reduce) { .gf-crown, .gf-crown svg, .gf-slice { transition: none; } }
+
+/* ---------- Pollinator Flight ---------- */
+.gf-bees { max-width: 48rem; }
+.gf-field { margin-top: 1rem; scroll-margin-top: calc(var(--bar) + .4rem - 5.5rem); }
+.gf-score { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 44px; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.gf-score strong { font-weight: 600; font-size: 1.2rem; }
+.gf-score-n { min-width: 6.2rem; text-align: left; }
+.gf-score-t { min-width: 2.6rem; font-weight: 600; font-size: 1.2rem; text-align: right; }
+.gf-rest { min-width: 60px; min-height: 44px; margin: 0 -.4rem 0 -.3rem; font: 500 .8rem/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.gf-meadow { position: relative; overflow: hidden; border: var(--edge); border-radius: 10px; background: #dcebb8 url(/images/space/meadow-summer-sm.webp) center / cover; }
+.gf-canvas { display: block; width: 100%; height: min(calc((100vw - 58px) * 1.2), 100svh - var(--bar) - 5rem); }
+.gf-canvas.is-flying { touch-action: none; cursor: none; }
+.gf-canvas:focus-visible { outline: 3px solid #1f5f5c; outline-offset: -3px; }
+@media (min-width: 640px) { .gf-canvas { height: min(28rem, 100svh - var(--bar) - 5rem); } }
+.gf-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .9rem; padding: 1rem; background: rgba(248, 242, 227, .62); }
+.gf-cover p { margin: 0; text-wrap: balance; padding: .4rem .8rem; border-radius: 6px; background: #f8f2e3; }
+.gf-note { position: absolute; left: 50%; margin: 0; padding: .45rem .9rem; transform: translateX(-50%); border: var(--edge); border-radius: 6px; background: #f8f2e3; font-weight: 500; line-height: 1.25; white-space: nowrap; pointer-events: none; }
+.gf-note.is-hint { bottom: 1rem; }
+.gf-note.is-gone { top: 50%; padding: .7rem 1.2rem .8rem; transform: translate(-50%, -50%); text-align: center; }
+.gf-note.is-gone strong { display: block; margin-bottom: .15rem; font-size: 3rem; line-height: 1; }
+.gf-note.is-cheer { top: 1rem; background: #e8b04a; font-weight: 600; }
+.gf-final { position: absolute; left: 50%; top: 50%; display: grid; gap: .2rem; min-width: 13rem; margin: 0; padding: 1rem 1.4rem 1.1rem; transform: translate(-50%, -50%); border: var(--edge); border-radius: 10px; background: #f8f2e3; box-shadow: 5px 7px 0 #c9b88f; pointer-events: none; }
+.gf-final strong { font-size: 3.4rem; line-height: 1; color: #2f5236; }
+@media (prefers-reduced-motion: no-preference) {
+  .gf-note.is-cheer { animation: gf-cheer 1.3s ease-out both; }
+  .gf-final { animation: gf-final .5s cubic-bezier(.2, 1.3, .4, 1) backwards; }
+}
+@keyframes gf-cheer { 0% { opacity: 0; transform: translate(-50%, 14px) scale(.8); } 16%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -14px); } }
+@keyframes gf-final { from { opacity: 0; transform: translate(-50%, -40%) scale(.8); } }
+
+/* a phone on its side: the wheel on the left, everything else beside it */
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 600px) {
+  .gf-board, .gf-field { scroll-margin-top: -.25rem; }
+  .gf { --bar: 3.25rem; padding-top: calc(var(--bar) + .8rem); }
+  .gf-stage:not(.is-test) { --d: min(100svh - var(--bar) - 3.4rem, 36vw); display: grid; grid-template-columns: auto minmax(0, 27rem); grid-template-rows: auto 1fr; gap: .55rem 1.6rem; justify-content: center; justify-items: center; }
+  .gf-stage:not(.is-test) .gf-wheel-place { grid-area: 1 / 1 / 3 / 2; align-self: start; margin-top: 1.4rem; }
+  .gf-stage:not(.is-test) .gf-tag { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .1rem .9rem; padding-block: .4rem; }
+  .gf-stage:not(.is-test) .gf-tag .gf-seeds { margin: 0; }
+  .gf-stage:not(.is-test) .gf-tag-title { font-size: clamp(.9rem, 2.1vw, 1.05rem); }
+  .gf-stage:not(.is-test) :is(.gf-press, .gf-prize) { grid-area: 2 / 2; align-self: start; margin-top: .2rem; }
+  .gf-stage:not(.is-test) .gf-prize-card { min-height: 0; padding: 1.35rem 1rem .6rem; }
+  .gf-stage:not(.is-test) .gf-choice { gap: .4rem .7rem; margin-top: .6rem; }
+  .gf-stage:not(.is-test) .gf-choice.is-pair { grid-template-columns: minmax(0, .72fr) minmax(0, 1fr); }
+  .gf-stage:not(.is-test) .gf-choice .mpe-btn { padding: .3rem .4rem; line-height: 1.25; text-wrap: balance; }
+  .gf-stage:not(.is-test) .gf-choice .gf-small { font-size: .85rem; line-height: 1.35; }
+  .gf-stage:not(.is-test) .gf-prize-name { font-size: 1.35rem; }
+  .gf-stage:not(.is-test) .gf-prize-note { margin-top: .3rem; font-size: 1.02rem; line-height: 1.24; }
+  .gf-stage:not(.is-test) .gf-prize .gf-eyebrow { margin-bottom: .2rem; }
+}
+
+/* ---------- the admin's panel ---------- */
+.gf-admin { display: grid; gap: 2.5rem; align-items: start; }
+@media (min-width: 1080px) {
+  .gf-admin { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  /* the wheel stays beside the form, so an update is seen */
+  .gf-preview { position: sticky; top: calc(var(--bar) + 1rem); }
+}
+.gf-stage.is-test { --d: min(100vw - 28px, 28rem, 100svh - var(--bar) - var(--around)); min-height: 0; margin-top: 1rem; }
+.gf-preview-note { width: fit-content; margin: 0 auto; padding: .3rem .8rem; border-radius: 5px; background: #f8f2e3; font-size: .9rem; }
+.gf-form { max-width: none; text-align: left; }
+.gf-form > p:not(.jr-eyebrow) { margin: .8rem 0 0; }
+.gf-form label { display: block; margin-top: 1rem; }
+.gf-form label > span, .gf-form legend { font-size: .9rem; font-weight: 500; }
+.gf-form :is(input:not([type="radio"], [type="checkbox"]), textarea) { display: block; width: 100%; min-height: 44px; margin-top: .25rem; padding: .5rem .75rem; border: 1.5px solid rgba(36, 38, 29, .55); border-radius: 6px; background: #fffdf6; font-size: 1rem; }
+.gf-form :is([type="radio"], [type="checkbox"]) { flex: none; width: 1.25rem; height: 1.25rem; margin: .1rem 0 0; accent-color: #2f5236; }
+.gf-form .gf-tick { display: flex; gap: .6rem; }
+.gf-form .gf-tick > span { font-weight: 400; }
+.gf-row { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: 1rem; }
+.gf-row > label { flex: 1 1 14rem; margin: 0; }
+.gf-row.is-center { align-items: center; }
+.gf-form fieldset { margin: 1.5rem 0 0; padding: 0; border: 0; }
+.gf-form ol { display: grid; gap: .9rem; margin: .7rem 0 0; padding: 0; list-style: none; }
+.gf-form ol li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: .4rem .6rem; align-items: center; }
+.gf-form ol i { width: 1rem; height: 1rem; border: 1.2px solid #24261d; border-radius: 50%; }
+.gf-form ol .mpe-btn { min-height: 44px; padding: 0 .9rem; }
+.gf-form ol :is(input, textarea) { margin: 0; }
+.gf-form ol textarea { grid-column: 3 / -1; resize: vertical; }
+.gf-odds { padding: .75rem .9rem; border: 1.5px dashed rgba(36, 38, 29, .5); border-radius: 8px; font-size: .92rem; overflow-wrap: anywhere; }
+
+@media (forced-colors: active) {
+  .gf-accent, .gf-prize-name { color: CanvasText; }
+  .gf-pips .is-on, .gf-plant.is-on, .gf-seed.is-won { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .gf-wrap { display: none; }
+}
