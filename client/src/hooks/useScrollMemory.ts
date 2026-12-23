@@ -11,6 +11,13 @@ const KEY = "mpe-scroll";
 const HANDS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 const jump = (top: number) => window.scrollTo({ top, left: 0, behavior: "instant" as ScrollBehavior });
 
+/**
+ * When Back or Forward was last pressed. Listened for as soon as this file loads, ahead of the router: listeners on the
+ * window run in the order they were added, and React has already drawn the next page before a later one hears of it.
+ */
+let traversedAt = -Infinity;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (traversedAt = performance.now()), true);
+
 function readSpots(): Record<string, number> {
   try {
     const raw = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
@@ -56,11 +63,9 @@ function whenReady(ready: () => boolean, go: () => void) {
 export function useScrollMemory(location: string) {
   const at = useRef(location);
   const spots = useRef<Record<string, number>>({});
-  // when the last Back or Forward was pressed: one that stayed on this page (it closed a film, or went back a step) says nothing about the next page
-  const byHistory = useRef(-Infinity);
   const first = useRef(true);
 
-  // note where the reader is, and whether the next page comes from the Back button
+  // note where the reader is
   useEffect(() => {
     history.scrollRestoration = "manual";
     let save = 0;
@@ -85,7 +90,6 @@ export function useScrollMemory(location: string) {
       lastHash = a.hash;
     };
     const onPop = (e: PopStateEvent) => {
-      byHistory.current = performance.now();
       const hash = window.location.hash;
       // another page, or a film or a step that closed: only a step between two places on this page moves it here
       const jumped = window.location.pathname === at.current && hash !== lastHash;
@@ -96,20 +100,20 @@ export function useScrollMemory(location: string) {
       else if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    // capture, so it is known before the router re-renders for the same event
-    window.addEventListener("popstate", onPop, true);
+    window.addEventListener("popstate", onPop);
     document.addEventListener("click", onAnchor);
     return () => {
       window.clearTimeout(save);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("popstate", onPop, true);
+      window.removeEventListener("popstate", onPop);
       document.removeEventListener("click", onAnchor);
     };
   }, []);
 
   useEffect(() => {
-    let back = performance.now() - byHistory.current < 700;
-    byHistory.current = -Infinity;
+    // a Back that stayed on its page (it closed a film, or went back a step) is over in a moment and says nothing about the next page
+    let back = performance.now() - traversedAt < 900;
+    traversedAt = -Infinity;
     if (first.current) {
       first.current = false;
       spots.current = readSpots();
