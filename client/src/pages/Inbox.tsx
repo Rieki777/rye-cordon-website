@@ -1,6 +1,6 @@
 /*
- * Rye's private voice inbox. Unlocked by the signed "Listen in your inbox"
- * link in each message email (sets an httpOnly cookie for 60 days). Lists
+ * Rye's private voice inbox. Unlocked by a sign-in link the locked page sends
+ * to his own address (it sets an httpOnly cookie for 60 days). Lists
  * every voice quest, newest first, with each recording playable in place.
  * Not linked anywhere public; robots.txt keeps it out of search.
  */
@@ -24,6 +24,8 @@ interface Msg {
   answers: Array<{ prompt: string; text?: string; transcript?: string; clip?: number }>;
   clips: Array<{ n: number; seconds: number }>;
   heard?: boolean;
+  /** kept apart for thirty days because it looks like a robot's */
+  held?: boolean;
 }
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -31,25 +33,57 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 export default function Inbox() {
   const [msgs, setMsgs] = useState<Msg[] | null>(null);
   const [locked, setLocked] = useState(false);
-  const [filter, setFilter] = useState<"all" | "new">("all");
+  const [failed, setFailed] = useState(false);
+  /** the sign-in link: not asked for yet, on its way, opened too late, or the request never left */
+  const [link, setLink] = useState<"none" | "sent" | "old" | "failed">("none");
+  const [held, setHeld] = useState<Msg[]>([]);
+  const [filter, setFilter] = useState<"all" | "new" | "held">("all");
 
   useEffect(() => {
     const meta = document.createElement("meta");
     meta.name = "robots";
     meta.content = "noindex, nofollow";
     document.head.appendChild(meta);
-    fetch("/api/inbox", { credentials: "same-origin" })
-      .then(async (r) => {
-        if (r.status === 401) {
-          setLocked(true);
-          return;
-        }
-        const body = await r.json();
-        setMsgs(body.messages ?? []);
-      })
-      .catch(() => setMsgs([]));
+    void open();
     return () => meta.remove();
   }, []);
+
+  /** Hand in the key a sign-in link carries after its "#", if there is one, then read the messages. */
+  async function open() {
+    setFailed(false);
+    try {
+      const key = window.location.hash.match(/^#key=(.+)$/)?.[1];
+      if (key) {
+        // out of the address at once, so it never stays in the history
+        window.history.replaceState(null, "", "/inbox");
+        const r = await fetch("/api/inbox/enter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ key: decodeURIComponent(key) }),
+        });
+        if (r.status === 401) setLink("old");
+        else if (!r.ok) throw new Error(String(r.status));
+      }
+      const r = await fetch("/api/inbox", { credentials: "same-origin" });
+      setLocked(r.status === 401);
+      if (r.status === 401) return;
+      if (!r.ok) throw new Error(String(r.status));
+      const body = (await r.json()) as { messages?: Msg[]; held?: Msg[] };
+      setMsgs(body.messages ?? []);
+      setHeld(body.held ?? []);
+    } catch {
+      setFailed(true); // an inbox that can't be read must never look like an empty one
+    }
+  }
+
+  // it goes to Rye's own address, whoever presses this, and the page says the same thing to everyone
+  const askForLink = () => {
+    setLink("sent");
+    fetch("/api/inbox/link", { method: "POST", credentials: "same-origin" })
+      .then((r) => r.ok || setLink("failed"))
+      .catch(() => setLink("failed"));
+  };
 
   useEffect(() => {
     if (!msgs) return;
@@ -57,7 +91,7 @@ export default function Inbox() {
     if (id) window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }, [msgs]);
 
-  const shown = useMemo(() => (msgs ?? []).filter((m) => filter === "all" || !m.heard), [msgs, filter]);
+  const shown = useMemo(() => (filter === "held" ? held : (msgs ?? []).filter((m) => filter === "all" || !m.heard)), [msgs, held, filter]);
 
   const markHeard = async (id: string, heard: boolean) => {
     setMsgs((list) => list?.map((m) => (m.id === id ? { ...m, heard } : m)) ?? null);
@@ -85,10 +119,21 @@ export default function Inbox() {
               <Lock className="w-6 h-6 mpe-gold shrink-0 mt-1" />
               <div>
                 <p className="text-lg">This inbox is locked.</p>
-                <p className="mpe-soft mt-1 leading-relaxed">
-                  Open the "Listen in your inbox" link from any voice message email. It unlocks this page on that device
-                  for 60 days.
+                <p className="mpe-soft mt-1 leading-relaxed" role="status">
+                  {link === "sent"
+                    ? "If this is your inbox, a sign-in link is on its way to your email. It works once, for fifteen minutes."
+                    : link === "old"
+                      ? "That link has run out, or it was used before. Send yourself a new one."
+                      : link === "failed"
+                        ? "That didn't go through. Check your connection and try again."
+                        : "Send yourself a sign-in link. It unlocks this page on this device for 60 days."}
                 </p>
+                {link !== "sent" && (
+                  <button type="button" onClick={askForLink} className="mpe-btn mpe-btn-gold mt-4">
+                    <Mail className="w-4 h-4" aria-hidden="true" /> Email me a sign-in link
+                  </button>
+                )}
+                <br />
                 <Link href="/" className="mpe-link mt-4">
                   Back to the village
                 </Link>
@@ -96,7 +141,16 @@ export default function Inbox() {
             </div>
           )}
 
-          {!locked && msgs === null && <p className="mpe-soft mt-8">Opening the inbox...</p>}
+          {failed && (
+            <div className="mt-8" role="alert">
+              <p className="text-lg">I couldn't open the inbox just now. Your messages are safe.</p>
+              <button type="button" onClick={() => void open()} className="mpe-btn mpe-btn-ghost mt-4">
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!locked && !failed && msgs === null && <p className="mpe-soft mt-8">Opening the inbox...</p>}
 
           {!locked && msgs && (
             <>
@@ -107,7 +161,7 @@ export default function Inbox() {
                 <p className="mpe-soft mr-2">
                   {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
                 </p>
-                {(["all", "new"] as const).map((f) => (
+                {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
@@ -116,7 +170,7 @@ export default function Inbox() {
                     className={`mpe-chip mpe-mono ${filter === f ? "" : "opacity-60"}`}
                     style={{ color: "var(--gold)" }}
                   >
-                    {f === "all" ? "All" : "New only"}
+                    {f === "all" ? "All" : f === "new" ? "New only" : `Held, maybe robots (${held.length})`}
                   </button>
                 ))}
               </div>
@@ -155,9 +209,11 @@ export default function Inbox() {
                           <a href={`mailto:${m.email}?subject=${encodeURIComponent("Re: your message on multiplayer.earth")}`} className="mpe-btn mpe-btn-gold min-h-[42px] text-sm">
                             <Mail className="w-4 h-4" /> Reply
                           </a>
-                          <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost min-h-[42px] text-sm">
-                            <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
-                          </button>
+                          {!m.held && (
+                            <button type="button" onClick={() => markHeard(m.id, !m.heard)} className="mpe-btn mpe-btn-ghost min-h-[42px] text-sm">
+                              <Check className="w-4 h-4" /> {m.heard ? "Mark new" : "Mark heard"}
+                            </button>
+                          )}
                         </div>
                       </header>
                       <div className="p-6 space-y-6">
@@ -170,7 +226,7 @@ export default function Inbox() {
                                 preload="none"
                                 src={`/api/inbox/clip/${m.id}/${a.clip}`}
                                 className="w-full my-2"
-                                onPlay={() => !m.heard && markHeard(m.id, true)}
+                                onPlay={() => !m.heard && !m.held && markHeard(m.id, true)}
                               />
                             )}
                             {a.transcript && <p className="mpe-soft leading-relaxed whitespace-pre-wrap">{a.transcript}</p>}
