@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // We test the blog posts data module directly since it's shared client data
 // Import from the source to validate structure and content
 const blogPostsModule = await import("../client/src/data/blogPosts");
-const { blogPosts, getReadingTime, getBlogPostBySlug, getBlogPostsByCategory, categories } = blogPostsModule;
+const { blogPosts, getReadingTime, getBlogPostBySlug, categories } = blogPostsModule;
 
 describe("blogPosts data integrity", () => {
   it("has the governance-without-hierarchy post as the first entry", () => {
@@ -88,17 +88,37 @@ describe("getBlogPostBySlug", () => {
   });
 });
 
-describe("getBlogPostsByCategory", () => {
-  it("returns posts filtered by category", () => {
-    const econPosts = getBlogPostsByCategory("regenerative-economics");
-    expect(econPosts.length).toBeGreaterThan(0);
-    for (const post of econPosts) {
-      expect(post.category).toBe("regenerative-economics");
+describe("the archive is his words, without the leftovers of the import", () => {
+  it("no piece opens with a scraped header, and none holds one", () => {
+    for (const post of blogPosts) {
+      expect(post.content, post.slug).not.toMatch(/^\s*(?:\*\*)?(?:Author|Title|Date|Engagement|Category):/);
+      expect(post.content, post.slug).not.toMatch(/\*\*Engagement:|\d+ Reactions, \d+ Comments|\d+ min read[A-Z]/);
+      expect(post.content, post.slug).toBe(post.content.trim());
     }
   });
 
-  it("returns empty array for nonexistent category", () => {
-    const posts = getBlogPostsByCategory("nonexistent");
-    expect(posts).toEqual([]);
+  it("a LinkedIn post carries the day in its own id", () => {
+    const linkedin = blogPosts.filter((p) => p.source === "linkedin");
+    expect(linkedin).toHaveLength(9);
+    for (const post of linkedin) {
+      const id = post.sourceUrl.match(/activity-(\d+)-/)?.[1];
+      expect(id, post.slug).toBeDefined();
+      // the first 41 bits of a LinkedIn id are the milliseconds it was posted at
+      expect(post.date, post.slug).toBe(new Date(Number(BigInt(id!) >> 22n)).toISOString().slice(0, 10));
+    }
+  });
+
+  it("a cover says what it shows, and never only the title again", () => {
+    for (const post of blogPosts) {
+      expect(post.imageAlt, post.slug).toBeTruthy();
+      expect(post.imageAlt).not.toBe(post.title);
+    }
+  });
+
+  it("only a piece with an original elsewhere is cut short here", () => {
+    for (const post of blogPosts) {
+      if (post.cut) expect(post.sourceUrl, post.slug).toMatch(/^https:/);
+      expect(post.source === "here", post.slug).toBe(!post.sourceUrl);
+    }
   });
 });

@@ -1,450 +1,417 @@
 /*
- * Blog post detail page: Parallax bg. Glassmorphic editorial layout.
- * Markdown rendering. Related posts. Rye's voice. No em-dashes.
+ * One writing, on one sheet of paper: title, cover, words. Then where to go
+ * with it: the original, a friend, another piece, a letter. The text is read
+ * by lib/blogHeadings.ts into plain pieces and drawn here as React nodes,
+ * never as raw HTML. Rye's voice. No em-dashes.
  */
 
-import { useState, useEffect } from "react";
-import { useParams, Link, useLocation } from "wouter";
-import { motion } from "framer-motion";
-import { ArrowLeft, ExternalLink, Calendar, Tag, Clock } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { getBlogPostBySlug, blogPosts, getReadingTime } from "@/data/blogPosts";
-import { metaFor } from "@shared/pageMeta";
-import { coverSrcSet } from "@/data/covers";
-import { blockHeading, headingLevels, postBlocks, type HeadingLook } from "@/lib/blogHeadings";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
-import ReadingProgressBar from "@/components/ReadingProgressBar";
-import { trpc } from "@/lib/trpc";
-import { Mail, CheckCircle } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useParams } from "wouter";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Link2, Send } from "lucide-react";
+import { SITE, metaFor } from "@shared/pageMeta";
+import { Clearing, Film, JournalCard, JournalPage, Plate } from "@/components/journal/Journal";
+import ReadingTrail from "@/components/journal/ReadingTrail";
+import LetterForm from "@/components/LetterForm";
+import { getBlogPostBySlug, getReadingTime, type BlogPost as Post } from "@/data/blogPosts";
+import { readNext, sourceName, topics, type BlogIndexEntry } from "@/data/blogIndex";
+import { cover, hasTornEdge, thumbClass } from "@/data/covers";
+import { inline, opensAlike, readPiece, saysMore, type Inline, type Piece } from "@/lib/blogHeadings";
+import NotFound from "@/pages/NotFound";
+import "@/styles/writings.css";
 
-function BlogSubscribeForm() {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
-  const subscribe = trpc.newsletter.subscribe.useMutation({
-    onSuccess: () => setSubscribed(true),
-  });
+// the short month keeps topic, date and minutes on one line of a phone
+const dayOf = (d: string) => new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+const shortDate = (d: string) => new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short" });
 
-  if (subscribed) {
+/* ---------- the words ---------- */
+
+/** Bold, slanted and linked words as React nodes: the one place a piece's inline marks are drawn. */
+function draw(parts: Inline[]): ReactNode {
+  return parts.map((p, i) => {
+    if (p.kind === "text") return <Fragment key={i}>{p.text}</Fragment>;
+    if (p.kind === "br") return <br key={i} />;
+    if (p.kind === "strong") return <strong key={i}>{draw(p.children)}</strong>;
+    if (p.kind === "em") return <em key={i}>{draw(p.children)}</em>;
     return (
-      <div className="flex items-center justify-center gap-2 text-emerald-deep">
-        <CheckCircle className="w-5 h-5" />
-        <span style={{ fontFamily: "'DM Sans', sans-serif" }}>You are on the list. A letter comes now and then.</span>
-      </div>
+      <a key={i} href={p.href} target="_blank" rel="noopener noreferrer">
+        {draw(p.children)}
+      </a>
     );
-  }
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (email.trim()) subscribe.mutate({ email: email.trim() });
-      }}
-      className="flex flex-wrap gap-2 max-w-sm mx-auto"
-    >
-      <div className="relative flex-1">
-        <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Your email"
-          className="w-full min-h-11 md:min-h-0 pl-10 pr-4 py-2.5 rounded-lg bg-white/80 border border-gold-warm/20 text-base md:text-sm text-foreground placeholder:text-foreground/40 focus:outline-none focus:ring-2 focus:ring-gold-warm/30 text-sm"
-          required
-        />
-      </div>
-      <button
-        type="submit"
-        disabled={subscribe.isPending}
-        className="min-h-11 md:min-h-0 px-5 py-2.5 rounded-lg bg-emerald-deep text-cream text-sm font-medium hover:bg-emerald-deep/90 transition-colors disabled:opacity-50"
-      >
-        {subscribe.isPending ? "..." : "Subscribe"}
-      </button>
-      {subscribe.isError && (
-        <p role="alert" className="w-full text-sm text-foreground/80 text-center">
-          That did not go through. Try again later, or{" "}
-          <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">write to me</Link>.
-        </p>
-      )}
-    </form>
-  );
+  });
 }
+const words = (text: string) => draw(inline(text));
 
-const BG = "/images/bg/paper-sky.webp";
-
-
-const HEADING_LOOK: Record<HeadingLook, string> = {
-  major: "text-2xl text-emerald-deep mt-10 mb-4",
-  minor: "text-xl text-emerald-deep mt-8 mb-3",
-  bold: "text-lg font-bold text-emerald-deep mt-6 mb-2",
-};
-
-function renderContent(content: string) {
-  const blocks = postBlocks(content);
-  // each heading looks the way it was written, and sits at its place in the outline under the h1
-  const levels = headingLevels(blocks);
-
-  return blocks.map((block, i) => {
-    const trimmed = block.trim();
-    const nextBlock = blocks[i + 1];
-
-    const heading = blockHeading(trimmed, nextBlock);
-    if (heading) {
-      const Heading = `h${levels[i] ?? 2}` as "h2" | "h3";
+function drawPiece(p: Piece, i: number, post: Post): ReactNode {
+  switch (p.kind) {
+    case "heading": {
+      const Heading = `h${p.level}` as "h2" | "h3";
       return (
-        <Heading key={i} className={HEADING_LOOK[heading.look]} style={{ fontFamily: "'DM Serif Display', serif" }}>
-          {heading.text}
+        <Heading key={i} id={p.id} className={p.look === "bold" ? "wt-h-bold" : undefined}>
+          {words(p.text)}
         </Heading>
       );
     }
-
-    // YouTube embeds - detect [youtube:VIDEO_ID] pattern
-    const ytMatch = trimmed.match(/^\[youtube:([a-zA-Z0-9_-]+)\](?:\s*(.+))?$/);
-    if (ytMatch) {
-      const videoId = ytMatch[1];
-      const caption = ytMatch[2];
+    case "para":
+      if (p.opens === "note") {
+        return (
+          <p key={i} className="wt-note">
+            {words(p.text)}{" "}
+            {post.note && (
+              <a href={post.note.href} target="_blank" rel="noopener noreferrer">
+                {post.note.label}
+              </a>
+            )}
+          </p>
+        );
+      }
+      if (p.opens === "cap" && /^[A-Za-z]['\u2019]/.test(p.text)) {
+        return (
+          <p key={i}>
+            <span className="wt-cap">{p.text[0]}</span>
+            {words(p.text.slice(1))}
+          </p>
+        );
+      }
       return (
-        <div key={i} className="my-8">
-          <div className="relative w-full rounded-xl overflow-hidden shadow-lg" style={{ paddingBottom: '56.25%' }}>
-            <iframe
-              className="absolute inset-0 w-full h-full"
-              src={`https://www.youtube.com/embed/${videoId}`}
-              title={caption || 'Video'}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-            />
-          </div>
-          {caption && (
-            <p className="text-center text-sm text-foreground/70 mt-3 italic" style={{ fontFamily: "'DM Sans', sans-serif" }}>
-              {caption}
-            </p>
-          )}
-        </div>
+        <p key={i} className={p.opens === "cap" ? "has-cap" : p.opens === "line" ? "wt-opens" : undefined}>
+          {words(p.text)}
+        </p>
       );
-    }
-
-    // Blockquotes
-    if (trimmed.startsWith(">") || trimmed.startsWith('"')) {
-      const quoteText = trimmed.replace(/^[>"]+\s*/, "").replace(/[\u201c\u201d]+$/, "");
+    case "quote":
       return (
-        <blockquote
-          key={i}
-          className="border-l-4 border-gold-warm/40 pl-5 py-2 my-6 italic text-foreground/80"
-          style={{
-            fontFamily: "'Cormorant Garamond', serif",
-            fontSize: "1.25rem",
-          }}
-        >
-          {quoteText}
+        <blockquote key={i}>
+          {p.paras.map((t, n) => (
+            <p key={n}>{words(t)}</p>
+          ))}
+          {p.by && <footer>{words(p.by)}</footer>}
         </blockquote>
       );
+    case "list": {
+      const items = p.items.map((t, n) => <li key={n}>{words(t)}</li>);
+      return p.ordered ? (
+        <ol key={i} start={p.start}>
+          {items}
+        </ol>
+      ) : (
+        <ul key={i}>{items}</ul>
+      );
     }
-
-    // Detect table-like content (lines with | separators or tab-separated columns)
-    if (trimmed.includes("\n") && (trimmed.split("\n").every(l => l.includes("|") || l.includes("\t") || l.trim() === ""))) {
-      const rows = trimmed.split("\n").filter(r => r.trim());
+    case "table":
       return (
-        <div key={i} className="overflow-x-auto my-6">
-          <table className="w-full text-sm border-collapse">
+        <div key={i} className="wt-table" tabIndex={0} role="group" aria-label="Table">
+          <table>
             <tbody>
-              {rows.map((row, ri) => (
-                <tr key={ri} className={ri === 0 ? "bg-emerald-deep/10 font-semibold" : "border-b border-gold-warm/10"}>
-                  {row.split(/[|\t]/).map((cell, ci) => (
-                    <td key={ci} className="px-3 py-2 text-foreground/80">{cell.trim()}</td>
-                  ))}
+              {p.rows.map((row, r) => (
+                <tr key={r}>
+                  {row.map((cell, c) => (r === 0 ? <th key={c} scope="col">{words(cell)}</th> : <td key={c}>{words(cell)}</td>))}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       );
-    }
+    case "film":
+      return (
+        <Fragment key={i}>
+          <Film id={p.id} title={p.caption ?? post.title} hd />
+          <p className="wt-on-paper">{`https://www.youtube.com/watch?v=${p.id}`}</p>
+        </Fragment>
+      );
+    case "pause":
+      return <hr key={i} className="fj-sprig" />;
+  }
+}
 
-    // Regular paragraph
-    return (
-      <p
-        key={i}
-        className="text-foreground/85 leading-relaxed mb-5"
-        style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "1.1rem" }}
-        dangerouslySetInnerHTML={{
-          __html: trimmed
-            .replace(
-              /\*\*(.+?)\*\*/g,
-              '<strong class="text-emerald-deep/90">$1</strong>'
-            )
-            .replace(/\*(.+?)\*/g, "<em>$1</em>")
-            .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-emerald-deep underline hover:text-gold-ink transition-colors">$1</a>')
-            .replace(/(?<!href=")(https?:\/\/[^\s<"]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" class="text-emerald-deep underline hover:text-gold-ink transition-colors">$1</a>')
-            .replace(/\n/g, "<br />"),
-        }}
-      />
-    );
-  });
+/* ---------- after the words ---------- */
+
+/** Send it on: the device's own share sheet where there is one, else the link, copied and ready to paste. */
+function ShareRow({ post }: { post: Post }) {
+  const link = `${SITE}/blog/${post.slug}`;
+  const [said, setSaid] = useState<"" | "copied" | "friend" | "no">("");
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const copy = async (then: "copied" | "friend") => {
+    window.clearTimeout(timer.current);
+    try {
+      await navigator.clipboard.writeText(link);
+      setSaid(then);
+      timer.current = window.setTimeout(() => setSaid(""), then === "friend" ? 8000 : 4000);
+    } catch {
+      // the address stays on the page until the next press: selecting it by hand takes a while
+      setSaid("no");
+    }
+  };
+  const send = async () => {
+    if (!navigator.share) return copy("friend");
+    try {
+      await navigator.share({ title: post.title, url: link });
+    } catch (e) {
+      // closing the sheet is an answer too; anything else means it never opened
+      if ((e as Error)?.name !== "AbortError") await copy("friend");
+    }
+  };
+
+  return (
+    <div className="wt-share">
+      <button type="button" className="mpe-btn mpe-btn-ghost" onClick={send}>
+        <Send className="w-4 h-4" aria-hidden="true" />
+        Send this to a friend
+      </button>
+      <button type="button" className="mpe-btn mpe-btn-ghost" onClick={() => copy("copied")}>
+        {said === "copied" ? <Check className="w-4 h-4" aria-hidden="true" /> : <Link2 className="w-4 h-4" aria-hidden="true" />}
+        {said === "copied" ? "Copied" : "Copy the link"}
+      </button>
+      <p role="status" className={said === "friend" || said === "no" ? "wt-share-said" : "sr-only"}>
+        {said === "copied" && "The link is copied."}
+        {said === "friend" && "The link is copied. Paste it to your friend."}
+        {said === "no" && "Your browser didn't let me copy it. Here it is:"}
+      </p>
+      {said === "no" && <input className="wt-share-link" readOnly value={link} aria-label="The link to this piece" onFocus={(e) => e.currentTarget.select()} />}
+    </div>
+  );
+}
+
+/** the LinkedIn post id in a post's source url, if it has one */
+const activityId = (url: string) => url.match(/activity-(\d+)/)?.[1];
+
+/** The post as it stands on LinkedIn. Nothing is asked of LinkedIn until a reader presses the button. */
+function LinkedInPost({ post }: { post: Post }) {
+  const [shown, setShown] = useState(false);
+  const id = activityId(post.sourceUrl);
+  return (
+    <div className="wt-linkedin">
+      <p>First posted on LinkedIn.</p>
+      <div>
+        <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
+          Read it there
+          <span className="sr-only">, on LinkedIn</span>
+          <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+        </a>
+        {id && (
+          <button type="button" className="wt-quiet" aria-expanded={shown} onClick={() => setShown(!shown)}>
+            {shown ? "Hide it again" : "Show it here"}
+          </button>
+        )}
+      </div>
+      {id && !shown && <p className="wt-linkedin-tells">Showing it tells LinkedIn you were here.</p>}
+      {shown && <iframe src={`https://www.linkedin.com/embed/feed/update/urn:li:activity:${id}`} title={`${post.title}, on LinkedIn`} height={560} allowFullScreen />}
+    </div>
+  );
+}
+
+/* A line of ours after one piece: what has changed since he wrote it. */
+const SINCE: Record<string, ReactNode> = {
+  "governance-without-hierarchy": (
+    <>
+      The Hypha Handbook is kept as it stood. The app has moved since, so the first address inside it no longer opens. You'll find Hypha at{" "}
+      <a href="https://hypha.earth" target="_blank" rel="noopener noreferrer">
+        hypha.earth
+      </a>
+      .
+    </>
+  ),
+};
+
+type Door = { eyebrow: string; title: string; line: string; way: { href: string; label: string }; also?: { href: string; label: string } };
+
+/* One door out of the archive, only where the piece truly leads there. */
+const DOORS: Record<string, Door> = {
+  "kins-domain-life-trajectory": {
+    eyebrow: "Where this led",
+    title: "This story became Space of Love.",
+    line: "A place to design the land you'll love for life, and marry it. You can plan yours now.",
+    way: { href: "/space", label: "Open Space of Love" },
+    also: { href: "/anastasia", label: "Who Anastasia is" },
+  },
+  "greatest-gift": {
+    eyebrow: "Where this led",
+    title: "You can plan a space of love.",
+    line: "Design a piece of land you'll love for life, on your own or with the person you love.",
+    way: { href: "/space", label: "Open Space of Love" },
+  },
+  "neighbourgood-blueprint": {
+    eyebrow: "Where this led",
+    title: "Spend a day in one.",
+    line: "I wrote an illustrated day inside a ReGen NeighborGood, to read or to read aloud. It's free.",
+    way: { href: "/book/neighborgood", label: "Read the free book" },
+    also: { href: "/games", label: "See the games in play" },
+  },
+  "governance-without-hierarchy": {
+    eyebrow: "On stage",
+    title: "I give this as a talk too.",
+    line: "How to make collective decisions that actually work, for your team, village or movement.",
+    way: { href: "/speaking", label: "Bring me to your stage" },
+  },
+  "designing-crypto-regenerative-lens": {
+    eyebrow: "On stage",
+    title: "I give this as a talk too.",
+    line: "What 15 years in crypto taught me about building money that serves life.",
+    way: { href: "/speaking", label: "Bring me to your stage" },
+  },
+};
+
+function NextCard({ piece, large = false }: { piece: BlogIndexEntry; large?: boolean }) {
+  return (
+    <Link href={`/blog/${piece.slug}`} className={`wt-next${large ? " is-large" : ""}`}>
+      {piece.image && (
+        <div className={thumbClass(piece.image)}>
+          <img {...cover(piece.image)} sizes={large ? "(min-width: 860px) 460px, 86vw" : "(min-width: 860px) 190px, 165px"} alt="" loading="lazy" decoding="async" />
+        </div>
+      )}
+      <div className="wt-next-words">
+        <h3 className="wt-row-title">{piece.title}</h3>
+        {large && <p className="wt-row-lead">{piece.excerpt}</p>}
+        <p className="wt-meta">
+          <span>{shortDate(piece.date)}</span>
+          <span>{piece.minutes} min</span>
+        </p>
+      </div>
+    </Link>
+  );
+}
+
+function Writing({ post }: { post: Post }) {
+  const text = useRef<HTMLDivElement>(null);
+  const pieces = useMemo(() => readPiece(post.content, post.title, !!post.note), [post]);
+  const minutes = getReadingTime(post.content);
+  const [first, ...others] = readNext(post.slug);
+  const door = DOORS[post.slug];
+  const original = post.sourceUrl ? sourceName[post.source] : null;
+  // one line under the title is enough: his own first subtitle where it adds something, else the lead, unless the text itself starts with it
+  const subtitle = post.subtitle && saysMore(post.subtitle, post.title) ? post.subtitle : null;
+  const lead = !subtitle && !opensAlike(post.excerpt, post.content) ? post.excerpt : null;
+
+  return (
+    <>
+      <ReadingTrail of={text} minutes={minutes} />
+      <JournalPage className="wt">
+        <article className="ex-card wt-sheet">
+          <span className="jr-tape" aria-hidden="true" />
+          <header className="wt-head">
+            <Link href="/blog" className="mpe-link mpe-link-solo wt-back">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              All the writings
+            </Link>
+            <p className="wt-meta">
+              <span>{topics[post.category].label}</span>
+              <time dateTime={post.date}>{dayOf(post.date)}</time>
+              <span>{minutes} min</span>
+            </p>
+            <p className="wt-on-paper">By Rye (Rieki) Cordon</p>
+            <h1 className="mpe-display wt-h1">{post.title}</h1>
+            {subtitle && <p className="wt-subtitle">{subtitle}</p>}
+            {lead && <p className="mpe-serif-italic wt-lede">{lead}</p>}
+          </header>
+
+          {post.image && <Plate {...cover(post.image)} sizes="(min-width: 860px) 730px, 92vw" alt={post.imageAlt ?? ""} eager className={`wt-plate${hasTornEdge(post.image) ? " is-torn" : ""}`} />}
+
+          <div className="fj-prose" ref={text}>
+            {pieces.map((p, i) => drawPiece(p, i, post))}
+            {post.cut && (
+              <p className="wt-cut">
+                My copy stops here.{" "}
+                <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">
+                  Read the rest on {original}
+                </a>
+                .
+              </p>
+            )}
+          </div>
+
+          <div className="wt-after">
+            {SINCE[post.slug] && <p className="wt-since">{SINCE[post.slug]}</p>}
+            <ShareRow key={`share-${post.slug}`} post={post} />
+            {post.source === "linkedin" && <LinkedInPost key={post.slug} post={post} />}
+            {original && post.source !== "linkedin" && !post.cut && (
+              <p className="wt-original">
+                <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
+                  Read the original on {original}
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                </a>
+              </p>
+            )}
+            <div className="wt-by">
+              <span className="wt-by-face">
+                <img src="/images/rye-portrait.webp" alt="" width={480} height={893} loading="lazy" decoding="async" />
+              </span>
+              <p>
+                <strong>Rye (Rieki) Cordon</strong>
+                Game designer for real-life regenerative villages, and father.
+                <Link href="/games" className="mpe-link mpe-link-solo">
+                  See the games in play
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </p>
+            </div>
+          </div>
+        </article>
+
+        {door && (
+          <JournalCard side="right" width={600} className="wt-door" eyebrow={door.eyebrow} title={door.title}>
+            <div className="jr-body">
+              <p>{door.line}</p>
+            </div>
+            <div className="jr-actions">
+              <Link href={door.way.href} className="mpe-btn mpe-btn-gold">
+                {door.way.label}
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+              {door.also && (
+                <Link href={door.also.href} className="mpe-link mpe-link-solo">
+                  {door.also.label}
+                </Link>
+              )}
+            </div>
+          </JournalCard>
+        )}
+
+        <Clearing />
+
+        <section className="ex-card jr-card ex-center wt-more" aria-labelledby="wt-more">
+          <h2 id="wt-more" className="mpe-display jr-h2">Read next</h2>
+          <div className="wt-nexts">
+            <NextCard piece={first} large />
+            {others.map((p) => (
+              <NextCard key={p.slug} piece={p} />
+            ))}
+          </div>
+        </section>
+
+        <section className="ex-card jr-card ex-left wt-letters" aria-labelledby="wt-letters">
+          <h2 id="wt-letters" className="mpe-display jr-h2">Want more like this?</h2>
+          <div className="jr-body">
+            <p>I only write when I have something worth sharing.</p>
+          </div>
+          <LetterForm />
+        </section>
+      </JournalPage>
+    </>
+  );
 }
 
 export default function BlogPost() {
-  const params = useParams<{ slug: string }>();
-  const [, setLocation] = useLocation();
-  const post = getBlogPostBySlug(params.slug || "");
+  const { slug = "" } = useParams<{ slug: string }>();
+  const post = getBlogPostBySlug(slug);
 
   // in-app arrivals get the post's own title (a direct load gets it from the server)
   useEffect(() => {
-    document.title = metaFor(post ? `/blog/${params.slug}` : "/__not-found__", { blogPost: getBlogPostBySlug }).title;
-  }, [post, params.slug]);
+    document.title = metaFor(post ? `/blog/${slug}` : "/__not-found__", { blogPost: getBlogPostBySlug }).title;
+  }, [post, slug]);
 
   if (!post) {
     return (
-      <div className="pt-32 pb-20 text-center">
-        <h1
-          className="text-2xl text-emerald-deep mb-4"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
-        >
-          Post Not Found
-        </h1>
-        <Link href="/blog">
-          <Button
-            variant="outline"
-            className="border-emerald-deep text-emerald-deep"
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Writings
-          </Button>
-        </Link>
-      </div>
+      <NotFound
+        eyebrow="Writings · 404"
+        title={
+          <>
+            That writing <span className="mpe-gold-text">wandered off.</span>
+          </>
+        }
+        line="All the others are where they belong."
+        way={{ href: "/blog", label: "Back to the writings" }}
+      />
     );
   }
-
-  const related = blogPosts
-    .filter((p) => p.category === post.category && p.slug !== post.slug)
-    .slice(0, 3);
-
-  // JSON-LD structured data for blog post
-  useEffect(() => {
-    if (!post) return;
-    const jsonLd = {
-      "@context": "https://schema.org",
-      "@type": "Article",
-      headline: post.title,
-      description: post.excerpt,
-      datePublished: post.date,
-      author: {
-        "@type": "Person",
-        name: "Rye (Rieki) Cordon",
-        jobTitle: "Game designer for real-life regenerative villages",
-        url: window.location.origin,
-      },
-      publisher: {
-        "@type": "Person",
-        name: "Rye (Rieki) Cordon",
-      },
-      mainEntityOfPage: {
-        "@type": "WebPage",
-        "@id": window.location.href,
-      },
-      articleSection: post.category.replace(/-/g, " "),
-      wordCount: post.content.split(/\s+/).length,
-      keywords: post.category.replace(/-/g, " "),
-    };
-    const script = document.createElement("script");
-    script.type = "application/ld+json";
-    script.textContent = JSON.stringify(jsonLd);
-    script.id = "blogpost-jsonld";
-    // Remove any existing one first
-    const existing = document.getElementById("blogpost-jsonld");
-    if (existing) existing.remove();
-    document.head.appendChild(script);
-    return () => {
-      const el = document.getElementById("blogpost-jsonld");
-      if (el) el.remove();
-    };
-  }, [post]);
-
-  return (
-    <ParallaxPage bgImage={BG} speed={0.15} overlay="rgba(255,255,255,0.15)">
-      <ReadingProgressBar />
-      {/* Header */}
-      <section className="pt-28 pb-12 md:pt-36 md:pb-16">
-        <div className="container max-w-3xl">
-          <GlassCard variant="light" className="p-6 md:p-10">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <Link href="/blog" className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 text-sm text-emerald-deep hover:text-gold-ink transition-colors mb-6">
-                <ArrowLeft className="w-4 h-4" />
-                Back to Writings
-              </Link>
-
-              <div className="flex items-center gap-3 mb-4">
-                <span className="flex items-center gap-1.5 text-gold-ink text-sm font-semibold uppercase tracking-wider">
-                  <Tag className="w-3.5 h-3.5" />
-                  {post.category.replace(/-/g, " ")}
-                </span>
-                <span className="text-foreground/50">·</span>
-                <span className="flex items-center gap-1.5 text-foreground/65 text-sm">
-                  <Calendar className="w-3.5 h-3.5" />
-                  {new Date(post.date).toLocaleDateString("en-US", {
-                    timeZone: "UTC",
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })}
-                </span>
-                <span className="text-foreground/50">·</span>
-                <span className="flex items-center gap-1.5 text-foreground/65 text-sm">
-                  <Clock className="w-3.5 h-3.5" />
-                  {getReadingTime(post.content)} min read
-                </span>
-              </div>
-
-              <h1
-                className="text-3xl md:text-4xl lg:text-5xl text-emerald-deep leading-tight mb-4"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                {post.title}
-              </h1>
-
-              <p
-                className="text-foreground/80 text-lg"
-                style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.25rem" }}
-              >
-                {post.excerpt}
-              </p>
-            </motion.div>
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* Hero Image */}
-      {post.image && (
-        <section className="pb-4 md:pb-6">
-          <div className="container max-w-3xl">
-            <GlassCard variant="medium" className="overflow-hidden p-0">
-              <img
-                src={post.image}
-                srcSet={coverSrcSet(post.image)}
-                sizes="(min-width: 768px) 768px, 100vw"
-                alt={post.title}
-                className="w-full h-48 sm:h-64 md:h-80 object-cover"
-                loading="eager"
-                fetchPriority="high"
-              />
-            </GlassCard>
-          </div>
-        </section>
-      )}
-
-      {/* Content */}
-      <section className="py-12 md:py-16">
-        <div className="container max-w-3xl">
-          <GlassCard variant="heavy" className="p-6 md:p-10">
-            <motion.article
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="max-w-none"
-            >
-              {renderContent(post.content)}
-            </motion.article>
-
-            {/* Source link */}
-            {post.sourceUrl && (
-            <div className="mt-12 pt-8 border-t border-gold-warm/20">
-              <a
-                href={post.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 min-h-11 md:min-h-0 text-sm text-emerald-deep hover:text-gold-ink transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                Read original on{" "}
-                {post.source === "steemit"
-                  ? "Steemit"
-                  : post.source === "medium"
-                    ? "Medium"
-                    : "LinkedIn"}
-              </a>
-            </div>
-            )}
-
-            {/* Author */}
-            <div className="mt-8 p-5 bg-sage-light/50 rounded-xl flex items-center gap-4">
-              <img
-                src="/images/rye-avatar.webp"
-                alt="Rye Cordon"
-                className="w-14 h-14 rounded-full object-cover"
-              />
-              <div>
-                <p
-                  className="font-semibold text-emerald-deep"
-                  style={{ fontFamily: "'DM Serif Display', serif" }}
-                >
-                  Rye (Rieki) Cordon
-                </p>
-                <p className="text-foreground/75">
-                  Game designer for real-life regenerative villages, and father.
-                </p>
-              </div>
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* Subscribe CTA */}
-      <section className="py-6 md:py-8">
-        <div className="container max-w-3xl">
-          <GlassCard variant="medium" className="p-6 md:p-8 text-center">
-            <h2
-              className="text-xl md:text-2xl text-emerald-deep mb-3"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              Want More Like This?
-            </h2>
-            <p
-              className="text-foreground/75 mb-5 max-w-md mx-auto"
-              style={{ fontFamily: "'DM Sans', sans-serif" }}
-            >
-              I only send emails when I have something genuinely worth sharing. No spam. No filler. Just the good stuff.
-            </p>
-            <BlogSubscribeForm />
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* Related */}
-      {related.length > 0 && (
-        <section className="py-12 md:py-16">
-          <div className="container max-w-3xl">
-            <GlassCard variant="light" className="p-6 md:p-8">
-              <h2
-                className="text-xl text-emerald-deep mb-6"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                Related Writings
-              </h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {related.map((r) => (
-                  <Link key={r.slug} href={`/blog/${r.slug}`}>
-                    <div className="group p-4 rounded-lg bg-white/50 hover:bg-white/80 border border-white/40 transition-colors cursor-pointer">
-                      <p className="text-gold-ink text-sm font-semibold uppercase tracking-wider mb-1">
-                        {r.category.replace(/-/g, " ")}
-                      </p>
-                      <h3
-                        className="text-emerald-deep group-hover:text-gold-ink transition-colors line-clamp-2"
-                        style={{ fontFamily: "'DM Serif Display', serif" }}
-                      >
-                        {r.title}
-                      </h3>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </GlassCard>
-          </div>
-        </section>
-      )}
-
-      <div className="h-20" />
-    </ParallaxPage>
-  );
+  return <Writing post={post} />;
 }
