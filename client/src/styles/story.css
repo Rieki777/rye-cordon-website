@@ -1,0 +1,258 @@
+/* =====================================================================
+ * Rye's story (pages/Journey.tsx): a trail through the years, and the
+ * full-screen picture viewer (components/Lightbox.tsx, lb-).
+ * ===================================================================== */
+
+/* ---------- the title card ---------- */
+.sy .jr-head-words { position: static; }
+.sy-title { margin-bottom: 3.5rem; }
+.sy-start { position: absolute; left: 29px; bottom: -13px; width: 26px; height: 26px; border-radius: 50%; background: #f8f2e3; border: 3px solid #7a5230; box-shadow: 0 0 0 1.5px #24261d; }
+.sy-face { position: relative; width: 112px; margin: 0; }
+.sy-face > span { display: block; aspect-ratio: 480 / 590; overflow: hidden; border: 1.5px solid #24261d; border-radius: 999px 999px 10px 10px; background: #e9dcbf; box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); }
+.sy-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 47%; }
+.sy-face figcaption { position: absolute; left: calc(100% + 1.15rem); top: 38%; width: max-content; transform: rotate(-6deg); font-size: 1.6rem; }
+/* a tablet has room for his face beside the words */
+@media (min-width: 640px) and (max-width: 959px) {
+  .sy .jr-head.has-art { grid-template-columns: minmax(0, 1fr) 200px; gap: 2.5rem; align-items: center; }
+  .sy .jr-head-art { order: 0; }
+  .sy-face { width: 200px; }
+  .sy-face > span { aspect-ratio: 480 / 700; }
+  .sy-face figcaption { left: auto; right: 62%; top: -1.6rem; }
+}
+/* on a small phone his face looks over the card's top corner, clear of the title, so the words and the first button come up */
+@media (max-width: 639px) and (max-height: 700px) {
+  .sy .jr-head-art { position: absolute; right: 1.25rem; top: -14px; }
+  .sy-face { width: 72px; }
+  .sy-face figcaption { display: none; }
+  .sy-title .jr-eyebrow { padding-right: 5.5rem; }
+  .sy-title .jr-eyebrow > span { display: block; }
+  .sy-title .jr-eyebrow > span + span::before { content: none !important; }
+}
+@media (min-width: 860px) { .sy-start { left: 50%; margin-left: -13px; } }
+@media (min-width: 960px) {
+  .sy .jr-head.has-art { grid-template-columns: minmax(0, 1fr) 270px; gap: 5rem; padding-right: 6rem; }
+  .sy-face { width: 270px; }
+  .sy-face > span { aspect-ratio: 480 / 700; }
+  .sy-face figcaption { left: auto; right: calc(100% - 1.6rem); top: 5%; transform: rotate(-9deg); font-size: 1.85rem; }
+}
+
+/* ---------- a stop: the year in the open land, the card on the trail ---------- */
+.sy-stop { position: relative; }
+/* html already keeps the site bar's room when a link lands here */
+.sy-stop > .ex-stop { margin-bottom: 0; scroll-margin-top: 1.9rem; }
+/* the year is painted on the land itself: under the plants, the trail and the cards */
+.sy-year { position: relative; z-index: -1; margin: 0; padding: 6.5rem .5rem 1.4rem 0; text-align: right; pointer-events: none; user-select: none; font: 500 7.4rem/.78 'Newsreader', Georgia, serif; font-variant-numeric: lining-nums; letter-spacing: -.045em; color: #f8f2e3; opacity: .62; }
+.sy-year small { display: block; margin-bottom: .3em; padding-right: 4.9em; font-size: .28em; line-height: 1; font-style: italic; letter-spacing: -.01em; }
+.sy-now > .sy-year { font-style: italic; }
+@media (min-width: 860px) {
+  .sy-stop { margin-top: 10.5rem; }
+  .sy-year { position: absolute; top: 50%; padding: 0; transform: translateY(-50%); text-align: center;
+    font-size: min(15.5rem, calc((min(100vw, 1272px) - 56px - var(--ex-w)) / 2.45)); }
+  .sy-at-left > .sy-year { left: var(--ex-w); right: 0; }
+  .sy-at-right > .sy-year { right: var(--ex-w); left: 0; }
+  .sy-year small { padding: 0; }
+}
+
+/* ---------- a chapter ---------- */
+.sy-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.sy-head .jr-eyebrow { margin-bottom: .7rem; }
+/* the level and its years: two lines on a phone, one line with a dot where there's room */
+.sy-head .jr-eyebrow > span { display: block; }
+@media (min-width: 640px) { .sy-head .jr-eyebrow > span { display: inline; } }
+.sy-title .jr-eyebrow > span + span::before { content: "· "; }
+@media (min-width: 640px) { .sy-head .jr-eyebrow > span + span::before { content: "· "; } }
+/* a five letter word on a pin made for two numbers */
+.sy-heart .ex-pin { font-size: 16px; }
+/* the longest level name keeps to one line beside its seal */
+@media (max-width: 379px) { .sy-head .jr-eyebrow { letter-spacing: .03em; } .sy-head { gap: .5rem; } .sy-head .sy-seal { width: 54px; height: 54px; } }
+.sy-head .jr-h2 { font-size: clamp(1.95rem, 4.4vw, 2.75rem); }
+.sy-seal { display: grid; place-items: center; flex: none; width: 60px; height: 60px; overflow: hidden; border: 1.5px solid #24261d; border-radius: 50%; background: #fffdf6; }
+.sy-seal img { display: block; width: 40px; height: 40px; object-fit: contain; }
+.sy-seeds .sy-seal { background: #2d4b37; }
+.sy-heart .sy-seal img { width: 54px; height: 54px; }
+/* close in on the phoenix: the tiny words under it can't be read at this size, and the title beside it says them */
+.sy-return .sy-seal img { width: 78px; height: 78px; max-width: none; transform: translateY(7px); }
+.sy-prose { margin-inline: 0; }
+@media (min-width: 768px) { .sy-prose { font-size: 1.22rem; } }
+.sy-doors { display: flex; flex-wrap: wrap; gap: .25rem 1.75rem; margin-top: 1.35rem; }
+@media (pointer: coarse) { .sy-doors { row-gap: 0; } .sy-doors > a.mpe-link { padding-block: 12px; } .sy-doors > a.mpe-link::after { bottom: 9px; } }
+.sy-label { margin: 0; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: #7a5230; }
+
+/* from that time: what he wrote then */
+.sy-then { margin-top: 1.75rem; padding-top: 1.15rem; border-top: 1px dashed rgba(36, 38, 29, .36); }
+.sy-then ul { margin: .35rem 0 0; padding: 0; list-style: none; }
+.sy-then a { display: grid; gap: .1rem; align-content: center; min-height: 48px; padding: .4rem 0; color: #24261d; text-decoration: none; }
+.sy-then-year { font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .04em; color: #5b5a48; }
+.sy-then-title { font: 500 1.14rem/1.3 'Newsreader', serif; text-decoration: underline; text-decoration-thickness: 1.5px; text-decoration-color: rgba(122, 82, 48, .4); text-underline-offset: 4px; }
+.sy-then a:hover .sy-then-title { text-decoration-color: currentColor; }
+.sy-then a:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; border-radius: 3px; }
+
+/* ---------- SEEDS: the wide one ---------- */
+@media (min-width: 860px) {
+  /* no room beside this card: the year stands over it */
+  .sy-seeds { margin-top: 20rem; }
+  .sy-seeds > .sy-year { left: 0; right: auto; top: auto; bottom: calc(100% + 1.1rem); transform: none; font-size: 13rem; }
+}
+/* its links and his posts stand beside the words, where the other cards have land */
+@media (min-width: 1000px) {
+  .sy-seeds .ex-stop { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); column-gap: 3.5rem; }
+  .sy-seeds .ex-stop > :not(.sy-prose, .sy-side, .ex-pin) { grid-column: 1 / -1; }
+  .sy-seeds .sy-side { padding-left: 2rem; border-left: 1px dashed rgba(36, 38, 29, .36); align-self: start; }
+  .sy-seeds .sy-doors { flex-direction: column; align-items: flex-start; gap: .9rem; margin-top: .3rem; }
+}
+.sy-prints { margin-top: 2.25rem; }
+.sy-prints ul { display: grid; grid-template-columns: 1fr 1fr; gap: 1.35rem .9rem; margin: 0; padding: 1.35rem 0 0; list-style: none; }
+.sy-prints li:first-child { grid-column: 1 / -1; }
+.sy-print { position: relative; display: block; width: 100%; padding: 7px; border: 1.5px solid #24261d; background: #fffdf6; box-shadow: 4px 6px 0 rgba(201, 184, 143, .95); cursor: pointer; transform: rotate(var(--tilt, 0deg)); transition: transform .25s cubic-bezier(.2, .8, .3, 1), box-shadow .25s; }
+.sy-print::before { content: ""; position: absolute; z-index: 1; left: 50%; top: -11px; width: 64px; height: 19px; margin-left: -32px; transform: rotate(-3deg); background: rgba(232, 214, 160, .9); box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.sy-print img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; background: #e9dcbf; }
+.sy-prints li:first-child img { aspect-ratio: 16 / 9; }
+.sy-print svg { position: absolute; right: 13px; bottom: 13px; width: 30px; height: 30px; padding: 7px; border-radius: 50%; border: 1.5px solid #24261d; background: #f8f2e3; color: #24261d; }
+.sy-print:focus-visible { outline: 3px solid #1f5f5c; outline-offset: 4px; }
+.sy-print:active { transform: rotate(var(--tilt, 0deg)) translate(2px, 3px); box-shadow: 1px 2px 0 rgba(201, 184, 143, .95); }
+@media (hover: hover) { .sy-print:hover { transform: rotate(0deg) translateY(-4px); box-shadow: 7px 11px 0 rgba(201, 184, 143, .95); } }
+.sy-prints li:nth-child(1) { --tilt: -1.2deg; }
+.sy-prints li:nth-child(2) { --tilt: 1.4deg; }
+.sy-prints li:nth-child(3) { --tilt: -1.6deg; }
+.sy-prints li:nth-child(4) { --tilt: 1deg; }
+.sy-prints li:nth-child(5) { --tilt: -1.3deg; }
+@media (min-width: 700px) {
+  .sy-prints ul { grid-template-columns: repeat(5, 1fr); gap: 1.1rem; }
+  .sy-prints li:first-child { grid-column: auto; }
+  .sy-prints li:first-child img { aspect-ratio: 1; }
+}
+
+.sy-films { margin-top: 2.75rem; }
+.sy-films-intro { margin: .4rem 0 1.15rem; max-width: 60ch; line-height: 1.55; color: var(--ink-soft); }
+.sy-films-in { display: grid; gap: 1.1rem; }
+.sy-screen { min-width: 0; }
+.sy-reel { margin: 0; padding: 0; list-style: none; border-top: 1.5px solid #24261d; }
+.sy-reel li { border-bottom: 1px dashed rgba(36, 38, 29, .34); }
+.sy-reel button { display: grid; grid-template-columns: 14px 1fr; gap: .75rem; align-items: center; width: 100%; min-height: 48px; padding: .5rem .5rem .5rem .35rem; text-align: left; font: 500 1rem/1.3 'Work Sans', system-ui, sans-serif; font-weight: 400; color: #24261d; cursor: pointer; transition: background-color .2s; }
+.sy-reel small { display: block; margin-top: .2rem; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .02em; color: #5b5a48; }
+.sy-reel svg { width: 14px; height: 14px; color: #7a5230; }
+.sy-reel button[aria-current] { background: #e7efd9; font-weight: 500; }
+.sy-reel button[aria-current] svg { fill: currentColor; color: #2f5236; }
+.sy-reel button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: -2px; }
+@media (hover: hover) { .sy-reel button:not([aria-current]):hover { background: rgba(122, 82, 48, .09); } }
+/* the list stands beside the heading and the screen together, so both sides end at about the same height */
+@media (min-width: 900px) {
+  .sy-films { display: grid; grid-template: "name list" auto "intro list" auto "screen list" 1fr / minmax(0, 1.5fr) minmax(0, 1fr); column-gap: 1.9rem; align-items: start; }
+  .sy-films-in { display: contents; }
+  .sy-screen { grid-area: screen; }
+  .sy-reel { grid-area: list; }
+}
+
+/* ---------- the quiet years: a held breath ---------- */
+.sy-fatherhood { margin-block: 55svh 40svh; }
+.sy-fatherhood .sy-prose > p { text-wrap: balance; }
+.sy-fatherhood .ex-stop { text-align: center; }
+.sy-fatherhood .sy-head { justify-content: center; }
+.sy-fatherhood .sy-head .jr-h2 { font-size: clamp(1.8rem, 3.6vw, 2.2rem); }
+.sy-fatherhood .sy-prose > p:nth-child(2) { margin-block: 1.15em; font-size: 1.42em; line-height: 1.24; font-style: italic; color: #2f5236; }
+.sy-fatherhood .sy-then ul { display: grid; justify-items: center; }
+.sy-fatherhood > .sy-year { text-align: center; }
+/* a tablet: still the one small card on the land */
+@media (min-width: 640px) and (max-width: 859px) { .sy-fatherhood > .ex-stop { width: min(33rem, 100%); margin-inline: auto; } }
+@media (min-width: 860px) {
+  .sy-fatherhood { margin-block: 27rem 21rem; }
+  .sy-fatherhood .ex-stop { padding: 3.5rem 3.25rem 2.5rem; }
+  .sy-fatherhood > .sy-year { left: 0; right: 0; top: auto; bottom: calc(100% + 4.5rem); transform: none; font-size: 13rem; }
+}
+
+/* ---------- now ---------- */
+/* a small landscape screen has no room beside this card: the word stands over it, as the year does over SEEDS */
+@media (min-width: 860px) and (max-width: 1179px) {
+  .sy-now { margin-top: 18rem; }
+  .sy-now > .sy-year { left: max(2.4rem, calc(100% - var(--ex-w) + 2.4rem)); right: auto; top: auto; bottom: calc(100% + 1.1rem); transform: none; font-size: 11rem; }
+}
+.sy-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; align-items: center; margin-top: 2rem; padding: .6rem .4rem 0 0; }
+.sy-photos .jr-polaroid { padding: 7px; }
+.sy-photos .jr-polaroid:not(:has(figcaption)) { padding-bottom: 7px; }
+/* a phone gives both the same tall shape, so neither ends up a stamp. The ship stands at the right of her photo. */
+@media (max-width: 639px) { .sy-photos img { aspect-ratio: 4 / 5; object-fit: cover; } .sy-photos .jr-polaroid + .jr-polaroid img { object-position: 96% 78%; } }
+@media (min-width: 640px) { .sy-photos { grid-template-columns: .6fr 1fr; gap: 2.25rem; } }
+
+/* ---------- the trail's end ---------- */
+.sy-end { position: relative; z-index: 1; margin-top: 9rem; padding: clamp(3rem, 6vw, 4.5rem) clamp(1.4rem, 6vw, 4.5rem) clamp(2.4rem, 6vw, 4.2rem); border: 1.5px solid #24261d; border-radius: 12px; color: #f8f2e3; background: radial-gradient(120% 100% at 50% 0%, #3a6342 0%, #2f5236 55%, #24402a 100%); box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.sy-end-pin { position: absolute; left: 25px; top: -17px; width: 34px; height: 34px; border-radius: 50%; border: 3px solid #f8f2e3; background: #e8b04a; box-shadow: 0 0 0 1.5px #24261d; }
+.sy-end .jr-eyebrow, .sy-end em { color: #f0bf66; }
+.sy-end .jr-h2 { max-width: 13em; font-size: clamp(2.3rem, 6.4vw, 4.2rem); color: inherit; }
+.sy-end-line { max-width: 38rem; margin: 1.15rem 0 0; font-size: 1.125rem; line-height: 1.6; color: rgba(248, 242, 227, .92); text-wrap: pretty; }
+.sy-end-btn { background: #f8f2e3; color: #24402a; box-shadow: 4px 5px 0 rgba(0, 0, 0, .28); }
+.sy-end-btn.is-line { background: none; border-color: #f8f2e3; color: #f8f2e3; box-shadow: none; }
+.sy-end :focus-visible { outline-color: #f0bf66; }
+@media (hover: hover) { .sy-end-btn:hover { background: #fffdf6; } .sy-end-btn.is-line:hover { background: rgba(248, 242, 227, .14); } }
+@media (min-width: 860px) {
+  .sy-end { margin-top: 13rem; text-align: center; }
+  .sy-end-pin { left: 50%; margin-left: -17px; }
+  .sy-end .jr-h2, .sy-end-line { margin-inline: auto; }
+  .sy-end .jr-actions { justify-content: center; }
+}
+
+/* ---------- keep reading ---------- */
+.sy-keep ul { display: grid; gap: 1.35rem; margin: 0; padding: 0; list-style: none; }
+.sy-keep .jr-card-head { margin-bottom: 1.35rem; }
+.sy-keep a { display: grid; grid-template-columns: 7.2rem 1fr; gap: 1rem; align-items: center; color: #24261d; text-decoration: none; }
+.sy-keep img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border: 1.5px solid #24261d; border-radius: 8px; }
+.sy-keep a > span { display: grid; gap: .2rem; line-height: 1.45; color: var(--ink-soft); }
+.sy-keep strong { color: #24261d; text-decoration: underline transparent 1.5px; text-underline-offset: 5px; transition: text-decoration-color .2s; }
+.sy-keep a:hover strong { text-decoration-color: rgba(122, 82, 48, .6); }
+.sy-keep a:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 5px; border-radius: 6px; }
+@media (min-width: 700px) {
+  .sy-keep ul { grid-template-columns: repeat(3, 1fr); gap: 1.75rem; }
+  .sy-keep a { grid-template-columns: 1fr; align-content: start; gap: .85rem; }
+}
+
+/* =====================================================================
+ * The picture viewer. A grid, so the buttons, the count and the picture
+ * each have a place of their own and nothing lies over anything.
+ * ===================================================================== */
+.lb { position: fixed; inset: 0; z-index: 300; display: grid; grid-template: "count close" 48px "stage stage" minmax(0, 1fr) "prev next" 56px / 1fr 1fr; gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(14px + env(safe-area-inset-left, 0px));
+  color: #f8f2e3; background: radial-gradient(120% 90% at 50% 40%, #38250f 0%, #24170b 62%, #1a1008 100%); overscroll-behavior: contain; animation: lb-in .18s ease-out both; }
+.lb.is-leaving { opacity: 0; transition: opacity .16s ease-in; animation: none; pointer-events: none; }
+.lb-count { grid-area: count; align-self: center; margin: 0; font: 500 .9rem/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; color: #f0d9a4; }
+.lb-btn { display: grid; place-items: center; width: 56px; height: 56px; border: 1.5px solid #120b05; border-radius: 50%; background: #f8f2e3; color: #24261d; box-shadow: 3px 4px 0 rgba(201, 184, 143, .45); cursor: pointer; transition: transform .18s, box-shadow .18s, background-color .18s; }
+.lb-btn svg { width: 26px; height: 26px; }
+.lb-btn:active { transform: translate(2px, 3px); box-shadow: 1px 1px 0 rgba(201, 184, 143, .45); }
+.lb-btn:focus-visible { outline: 3px solid #f0bf66; outline-offset: 3px; }
+@media (hover: hover) { .lb-btn:hover { background: #e7efd9; } }
+.lb-close { grid-area: close; justify-self: end; width: 48px; height: 48px; }
+.lb-prev { grid-area: prev; justify-self: end; margin-right: 8px; }
+.lb-next { grid-area: next; justify-self: start; margin-left: 8px; }
+.lb-stage { grid-area: stage; display: grid; place-items: center; min-width: 0; min-height: 0; touch-action: pan-y pinch-zoom; }
+.lb-mat { --pad: 9px; max-width: 100%; margin: 0; padding: var(--pad) var(--pad) 0; background: #f8f2e3; border-radius: 3px; box-shadow: 7px 9px 0 rgba(0, 0, 0, .34); animation: lb-print .24s cubic-bezier(.2, .8, .3, 1) both; }
+.lb-mat[data-turn="1"] { --from: 26px; }
+.lb-mat[data-turn="-1"] { --from: -26px; }
+/* as large as the room allows, in the picture's own shape: --room is what the rows, the mat and the caption take */
+.lb-mat img { --room: 236px; display: block; width: min(100vw - 28px - 2 * var(--pad), (100vh - var(--room)) * var(--r), var(--w)); width: min(100vw - 28px - 2 * var(--pad), (100dvh - var(--room)) * var(--r), var(--w)); max-width: none; height: auto; object-fit: cover; background: #d9c9a3; user-select: none; -webkit-user-drag: none; }
+.lb-mat figcaption { padding: .6rem .3rem .75rem; font: italic 500 1.15rem/1.2 'Newsreader', serif; color: #24261d; text-align: center; }
+@media (min-width: 760px), (orientation: landscape) and (max-height: 560px) {
+  .lb { grid-template: "count count close" 48px "prev stage next" minmax(0, 1fr) / 64px minmax(0, 1fr) 64px; }
+  .lb-prev, .lb-next { align-self: center; justify-self: center; margin: 0; }
+  .lb-mat img { --room: 164px; width: min(100vw - 176px - 2 * var(--pad), (100vh - var(--room)) * var(--r), var(--w)); width: min(100vw - 176px - 2 * var(--pad), (100dvh - var(--room)) * var(--r), var(--w)); }
+}
+@media (min-width: 1024px) {
+  .lb { grid-template: "count count close" 56px "prev stage next" minmax(0, 1fr) / 88px minmax(0, 1fr) 88px; padding: 20px 28px 28px; }
+  .lb-count { font-size: 1rem; }
+  .lb-close { width: 56px; height: 56px; }
+  .lb-btn { width: 60px; height: 60px; }
+  .lb-mat { --pad: 14px; }
+  .lb-mat figcaption { padding: .8rem .3rem .9rem; font-size: 1.35rem; }
+  .lb-mat img { --room: 212px; width: min(100vw - 272px - 2 * var(--pad), (100dvh - var(--room)) * var(--r), var(--w)); }
+}
+@keyframes lb-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lb-print { from { opacity: 0; transform: translateX(var(--from, 0)) scale(.965); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lb, .lb-mat { animation: none; }
+  .lb.is-leaving, .lb-btn, .sy-print, .sy-reel button { transition: none; }
+  .sy-print:hover, .sy-print:active, .lb-btn:active { transform: rotate(var(--tilt, 0deg)); }
+}
+@media (forced-colors: active) {
+  .sy-year, .sy-print::before { display: none; }
+  .lb-btn, .sy-end-btn { border: 2px solid ButtonText; }
+  .sy-reel button[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+@media print { .sy-year, .sy-films, .ex-trail, .ex-index, .sy .lg-clearing { display: none; } .sy-end { color: #24261d; background: none; box-shadow: none; } }

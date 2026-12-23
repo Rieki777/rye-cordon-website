@@ -1,489 +1,343 @@
 /*
- * Journey page: Multi-section parallax bg (regen village > soil hyphae).
- * Glassmorphic timeline cards. Official org icons. SEEDS concept art gallery.
- * YouTube embeds. Written in Rye's voice. No em-dashes.
+ * Rye's story: a trail through the years. Seven chapters stand along it as
+ * waypoints, the pins carry the year, and the compass walks through his decade
+ * as you read. The words live in data/story.ts, so the server can print them
+ * too. Rye's voice. No em-dashes.
  */
 
-import YouTubeFacade from "@/components/YouTubeFacade";
-import { useState, useRef, useEffect } from "react";
-import { motion, useScroll, useTransform } from "framer-motion";
-import { Heart, Sprout, Users, Globe, ExternalLink, ZoomIn } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "wouter";
-import { ArrowRight } from "lucide-react";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
+import { ArrowDown, ArrowRight, ArrowUpRight, Expand, Play } from "lucide-react";
+import { TrailIndex, TrailMap, Waypoint } from "@/components/expedition/Trail";
+import { Clearing, Eyebrow, JournalCard, JournalHead, JournalPage, Polaroid } from "@/components/journal/Journal";
 import Lightbox from "@/components/Lightbox";
+import YouTubeFacade from "@/components/YouTubeFacade";
+import { CHAPTERS, KEEP_READING, SEEDS_ART, SEEDS_FILMS, SEEDS_FILMS_INTRO, STORY, STORY_END, type Chapter, type Paragraph, type StoryLink } from "@/data/story";
+import "@/styles/story.css";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.1, duration: 0.5, ease: "easeOut" as const },
-  }),
+/** where each chapter stands, and its pin's colour */
+const PLACE: Record<string, { side: "left" | "right" | "center"; width: number; color: string; logo?: string }> = {
+  awakening: { side: "left", width: 640, color: "#2c6464" },
+  heart: { side: "right", width: 640, color: "#7a5230", logo: "/images/legacy/heart-logo-96.webp" },
+  seeds: { side: "left", width: 1060, color: "#44702f", logo: "/images/legacy/seeds-icon-96.webp" },
+  hypha: { side: "right", width: 660, color: "#7a5312", logo: "/images/legacy/hypha-icon-96.webp" },
+  fatherhood: { side: "center", width: 540, color: "#5a4426" },
+  return: { side: "left", width: 640, color: "#2f5236", logo: "/images/legacy/regencivics-logo-96.webp" },
+  now: { side: "right", width: 800, color: "#7a5230" },
 };
 
-const slideInLeft = {
-  hidden: { opacity: 0, x: -50 },
-  visible: {
-    opacity: 1,
-    x: 0,
-    transition: { duration: 0.6, ease: "easeOut" as const },
-  },
+const STOPS = CHAPTERS.map((c) => ({ id: c.id, n: c.pin, name: c.title.split(":")[0] }));
+
+const isOut = (href: string) => /^https?:/.test(href);
+
+function Go({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+  return isOut(href) ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {children}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+function Para({ words }: { words: Paragraph }) {
+  if (typeof words === "string") return <p>{words}</p>;
+  return (
+    <p>
+      {words.map((w, i) =>
+        typeof w === "string" ? (
+          w
+        ) : (
+          <Go key={i} href={w.href}>
+            {w.text}
+          </Go>
+        ),
+      )}
+    </p>
+  );
+}
+
+function Doors({ links }: { links: StoryLink[] }) {
+  if (!links.length) return null;
+  return (
+    <div className="sy-doors">
+      {links.map((l) => (
+        <Go key={l.href} href={l.href} className="mpe-link mpe-link-solo">
+          {l.label}
+          {isOut(l.href) ? <ArrowUpRight className="w-4 h-4" aria-hidden="true" /> : <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+        </Go>
+      ))}
+    </div>
+  );
+}
+
+/** what he wrote in those years, on this site */
+function Then({ posts }: { posts: Chapter["posts"] }) {
+  if (!posts.length) return null;
+  return (
+    <div className="sy-then">
+      <h3 className="sy-label">From that time</h3>
+      <ul>
+        {posts.map((p) => (
+          <li key={p.href}>
+            <Link href={p.href}>
+              <span className="sy-then-year">{p.later ? `${p.year}, looking back` : p.year}</span>
+              <span className="sy-then-title">{p.title}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One chapter: its year standing in the open land, and its card on the trail. The chapters are the levels the end asks about. */
+function Stop({ chapter: c, children }: { chapter: Chapter; children?: ReactNode }) {
+  const level = CHAPTERS.indexOf(c) + 1;
+  const { side, width, color, logo } = PLACE[c.id];
+  return (
+    <div className={`sy-stop sy-${c.id} sy-at-${side}`} style={{ ["--ex-w" as string]: `${width}px` }}>
+      <p className="sy-year" aria-hidden="true">
+        {c.yearNote && <small>{c.yearNote}</small>}
+        {c.year}
+      </p>
+      <Waypoint id={c.id} n={c.pin} color={color} side={side} width={width} label={`${c.period}: ${c.title}`}>
+        <header className="sy-head">
+          <div>
+            <Eyebrow>
+              <span>
+                Level {level} · {c.era}
+              </span>{" "}
+              <span>{c.period}</span>
+            </Eyebrow>
+            <h2 className="mpe-display jr-h2">{c.title}</h2>
+          </div>
+          {logo && (
+            <span className="sy-seal">
+              <img src={logo} alt="" width={96} height={96} loading="lazy" decoding="async" />
+            </span>
+          )}
+        </header>
+        <div className="fj-prose sy-prose">
+          {c.paragraphs.map((p, i) => (
+            <Para key={i} words={p} />
+          ))}
+        </div>
+        {(c.links.length > 0 || c.posts.length > 0) && (
+          <div className="sy-side">
+            <Doors links={c.links} />
+            <Then posts={c.posts} />
+          </div>
+        )}
+        {children}
+      </Waypoint>
+    </div>
+  );
+}
+
+/** The SEEDS concept art: five taped prints. Each one opens the full-screen viewer. */
+function Prints() {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="sy-prints">
+      <h3 className="jr-h3">What we dreamed it would look like</h3>
+      <ul>
+        {SEEDS_ART.map((art, i) => (
+          <li key={art.src}>
+            <button
+              type="button"
+              className="sy-print"
+              onClick={(e) => {
+                // Safari doesn't focus a pressed button, and the viewer gives focus back to whatever had it
+                e.currentTarget.focus({ preventScroll: true });
+                setOpen(i);
+              }}
+              aria-label={`Open picture ${i + 1} of ${SEEDS_ART.length}. ${art.alt}`}
+            >
+              <img src={art.thumb} alt="" width={480} height={480} loading="lazy" decoding="async" />
+              <Expand aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open !== null && <Lightbox images={SEEDS_ART} initialIndex={open} onClose={() => setOpen(null)} label="SEEDS concept art" />}
+    </div>
+  );
+}
+
+/** Eight films, one player: pressing a title plays that film. Nothing is asked of YouTube's player until one is pressed. */
+function Films() {
+  const [cur, setCur] = useState(0);
+  const screen = useRef<HTMLDivElement>(null);
+  const film = SEEDS_FILMS[cur];
+  const pick = (i: number) => {
+    // the film's own play button has to be there before it can be pressed, and the browser wants both inside this one press
+    flushSync(() => setCur(i));
+    screen.current?.querySelector<HTMLButtonElement>("button.yt")?.click();
+    // on a phone the screen can be out of sight above the list
+    screen.current?.scrollIntoView({ block: "nearest" });
+  };
+  return (
+    <div className="sy-films">
+      <h3 className="jr-h3">Watch some of it</h3>
+      <p className="sy-films-intro">{SEEDS_FILMS_INTRO}</p>
+      <div className="sy-films-in">
+        <div className="sy-screen" ref={screen}>
+          <div className="jr-film-screen">
+            {/* a new key per film, so the last one stops and this one shows its own picture */}
+            <YouTubeFacade key={film.id} id={film.id} title={film.title} still={film.still} />
+          </div>
+          {/* the marked row shows which film is on: this says it */}
+          <p className="sr-only" aria-live="polite">
+            On the screen: {film.title}
+          </p>
+        </div>
+        <ol className="sy-reel" aria-label="The eight films">
+          {SEEDS_FILMS.map((f, i) => (
+            <li key={f.id}>
+              <button type="button" aria-current={i === cur ? "true" : undefined} onClick={() => pick(i)}>
+                <Play aria-hidden="true" />
+                <span>
+                  {f.title}
+                  {f.note && <small>{f.note}</small>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+/** Where he is now, in two taped photos. */
+function NowPhotos() {
+  return (
+    <div className="sy-photos">
+      <Polaroid
+        src="/images/games/amora-sunset-2.webp"
+        srcSet="/images/games/amora-sunset-2-sm.webp 480w, /images/games/amora-sunset-2.webp 800w"
+        sizes="(min-width: 860px) 250px, (min-width: 640px) 34vw, 42vw"
+        width={800}
+        height={1000}
+        tilt={-2}
+        alt="A child on a parent's shoulders under a pink sunset sky at Amora"
+      />
+      <Polaroid
+        src="/images/games/ship-crater-lake-day.webp"
+        srcSet="/images/games/ship-crater-lake-day-sm.webp 640w, /images/games/ship-crater-lake-day.webp 1280w"
+        sizes="(min-width: 860px) 420px, (min-width: 640px) 56vw, 62vw"
+        width={1280}
+        height={960}
+        tilt={1.6}
+        alt="The ReGen Ship parked above Crater Lake on a clear summer day"
+      />
+    </div>
+  );
+}
+
+const EXTRAS: Record<string, ReactNode> = {
+  seeds: (
+    <>
+      <Prints />
+      <Films />
+    </>
+  ),
+  now: <NowPhotos />,
 };
-
-/* Single cohesive background: village > food forest > soil hyphae */
-const BG_IMAGE = "/images/bg/journey.webp";
-
-/* Official org icons */
-const HEART_LOGO = "/images/legacy/heart-logo-96.webp";
-const SEEDS_ICON = "/images/legacy/seeds-icon-96.webp";
-const HYPHA_ICON = "/images/legacy/hypha-icon-96.webp";
-const REGENCIVICS_ICON = "/images/legacy/regencivics-logo-96.webp";
-
-/* SEEDS concept art: a small square for the grid, the picture itself for the full-screen view (the two largest are held here at 1280 wide) */
-const SEEDS_ART = [
-  { src: "/storage/multiplayer/legacy/RDkAhLQDZBrUQpuk.jpg", thumb: "/images/legacy/RDkAhLQDZBrUQpuk-480.webp", alt: "SEEDS Forest Logo" },
-  { src: "/storage/multiplayer/legacy/VehvzGPGLJKWyUxX.jpg", thumb: "/images/legacy/VehvzGPGLJKWyUxX-480.webp", alt: "SEEDS Village Concept" },
-  { src: "/storage/multiplayer/legacy/LaGaarzvjhAPrdwr.jpg", thumb: "/images/legacy/LaGaarzvjhAPrdwr-480.webp", alt: "SEEDS Landscape Vision" },
-  { src: "/images/legacy/prwSTqZyuBaIUqyc-1280.webp", thumb: "/images/legacy/prwSTqZyuBaIUqyc-480.webp", alt: "SEEDS Emerald Baya" },
-  { src: "/images/legacy/bQqjjojzxCSPyKos-1280.webp", thumb: "/images/legacy/bQqjjojzxCSPyKos-480.webp", alt: "SEEDS Bamboo Architecture" },
-];
-
-/* The original deep-dive PDFs were lost with the Manus CDN. Until they're
- * rebuilt (see docs/BOOK-REDESIGN-PLAN.md pipeline), link to the living
- * canonical sources instead. */
-const SEEDS_GUIDE_URL =
-  "https://explore.joinseeds.earth/1.-seeds-foundations-start-here/2.-the-seeds-guide/";
-const HYPHA_HANDBOOK_URL =
-  "https://docs.google.com/document/d/1hFJPe1N0yyntJ9g-iQFvhtf9j2pDsxmmG-ufxqnAt5g/edit?usp=sharing";
-const REGEN_CIVICS_URL = "https://regencivics.earth";
-
-const timeline = [
-  {
-    period: "2014",
-    title: "The Awakening",
-    icon: Globe,
-    logo: null,
-    content: [
-      "After serving in the United States Marine Corps, I set off on a path of self-discovery that took me across the globe. Living in Guatemala, Bali, and intentional communities along the way, I immersed myself in permaculture, natural building, and indigenous wisdom traditions.",
-      "Somewhere in those years I saw it clearly: human systems can be designed to work with nature. Once I saw that, I couldn't unsee it. Everything since has been building toward it.",
-    ],
-    link: null,
-    website: null,
-    conceptArt: null,
-  },
-  {
-    period: "2014 to 2017",
-    title: "The Heart Collaborative",
-    icon: Heart,
-    logo: HEART_LOGO,
-    content: [
-      "I founded The Heart Collaborative as a holistic cooperative built on HEART-centric ethics: Holism, Ecocentrism, Altruism, Regenerative, and Transformative.",
-      "It became the laboratory for my ideas about regenerative community design. We explored how groups of people could organize around shared values of ecological stewardship and mutual care, and it laid the groundwork for the NeighborGood concept: a blueprint for communities designed to thrive in harmony with nature.",
-    ],
-    link: null,
-    website: null,
-    conceptArt: null,
-  },
-  {
-    period: "2017 to 2021",
-    title: "SEEDS: Sowing the Regenerative Renaissance",
-    icon: Sprout,
-    logo: SEEDS_ICON,
-    content: [
-      "SEEDS became my most ambitious Game. A complete regenerative economic system designed to reward ecological stewardship and community building.",
-      "As co-founder and lead architect, I designed the economic model, governance systems, and community frameworks that drew 10,000+ citizens worldwide. SEEDS was built so a currency could reward regeneration: funding for regenerative projects and real economic rewards for people healing their communities and ecosystems. We experimented with universal basic income along the way and learned a lot.",
-      "The movement produced a library of educational content, community tools, and a global network of regenerative practitioners. There's so much more to this story.",
-    ],
-    link: { label: "Read the SEEDS Guide", url: SEEDS_GUIDE_URL },
-    website: "https://joinseeds.earth",
-    conceptArt: SEEDS_ART,
-  },
-  {
-    period: "2019 to 2021",
-    title: "Hypha DAO: Going Long on Civilization",
-    icon: Users,
-    logo: HYPHA_ICON,
-    content: [
-      "While building SEEDS we hit a wall every movement hits: you can't run a regenerative economy with extractive governance. So we built Hypha.",
-      "Hypha is a decentralized organization that operates like a healthy ecosystem, with distributed intelligence, transparent governance, and compensation set by the community instead of a hierarchy.",
-      "It coordinated hundreds of contributors across dozens of countries using consent-based decisions and role-based pay, and it proved organizations can thrive without traditional management.",
-    ],
-    link: { label: "Read the Hypha Handbook", url: HYPHA_HANDBOOK_URL },
-    website: "https://hypha.earth",
-    conceptArt: null,
-  },
-  {
-    period: "2022 to 2025",
-    title: "The Fatherhood Sabbatical",
-    icon: Heart,
-    logo: null,
-    content: [
-      "Becoming a father changed the scale of the question. I stepped back from building to raise my children with presence, intention, and love.",
-      "Parenthood taught me what regenerative civilization means at the most intimate scale. It lives in daily rhythms, in the patience growth demands, and in the truth that whatever world we build has to work for families and children first. I count these as the most regenerative years of my life.",
-    ],
-    link: null,
-    website: null,
-    conceptArt: null,
-  },
-  {
-    period: "2026 to Present",
-    title: "ReGen Civics: The Return",
-    icon: Sprout,
-    logo: REGENCIVICS_ICON,
-    content: [
-      "Now I'm back with renewed purpose and deeper clarity. ReGen Civics is the synthesis of everything I've learned.",
-      "ReGen Civics collaborates closely with Hypha and SEEDS, using the platforms, protocols, and communities we built together for a new game. I'm not rejoining those organizations; I'm picking up where I left off with their tools in hand.",
-      "The work combines regenerative economics from SEEDS, decentralized governance from Hypha, community design from the NeighborGood blueprint, and the grounded wisdom of fatherhood. The focus: helping land projects and communities design their village economies and make the shift from extractive to regenerative systems.",
-    ],
-    link: { label: "Visit ReGen Civics", url: REGEN_CIVICS_URL },
-    website: null,
-    conceptArt: null,
-  },
-];
-
-/* The world shifts as you travel the decade. Each chapter has an era tint;
- * the atmosphere behind the story eases from one to the next as you scroll. */
-const eras = [
-  { name: "The search", tint: "56, 92, 122" }, // Awakening: pre-dawn teal
-  { name: "The first circle", tint: "168, 96, 82" }, // Heart: warm rose
-  { name: "The living economy", tint: "72, 138, 84" }, // SEEDS: green growth
-  { name: "The network", tint: "182, 142, 62" }, // Hypha: gold mycelium
-  { name: "The quiet years", tint: "158, 130, 98" }, // Fatherhood: warm hush
-  { name: "The synthesis", tint: "60, 132, 104" }, // ReGen Civics: emerald + gold
-];
-
-// noHd: YouTube keeps no full-size picture for this video, and asking for one logs a 404 in every visitor's console
-const youtubeVideos: Array<{ id: string; title: string; views: string; noHd?: boolean }> = [
-  { id: "WXWBSffxT88", title: "What is SEEDS?", views: "9.9K" },
-  { id: "h2K_f-E4hJM", title: "A Brief History of SEEDS & The Regenerative Renaissance", views: "237", noHd: true },
-  { id: "A4wkSnXnNdU", title: "How to do a DHO/DAO: Guide for New Paradigm Organizations", views: "3.6K" },
-  { id: "rJolxcG7lj4", title: "Journey to Regenerative Civilizations", views: "3.5K" },
-  { id: "QoPxiz0iq50", title: "What If We Owned Our Financial System Directly?", views: "2.8K" },
-  { id: "2I5GCXk5igY", title: "SEEDS: A New Currency Rewarding Good Deeds", views: "1.7K" },
-  { id: "ybuzVmtQ4Rw", title: "Enter the Regenerative Renaissance", views: "1.7K" },
-  { id: "3MounsvZFPk", title: "Global Green New Deal!", views: "1.6K" },
-];
 
 export default function Journey() {
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [lightboxIndex, setLightboxIndex] = useState(0);
-
-  const openLightbox = (index: number) => {
-    setLightboxIndex(index);
-    setLightboxOpen(true);
-  };
-
-  // Which chapter owns the viewport right now. Drives the era atmosphere.
-  const [activeEra, setActiveEra] = useState(0);
-  const chapterRefs = useRef<Array<HTMLDivElement | null>>([]);
-
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        // Pick the most-visible chapter as the active era.
-        let best = -1;
-        let bestRatio = 0;
-        entries.forEach((entry) => {
-          const idx = Number((entry.target as HTMLElement).dataset.era);
-          if (entry.isIntersecting && entry.intersectionRatio > bestRatio) {
-            bestRatio = entry.intersectionRatio;
-            best = idx;
-          }
-        });
-        if (best >= 0) setActiveEra(best);
-      },
-      { rootMargin: "-35% 0px -35% 0px", threshold: [0.1, 0.5, 1] }
-    );
-    chapterRefs.current.forEach((el) => el && observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
-  // The timeline path fills as you travel it.
-  const timelineRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({
-    target: timelineRef,
-    offset: ["start 60%", "end 60%"],
-  });
-  const pathScale = useTransform(scrollYProgress, [0, 1], [0, 1]);
-
-  const eraTint = eras[activeEra].tint;
-
   return (
-    <ParallaxPage bgImage={BG_IMAGE} speed={0.3} overlay="rgba(255,255,255,0.08)" bottomColor="#3d2a1a">
-      {/* Era atmosphere: the world around the story shifts as you travel the
-          decade, easing from one era's light to the next. */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 pointer-events-none day-arc-fade"
-        style={{
-          zIndex: 1,
-          background: `radial-gradient(130% 100% at 50% 12%, rgba(${eraTint}, 0.26) 0%, rgba(${eraTint}, 0.12) 40%, transparent 72%)`,
-        }}
-      />
-      {/* Hero */}
-      <section className="pt-28 pb-16 md:pt-36 md:pb-20">
-        <div className="container">
-          <GlassCard variant="medium" className="p-8 md:p-12 text-center max-w-3xl mx-auto">
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="text-gold-ink text-sm uppercase tracking-[0.2em] mb-3"
-            >
-              The Full Story
-            </motion.p>
-            <motion.h1
-              initial={{ opacity: 0, y: 30 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.4 }}
-              className="text-3xl md:text-5xl text-emerald-deep mb-6"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              How the Game Found Me
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.6 }}
-              className="text-foreground/85 leading-relaxed max-w-2xl mx-auto text-base md:text-lg"
-            >
-              From the Marine Corps to permaculture villages in Guatemala and
-              Bali. From a small holistic cooperative to economies played by
-              10,000+ citizens. Here's the whole run, level by level.
-            </motion.p>
-          </GlassCard>
-        </div>
-      </section>
+    <JournalPage className="sy">
+      <TrailMap>
+        <JournalHead
+          className="sy-title"
+          eyebrow={
+            <>
+              <span>{STORY.span[0]}</span> <span>{STORY.span[1]}</span>
+            </>
+          }
+          title={
+            <>
+              {STORY.title[0]} <span className="mpe-gold-text">{STORY.title[1]}</span>
+            </>
+          }
+          lede={STORY.lede}
+          actions={
+            <>
+              <a href="#awakening" className="mpe-btn mpe-btn-gold">
+                Start in 2014
+                <ArrowDown className="w-4 h-4" aria-hidden="true" />
+              </a>
+              <Link href="/games" className="mpe-btn mpe-btn-ghost">
+                See the games I play now
+              </Link>
+            </>
+          }
+          art={
+            <figure className="sy-face">
+              <span>
+                <img src="/images/rye-portrait.webp" alt="Rye Cordon, with long hair and a short beard, looking straight at you" width={480} height={893} fetchPriority="high" decoding="async" />
+              </span>
+              <figcaption className="jr-hand">still playing</figcaption>
+            </figure>
+          }
+        >
+          <p>{STORY.intro}</p>
+          <span className="sy-start" data-pin="center" aria-hidden="true" />
+        </JournalHead>
 
-      {/* Timeline */}
-      <section className="pb-20">
-        <div className="container max-w-4xl">
-          <div className="relative" ref={timelineRef}>
-            {/* Faint full-length track */}
-            <div className="absolute left-4 md:left-8 top-0 bottom-0 w-0.5 bg-gold-warm/20" />
-            {/* Gold path that fills as you travel the decade */}
-            <motion.div
-              className="absolute left-4 md:left-8 top-0 bottom-0 w-0.5 bg-gold-warm origin-top"
-              style={{ scaleY: pathScale }}
-            />
+        {CHAPTERS.slice(0, 3).map((c) => (
+          <Stop key={c.id} chapter={c}>
+            {EXTRAS[c.id]}
+          </Stop>
+        ))}
+        <Clearing />
+        {CHAPTERS.slice(3).map((c) => (
+          <Stop key={c.id} chapter={c}>
+            {EXTRAS[c.id]}
+          </Stop>
+        ))}
 
-            <div className="space-y-8 md:space-y-12">
-              {timeline.map((item, idx) => (
-                <motion.div
-                  key={item.title}
-                  ref={(el) => { chapterRefs.current[idx] = el; }}
-                  data-era={idx}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={{ once: true, margin: "-80px" }}
-                  variants={slideInLeft}
-                  className="relative pl-12 md:pl-20"
-                >
-                  {/* Timeline dot with pulse */}
-                  <motion.div
-                    className="absolute left-2 md:left-6 top-8 w-5 h-5 rounded-full bg-gold-warm border-4 border-white/80 shadow-md z-10"
-                    initial={{ scale: 0 }}
-                    whileInView={{ scale: 1 }}
-                    viewport={{ once: true }}
-                    transition={{ delay: 0.3, type: "spring", stiffness: 300, damping: 15 }}
-                  />
-
-                  <GlassCard variant="heavy" className="p-6 md:p-8">
-                    <div className="flex items-center gap-3 mb-4">
-                      {item.logo ? (
-                        <img
-                          src={item.logo}
-                          alt={item.title}
-                          className="w-10 h-10 md:w-12 md:h-12 object-contain rounded-lg"
-                        />
-                      ) : (
-                        <div className="w-10 h-10 md:w-12 md:h-12 rounded-lg bg-sage-light/80 flex items-center justify-center">
-                          <item.icon className="w-5 h-5 text-emerald-deep" />
-                        </div>
-                      )}
-                      <div>
-                        <p className="text-gold-ink text-sm font-semibold">{item.period}</p>
-                        <h2
-                          className="text-xl md:text-2xl text-emerald-deep"
-                          style={{ fontFamily: "'DM Serif Display', serif" }}
-                        >
-                          {item.title}
-                        </h2>
-                        <p
-                          className="text-xs uppercase tracking-[0.18em] mt-1 font-semibold"
-                          style={{ color: `color-mix(in srgb, rgb(${eras[idx].tint}) 50%, #24261d)` }}
-                        >
-                          Level {idx + 1} · {eras[idx].name}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 text-foreground/85 leading-relaxed text-base md:text-lg">
-                      {item.content.map((p, i) => (
-                        <p key={i}>{p}</p>
-                      ))}
-                    </div>
-
-                    {/* SEEDS Concept Art Gallery */}
-                    {item.conceptArt && (
-                      <div className="mt-6">
-                        <p className="text-gold-ink text-sm uppercase tracking-wider font-semibold mb-3">
-                          SEEDS Concept Art & Community Visuals
-                        </p>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                          {item.conceptArt.map((art, i) => (
-                            <motion.div
-                              key={i}
-                              initial={{ opacity: 0, scale: 0.9 }}
-                              whileInView={{ opacity: 1, scale: 1 }}
-                              viewport={{ once: true }}
-                              transition={{ delay: i * 0.1 }}
-                              className="rounded-lg overflow-hidden shadow-md aspect-square cursor-pointer group relative"
-                              onClick={() => openLightbox(i)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openLightbox(i); }}
-                              aria-label={`View ${art.alt} full screen`}
-                            >
-                              <img
-                                src={art.thumb}
-                                width={480}
-                                height={480}
-                                alt={art.alt}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                                loading="lazy"
-                              />
-                              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center">
-                                <ZoomIn className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-300 drop-shadow-lg" />
-                              </div>
-                            </motion.div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex flex-wrap gap-3 mt-4">
-                      {item.link && (
-                        <Button asChild size="sm" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream text-xs">
-                          <a href={item.link.url} target="_blank" rel="noopener noreferrer">
-                            {item.link.label}
-                          </a>
-                        </Button>
-                      )}
-                      {item.website && (
-                        <a href={item.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 min-h-11 md:min-h-0 text-emerald-deep hover:text-gold-ink transition-colors text-sm font-medium">
-                          Visit Website <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
-                      )}
-                    </div>
-                  </GlassCard>
-                </motion.div>
-              ))}
-            </div>
+        <section className="sy-end" aria-labelledby="sy-end-title">
+          <span className="sy-end-pin" data-pin="center" aria-hidden="true" />
+          <p className="jr-eyebrow">Your turn</p>
+          <h2 id="sy-end-title" className="mpe-display jr-h2">
+            {STORY_END.title[0]} <em>{STORY_END.title[1]}</em>
+          </h2>
+          <p className="sy-end-line">{STORY_END.line}</p>
+          <div className="jr-actions">
+            <Link href="/contact" className="mpe-btn sy-end-btn">
+              Write to me
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <Link href="/work-with-me" className="mpe-btn sy-end-btn is-line">
+              Work with me
+            </Link>
           </div>
-        </div>
-      </section>
+        </section>
+      </TrailMap>
 
-      {/* YouTube Videos */}
-      <section className="py-20 md:py-28">
-        <div className="container">
-          <GlassCard variant="heavy" className="p-6 md:p-10">
-            <div className="text-center mb-10">
-              <p className="text-gold-ink text-sm uppercase tracking-[0.2em] mb-3">
-                Video Stories
-              </p>
-              <h2
-                className="text-3xl md:text-4xl text-emerald-deep"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
-              >
-                SEEDS in Motion
-              </h2>
-              <p className="text-foreground/80 mt-3 max-w-xl mx-auto text-lg">
-                Some of the video work from the SEEDS movement. These capture the vision,
-                the technology, and the real people making it happen.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Featured video */}
-              <div className="md:col-span-2">
-                <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <YouTubeFacade id={youtubeVideos[0].id} title={youtubeVideos[0].title} hd={!youtubeVideos[0].noHd} />
-                </div>
-                <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[0].title}</p>
-              </div>
-
-              {/* Documentary teaser - second prominent video */}
-              <div className="md:col-span-2">
-                <div className="aspect-video rounded-xl overflow-hidden shadow-lg">
-                  <YouTubeFacade id={youtubeVideos[1].id} title={youtubeVideos[1].title} hd={!youtubeVideos[1].noHd} />
-                </div>
-                <p className="text-center mt-3 text-emerald-deep font-medium">{youtubeVideos[1].title}</p>
-                <p className="text-center mt-1 text-foreground/65">Documentary teaser from the dStudio DAO</p>
-              </div>
-
-              {/* Other videos */}
-              {youtubeVideos.slice(2).map((video, i) => (
-                <motion.div
-                  key={video.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1, duration: 0.5 }}
-                  className="card-lift"
-                >
-                  <div className="aspect-video rounded-xl overflow-hidden shadow-md">
-                    <YouTubeFacade id={video.id} title={video.title} />
-                  </div>
-                  <p className="text-center mt-2 text-foreground/80">{video.title}</p>
-                </motion.div>
-              ))}
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="py-16 md:py-20 pb-32">
-        <div className="container max-w-3xl">
-          <GlassCard variant="heavy" className="p-8 md:p-12 text-center">
-            <h2
-              className="text-2xl md:text-3xl text-emerald-deep mb-4"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              Want In?
-            </h2>
-            <p className="text-foreground/85 mb-8 max-w-lg mx-auto text-lg">
-              If any level of this story sounds like the Game you want to play,
-              for your land, your community, or your own health, reach out.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button asChild size="lg" className="bg-emerald-deep hover:bg-emerald-deep/90 text-cream font-semibold px-8 h-12 text-base w-full sm:w-auto">
-                <Link href="/contact">
-                  Start your quest
-                  <ArrowRight className="w-4 h-4 ml-2" />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="border-emerald-deep text-emerald-deep hover:bg-emerald-deep hover:text-cream px-8 h-12 text-base w-full sm:w-auto">
-                <Link href="/work-with-me">
-                  See the offerings
-                </Link>
-              </Button>
-            </div>
-          </GlassCard>
-        </div>
-      </section>
-      {/* Lightbox */}
-      {lightboxOpen && (
-        <Lightbox
-          images={SEEDS_ART}
-          initialIndex={lightboxIndex}
-          onClose={() => setLightboxOpen(false)}
-        />
-      )}
-    </ParallaxPage>
+      <JournalCard width={980} title="Keep reading" className="sy-keep">
+        <ul>
+          {KEEP_READING.map((k) => (
+            <li key={k.href}>
+              <Link href={k.href}>
+                <img src={k.image} alt="" width={k.width} height={k.height} loading="lazy" decoding="async" />
+                <span>
+                  <strong className="jr-h3">{k.title}</strong>
+                  <span>{k.line}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </JournalCard>
+      {/* the years, on the edge of a wide screen */}
+      <TrailIndex stops={STOPS} />
+    </JournalPage>
   );
 }

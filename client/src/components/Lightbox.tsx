@@ -1,145 +1,226 @@
 /*
- * Lightbox: Full-screen image viewer with swipe navigation.
- * Tap/click to close. Swipe left/right or use arrow keys to navigate.
- * Mobile-first with large touch targets.
+ * The full-screen picture viewer: one picture at a time on a paper mat, over
+ * dark soil. It is drawn into the body, over the site bar, and the page behind
+ * it is asleep (inert) until it closes, so a screen reader and the Tab key stay
+ * inside. Arrow keys, the two big buttons or a swipe turn the pictures; Escape,
+ * the cross or a press on the soil closes. Styles: styles/story.css (lb-).
  */
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import "@/styles/story.css";
 
-interface LightboxImage {
+export interface LightboxImage {
   src: string;
   alt: string;
+  /** a few words under the picture */
+  caption?: string;
+  /** the picture's own size: the mat takes its shape before the picture arrives */
+  width?: number;
+  height?: number;
+  /** shown if the full picture can't be loaded */
+  thumb?: string;
 }
 
 interface LightboxProps {
-  images: LightboxImage[];
+  images: readonly LightboxImage[];
   initialIndex: number;
   onClose: () => void;
+  /** what the pictures are, for the dialog's name */
+  label?: string;
 }
 
-export default function Lightbox({ images, initialIndex, onClose }: LightboxProps) {
-  const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const touchStartX = useRef(0);
-  const touchEndX = useRef(0);
+/** how far a finger has to travel sideways before it turns the picture */
+const SWIPE = 48;
+const FADE_MS = 170;
 
-  const goNext = useCallback(() => {
-    setCurrentIndex((prev) => (prev + 1) % images.length);
-  }, [images.length]);
+export default function Lightbox({ images, initialIndex, onClose, label = "Pictures" }: LightboxProps) {
+  const [index, setIndex] = useState(initialIndex);
+  // which way the pictures are turning, so the next one arrives from that side (0 = just opened)
+  const [turn, setTurn] = useState<-1 | 0 | 1>(0);
+  const [leaving, setLeaving] = useState(false);
+  const [broken, setBroken] = useState<Record<number, boolean>>({});
+  const box = useRef<HTMLDivElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const mat = useRef<HTMLElement>(null);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const many = images.length > 1;
 
-  const goPrev = useCallback(() => {
-    setCurrentIndex((prev) => (prev - 1 + images.length) % images.length);
-  }, [images.length]);
+  const go = useCallback(
+    (by: -1 | 1) => {
+      if (images.length < 2) return;
+      setTurn(by);
+      setIndex((i) => (i + by + images.length) % images.length);
+    },
+    [images.length],
+  );
+  const leave = useCallback(() => setLeaving(true), []);
 
-  // Keyboard navigation
+  // the latest onClose, so a parent that re-renders doesn't restart the fade
+  const close = useRef(onClose);
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") goNext();
-      if (e.key === "ArrowLeft") goPrev();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    // Prevent body scroll while lightbox is open
-    document.body.style.overflow = "hidden";
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!leaving) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = window.setTimeout(() => close.current(), still ? 0 : FADE_MS);
+    return () => window.clearTimeout(t);
+  }, [leaving]);
+
+  // put the page to sleep, take focus, and give both back on the way out
+  useLayoutEffect(() => {
+    const me = box.current;
+    const before = document.activeElement as HTMLElement | null;
+    const others = Array.from(document.body.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el !== me && !el.inert && !/^(SCRIPT|STYLE)$/.test(el.tagName),
+    );
+    const html = document.documentElement;
+    const { overflow } = html.style;
+    const { paddingRight } = document.body.style;
+    // the scrollbar goes with the scrolling: keep its room, so the page behind doesn't shift
+    const bar = window.innerWidth - html.clientWidth;
+    closeButton.current?.focus({ preventScroll: true });
+    for (const el of others) el.inert = true;
+    html.style.overflow = "hidden";
+    if (bar > 0) document.body.style.paddingRight = `${bar}px`;
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
+      for (const el of others) el.inert = false;
+      html.style.overflow = overflow;
+      document.body.style.paddingRight = paddingRight;
+      before?.focus({ preventScroll: true });
     };
-  }, [onClose, goNext, goPrev]);
+  }, []);
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        leave();
+      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        go(e.key === "ArrowRight" ? 1 : -1);
+      } else if (e.key === "Tab") {
+        const stops = Array.from(box.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+        const first = stops[0];
+        const last = stops[stops.length - 1];
+        const at = document.activeElement;
+        if (!first || !last) return;
+        const outside = !box.current?.contains(at);
+        if (e.shiftKey ? at === first || outside : at === last || outside) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, leave]);
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    touchEndX.current = e.touches[0].clientX;
-  };
-
-  const handleTouchEnd = () => {
-    const diff = touchStartX.current - touchEndX.current;
-    const threshold = 50;
-    if (Math.abs(diff) > threshold) {
-      if (diff > 0) goNext();
-      else goPrev();
+  // fetch the neighbours, so the next picture is already there
+  useEffect(() => {
+    if (images.length < 2) return;
+    for (const by of [1, -1]) {
+      const near = images[(index + by + images.length) % images.length];
+      if (near) new Image().src = near.src;
     }
+  }, [index, images]);
+
+  // a finger carries the picture with it. A plain tap never travels, so it never turns the page.
+  const shift = (x: number) => {
+    if (mat.current) mat.current.style.translate = x ? `${x}px 0` : "";
+  };
+  const onDown = (e: PointerEvent) => {
+    if (drag.current) {
+      // a second finger is a pinch
+      drag.current = null;
+      shift(0);
+      return;
+    }
+    if (!many || e.pointerType === "mouse" || !e.isPrimary) return;
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  };
+  const onMove = (e: PointerEvent) => {
+    if (drag.current?.id === e.pointerId) shift((e.clientX - drag.current.x) * 0.6);
+  };
+  const onUp = (e: PointerEvent) => {
+    const from = drag.current;
+    if (from?.id !== e.pointerId) return;
+    drag.current = null;
+    shift(0);
+    const dx = e.clientX - from.x;
+    if (e.type === "pointerup" && Math.abs(dx) > SWIPE && Math.abs(dx) > Math.abs(e.clientY - from.y) * 1.2) go(dx < 0 ? 1 : -1);
   };
 
-  const current = images[currentIndex];
+  const pic = images[index];
+  if (!pic) return null;
+  const w = pic.width ?? 1280;
+  const h = pic.height ?? 720;
+  const fallback = broken[index] && pic.thumb;
+  // a small old picture may grow a little, never into a blur
+  const shape = { "--r": w / h, "--w": `${Math.max(w, 760)}px`, aspectRatio: `${w} / ${h}` } as CSSProperties;
 
-  return (
-    <AnimatePresence>
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.25 }}
-        className="fixed inset-0 z-[200] flex items-center justify-center"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
+  return createPortal(
+    <div
+      ref={box}
+      className={`lb${leaving ? " is-leaving" : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      data-no-sprout=""
+    >
+      {many && (
+        <p className="lb-count">
+          <span aria-hidden="true">
+            {index + 1} / {images.length}
+          </span>
+        </p>
+      )}
+      <button ref={closeButton} type="button" className="lb-btn lb-close" onClick={leave} aria-label="Close the pictures">
+        <X aria-hidden="true" />
+      </button>
+
+      <div
+        className="lb-stage"
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) leave();
+        }}
       >
-        {/* Backdrop */}
-        <div
-          className="absolute inset-0 bg-black/90 backdrop-blur-md"
-          onClick={onClose}
-        />
-
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 z-10 w-11 h-11 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
-          aria-label="Close lightbox"
-        >
-          <X className="w-6 h-6" />
-        </button>
-
-        {/* Counter */}
-        <div className="absolute top-5 left-1/2 -translate-x-1/2 z-10 text-white/70 text-sm font-medium">
-          {currentIndex + 1} / {images.length}
-        </div>
-
-        {/* Navigation arrows (desktop) */}
-        {images.length > 1 && (
-          <>
-            <button
-              onClick={(e) => { e.stopPropagation(); goPrev(); }}
-              className="absolute left-3 md:left-6 z-10 w-11 h-11 md:w-12 md:h-12 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
-              aria-label="Previous image"
-            >
-              <ChevronLeft className="w-6 h-6" />
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); goNext(); }}
-              className="absolute right-3 md:right-6 z-10 w-11 h-11 md:w-12 md:h-12 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors"
-              aria-label="Next image"
-            >
-              <ChevronRight className="w-6 h-6" />
-            </button>
-          </>
-        )}
-
-        {/* Image */}
-        <motion.div
-          key={currentIndex}
-          initial={{ opacity: 0, scale: 0.92 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.92 }}
-          transition={{ duration: 0.25 }}
-          className="relative z-[1] max-w-[92vw] max-h-[85vh] flex items-center justify-center"
-        >
+        {/* a new key per picture, so each one fades in as itself */}
+        <figure key={index} ref={mat} className="lb-mat" data-turn={turn}>
           <img
-            src={current.src}
-            alt={current.alt}
-            className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
+            src={fallback || pic.src}
+            alt={pic.alt}
+            width={w}
+            height={h}
+            style={shape}
+            draggable={false}
+            onError={() => pic.thumb && !broken[index] && setBroken((b) => ({ ...b, [index]: true }))}
           />
-        </motion.div>
+          {pic.caption && <figcaption>{pic.caption}</figcaption>}
+        </figure>
+      </div>
 
-        {/* Caption */}
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-10 text-white/80 text-sm md:text-base text-center px-4 max-w-md">
-          {current.alt}
-        </div>
-      </motion.div>
-    </AnimatePresence>
+      {many && (
+        <>
+          <button type="button" className="lb-btn lb-prev" onClick={() => go(-1)} aria-label="Previous picture">
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <button type="button" className="lb-btn lb-next" onClick={() => go(1)} aria-label="Next picture">
+            <ChevronRight aria-hidden="true" />
+          </button>
+        </>
+      )}
+      {/* turning a picture says which one it is */}
+      <p className="sr-only" aria-live="polite">
+        {`Picture ${index + 1} of ${images.length}. ${pic.alt}`}
+      </p>
+    </div>,
+    document.body,
   );
 }
