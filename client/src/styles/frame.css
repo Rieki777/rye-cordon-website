@@ -8,6 +8,8 @@
 .fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239, 228, 204, .08), rgba(239, 228, 204, .18)); }
 /* until a painting has arrived, its own colours stand in its place, so the sky is there from the first frame */
 .fj-track { position: relative; width: 100%; aspect-ratio: 1440 / 5494; will-change: transform; }
+/* a phone stands closer: it sees the middle of a painting 1.4 screens wide, so each stop down the page is a place of its own */
+@media (max-width: 767.98px) { .fj-track { left: -20%; width: 140%; } }
 .fj-track.is-coastal { background: linear-gradient(#787fcc 0%, #9497db 4%, #ccb1d2 8%, #d9c5c4 12%, #9f9fac 15%, #7b8e8b 18%, #678377 22%, #526c45 27%, #9cb66e 34%, #786e45 42%, #55826f 52%, #859857 62%, #5a6e42 72%, #869f5b 79%, #452314 82%, #734524 86%, #57301d 93%, #3e2116 100%); }
 .fj-track.is-golden { background: linear-gradient(#908fcd 0%, #ada9d9 4%, #d6b6cd 8%, #efc9cd 12%, #f4d8c6 15%, #dbbfa7 18%, #bcab74 22%, #c6b96a 27%, #a6a766 34%, #9a9757 42%, #b2b765 52%, #897f47 62%, #a78b3f 72%, #452314 79%, #552e1a 82%, #7e4f2e 86%, #623825 93%, #381a12 100%); }
 .fj-track.is-cascadia { background: linear-gradient(#8484ca 0%, #aea2d3 4%, #e2bdc0 8%, #c8b6c8 12%, #666b70 15%, #4f5a67 18%, #737f81 22%, #535c3a 27%, #a7b676 34%, #747955 42%, #6a8b83 52%, #82975c 62%, #717957 72%, #a3b56f 79%, #738c4e 82%, #5c321c 86%, #6f513c 93%, #3f1e14 100%); }

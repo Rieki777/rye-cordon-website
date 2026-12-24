@@ -197,9 +197,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 /* the AVIF sheet, only once the page has shown it can decode one (components/living/avif.ts): the WebP above stays the default */
 html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships-2.avif"); }
 /* its name on a slip of paper, like the film airships' */
-.lg-ship-tag { position: absolute; left: 0; top: calc(var(--h, 100px) / 2 - 2px); margin-top: 4px; padding: 2px 9px 4px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; white-space: nowrap; font: 600 1.25rem/1 'Caveat', cursive; transform: translate(-50%, 0); rotate: -1.5deg; animation: lg-tag 3.6s ease both; }
-/* (by night the book's pages turn it to moonlight, which paper doesn't need) */
-html body .lg-sky .lg-ship .lg-ship-tag { color: #1f5757; text-shadow: none; }
+.lg-ship-tag { position: absolute; left: 0; top: calc(var(--h, 100px) / 2 - 2px); margin-top: 4px; padding: 2px 9px 4px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; color: #1f5757; white-space: nowrap; font: 600 1.25rem/1 'Caveat', cursive; transform: translate(-50%, 0); rotate: -1.5deg; animation: lg-tag 3.6s ease both; }
 .lg-ship.is-leaving { transition: opacity 1.6s ease, translate 1.8s ease-in; opacity: 0; translate: calc(var(--drift, 1) * 160px) -90px; }
 .lg-sky.is-away .lg-ship, .lg-sky.is-away .lg-ship-art { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {

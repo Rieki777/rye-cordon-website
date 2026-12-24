@@ -303,10 +303,10 @@ export default function LivingGround({
           others = d.recent
             .map((o) => ({ p: PLANTS.find((x) => x.id === o.id)!, u: o.u, v: o.v, flip: Math.random() < 0.5 }))
             .filter((o) => o.p);
-          // a phone's meadow is small: the newest 40 (they come last), none standing in another
+          // a phone's meadow is small: the newest 40 on it (they come last), none standing in another
           if (W < 760) {
             const kept: typeof others = [];
-            for (const o of others.reverse()) if (kept.length < 40 && !kept.some((q) => Math.hypot((q.u - o.u) * pw(), (q.v - o.v) * ph()) < 26)) kept.push(o);
+            for (const o of others.reverse()) if (kept.length < 40 && sx(o.u) > 8 && sx(o.u) < W - 8 && !kept.some((q) => Math.hypot((q.u - o.u) * pw(), (q.v - o.v) * ph()) < 26)) kept.push(o);
             others = kept;
           }
           if (others.length) {
@@ -440,8 +440,8 @@ export default function LivingGround({
     // ---------- coordinates ----------
     const ph = () => paint.height || H;
     const pw = () => paint.width || W;
-    const toWorld = (x: number, y: number): [number, number] => [x / pw(), (y + paint.offset) / ph()];
-    const sx = (u: number) => u * pw();
+    const toWorld = (x: number, y: number): [number, number] => [(x + paint.left) / pw(), (y + paint.offset) / ph()];
+    const sx = (u: number) => u * pw() - paint.left;
     const sy = (v: number) => v * ph() - paint.offset;
 
     // what a point on the painting is: its zone mask, or the old lines if the mask never comes
@@ -734,7 +734,7 @@ export default function LivingGround({
       greeted = f;
     };
     const placeSky = () => {
-      track.style.transform = `translate3d(0, ${(-paint.offset).toFixed(1)}px, 0)`;
+      track.style.transform = `translate3d(${-paint.left}px, ${(-paint.offset).toFixed(1)}px, 0)`;
       // the fleet rests once the sky has scrolled away
       sky.classList.toggle("is-away", paint.offset > ph() * SKY_END + 60);
     };
@@ -1682,12 +1682,14 @@ export default function LivingGround({
       // the nearest meadow. Anything that was in the sky or the roots, which
       // earlier versions allowed on phones, quietly returns to the soil.
       // (and if the mask never came, everything stays where you left it: a guess would throw good plants away)
+      // On a phone the painting is wider than the screen, so a spot past its edge comes in to the nearest meadow in sight.
+      const inSight: [number, number] = [(paint.left + 12) / pw(), (paint.left + W - 12) / pw()];
       const home = (u: number, v: number): [number, number] | null => {
         const z = zoneOf(painting, u, v);
         if (!z) return [u, v];
-        if (z === "meadow") return [u, v];
         if (z === "sky" || z === "soil") return null;
-        return nearestOf(painting, u, v, "meadow");
+        if (z === "meadow" && u >= inSight[0] && u <= inSight[1]) return [u, v];
+        return nearestOf(painting, u, v, "meadow", inSight);
       };
       for (const sp of s.plants.slice(-drawn)) {
         const at = home(sp.u, sp.v);

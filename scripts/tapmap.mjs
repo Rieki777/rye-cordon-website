@@ -135,17 +135,18 @@ for (const depth of DEPTHS) {
       await page.waitForTimeout(700);
       continue;
     }
-    const after = await page.evaluate(() => window.__lg.stats());
+    const after = await page.evaluate(([x, y]) => ({ ...window.__lg.stats(), would: window.__lg.would(x, y) }), [g.x, g.y]);
     const did = after.plants > before.plants ? "plant" : after.ships > before.ships ? "ship" : "none";
-    results.push({ ...g, did, answered: after.answers > before.answers });
+    results.push({ ...g, did, answered: after.answers > before.answers, moved: after.would !== g.would });
     const y = await page.evaluate(() => scrollY);
     if (Math.abs(y - depth) > 2) {
       await page.evaluate((d) => window.scrollTo({ top: d, behavior: "instant" }), depth);
       await page.waitForTimeout(400);
     }
   }
-  // (an airship can drift under the finger between the question and the tap: then it says its name, and that is an answer too)
-  const wrong = results.filter((r) => r.did !== r.would && !(r.would === "ship" && r.did === "none" && r.answered));
+  // Two things can change between the question and the tap. An airship drifts under the finger: then it says its name, and
+  // that is an answer too. Or the page moves (a picture arrives further up): then the page itself says something else now.
+  const wrong = results.filter((r) => r.did !== r.would && !r.moved && !(r.would === "ship" && r.did === "none" && r.answered));
   for (const r of wrong.slice(0, 6)) fail(`depth ${depth}: tap at ${r.x},${r.y} should ${r.would} but did ${r.did} (zone ${r.zone})`);
 
   // an airship that sailed off or arrived between the question and the tap can turn an answer into a launch, so only "none" twice counts

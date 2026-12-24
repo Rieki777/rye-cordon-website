@@ -30,10 +30,11 @@ function Watercolor({ painting, onShown }: { painting: PaintingId; onShown: () =
     const t = window.setTimeout(() => shown.current(), 700);
     return () => window.clearTimeout(t);
   }, [ready]);
-  const file = (size: "mobile" | "full" | "xl", type: "avif" | "webp") => `/images/paintings/${painting}-${size}.${type}?v=${PAINT_V}`;
+  const file = (size: "mobile" | "phone" | "full" | "xl", type: "avif" | "webp") => `/images/paintings/${painting}-${size}.${type}?v=${PAINT_V}`;
   return (
     <picture>
-      {/* phones: the same 720w pixels as the WebP, about 30% fewer bytes as AVIF */}
+      {/* phones see the middle of a painting 1.4 screens wide (styles/frame.css): 1080 pixels for a sharp screen, 720 for the rest */}
+      <source media="(max-width: 767px) and (min-resolution: 2dppx)" type="image/avif" srcSet={file("phone", "avif")} />
       <source media="(max-width: 767px)" type="image/avif" srcSet={file("mobile", "avif")} />
       <source media="(max-width: 767px)" srcSet={file("mobile", "webp")} />
       {/* a wide or very sharp screen: the same painting at 2400 wide (scripts/enlarge-painting.py) */}
@@ -77,9 +78,11 @@ export default function PaintedWorld({ painting, ground, path }: World & { path:
     let then = 0;
     let ih = 0;
     let iw = 0;
+    let il = 0;
     const measure = () => {
       ih = el.offsetHeight;
       iw = el.offsetWidth;
+      il = -el.offsetLeft;
       const travel = Math.max(0, ih - window.innerHeight);
       // the painting reaches its roots as the footer arrives, so the soil
       // shows in the open strip above the footer instead of behind it
@@ -104,7 +107,7 @@ export default function PaintedWorld({ painting, ground, path }: World & { path:
     };
     const apply = (v: number) => {
       el.style.transform = `translate3d(0, ${-v.toFixed(1)}px, 0)`;
-      publishPaint(v, ih, iw);
+      publishPaint(v, ih, iw, il);
     };
     const frame = (now: number) => {
       // the same glide on a 60 Hz and a 120 Hz screen
