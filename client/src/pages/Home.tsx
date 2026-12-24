@@ -361,7 +361,7 @@ function AmoraStop() {
 function ShipStop() {
   return (
     <Waypoint id="ship" n="II" color="#2c6464" side="left" width={760} label="Waypoint two: the ReGen Ship">
-      <StopHead title="The ReGen Ship" color="#2c6464" line="A regenerative pirate ship. Sail Cascadia, plant as you go." status={<Status>Booking voyages</Status>}>
+      <StopHead title="The ReGen Ship" color="#2c6464" line="A regenerative pirate ship. Sail Cascadia, plant as you go." status={<Status>{gameById("ship").statusLabel}</Status>}>
         <Coord>42.2°N · 122.7°W · Cascadia, from Ashland, Oregon</Coord>
       </StopHead>
       <img

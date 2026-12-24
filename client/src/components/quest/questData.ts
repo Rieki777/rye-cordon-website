@@ -89,7 +89,7 @@ export const characters: Character[] = [
     id: "seeker",
     name: "The Guide",
     calling: "A full life reset, side by side",
-    cta: "Start your life reset",
+    cta: "Talk to me about a reset",
     blurb:
       "I walk beside you through a full life reset: private 1-on-1 holistic coaching across body, mind and spirit, for one year. I take very few of these at a time.",
     image: "/images/quest/seeker.webp",

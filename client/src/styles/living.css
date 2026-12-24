@@ -36,19 +36,19 @@ html body .lg-guide:has(> .lg-panel) { display: flex; }
 .lg-rays path { stroke: rgba(122,82,48,.36); stroke-width: 1.1; stroke-linecap: round; transition: stroke .5s ease, stroke-width .5s ease; }
 .lg-rays .is-lit { stroke: #b9741a; stroke-width: 2.3; }
 .lg-sprout { position: relative; margin-top: -2px; }
-.lg-chip-n { position: absolute; top: -7px; right: -8px; min-width: 23px; padding: 1px 6px 2px; border-radius: 999px; background: #24261d; color: #f8f2e3; font: 600 .84rem/1.3 'Newsreader', serif; font-variant-numeric: tabular-nums; text-align: center; }
+.lg-chip-n { position: absolute; top: -7px; right: -8px; min-width: 23px; padding: 1px 6px 2px; border-radius: 999px; background: #24261d; color: #f8f2e3; font: 600 .84rem/1.3 var(--serif); font-variant-numeric: tabular-nums; text-align: center; }
 .lg-chip-n[hidden] { display: none; }
 /* the label slides out from behind the button; the hint is the same slip of paper, in Rye's hand */
 .lg-tag { position: absolute; left: 100%; top: 50%; margin-left: 10px; padding: 6px 12px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; color: #24261d; box-shadow: 3px 4px 0 rgba(201,184,143,.95); white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-14px, -50%); transition: opacity .2s ease, transform .28s cubic-bezier(.2,1.1,.4,1); }
-.lg-label { font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.lg-label { font: 500 .75rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 @media (hover: hover) { .lg-chip:hover ~ .lg-label { opacity: 1; transform: translate(0, -50%); } }
 .lg-chip:focus-visible ~ .lg-label { opacity: 1; transform: translate(0, -50%); }
 .lg-chip ~ .lg-label.is-off { opacity: 0; transform: translate(-14px, -50%); }
-.lg-hint { padding: 5px 13px 7px; font: 600 1.45rem/1.1 'Caveat', cursive; color: #1f5757; transform: translate(-14px, -50%) rotate(-1.5deg); }
+.lg-hint { padding: 5px 13px 7px; font: 600 1.45rem/1.1 var(--hand); color: #1f5757; transform: translate(-14px, -50%) rotate(-1.5deg); }
 .lg-hint[data-two="true"] { width: min-content; min-width: 11.2rem; white-space: normal; text-wrap: balance; line-height: 1; }
 .lg-hint.is-on { opacity: 1; transform: translate(0, -50%) rotate(-1.5deg); }
 /* what just grew, or a word from the land: it never stands between a finger and the painting */
-.lg-toast { margin: 0; max-width: min(330px, calc(100vw - 28px)); padding: 7px 13px 9px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; color: #1f5757; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 600 1.4rem/1.12 'Caveat', cursive; text-wrap: pretty; pointer-events: none; animation: lg-in .4s cubic-bezier(.2,1.3,.4,1) both; }
+.lg-toast { margin: 0; max-width: min(330px, calc(100vw - 28px)); padding: 7px 13px 9px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; color: #1f5757; box-shadow: 4px 5px 0 rgba(201,184,143,.95); font: 600 1.4rem/1.12 var(--hand); text-wrap: pretty; pointer-events: none; animation: lg-in .4s cubic-bezier(.2,1.3,.4,1) both; }
 .lg-toast p { margin: 0; font: inherit; color: inherit; text-wrap: inherit; }
 .lg-toast .lg-btn { margin-top: 12px; pointer-events: auto; }
 .lg-guide.has-build .lg-toast { margin-bottom: 60px; }
@@ -75,7 +75,7 @@ html.avif-ok .lg-tile-art { background-image: url("/images/plants/village-2.avif
 /* ---------- the guide itself ---------- */
 .lg-panel { width: min(430px, calc(100vw - 28px)); max-height: min(780px, calc(100dvh - 5rem - 112px)); margin-bottom: 8px; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; border: 1.5px solid #24261d; border-radius: 10px; background: #f8f2e3; color: #24261d; box-shadow: 7px 9px 0 rgba(201,184,143,.95); pointer-events: auto; scrollbar-width: thin; scrollbar-color: rgba(122,82,48,.5) transparent; animation: lg-in .35s ease-out both; }
 .lg-panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 -20px; padding: 16px 12px 10px 20px; background: #f8f2e3; border-bottom: 1px dashed rgba(36,38,29,.28); }
-.lg-eyebrow { margin: 0; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #4b6b3a; font-variant-numeric: tabular-nums; }
+.lg-eyebrow { margin: 0; font: 500 .75rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #4b6b3a; font-variant-numeric: tabular-nums; }
 .lg-panel-title { margin: 3px 0 0; font-size: 1.6rem; line-height: 1.08; }
 .lg-close { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-top: -4px; border-radius: 50%; color: #24261d; cursor: pointer; transition: background-color .2s; }
 @media (hover: hover) { .lg-close:hover { background: rgba(75,107,58,.14); } }
@@ -83,7 +83,7 @@ html.avif-ok .lg-tile-art { background-image: url("/images/plants/village-2.avif
 .lg-say { margin: 14px 0 0; font-size: .95rem; line-height: 1.5; color: rgba(36,38,29,.84); text-wrap: pretty; }
 .lg-small { margin: 0; font-size: .875rem; line-height: 1.5; color: rgba(36,38,29,.8); text-wrap: pretty; }
 .lg-trail { margin-top: .5rem; color: #2c6464; }
-.lg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; color: #24261d; font: 500 .75rem/1.25 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; text-align: center; text-wrap: balance; cursor: pointer; transition: transform .15s, box-shadow .15s, background-color .15s; }
+.lg-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; color: #24261d; font: 500 .75rem/1.25 var(--mono); letter-spacing: .06em; text-transform: uppercase; text-align: center; text-wrap: balance; cursor: pointer; transition: transform .15s, box-shadow .15s, background-color .15s; }
 .lg-btn[hidden] { display: none; }
 @media (hover: hover) { .lg-btn:hover { background: #e7efd9; } .lg-btn-ink:hover { background: #26452c; } .lg-btn-bark:hover { background: #64421f; } }
 .lg-btn:active { transform: translate(1px, 2px); }
@@ -99,8 +99,8 @@ html.avif-ok .lg-tile-art { background-image: url("/images/plants/village-2.avif
 
 /* the nine layers: a plate for every plant, a shadow until it's found */
 .lg-layers { display: grid; gap: 16px; margin: 22px 0 0; padding: 0; list-style: none; }
-.lg-layer-name { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 500 .8rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; overflow-wrap: normal; color: #3c3d30; }
-.lg-layer-name b { min-width: .8em; font: italic 500 1.2rem/1 'Newsreader', serif; letter-spacing: 0; color: #7a5230; }
+.lg-layer-name { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 500 .8rem/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; overflow-wrap: normal; color: #3c3d30; }
+.lg-layer-name b { min-width: .8em; font: italic 500 1.2rem/1 var(--serif); letter-spacing: 0; color: #7a5230; }
 .lg-layer-name span { margin-left: auto; font-size: .75rem; letter-spacing: .02em; text-transform: none; color: #5b5a48; font-variant-numeric: tabular-nums; }
 .lg-layer-name .is-full { color: #3d6429; }
 .lg-layer-name .is-full::before { content: "\2713\00a0"; }
@@ -116,7 +116,7 @@ html.avif-ok .lg-tile-art { background-image: url("/images/plants/village-2.avif
 @media (hover: hover) { .lg-plate.is-found:hover { transform: translateY(-2px); } }
 .lg-plate.is-found:active { transform: translateY(1px); }
 .lg-plate[aria-expanded="true"] { background: #e7efd9; }
-.lg-plate-name { font: 600 1.16rem/.98 'Caveat', cursive; color: #1f5757; text-align: center; text-wrap: balance; overflow-wrap: normal; }
+.lg-plate-name { font: 600 1.16rem/.98 var(--hand); color: #1f5757; text-align: center; text-wrap: balance; overflow-wrap: normal; }
 .lg-plate.is-fresh .lg-art { animation: lg-arrive .7s cubic-bezier(.2,1.4,.4,1) .15s both; }
 /* seven ships: a row of four, and three under it */
 .lg-plates-sky { display: flex; flex-wrap: wrap; justify-content: center; }
@@ -127,11 +127,11 @@ html .lg-village:not(.is-near) .lg-art { background-image: none; }
 .lg-plates-village { display: flex; flex-wrap: wrap; justify-content: center; }
 .lg-plates-village > li { flex: 0 0 calc((100% - 32px) / 5); }
 .lg-plates-village .lg-plate-name { font-size: 1.05rem; }
-.lg-note { margin: 8px 0 0; padding: 8px 12px 9px; scroll-margin-block: 84px 14px; border-left: 3px solid #8fa86a; background: rgba(143,168,106,.16); border-radius: 0 6px 6px 0; font: 600 1.28rem/1.15 'Caveat', cursive; color: #1f5757; text-wrap: pretty; animation: lg-in .3s ease-out both; }
+.lg-note { margin: 8px 0 0; padding: 8px 12px 9px; scroll-margin-block: 84px 14px; border-left: 3px solid #8fa86a; background: rgba(143,168,106,.16); border-radius: 0 6px 6px 0; font: 600 1.28rem/1.15 var(--hand); color: #1f5757; text-wrap: pretty; animation: lg-in .3s ease-out both; }
 .lg-row { margin: 20px 0 0; padding-top: 16px; border-top: 1px dashed rgba(36,38,29,.28); }
 .lg-row > .lg-plates + .lg-small, .lg-row > .lg-note + .lg-small { margin-top: 10px; }
 .lg-settings { display: grid; gap: 2px; padding-block: 8px 0; }
-.lg-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font: 500 .95rem/1.3 'Work Sans', system-ui, sans-serif; color: #24261d; text-align: left; cursor: pointer; }
+.lg-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font: 500 .95rem/1.3 var(--sans); color: #24261d; text-align: left; cursor: pointer; }
 .lg-switch small { display: block; font-size: .82rem; font-weight: 400; color: rgba(36,38,29,.76); }
 .lg-switch i { position: relative; flex: none; width: 46px; height: 26px; border: 1.5px solid #24261d; border-radius: 999px; background: #e6dcc3; transition: background-color .2s; }
 .lg-switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid #24261d; background: #fffdf6; transition: transform .22s cubic-bezier(.2,1.3,.4,1); }
@@ -197,7 +197,7 @@ html.lg-dragging, html.lg-dragging * { user-select: none; -webkit-user-select: n
 /* the AVIF sheet, only once the page has shown it can decode one (components/living/avif.ts): the WebP above stays the default */
 html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships-2.avif"); }
 /* its name on a slip of paper, like the film airships' */
-.lg-ship-tag { position: absolute; left: 0; top: calc(var(--h, 100px) / 2 - 2px); margin-top: 4px; padding: 2px 9px 4px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; color: #1f5757; white-space: nowrap; font: 600 1.25rem/1 'Caveat', cursive; transform: translate(-50%, 0); rotate: -1.5deg; animation: lg-tag 3.6s ease both; }
+.lg-ship-tag { position: absolute; left: 0; top: calc(var(--h, 100px) / 2 - 2px); margin-top: 4px; padding: 2px 9px 4px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; color: #1f5757; white-space: nowrap; font: 600 1.25rem/1 var(--hand); transform: translate(-50%, 0); rotate: -1.5deg; animation: lg-tag 3.6s ease both; }
 .lg-ship.is-leaving { transition: opacity 1.6s ease, translate 1.8s ease-in; opacity: 0; translate: calc(var(--drift, 1) * 160px) -90px; }
 .lg-sky.is-away .lg-ship, .lg-sky.is-away .lg-ship-art { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
@@ -214,7 +214,7 @@ html.avif-ok .lg-ship-art { background-image: url("/images/plants/airships-2.avi
 .ex-plant-hint { display: none; }
 @media (max-width: 859px) {
   .lg-clearing { display: flex; align-items: center; justify-content: center; height: 38svh; min-height: 220px; }
-  .ex-plant-hint { display: flex; align-items: center; gap: 10px; width: max-content; margin: -6.5rem auto 3.5rem; padding: 5px 14px 7px 8px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; box-shadow: 3px 4px 0 rgba(201,184,143,.95); font: 600 1.35rem/1 'Caveat', cursive; color: #1f5757; pointer-events: none; opacity: 0; transform: translateY(6px) rotate(-1.5deg); transition: opacity .25s ease, transform .25s ease; }
+  .ex-plant-hint { display: flex; align-items: center; gap: 10px; width: max-content; margin: -6.5rem auto 3.5rem; padding: 5px 14px 7px 8px; border: 1.5px solid #24261d; border-radius: 5px; background: #f8f2e3; box-shadow: 3px 4px 0 rgba(201,184,143,.95); font: 600 1.35rem/1 var(--hand); color: #1f5757; pointer-events: none; opacity: 0; transform: translateY(6px) rotate(-1.5deg); transition: opacity .25s ease, transform .25s ease; }
   .lg-clearing .ex-plant-hint { margin: 0; }
   html:not(.lg-planted) .ex-plant-hint.is-on { opacity: 1; transform: rotate(-1.5deg); }
   .ex-plant-hint i { position: relative; flex: none; width: 24px; height: 24px; border: 2px solid #2f5236; border-radius: 50%; }
@@ -241,7 +241,7 @@ html:is(.lg-seeing, .lg-building) :is(.ex-wrap > *, .lg-cards > *, .reel-room > 
 html.lg-building body { cursor: crosshair; }
 .lg-see, .lg-build, .lg-hut-pop { background: #f8f2e3; border: 1.5px solid #24261d; color: #24261d; }
 .lg-see { position: fixed; z-index: 46; left: 0; right: 0; bottom: 22px; margin: 0 auto; width: min(430px, calc(100vw - 28px)); border-radius: 10px; box-shadow: 6px 8px 0 rgba(201,184,143,.95); padding: 14px 18px 18px; animation: lg-in .35s ease-out both; }
-.lg-see-t { margin: 0; font: 600 1.5rem/1.1 'Caveat', cursive; color: #1f5757; }
+.lg-see-t { margin: 0; font: 600 1.5rem/1.1 var(--hand); color: #1f5757; }
 .lg-see-s { margin: 3px 0 12px; font-size: .9rem; color: rgba(36,38,29,.8); }
 .lg-see-btns { display: flex; flex-wrap: wrap; gap: 10px; }
 /* the village builder palette */
@@ -251,17 +251,17 @@ html.lg-building body { cursor: crosshair; }
 .lg-build-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lg-build-actions .lg-btn { flex: 1 1 auto; }
 .lg-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.lg-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; min-height: 86px; padding: 6px 2px; border: 1.5px solid rgba(36,38,29,.32); border-radius: 8px; background: #fffdf6; color: #24261d; cursor: pointer; font: 500 .75rem/1.15 'Work Sans', system-ui, sans-serif; text-align: center; transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
+.lg-tile { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; min-height: 86px; padding: 6px 2px; border: 1.5px solid rgba(36,38,29,.32); border-radius: 8px; background: #fffdf6; color: #24261d; cursor: pointer; font: 500 .75rem/1.15 var(--sans); text-align: center; transition: transform .15s ease, border-color .15s ease, background-color .15s ease; }
 @media (hover: hover) { .lg-tile:hover { border-color: #24261d; transform: translateY(-1px); } }
 .lg-tile:active { transform: translateY(1px); }
 .lg-tile[aria-pressed="true"] { border-color: #2c6464; background: rgba(44,100,100,.13); box-shadow: inset 0 0 0 1.5px #2c6464; }
 .lg-tile:focus-visible, .lg-hut-pop .lg-btn:focus-visible, .lg-see .lg-btn:focus-visible, .lg-build .lg-btn:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 2px; }
 .lg-tile-art { display: block; flex-shrink: 0; background-repeat: no-repeat; }
 .lg-tile-name { display: block; }
-.lg-build-msg { margin: 10px 2px; min-height: 2.3em; font: 600 1.25rem/1.15 'Caveat', cursive; color: #1f5757; text-wrap: pretty; }
+.lg-build-msg { margin: 10px 2px; min-height: 2.3em; font: 600 1.25rem/1.15 var(--hand); color: #1f5757; text-wrap: pretty; }
 /* tap a building: keep it or remove it */
 .lg-hut-pop { position: fixed; z-index: 47; transform: translate(-50%, -100%); width: max-content; max-width: 250px; border-radius: 10px; box-shadow: 5px 6px 0 rgba(201,184,143,.95); padding: 10px 14px 14px; text-align: center; animation: lg-fade .25s ease-out both; }
-.lg-hut-name { margin: 0; font: 600 1.45rem/1 'Caveat', cursive; color: #1f5757; }
+.lg-hut-name { margin: 0; font: 600 1.45rem/1 var(--hand); color: #1f5757; }
 .lg-hut-note { margin: 4px 0 10px; font-size: .875rem; line-height: 1.35; color: rgba(36,38,29,.82); }
 .lg-hut-pop .lg-see-btns { justify-content: center; }
 .lg-hut-pop.is-below { transform: translate(-50%, 0); }

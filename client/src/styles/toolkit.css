@@ -28,7 +28,7 @@
 .tk-fan li:nth-child(3) { transform: translateX(82%) rotate(5deg); }
 .tk-fan li:is(:hover, :focus-within) { z-index: 2; }
 .tk-fan button { display: flex; flex-direction: column; align-items: center; width: 100%; height: var(--h); padding: 0 var(--pad) calc(var(--pad) + 1px); border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; box-shadow: 4px 5px 0 rgba(201, 184, 143, .95); color: #24261d; cursor: pointer; transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
-.tk-fan-name { display: grid; place-items: center; align-self: stretch; min-height: 2.55rem; margin: 0 calc(var(--pad) * -1) auto; padding: .3rem .4rem; border-bottom: 1.5px solid #24261d; border-radius: 4px 4px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .04em; text-align: center; text-transform: uppercase; }
+.tk-fan-name { display: grid; place-items: center; align-self: stretch; min-height: 2.55rem; margin: 0 calc(var(--pad) * -1) auto; padding: .3rem .4rem; border-bottom: 1.5px solid #24261d; border-radius: 4px 4px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 var(--mono); letter-spacing: .04em; text-align: center; text-transform: uppercase; }
 .tk-fan button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; transform: translateY(-8px); }
 .tk-fan button:active { transform: translateY(-4px); }
 /* the outer names sit in the part of their card that shows */
@@ -49,7 +49,7 @@
 @media (min-width: 1100px) and (hover: hover) { .tk-fan button:hover { transform: translateY(-18px); } .tk-fan button:active { transform: translateY(-4px); } }
 
 /* ---------- start here ---------- */
-.tk-size { margin: .55rem 0 0; font: 500 .75rem/1.45 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; color: #5b5a48; }
+.tk-size { margin: .55rem 0 0; font: 500 .75rem/1.45 var(--mono); letter-spacing: .06em; color: #5b5a48; }
 @media (max-width: 767px) { .tk-size { margin-top: .1rem; } }
 .tk-start { display: grid; gap: 1.9rem; }
 @media (min-width: 860px) {
@@ -63,9 +63,9 @@
 /* the title and the four drawers share a line once there is room for all of them on it */
 @media (min-width: 1100px) { .tk-top { grid-template-columns: auto 1fr; align-items: center; gap: 1.5rem 2.5rem; padding: 1.6rem 2.1rem 1.7rem; } .tk-filter { justify-content: flex-end; } }
 .tk-filter { display: flex; flex-wrap: wrap; gap: .5rem; }
-.tk-filter button { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .85rem; border: 1.5px solid #24261d; border-radius: 999px; background: #fffdf6; color: #24261d; font: 500 1rem/1 'Work Sans', system-ui, sans-serif; cursor: pointer; transition: background-color .18s, transform .12s; }
+.tk-filter button { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .85rem; border: 1.5px solid #24261d; border-radius: 999px; background: #fffdf6; color: #24261d; font: 500 1rem/1 var(--sans); cursor: pointer; transition: background-color .18s, transform .12s; }
 .tk-filter i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.tk-filter span { font: 500 .82rem/1 'IBM Plex Mono', ui-monospace, monospace; color: #7a5230; }
+.tk-filter span { font: 500 .82rem/1 var(--mono); color: #7a5230; }
 .tk-filter button:active { transform: translate(1px, 2px); }
 .tk-filter button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
 .tk-filter button[aria-pressed="true"] { background: #2f5236; border-color: #2f5236; color: #f8f2e3; }
@@ -89,8 +89,8 @@
 .tk-cards { display: grid; gap: .9rem 1.6rem; margin: 0; padding: 0; list-style: none; }
 .tk-card { position: relative; display: flex; flex-direction: column; margin-top: 31px; scroll-margin-top: calc(31px + 1rem); padding: 0 1.15rem 1.35rem; background: #fffdf6; border: 1.5px solid #24261d; border-radius: 6px; box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); }
 /* the tab says what kind of thing it is, in its drawer's colour. The tabs step along the drawer, like cards in a real one */
-.tk-tab { position: absolute; bottom: 100%; left: calc(.9rem + var(--tab) * 14%); padding: .5rem .8rem .42rem; border: 1.5px solid #24261d; border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-.tk-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; margin: 0 -1.15rem; padding: .75rem 1.15rem .6rem; border-bottom: 1.5px solid var(--c); font: 500 .75rem/1.45 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .05em; color: #5b5a48; }
+.tk-tab { position: absolute; bottom: 100%; left: calc(.9rem + var(--tab) * 14%); padding: .5rem .8rem .42rem; border: 1.5px solid #24261d; border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.tk-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; margin: 0 -1.15rem; padding: .75rem 1.15rem .6rem; border-bottom: 1.5px solid var(--c); font: 500 .75rem/1.45 var(--mono); letter-spacing: .05em; color: #5b5a48; }
 .tk-line span:first-child { color: var(--c); }
 .tk-face { flex: 1; padding-top: 1rem; }
 .tk-face .jr-h3 { font-size: clamp(1.45rem, 2.2vw, 1.65rem); }
@@ -144,17 +144,17 @@
 .tk-an-read .fj-prose { max-width: none; }
 .tk-an .fj-prose > h2:first-child { margin-top: 0; }
 @media (min-width: 960px) { .tk-an .jr-h1 { font-size: 4.25rem; } }
-.tk-cite { font: 400 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .02em; color: #5b5a48; white-space: nowrap; }
+.tk-cite { font: 400 .75rem/1.4 var(--mono); letter-spacing: .02em; color: #5b5a48; white-space: nowrap; }
 .tk-an-next { margin-top: 0; padding-top: 1.75rem; }
 /* a label that needs two lines on a phone breaks in the middle */
 .tk-an .mpe-btn { text-wrap: balance; }
 /* the pile: each spine is a line of the list */
 .tk-pile { margin: 0; padding: 0; list-style: none; counter-reset: book; }
-.tk-pile li { counter-increment: book; display: flex; align-items: center; gap: .85rem; min-height: 43px; width: calc(100% - var(--in, 0%)); margin-left: var(--at, 0%); padding: .4rem 1rem .4rem 1.15rem; border: 1.5px solid #24261d; border-radius: 4px 2px 2px 4px; background: linear-gradient(rgba(255, 253, 246, .16), transparent 32%, rgba(36, 38, 29, .16)), var(--c); color: #f8f2e3; font: 500 1.1rem/1.15 'Newsreader', serif; }
+.tk-pile li { counter-increment: book; display: flex; align-items: center; gap: .85rem; min-height: 43px; width: calc(100% - var(--in, 0%)); margin-left: var(--at, 0%); padding: .4rem 1rem .4rem 1.15rem; border: 1.5px solid #24261d; border-radius: 4px 2px 2px 4px; background: linear-gradient(rgba(255, 253, 246, .16), transparent 32%, rgba(36, 38, 29, .16)), var(--c); color: #f8f2e3; font: 500 1.1rem/1.15 var(--serif); }
 @media (max-width: 479px) { .tk-pile li { gap: .6rem; padding-inline: .3rem .7rem; font-size: 1.02rem; } }
 @media (max-width: 379px) { .tk-pile li { font-size: .97rem; } }
 .tk-pile li + li { margin-top: -1.5px; }
-.tk-pile li::before { content: counter(book); flex: none; width: 2.3rem; padding-right: .6rem; white-space: nowrap; border-right: 1.5px solid rgba(248, 242, 227, .6); text-align: right; font: 500 .8rem/1.7 'IBM Plex Mono', ui-monospace, monospace; }
+.tk-pile li::before { content: counter(book); flex: none; width: 2.3rem; padding-right: .6rem; white-space: nowrap; border-right: 1.5px solid rgba(248, 242, 227, .6); text-align: right; font: 500 .8rem/1.7 var(--mono); }
 /* the last two are one volume in two parts, numbered as the page cites them (Book 8 part 2) */
 .tk-pile li:nth-child(8)::before { content: "8.1"; }
 .tk-pile li:nth-child(9)::before { content: "8.2"; }

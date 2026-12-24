@@ -5,7 +5,7 @@
  * Rye's voice. No em-dashes.
  */
 
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight, Printer } from "lucide-react";
 import { Eyebrow, Plate, Ticks } from "@/components/journal/Journal";
@@ -14,7 +14,7 @@ import { Waypoint } from "@/components/expedition/Trail";
 import { gameById } from "@/components/games/gamesData";
 import { characterById } from "@/components/quest/questData";
 import { OFFERS } from "@/data/facts";
-import { MeAs, Moon, Next, PLAN_FIRST, PriceTag, Sheet, numeral, srcSet } from "./bits";
+import { MeAs, Moon, Next, PLAN_FIRST, PriceTag, Sheet, numeral, onPaper, srcSet } from "./bits";
 
 const MOONS = [
   {
@@ -62,6 +62,8 @@ type Piece = {
   alt: string;
   width: number;
   height: number;
+  /** a watercolor with torn paper edges, shown a little larger than its frame */
+  painted?: boolean;
   /** the part of the list it shows */
   shows: string;
   title: string;
@@ -69,8 +71,6 @@ type Piece = {
   href: string;
   link: string;
   note?: string;
-  /** the note is about the picture, so it prints too (a note about a link has no work on paper) */
-  printNote?: boolean;
 };
 
 /* pieces of games that already run, each under the part of the list it shows. The two screens are
@@ -96,13 +96,13 @@ const PIECES: Piece[] = [
     alt: gameById("regencivics").imageAlt ?? "",
     width: 1280,
     height: 714,
+    painted: true,
     shows: "Your village economy",
     title: "One board the whole table plays on",
     body: "ReGen Civics, where land projects design their village economies and play them for real.",
     href: "https://regencivics.earth",
     link: "Visit ReGen Civics",
     note: "A painting of the idea. The real board is at regencivics.earth.",
-    printNote: true,
   },
   {
     game: gameById("village-os"),
@@ -135,9 +135,13 @@ async function printForFamilies() {
   for (const img of pictures) img.loading = "eager";
   await Promise.race([Promise.allSettled(pictures.map((img) => img.decode())), new Promise((r) => setTimeout(r, 2000))]);
   root.dataset.wwPrint = "village";
+  // the name a saved copy gets
+  const title = document.title;
+  document.title = "Design your village's game with Rye Cordon";
   // some browsers inside other apps never say when the printing is over: coming back to the page ends it too
   const done = () => {
     delete root.dataset.wwPrint;
+    document.title = title;
     window.removeEventListener("afterprint", done);
     window.removeEventListener("focus", done);
   };
@@ -150,10 +154,12 @@ export default function VillageGame() {
   const c = characterById("village");
   // the seed draws with WebGL: a phone, which has no room beside the words, never starts it
   const roomy = useSyncExternalStore(onRoomy, () => window.matchMedia(ROOMY).matches);
+  // on a phone the second and third pictures wait off to the side, where a browser won't fetch them: they follow the first
+  const [first, setFirst] = useState(false);
   return (
     <Waypoint id="village" n={numeral("village")} color={c.accent} side="center" width={1140} label={c.name} className="ww-stop ww-village">
       {/* the families who get this sheet haven't met me yet: it opens with who "me" is */}
-      <p className="ww-paper-only ww-masthead">Rye (Rieki) Cordon · Game designer for real life · multiplayer.earth/work-with-me</p>
+      <p className="ww-sheet-only ww-masthead">Rye (Rieki) Cordon · Game designer for real life · multiplayer.earth/work-with-me</p>
       <Plate src={c.image} srcSet={srcSet(c)} sizes="(min-width: 1180px) 1040px, 92vw" width={1100} height={600} alt={c.imageAlt} position="60% 60%" className="ww-plate-wide">
         <figcaption className="ww-plate-chip">
           <span className="mpe-dot" aria-hidden="true" />
@@ -241,18 +247,21 @@ export default function VillageGame() {
         <p className="ww-hold-line">These three already run. Yours gets designed with your people.</p>
         <p className="ww-slide">Slide for all three</p>
         <ul className="ww-pieces">
-          {PIECES.map((p) => (
+          {PIECES.map((p, i) => (
             <li key={p.game.id}>
-              <img src={p.src} srcSet={p.srcSet} sizes="(min-width: 860px) 330px, 285px" alt={p.alt} width={p.width} height={p.height} loading="lazy" decoding="async" />
+              <span className={`ww-piece-art${p.painted ? " is-painted" : ""}`}>
+                <img src={p.src} srcSet={p.srcSet} sizes="(min-width: 860px) 330px, 285px" alt={p.alt} width={p.width} height={p.height} loading={first ? "eager" : "lazy"} decoding="async" onLoad={i === 0 ? () => setFirst(true) : undefined} />
+              </span>
               <p className="ww-piece-shows">{p.shows}</p>
               <h4 className="jr-h3">{p.title}</h4>
               <p>{p.body}</p>
-              <a href={p.href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
+              {/* on paper it is its address, once: not again where the note already gives it */}
+              <a href={p.href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo" data-paper={p.note?.includes(onPaper(p.href)) ? undefined : onPaper(p.href)}>
                 {p.link}
                 <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
-              {p.note && <p className={`ww-piece-note${p.printNote ? " on-paper" : ""}`}>{p.note}</p>}
+              {p.note && <p className="ww-piece-note">{p.note}</p>}
             </li>
           ))}
         </ul>

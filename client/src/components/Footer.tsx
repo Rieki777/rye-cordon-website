@@ -169,7 +169,7 @@ export default function Footer({ quiet = false, again }: { quiet?: boolean; agai
             <ul>
               {games.map((g) => (
                 <li key={g.id}>
-                  <a href={g.links[0].href} target="_blank" rel="noopener noreferrer">
+                  <a href={g.home} target="_blank" rel="noopener noreferrer">
                     {g.name}
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                     <span className="sr-only">(opens in a new tab)</span>

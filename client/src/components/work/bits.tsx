@@ -63,6 +63,9 @@ export function PriceTag({ price, line, className = "" }: { price: string; line:
   );
 }
 
+/** an address as you'd copy it from paper: a link prints as where it goes (data-paper, in work.css) */
+export const onPaper = (href: string) => href.replace(/^https:\/\//, "");
+
 /** what pressing the button above it leads to */
 export function Next({ children }: { children: ReactNode }) {
   return <p className="ww-next">{children}</p>;
@@ -76,7 +79,7 @@ export function Moon({ phase }: { phase: number }) {
   const r = 22;
   const rx = Math.abs(1 - 2 * phase) * r;
   return (
-    <svg className={`ww-moon${phase >= 1 ? " is-full" : ""}`} width="72" height="72" viewBox="-30 -30 60 60" aria-hidden="true">
+    <svg className="ww-moon" width="72" height="72" viewBox="-30 -30 60 60" aria-hidden="true">
       <circle r="28" fill="none" stroke="#f3c873" strokeOpacity=".55" strokeWidth=".8" strokeDasharray="1.2 3" />
       <circle r={r} fill="#1d3322" stroke="#f8f2e3" strokeOpacity=".7" strokeWidth="1" />
       {phase >= 1 ? (

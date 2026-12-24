@@ -86,12 +86,12 @@
 .gf-game-art { align-self: start; border: var(--edge); border-radius: 6px; overflow: hidden; background: #dcebb8 url(/images/space/meadow-summer-sm.webp) center / 240px; }
 .gf-game-art svg { display: block; width: 100%; transition: transform .35s cubic-bezier(.2, 1.3, .4, 1); }
 .gf-game-words p { margin: .3rem 0 0; font-size: .95rem; line-height: 1.42; color: rgba(36, 38, 29, .8); }
-.gf-game-words .gf-kind { margin: 0 0 .15rem; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: #4b6b3a; }
+.gf-game-words .gf-kind { margin: 0 0 .15rem; font: 500 .75rem/1.3 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #4b6b3a; }
 .gf-play { grid-column: 1 / -1; margin-top: .75rem; }
 /* the whole card presses its button */
 .gf-play::before { content: ""; position: absolute; inset: 0; border-radius: 8px; }
 .gf-play:hover, .gf-play:active { transform: none; }
-.gf-played { grid-column: 1 / -1; margin: .6rem 0 0; text-align: center; font: 500 .8rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: #4b6b3a; }
+.gf-played { grid-column: 1 / -1; margin: .6rem 0 0; text-align: center; font: 500 .8rem/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #4b6b3a; }
 .gf-game.is-done { background: transparent; border-style: dashed; }
 .gf-game.is-done .gf-game-art { opacity: .55; }
 .gf-game:has(.gf-play:active) { background: #eef4dc; }
@@ -258,7 +258,7 @@
 .gf-spot.is-full { border: var(--edge); background: #fffdf6; cursor: pointer; }
 .gf-spot.is-full:disabled { cursor: default; }
 .gf-spot-name { max-width: 100%; font-size: .75rem; font-weight: 600; line-height: 1.08; overflow-wrap: anywhere; }
-.gf-spot-n { font: 600 1.3rem/1 'Caveat', cursive; color: #5a4426; }
+.gf-spot-n { font: 600 1.3rem/1 var(--hand); color: #5a4426; }
 .gf-spot-mark { position: absolute; right: 2%; top: 2%; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: var(--edge); background: #2f5236; color: #f8f2e3; font-size: .8rem; line-height: 1; }
 .gf-spot.is-lives { background: #e1efcb; }
 .gf-spot.is-dies { background: #ecdcc0; }
@@ -271,7 +271,7 @@
 .gf-bar-land { display: flex; flex-wrap: wrap; gap: 0 .7rem; margin: 0; font-size: .92rem; line-height: 1.3; text-align: left; }
 .gf-bar-land strong { font-weight: 600; }
 .gf-bar-count { margin-left: auto; font-weight: 600; color: #44702f; }
-.gf-bar-say { margin: 0; font: 500 .75rem/1.2 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .02em; text-align: left; color: #6b4526; }
+.gf-bar-say { margin: 0; font: 500 .75rem/1.2 var(--mono); letter-spacing: .02em; text-align: left; color: #6b4526; }
 .gf-pips { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; margin: 0; padding: 0; list-style: none; }
 .gf-pips.is-layers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .gf-pips li { padding: .24rem 0; border: 1.5px solid rgba(36, 38, 29, .3); border-radius: 5px; background: rgba(255, 253, 246, .75); font-size: .75rem; font-weight: 500; line-height: 1.2; color: rgba(36, 38, 29, .8); text-align: center; transition: background-color .25s, color .25s; }
@@ -302,7 +302,7 @@
 .gf-more p { margin: .4rem 0 .8rem; }
 .gf-more dt { margin-top: .7rem; font-weight: 600; }
 .gf-more dd { margin: 0; color: rgba(36, 38, 29, .8); }
-.gf-strength { margin-left: .3rem; font: 500 .75rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .04em; color: #4b6b3a; }
+.gf-strength { margin-left: .3rem; font: 500 .75rem/1.3 var(--mono); letter-spacing: .04em; color: #4b6b3a; }
 .gf-answer { display: grid; gap: .7rem; margin: .4rem 0 0; padding: 0; list-style: none; }
 .gf-answer li { display: flex; align-items: center; gap: .8rem; }
 .gf-answer strong { font-weight: 600; }
@@ -322,7 +322,7 @@
 .gf-score strong { font-weight: 600; font-size: 1.2rem; }
 .gf-score-n { min-width: 6.2rem; text-align: left; }
 .gf-score-t { min-width: 2.6rem; font-weight: 600; font-size: 1.2rem; text-align: right; }
-.gf-rest { min-width: 60px; min-height: 44px; margin: 0 -.4rem 0 -.3rem; font: 500 .8rem/1 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.gf-rest { min-width: 60px; min-height: 44px; margin: 0 -.4rem 0 -.3rem; font: 500 .8rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .gf-meadow { position: relative; overflow: hidden; border: var(--edge); border-radius: 10px; background: #dcebb8 url(/images/space/meadow-summer-sm.webp) center / cover; }
 .gf-canvas { display: block; width: 100%; height: min(calc((100vw - 58px) * 1.2), 100svh - var(--bar) - 5rem); }
 .gf-canvas.is-flying { touch-action: none; cursor: none; }

@@ -9,7 +9,7 @@
      own wrapper. */
   body {
     color: #24261d;
-    font-family: 'Work Sans', system-ui, sans-serif;
+    font-family: var(--sans);
     /* rem, so a reader who asks their browser for larger letters gets them */
     font-size: 1rem;
     line-height: 1.7;
@@ -21,7 +21,7 @@
     }
   }
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Newsreader', Georgia, serif;
+    font-family: var(--serif);
     font-weight: 500;
     letter-spacing: -0.012em;
     line-height: 1.15;
@@ -61,6 +61,14 @@
 /* =====================================================================
  * The page as a whole
  * ===================================================================== */
+:root {
+  /* the four voices of the page. After each comes a stand-in the device already has, set to the same measure in index.html,
+     so nothing moves when the site's own letters arrive */
+  --serif: 'Newsreader', 'Newsreader near', 'Newsreader near b', Georgia, serif;
+  --sans: 'Work Sans', 'Work Sans near', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', 'Plex Mono near', ui-monospace, monospace;
+  --hand: 'Caveat', 'Caveat near', cursive;
+}
 html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; scroll-padding-bottom: 4.5rem; scrollbar-color: #8a7448 #efe4cc; scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto !important; } }
 ::-webkit-scrollbar { width: 10px; }
@@ -116,15 +124,15 @@ main :is(h1, h2, h3, h4, p, a, li, dt, dd, td, blockquote, figcaption, label, bu
   position: relative;        /* and no z-index: the seed's bloom blends into the painting behind */
   overflow-x: clip;
   color: var(--ink);
-  font-family: 'Work Sans', system-ui, sans-serif;
+  font-family: var(--sans);
 }
 .mpe ::selection { background: rgba(122, 82, 48, .25); color: var(--ink); }
 
 /* ---------- the four voices ---------- */
-.mpe-display { font-family: 'Newsreader', Georgia, serif; font-weight: 500; letter-spacing: -.02em; line-height: 1; text-wrap: balance; }
-.mpe-serif-italic { font-family: 'Newsreader', Georgia, serif; font-style: italic; text-wrap: pretty; }
-.mpe-mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .12em; text-transform: uppercase; }
-.mpe-hand { font-family: 'Caveat', cursive; letter-spacing: 0; text-transform: none; color: var(--sea); }
+.mpe-display { font-family: var(--serif); font-weight: 500; letter-spacing: -.02em; line-height: 1; text-wrap: balance; }
+.mpe-serif-italic { font-family: var(--serif); font-style: italic; text-wrap: pretty; }
+.mpe-mono { font-family: var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.mpe-hand { font-family: var(--hand); letter-spacing: 0; text-transform: none; color: var(--sea); }
 .mpe-gold-text { color: var(--teal); font-style: italic; }
 .mpe-soft { color: var(--ink-soft); }
 .mpe-gold { color: var(--gold); }
@@ -158,7 +166,7 @@ main :is(h1, h2, h3, h4, p, a, li, dt, dd, td, blockquote, figcaption, label, bu
 .mpe-dot { width: .45rem; height: .45rem; flex: none; border-radius: 50%; background: currentColor; }
 
 /* ---------- buttons: a paper label that presses into its own shadow ---------- */
-.mpe-btn { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 48px; padding: .6rem 1.4rem; border: 1.5px solid transparent; border-radius: 6px; font: 500 .82rem/1.3 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-align: center; text-wrap: balance; text-transform: uppercase; text-decoration: none; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease, color .18s ease, border-color .18s ease; }
+.mpe-btn { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 48px; padding: .6rem 1.4rem; border: 1.5px solid transparent; border-radius: 6px; font: 500 .82rem/1.3 var(--mono); letter-spacing: .08em; text-align: center; text-wrap: balance; text-transform: uppercase; text-decoration: none; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease, color .18s ease, border-color .18s ease; }
 .mpe-btn > svg { flex: none; }
 .mpe-btn-gold { background: #2f5236; color: var(--paper, #f8f2e3); box-shadow: 4px 5px 0 var(--tan, #c9b88f); }
 .mpe-btn-ghost { border-color: var(--ink, #24261d); color: var(--ink, #24261d); background: rgba(248, 242, 227, .92); }

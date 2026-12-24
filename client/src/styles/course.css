@@ -7,9 +7,9 @@
 .fc-part:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 2px; }
 .fc-part[aria-pressed="true"] { border-color: #2f5236; background: #eef0dc; }
 .fc-part-icon { flex: none; width: 1rem; height: 1rem; margin-top: .2rem; color: #2f5236; }
-.fc-part-title { display: block; font: 500 1.08rem/1.25 'Newsreader', serif; text-wrap: pretty; }
+.fc-part-title { display: block; font: 500 1.08rem/1.25 var(--serif); text-wrap: pretty; }
 /* the line breaks at the dot, never inside "42 min" */
-.fc-part-meta { display: block; margin-top: .25rem; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .02em; color: #5b5a48; }
+.fc-part-meta { display: block; margin-top: .25rem; font: 500 .75rem/1.4 var(--mono); letter-spacing: .02em; color: #5b5a48; }
 .fc-part-meta span { white-space: nowrap; }
 .fc-doors { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .4rem; }
 @media (max-width: 699px) { .fc-compact .fc-parts { gap: 0; border-top: 1px dashed rgba(36, 38, 29, .34); } .fc-compact .fc-part { min-height: 58px; padding: .55rem .5rem; border: 0; border-bottom: 1px dashed rgba(36, 38, 29, .34); border-radius: 0; background: none; } .fc-compact .fc-part[aria-pressed="true"] { background: #eef0dc; } }

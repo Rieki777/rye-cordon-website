@@ -12,7 +12,7 @@
   color: #f8f2e3;
   display: grid;
   place-items: center;
-  font: 600 19px 'Newsreader', serif;
+  font: 600 19px var(--serif);
   border: 3px solid #f8f2e3;
   box-shadow: 0 0 0 1.5px var(--ink);
   z-index: 2;
@@ -23,7 +23,7 @@
   .ex-pin-left { left: auto; right: -27px; }
   .ex-pin-center { left: 50%; transform: translateX(-50%); }
 }
-.ex-coord { font: 500 .75rem/1.5 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; text-wrap: balance; color: #5b5a48; }
+.ex-coord { font: 500 .75rem/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; text-wrap: balance; color: #5b5a48; }
 @media (max-width: 479px) { .ex-coord { letter-spacing: .035em; } }
 .ex-off { border-style: dashed; box-shadow: 6px 8px 0 rgba(201, 184, 143, 0.7); }
 /* the fixed waypoint index on wide screens (1400, so Safari shows it at 1440 with a scrollbar) */
@@ -33,10 +33,10 @@
   .ex-index.is-on { opacity: 1; visibility: visible; transition: opacity .3s, visibility 0s; }
   .ex-index ol { display: grid; gap: 8px; }
   .ex-index a { position: relative; display: flex; align-items: center; justify-content: flex-end; text-decoration: none; color: var(--ink); }
-  .ex-index-n { min-width: 32px; height: 32px; padding-inline: 5px; border-radius: 16px; display: grid; place-items: center; font: 600 .8rem/1 'Newsreader', serif; background: #f8f2e3; border: 1.5px solid var(--ink); transition: background .25s, color .25s; }
+  .ex-index-n { min-width: 32px; height: 32px; padding-inline: 5px; border-radius: 16px; display: grid; place-items: center; font: 600 .8rem/1 var(--serif); background: #f8f2e3; border: 1.5px solid var(--ink); transition: background .25s, color .25s; }
   .ex-index a.is-walked .ex-index-n { background: #e7efd9; }
   .ex-index a[aria-current] .ex-index-n { background: #7a5230; color: #f8f2e3; border-color: #7a5230; }
-  .ex-index-name { position: absolute; right: calc(100% + 8px); font: 500 .75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: .06em; background: #f8f2e3; border: 1.5px solid var(--ink); border-radius: 4px; padding: 4px 8px; opacity: 0; transform: translateX(6px); transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
+  .ex-index-name { position: absolute; right: calc(100% + 8px); font: 500 .75rem/1.2 var(--mono); letter-spacing: .06em; background: #f8f2e3; border: 1.5px solid var(--ink); border-radius: 4px; padding: 4px 8px; opacity: 0; transform: translateX(6px); transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
   .ex-index a:hover .ex-index-name, .ex-index a:focus-visible .ex-index-name { opacity: 1; transform: none; }
 }
 /* with room beside the cards, the stop you're at says its name */
@@ -82,7 +82,7 @@
 /* the first of them asks to be pressed; after it you know what the round button does */
 .zep-at-amora .zep-play::after { content: ""; position: absolute; inset: -1.5px; border: 2.5px solid #e8b04a; border-radius: 50%; animation: zep-pulse 2.4s ease-out infinite; }
 .zep-screen:focus-visible { outline: 3px solid #1f5f5c; outline-offset: 3px; }
-.zep-caption { position: absolute; left: 50%; top: 100%; width: max-content; max-width: min(280px, 68vw); white-space: pre-line; transform: translate(-50%, 6px) rotate(-1.5deg); padding: 3px 11px 6px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; font: 600 1.3rem/1.08 'Caveat', cursive; color: #1f5757; text-align: center; text-wrap: balance; }
+.zep-caption { position: absolute; left: 50%; top: 100%; width: max-content; max-width: min(280px, 68vw); white-space: pre-line; transform: translate(-50%, 6px) rotate(-1.5deg); padding: 3px 11px 6px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; font: 600 1.3rem/1.08 var(--hand); color: #1f5757; text-align: center; text-wrap: balance; }
 /* on a wide screen it parks beside its card, over the open land: a little past the page's edge, and no wider than the
    land beside the card (it may touch the paper's edge, never the words) */
 @media (min-width: 1180px) {
@@ -110,11 +110,11 @@ html.film-open { overflow: hidden; }
 .zep-film iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; opacity: 0; transition: opacity .3s; }
 .zep-film iframe.is-in { opacity: 1; }
 .zep-close { position: absolute; z-index: 1; top: -20px; right: -12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #2f5236; color: #f8f2e3; border: 1.5px solid #24261d; cursor: pointer; }
-.zep-modal-title { margin-top: 10px; font: 500 1.15rem/1.25 'Newsreader', serif; color: #24261d; }
+.zep-modal-title { margin-top: 10px; font: 500 1.15rem/1.25 var(--serif); color: #24261d; }
 .zep-soon { display: grid; gap: 18px; align-items: center; }
 @media (min-width: 700px) { .zep-soon { grid-template-columns: 1.2fr 1fr; } }
 .zep-soon img { width: 100%; border-radius: 6px; border: 1.5px solid #24261d; }
-.zep-soon-tag { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap; padding: 3px 7px; border-radius: 999px; background: rgba(248,242,227,.94); color: #2f5236; border: 1px solid #24261d; font: 500 .75rem/1.2 'IBM Plex Mono', monospace; }
+.zep-soon-tag { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap; padding: 3px 7px; border-radius: 999px; background: rgba(248,242,227,.94); color: #2f5236; border: 1px solid #24261d; font: 500 .75rem/1.2 var(--mono); }
 .zep-screen { background: #2f5236; }
 /* an oval screen, the link under a film, and the pair that passes at the rest stop */
 .zep-screen.is-round { border-radius: 50%; }
@@ -145,7 +145,7 @@ html.film-open { overflow: hidden; }
 .ba-before { color: #5b5a48; }
 .ba-now { color: #24261d; font-weight: 500; }
 /* on a phone each line says when; from 760 px up the columns' own headings do, and this is for ears only */
-.ba-when { display: block; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.ba-when { display: block; font: 500 .75rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .ba-before .ba-when { color: #7a5230; } .ba-now .ba-when { color: #3d5f2c; }
 .ba-icon { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .18rem; }
 .ba-cta { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(36, 38, 29, .18); }

@@ -14,7 +14,7 @@ import { TrailIndex, TrailMap, Waypoint } from "@/components/expedition/Trail";
 import FeaturedCourse from "@/components/FeaturedCourse";
 import { characterById, characters, smallImage, type Character, type PathId } from "@/components/quest/questData";
 import VillageGame from "@/components/work/VillageGame";
-import { MeAs, Next, PLAN_FIRST, PriceTag, Sheet, Tag, numeral, srcSet } from "@/components/work/bits";
+import { MeAs, Next, PLAN_FIRST, PriceTag, Sheet, Tag, numeral, onPaper, srcSet } from "@/components/work/bits";
 import { OFFERS } from "@/data/facts";
 import "@/styles/work.css";
 
@@ -28,7 +28,7 @@ const FACE: Record<PathId, string> = { stage: "50% 45%", village: "72% 45%", see
 
 function Ext({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo" data-paper={onPaper(href)}>
       {children}
       <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
       <span className="sr-only"> (opens in a new tab)</span>
@@ -336,9 +336,11 @@ function Wildcard() {
   );
 }
 
-const STEPS = [
+/* `sheet`: what the page a founder prints says in its place, where the village is the only game */
+const STEPS: Array<{ t: string; sheet?: string; d: string }> = [
   {
     t: "Pick a character",
+    sheet: "Write to me",
     d: "Tell me about your vision, your people and where you're stuck, by voice or in writing. It shows us both whether we're a fit.",
   },
   {
@@ -368,7 +370,10 @@ function HowItBegins() {
             <span className="ww-step-n" aria-hidden="true">
               {i + 1}
             </span>
-            <h3 className="jr-h3">{s.t}</h3>
+            <h3 className="jr-h3">
+              <span className={s.sheet && "ww-not-sheet"}>{s.t}</span>
+              {s.sheet && <span className="ww-sheet-only">{s.sheet}</span>}
+            </h3>
             <p>{s.d}</p>
           </li>
         ))}
@@ -377,15 +382,18 @@ function HowItBegins() {
   );
 }
 
-/* the ones marked `other` aren't about a village, so they stay off the sheet a founder prints */
-const FAQ: Array<{ q: string; a: string; other?: boolean }> = [
+/* the ones marked `other` aren't about a village, so they stay off the sheet a founder prints. `sheet` is the answer
+   as that page gives it: the same words, without the coaching */
+const FAQ: Array<{ q: string; a: string; sheet?: string; other?: boolean }> = [
   {
     q: "How much time does it take on my end?",
     a: "For a village game, plan on 2 to 3 hours a week for our meetings and your review. For coaching, a weekly 60 to 90 minute session plus daily practice. Both need you in it. We build this side by side.",
+    sheet: "Plan on 2 to 3 hours a week for our meetings and your review. It needs you in it. We build this side by side.",
   },
   {
     q: "Will you come to our land?",
     a: "When the project calls for it, yes. Village design and coaching happen remotely, with in-person visits when they're needed. Through SEEDS and Hypha I've worked with people across dozens of countries, and time zones have never stopped us.",
+    sheet: "When the project calls for it, yes. Village design happens remotely, with in-person visits when they're needed. Through SEEDS and Hypha I've worked with people across dozens of countries, and time zones have never stopped us.",
   },
   {
     q: "When do I know the whole price?",
@@ -398,6 +406,7 @@ const FAQ: Array<{ q: string; a: string; other?: boolean }> = [
   {
     q: "Can I start with something smaller?",
     a: "The minimums are there because a village's game and a body's reset both need time to take root. A 2-week sprint would shortchange us both. If you want a smaller first step, bring me to your stage for a talk or a workshop.",
+    sheet: "The minimum is there because a village's game needs time to take root. A 2-week sprint would shortchange us both. If you want a smaller first step, bring me to your stage for a talk or a workshop.",
   },
   {
     q: "What makes your approach different?",
@@ -426,7 +435,8 @@ function Questions() {
               <span>{f.q}</span>
               <span className="ww-plus" aria-hidden="true" />
             </summary>
-            <p>{f.a}</p>
+            <p className={f.sheet && "ww-not-sheet"}>{f.a}</p>
+            {f.sheet && <p className="ww-sheet-only">{f.sheet}</p>}
           </details>
         ))}
       </div>
@@ -485,6 +495,8 @@ export default function WorkWithMe() {
   useEffect(() => {
     let closed: HTMLDetailsElement[] = [];
     const before = () => {
+      // and the pictures you haven't walked to yet, for a browser that waits for them
+      for (const img of page.current?.querySelectorAll<HTMLImageElement>('img[loading="lazy"]') ?? []) img.loading = "eager";
       // added to the list, never in place of it: a browser may say "before" twice
       for (const d of page.current?.querySelectorAll<HTMLDetailsElement>("details:not([open])") ?? []) {
         d.open = true;
