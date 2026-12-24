@@ -10,7 +10,7 @@
 
 import { blurChild, isPlantWord } from "./commons";
 import { firstName, unwedItem } from "./terms";
-import { claimantKey } from "./claimants";
+import { claimantKey, designName } from "./claimants";
 import { clockFromLon } from "./year";
 import type { Actor, After, CircleView, ClaimView, Day, Docs, Gathering, Household, Item, Journal, Land, LandFit, LandImage, Offer, Plan, Rhyme, Settings, Song, Suggestion, View } from "./types";
 
@@ -106,7 +106,9 @@ function planForOthers(p: Plan, role: Actor["role"]): Plan {
   if (p.land.image) land.image = pick(p.land.image, IMAGE_FIELDS) as LandImage;
   if (p.land.fit) land.fit = pick(p.land.fit, FIT_FIELDS) as LandFit;
   const plan: Plan = {
-    ...pick(p, ["v", "id", "kind", "name", "plantingDay", "createdAt", "updatedAt"] as const),
+    ...pick(p, ["v", "kind", "name", "plantingDay", "createdAt", "updatedAt"] as const),
+    // enough to tell one design from another on this device, and one-way
+    id: designName(p.id),
     couple: {
       seats: { a: seat(p.couple.seats.a), b: seat(p.couple.seats.b) },
       ...(p.couple.together ? { together: true } : {}),

@@ -5,12 +5,13 @@
  * or none, so one can never be passed off as another.
  */
 
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 import type { Request, Response } from "express";
 import { jwtVerify, SignJWT } from "jose";
 import { ENV } from "../_core/env";
 import type { Role, Seat } from "../../shared/wedding/types";
 import { isSid } from "./keys";
-import { ryeSecretBytes, secretBytes, verifyRyeToken } from "./secret";
+import { ryeSecretBytes, secretBytes, signingSecret, verifyRyeToken } from "./secret";
 
 export const COOKIE_DAYS = 180;
 export const MAGIC_MINUTES = 30;
@@ -36,8 +37,26 @@ export function roleOf(kind: SessionKind): Role {
   return kind === "a" || kind === "b" ? "partner" : kind === "hh" ? "household" : kind;
 }
 
+/** A signed token can be read by whoever holds it, so what only the server needs is sealed inside it (AES-256-GCM). */
+const sealKey = () => createHash("sha256").update(`cookie|${signingSecret()}`).digest();
+const SEALED = "s1.";
+function seal(text: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", sealKey(), iv);
+  const body = Buffer.concat([c.update(text, "utf8"), c.final()]);
+  return SEALED + Buffer.concat([iv, c.getAuthTag(), body]).toString("base64url");
+}
+/** what was sealed; a cookie from before is read as it is. Throws on anything else, which readSession answers with "no session". */
+function unseal(text: string): string {
+  if (!text.startsWith(SEALED)) return text;
+  const b = Buffer.from(text.slice(SEALED.length), "base64url");
+  const d = createDecipheriv("aes-256-gcm", sealKey(), b.subarray(0, 12), { authTagLength: 16 });
+  d.setAuthTag(b.subarray(12, 28));
+  return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString("utf8");
+}
+
 export async function signSession(s: Session): Promise<string> {
-  return new SignJWT({ ...s })
+  return new SignJWT({ ...s, wid: seal(s.wid) })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(`${COOKIE_DAYS}d`)
@@ -54,7 +73,7 @@ export async function readSession(token: string | undefined, sid: string): Promi
     const kinds: SessionKind[] = ["a", "b", "elder", "guest", "hh"];
     if (typeof p.wid !== "string" || !p.kind || !kinds.includes(p.kind) || typeof p.gid !== "string" || typeof p.gen !== "number") return null;
     if (p.role !== roleOf(p.kind)) return null;
-    const s: Session = { wid: p.wid, kind: p.kind, role: p.role, gid: p.gid, gen: p.gen, sid };
+    const s: Session = { wid: unseal(p.wid), kind: p.kind, role: p.role, gid: p.gid, gen: p.gen, sid };
     if (p.kind === "a" || p.kind === "b") s.seat = p.kind;
     if (p.kind === "hh") {
       if (typeof p.hid !== "string") return null;
