@@ -22,6 +22,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { createHash } from "crypto";
 import type { Express, Request, Response } from "express";
 import { nanoid } from "nanoid";
 import { pipeline, type Readable } from "stream";
@@ -65,8 +66,9 @@ const answerSchema = z.object({
 /**
  * Fix-S (QA2-09, S4): the link becomes an href in Rye's email and in his inbox,
  * so only http and https are kept. A bare address ("mysite.org") gets https://.
- * Anything else ("IG: @name", javascript:, data:) is left out and the message
- * still goes: a recording is never refused for its link.
+ * Anything else ("IG: @name", javascript:, data:) is never a link (linkWords
+ * keeps it as words) and the message still goes: a recording is never refused
+ * for its link.
  */
 export function questLink(raw: string | undefined): string | undefined {
   const t = raw?.trim();
@@ -82,6 +84,9 @@ export function questLink(raw: string | undefined): string | undefined {
   if (!u.hostname.includes(".")) return undefined;
   return u.href;
 }
+
+/** what stands in the link field when it isn't a web address ("@ada on Instagram"): plain words for me to read, nothing to press */
+export const linkWords = (raw: unknown): string | undefined => (typeof raw === "string" && raw.trim() && !questLink(raw) ? raw.trim().slice(0, 500) : undefined);
 
 export const questSchema = z.object({
   path: z.enum(Object.keys(QUEST_PATHS) as [PathId, ...PathId[]]),
@@ -116,6 +121,8 @@ export interface StoredMessage {
   email: string;
   place?: string;
   link?: string;
+  /** the link field's words, when they aren't a web address */
+  linkWords?: string;
   answers: Array<{ prompt: string; text?: string; transcript?: string; clip?: number }>;
   clips: StoredClip[];
   heard?: boolean;
@@ -291,7 +298,7 @@ export function questMail(msg: StoredMessage, attached: boolean, held = 0): Mail
     <p style="margin:0 0 18px;font:15px/1.6 Arial,sans-serif;color:#444">
       <a href="mailto:${esc(msg.email)}">${esc(msg.email)}</a>
       ${msg.place ? ` · ${esc(msg.place)}` : ""}
-      ${msg.link ? ` · <a href="${esc(msg.link)}">${esc(msg.link)}</a>` : ""}
+      ${msg.link ? ` · <a href="${esc(msg.link)}">${esc(msg.link)}</a>` : msg.linkWords ? ` · ${esc(msg.linkWords)}` : ""}
       ${msg.clips.length ? ` · ${msg.clips.length} voice note${msg.clips.length === 1 ? "" : "s"}, ${fmtSecs(totalSecs)}` : ""}
     </p>
     <p style="margin:0 0 22px"><a href="${listen}" style="display:inline-block;background:#3e5c33;color:#fbf6ea;text-decoration:none;font:700 15px Arial,sans-serif;padding:12px 20px;border-radius:999px">Listen in your inbox</a></p>
@@ -303,7 +310,7 @@ export function questMail(msg: StoredMessage, attached: boolean, held = 0): Mail
     `${msg.name} chose: ${msg.pathLabel}`,
     `Email: ${msg.email}`,
     msg.place ? `From: ${msg.place}` : null,
-    msg.link ? `Link: ${msg.link}` : null,
+    msg.link || msg.linkWords ? `Link: ${msg.link ?? msg.linkWords}` : null,
     `Listen: ${listen}`,
     "",
     ...msg.answers.map(
@@ -450,6 +457,15 @@ export function questGate(req: Request, res: Response, next: () => void) {
   next();
 }
 
+/**
+ * The same letter twice: a phone lost its line before my answer came back, so the page could only say "I can't tell if that
+ * reached me", and they sent it again. What came in the last day is known by a fingerprint of the whole letter (in memory,
+ * never its words), and the second one gets the first one's answer. One changed word makes it a new letter.
+ */
+const LETTERS_KNOWN = 500;
+const known = new Map<string, { at: number; id: Promise<string | null> }>();
+const fingerprint = (i: QuestInput, words: string | undefined) => createHash("sha256").update(JSON.stringify([i.path, i.name, i.email, i.place, i.link, words, i.answers])).digest("base64");
+
 /* ---------------- routes ---------------- */
 
 export function registerVoiceQuestRoutes(app: Express) {
@@ -465,6 +481,19 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.status(400).json(questErrorBody("Answer at least one question, out loud or in writing."));
       return;
     }
+    const words = linkWords(req.body?.link);
+
+    const print = fingerprint(input, words);
+    const first = known.get(print);
+    const same = first && Date.now() - first.at < 86_400_000 ? await first.id : null;
+    if (same) {
+      res.json(questSuccessBody(same));
+      return;
+    }
+    let settle: (id: string | null) => void = () => {};
+    known.set(print, { at: Date.now(), id: new Promise((done) => (settle = done)) });
+    if (known.size > LETTERS_KNOWN) known.delete(known.keys().next().value as string);
+    let arrived: string | null = null;
 
     const now = new Date();
     const id = `${now.toISOString().slice(0, 10)}-${nanoid(10)}`;
@@ -516,6 +545,7 @@ export function registerVoiceQuestRoutes(app: Express) {
         email: input.email,
         place: input.place || undefined,
         link: input.link || undefined,
+        linkWords: words,
         answers,
         clips,
         ...(held ? { held } : {}),
@@ -547,22 +577,27 @@ export function registerVoiceQuestRoutes(app: Express) {
           budget: null,
           message: [
             `[Voice quest · ${msg.pathLabel}]`,
+            ...(words ? [`Link: ${words}`] : []),
             ...answers.map((a) => `${a.prompt}\n${a.transcript ?? ""}${a.text ? `\n${a.text}` : ""}${a.clip ? "\n(voice note)" : ""}`),
           ]
             .join("\n\n")
             .slice(0, 5000),
           goals: msg.place ?? null,
-        }).catch((e: { code?: string; name?: string }) => console.error("[Quest] db mirror failed:", e.code ?? e.name)) // never the error itself: it repeats what the visitor wrote,
+        }).catch((e: { code?: string; name?: string; cause?: { code?: string } }) => console.error("[Quest] db mirror failed:", e.cause?.code ?? e.code ?? e.name)), // its code alone: the error itself repeats what the visitor wrote
       ]);
       if (!stored && !(mail.sent && mail.withAudio)) throw new Error("neither the bucket nor the email holds the whole message");
       if (stored && mail.sent) {
         msg.emailed = true;
         await put(metaKey(id), JSON.stringify(msg, null, 2), "application/json").catch(() => {});
       }
+      arrived = id;
       res.json(questSuccessBody(id)); // a real, stored message: the only reply that carries WhatsApp and Signal
     } catch (e) {
       console.error("[Quest] store failed:", e);
       res.status(500).json(questErrorBody("Something broke on my side and I couldn't save your message. Every word is still here. Try again, or email me at rieki@pm.me."));
+    } finally {
+      settle(arrived);
+      if (!arrived) known.delete(print); // what didn't arrive may be sent again
     }
   });
 
@@ -637,6 +672,7 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.set("Accept-Ranges", "bytes");
       if (out.ContentLength !== undefined) res.set("Content-Length", String(out.ContentLength));
       if (out.ContentRange) res.set("Content-Range", out.ContentRange);
+      if (res.destroyed) return void (out.Body as Readable).destroy(); // the listener left before it came
       pipeline(out.Body as Readable, res, () => {}); // closes the bucket's side too when the listener leaves
     } catch (e) {
       console.error("[Inbox] clip failed:", e);

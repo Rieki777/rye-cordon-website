@@ -12,7 +12,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Router } from "wouter";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyStep } from "../../shared/wedding/apply";
 import { claimantKey, onePerPerson } from "../../shared/wedding/claimants";
 import { demoDocs } from "../../shared/wedding/demo";
@@ -381,6 +381,14 @@ describe("1.1 designs on this device", () => {
     rememberDesign(rec({ lastOpened: "2026-11-26T13:00:00.000Z" }), s);
     expect(deviceDesign("plan0001", "a", s)?.kept).toBe(true);
     expect(touchDesign("nothere1", "a", { title: "x" }, s)).toBe(false);
+  });
+
+  it("forgets the page that said it was begun too, so Back shows no names after Forget in this browser", () => {
+    const tab = new Map([["wr-just-made", JSON.stringify({ names: "Ada and Ben" })], ["another", "stays"]]);
+    vi.stubGlobal("window", { sessionStorage: { removeItem: (k: string) => void tab.delete(k) } });
+    forgetDesign("plan0001", undefined, memStore());
+    vi.unstubAllGlobals();
+    expect(Array.from(tab.keys())).toEqual(["another"]);
   });
 
   it("forgets one design, a gone page and a dead key, and reads nothing it does not trust", () => {

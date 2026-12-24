@@ -201,6 +201,14 @@ describe("the page without JavaScript", () => {
     expect(served("/")).toContain("<h1>Earth is a multiplayer game.</h1>");
   });
 
+  it("names whoever wrote a piece, and what Rye builds today", () => {
+    const friend = blogPosts.find((b) => b.by)!;
+    expect(served(`/blog/${friend.slug}`)).toContain(`<meta name="author" content="${friend.by}" />`);
+    for (const p of ["/", `/blog/${blogPosts.find((b) => !b.by)!.slug}`]) expect(served(p), p).toContain('<meta name="author" content="Rye Cordon" />');
+    const rye = JSON.parse(jsonLdFor("/", metaFor("/", lookups))!)["@graph"].find((n: { "@type": string }) => n["@type"] === "Person");
+    expect(rye.worksFor.map((o: { name: string }) => o.name)).toEqual(["ReGen Civics", "Amora"]);
+  });
+
   it("holds every post whole, down to its last words, and every chapter of the book", () => {
     const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&(?:amp|quot|lt|gt);/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     for (const post of blogPosts) {
@@ -308,6 +316,13 @@ describe("one tidy address for each page", () => {
     expect(to("/")).toBeNull();
     expect(to("/games")).toBeNull();
   });
+  it("sends a page spelled with codes to its one address, and never to another host", () => {
+    expect(to("/book/%6eeighborgood")).toBe("/book/neighborgood");
+    expect(to("/%67ames")).toBe("/games");
+    expect(to("/sp%61ce/library/")).toBe("/space/library");
+    expect(to("/w/%41bCdEfGh1234")).toBeNull();
+    for (const odd of ["/%2F%2Fevil.example", "/%5C%5Cevil.example", "/book/%", "/constructor", "/blog/%0d%0aLocation:x"]) expect(to(odd), odd).toBeNull();
+  });
   it("knows the names people use for a page", () => {
     expect(to("/story")).toBe("/journey");
     expect(to("/Media/")).toBe("/reel");
@@ -319,6 +334,15 @@ describe("one tidy address for each page", () => {
     expect(to("/nope/")).toBeNull();
     expect(to("//evil.example/")).toBeNull();
     expect(to(`/blog/${blogPosts[0].slug.toUpperCase()}/`)).toBeNull();
+  });
+});
+
+describe("the words kept in memory", () => {
+  it("are one page's, however its address is spelled", () => {
+    const about = { title: "A page | multiplayer.earth", description: "About it." };
+    expect(plainPage("/book/neighborgood", about).length).toBeGreaterThan(50_000);
+    // spelled with codes it is not looked up at all (the server sends such a visit to the page's one address first)
+    for (const odd of ["/book/%6eeighborgood", "/blog/%2e%2e", "/constructor", "/__proto__"]) expect(plainPage(odd, about), odd).toContain("<h1>A page</h1>");
   });
 });
 

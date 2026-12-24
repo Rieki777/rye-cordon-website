@@ -31,7 +31,7 @@ import { starterById, starterItems, starterLand, STARTERS, type Starter, type St
 import StarterPicture from "@/components/wedding/journey/StarterPicture";
 import { booksWords, designTitle } from "@shared/wedding/terms";
 import { thumbOf, type PublicDesign, type Thumb } from "@shared/wedding/commons";
-import { deviceKind, rememberDesign } from "@/components/wedding/journey/linkMemory";
+import { deviceKind, JUST_MADE, rememberDesign } from "@/components/wedding/journey/linkMemory";
 import { LIMITS, type Climate, type Links, type Word } from "@shared/wedding/types";
 import { LITE } from "@/lib/lite";
 import { getDesign } from "./commonsApi";
@@ -56,12 +56,11 @@ interface Made {
 
 /* ---------------- which one was just made, kept for this tab ---------------- */
 
-const MADE_KEY = "wr-just-made";
 const madeParam = (search: string) => new URLSearchParams(search).get("made") === "1";
 
 function readMade(): Made | null {
   try {
-    const m = JSON.parse(window.sessionStorage.getItem(MADE_KEY) ?? "null") as Made | null;
+    const m = JSON.parse(window.sessionStorage.getItem(JUST_MADE) ?? "null") as Made | null;
     return m && typeof m.sid === "string" && typeof m.words === "string" ? m : null;
   } catch {
     return null;
@@ -69,8 +68,8 @@ function readMade(): Made | null {
 }
 function keepMade(m: Made | null) {
   try {
-    if (m) window.sessionStorage.setItem(MADE_KEY, JSON.stringify(m));
-    else window.sessionStorage.removeItem(MADE_KEY);
+    if (m) window.sessionStorage.setItem(JUST_MADE, JSON.stringify(m));
+    else window.sessionStorage.removeItem(JUST_MADE);
   } catch {
     /* storage can be blocked: then a reload begins again, and /space has the design in its list */
   }

@@ -9,7 +9,8 @@ import { quickAnswers } from "./quickBooking";
 
 export const EMAIL_ME = "rieki@pm.me";
 
-const NO_SIGNAL = `That didn't reach me. Every word is still here, so try again when you have signal, or email me at ${EMAIL_ME}.`;
+// the line was lost: the letter may have arrived and only its answer not (server/voiceQuest.ts keeps the same letter once)
+const NO_SIGNAL = `I can't tell if that reached me. Every word is still here, so try again when you have signal, or email me at ${EMAIL_ME}.`;
 const MY_SIDE = `Something broke on my side. Every word is still here. Try again, or email me at ${EMAIL_ME}.`;
 
 const blobToBase64 = (b: Blob) =>

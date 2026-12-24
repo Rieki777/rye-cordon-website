@@ -373,11 +373,15 @@ export default function SharedDesign() {
         </Button>
         {reporting ? (
           <Card className="mt-3">
-            {reported === "sent" ? (
-              <Notice tone="good" title="Thank you">
-                <p className="m-0">I read every report. Nothing is taken down by a report alone, and I will look at this one.</p>
-              </Notice>
-            ) : (
+            {/* here from the start, so a screen reader hears the thanks arrive */}
+            <div role="status">
+              {reported === "sent" ? (
+                <Notice tone="good" title="Thank you">
+                  <p className="m-0">I read every report. Nothing is taken down by a report alone, and I will look at this one.</p>
+                </Notice>
+              ) : null}
+            </div>
+            {reported === "sent" ? null : (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

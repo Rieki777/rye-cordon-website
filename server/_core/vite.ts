@@ -9,7 +9,7 @@ import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 import { jsonLdFor } from "../jsonLd";
 import { pageCodeLinks, type Manifest } from "../pageCode";
-import { plainPage } from "../plain";
+import { esc, plainPage } from "../plain";
 
 const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
 
@@ -147,7 +147,14 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
       const meta = metaFor(real ? pathname : "/__not-found__", named ? { ...lookups, sharedDesign: () => named } : lookups);
       const code = pageCodeLinks(pathname, manifest);
       // a private page says nothing but its title; every other page carries its words and what it is
-      const html = injectMeta(template, meta, wedding ? { code } : { code, words: plainPage(real ? pathname : "/__not-found__", meta), jsonLd: jsonLdFor(pathname, meta) });
+      // (and, for a browser without scripts, what it is and what it needs)
+      const html = injectMeta(
+        template,
+        meta,
+        wedding
+          ? { code, words: `<noscript><h1>${esc(meta.title.replace(/\s*[|·]\s*multiplayer\.earth$/, ""))}</h1><p>This page needs JavaScript. Turn it on in your browser, then load the page again.</p></noscript>` }
+          : { code, words: plainPage(real ? pathname : "/__not-found__", meta), jsonLd: jsonLdFor(pathname, meta) },
+      );
       // a book held back is there for people to read about, and not yet for a search result
       const held = /^\/book\/[^/]+$/.test(pathname) && getEdition(pathname.slice(6))?.status === "withheld";
       res.send(!real || held ? notFoundHead(html) : wedding ? weddingHead(html) : html);

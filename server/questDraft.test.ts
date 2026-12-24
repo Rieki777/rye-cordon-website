@@ -7,7 +7,7 @@
 import { existsSync } from "fs";
 import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DRAFT_KEY, LIMITS, emailTrouble, isAnswered, parseDraft, storeDraft, withNote, type Draft } from "../client/src/components/quest/draft";
+import { DRAFT_KEY, LIMITS, besideTheForm, emailTrouble, isAnswered, parseDraft, storeDraft, withNote, type Draft } from "../client/src/components/quest/draft";
 import { characters } from "../client/src/components/quest/questData";
 import { EMPTY_QUICK, FORMATS, formatInNote, quickAnswers, quickErrors, quickNote, talkInNote } from "../client/src/components/quest/quickBooking";
 import { openFor } from "../client/src/components/quest/send";
@@ -22,6 +22,7 @@ const letter = (over: Partial<Draft> = {}): Draft => ({
   asked: {},
   quick: { ...EMPTY_QUICK },
   carried: "",
+  along: true,
   startedAt: 1000,
   ...over,
 });
@@ -50,6 +51,22 @@ describe("a letter kept in the tab", () => {
       expect(d.asked).toEqual({});
       expect(d.quick).toEqual(EMPTY_QUICK);
     }
+  });
+
+  it("remembers a no to the browser's writing along, and reads anything else as the box it starts with", () => {
+    expect(parseDraft(storeDraft(letter({ along: false }))).along).toBe(false);
+    expect(parseDraft(storeDraft(letter())).along).toBe(true);
+    expect(parseDraft(JSON.stringify({ who: {} })).along).toBe(true); // a letter from before the box was kept
+  });
+
+  it("knows when the short booking form would leave something behind", () => {
+    const words = "Event: River Fest";
+    expect(besideTheForm(letter())).toBe(false);
+    // the form's own words, copied along to the first answer, are not something else
+    expect(besideTheForm(letter({ carried: words, answers: { stage: [{ text: words }] } }))).toBe(false);
+    expect(besideTheForm(letter({ carried: words, answers: { stage: [{ text: `${words}\n\nThe elders eat at five.` }] } }))).toBe(true);
+    expect(besideTheForm(letter({ answers: { stage: [{}, { audio: take }] } }))).toBe(true);
+    expect(besideTheForm(letter({ answers: { village: [{ text: "our river" }] } }))).toBe(false);
   });
 
   it("a note from another page goes on top of what is written, once", () => {
@@ -121,6 +138,14 @@ describe("the store", () => {
     expect(s.getDraft().quick).toEqual(EMPTY_QUICK);
     s.clearSent("stage", false);
     expect(kept.has(DRAFT_KEY)).toBe(false);
+  });
+
+  it("thanks someone whose browser keeps nothing for a site", async () => {
+    vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => { throw new Error("blocked"); } });
+    const d = await import("../client/src/components/quest/draft");
+    expect(d.lastSent()).toBeNull();
+    d.rememberSent({ path: "stage", email: "ada@example.com", quick: true });
+    expect(d.lastSent()).toEqual({ path: "stage", email: "ada@example.com", quick: true });
   });
 
   it("the messaging links stay in memory and never reach storage", async () => {

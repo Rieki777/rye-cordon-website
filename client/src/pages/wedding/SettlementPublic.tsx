@@ -121,11 +121,15 @@ export default function SettlementPublic() {
               </Button>
               {reporting ? (
                 <Card className="mt-3">
-                  {reported === "sent" ? (
-                    <Notice tone="good" title="Thank you">
-                      <p className="m-0">{SETTLE_COPY.reportThanks}</p>
-                    </Notice>
-                  ) : (
+                  {/* here from the start, so a screen reader hears the thanks arrive */}
+                  <div role="status">
+                    {reported === "sent" ? (
+                      <Notice tone="good" title="Thank you">
+                        <p className="m-0">{SETTLE_COPY.reportThanks}</p>
+                      </Notice>
+                    ) : null}
+                  </div>
+                  {reported === "sent" ? null : (
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();

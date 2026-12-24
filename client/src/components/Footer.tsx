@@ -102,6 +102,8 @@ export default function Footer({ quiet = false, again }: { quiet?: boolean; agai
           <Link href="/space">Space of Love</Link>
           <Link href="/space/library">The shared library</Link>
           <Link href="/">multiplayer.earth</Link>
+          {/* a lost link, a page that closed: there is always a person to ask */}
+          <Link href="/contact">Write to me</Link>
         </div>
       </footer>
     );

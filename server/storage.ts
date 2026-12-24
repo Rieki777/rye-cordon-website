@@ -159,6 +159,8 @@ export function registerStorageRoutes(app: Express) {
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
       // pipeline closes the bucket's stream when the visitor leaves half way (a plain pipe kept it open, and fifty of
       // those used up every connection to the bucket), and ends the answer when the bucket's side fails
+      // (a visitor who left before the file came: newer versions of Node leave the bucket's side open then, so close it here)
+      if (res.destroyed) return void (object.Body as Readable).destroy();
       pipeline(object.Body as Readable, res, () => {});
     } catch (error: unknown) {
       const name = (error as { name?: string })?.name;

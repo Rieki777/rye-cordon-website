@@ -390,6 +390,7 @@ export default function SettlementPage() {
           busy={busy}
           act={act}
           onView={(v) => setGot({ state: "ok", view: v })}
+          onStale={() => void load()}
           onLeft={() => {
             // gone from this browser's list too; only a keeper still needs the way in
             if (view.who.keeper) rememberJoined(view.id, null);

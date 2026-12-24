@@ -10,13 +10,15 @@ import { ArrowRight, ArrowUpRight, Sun } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, Polaroid } from "@/components/journal/Journal";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
+import { askAbout } from "@/data/roles";
 import { characters, smallImage, type Character } from "./questData";
 import { Price, Refund } from "./bits";
+import { isAnswered, useDraft } from "./draft";
 import { EMAIL_ME } from "./send";
 
 const HERE = "/contact";
 
-function Card({ c, voice }: { c: Character; voice?: ReturnType<typeof useVoices>[string] }) {
+function Card({ c, voice, role }: { c: Character; voice?: ReturnType<typeof useVoices>[string]; /** the open role they had begun to ask about */ role?: string }) {
   // a wide card has the blurb and both tags; a phone's row has one line: the price where I name one, or what it covers
   const [first, second] = c.tags;
   const more = c.offer ? first : second;
@@ -41,7 +43,7 @@ function Card({ c, voice }: { c: Character; voice?: ReturnType<typeof useVoices>
         </h3>
         <p className="ct-blurb">{c.blurb}</p>
         <Refund c={c} />
-        <Link href={`${HERE}?path=${c.id}`} state={{ from: HERE }} className="ct-go">
+        <Link href={`${HERE}?path=${c.id}${role ? `&role=${encodeURIComponent(role)}` : ""}`} state={{ from: HERE }} className="ct-go">
           {c.cta}
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
@@ -83,6 +85,9 @@ function Card({ c, voice }: { c: Character; voice?: ReturnType<typeof useVoices>
 
 export default function Choose() {
   const voices = useVoices();
+  // an answer about an open role is kept with that role: the way back to a Crewmate leads to it
+  const { asked } = useDraft();
+  const role = Object.keys(asked).find((r) => isAnswered(asked[r]) && askAbout(r));
   return (
     <>
       <JournalHead
@@ -120,7 +125,7 @@ export default function Choose() {
         </div>
         <ul className="ct-chars">
           {characters.map((c) => (
-            <Card key={c.id} c={c} voice={voices[c.id]} />
+            <Card key={c.id} c={c} voice={voices[c.id]} role={c.id === "crew" ? role : undefined} />
           ))}
         </ul>
       </section>

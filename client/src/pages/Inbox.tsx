@@ -5,7 +5,7 @@
  * Not linked anywhere public, and it asks search engines to stay out.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { Lock, Mail, Check, Headphones, RotateCcw } from "lucide-react";
 import { JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
@@ -22,6 +22,8 @@ interface Msg {
   email: string;
   place?: string;
   link?: string;
+  /** what they wrote where a link goes, when it isn't one */
+  linkWords?: string;
   answers: Array<{ prompt: string; text?: string; transcript?: string; clip?: number }>;
   clips: Array<{ n: number; seconds: number }>;
   heard?: boolean;
@@ -85,6 +87,7 @@ function Message({ m, onHeard }: { m: Msg; onHeard: (heard: boolean) => void }) 
             {m.link.replace(/^https?:\/\//, "")}
           </a>
         )}
+        {m.linkWords && <span>{m.linkWords}</span>}
         {m.clips.length > 0 && (
           <span>
             <Headphones className="w-4 h-4" aria-hidden="true" /> {m.clips.length === 1 ? "1 voice note" : `${m.clips.length} voice notes`}, {fmt(total)}
@@ -127,6 +130,8 @@ export default function Inbox() {
   const [link, setLink] = useState<"none" | "sent" | "old" | "failed">("none");
   const [held, setHeld] = useState<Msg[]>([]);
   const [filter, setFilter] = useState<"all" | "new" | "held">("all");
+  /** the ones that were new when "New only" was chosen: a message being listened to stays where it is */
+  const [fresh, setFresh] = useState<string[]>([]);
 
   useEffect(() => {
     const meta = document.createElement("meta");
@@ -186,13 +191,16 @@ export default function Inbox() {
       .catch(() => setLink("failed"));
   };
 
+  // the message the email's button names, once: marking another one as heard must not slide the page back to it
+  const landed = useRef(false);
   useEffect(() => {
-    if (!msgs) return;
+    if (!msgs || landed.current) return;
+    landed.current = true;
     const id = window.location.hash.slice(1);
     if (id) window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }, [msgs]);
 
-  const shown = useMemo(() => (filter === "held" ? held : (msgs ?? []).filter((m) => filter === "all" || !m.heard)), [msgs, held, filter]);
+  const shown = useMemo(() => (filter === "held" ? held : (msgs ?? []).filter((m) => filter === "all" || !m.heard || fresh.includes(m.id))), [msgs, held, filter, fresh]);
 
   const markHeard = async (id: string, heard: boolean) => {
     const mark = (v: boolean) => setMsgs((list) => list?.map((m) => (m.id === id ? { ...m, heard: v } : m)) ?? null);
@@ -258,7 +266,16 @@ export default function Inbox() {
                 {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
               </p>
               {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
-                <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className="narr-pick">
+                <button
+                  key={f}
+                  type="button"
+                  aria-pressed={filter === f}
+                  onClick={() => {
+                    setFilter(f);
+                    setFresh(msgs.filter((m) => !m.heard).map((m) => m.id));
+                  }}
+                  className="narr-pick"
+                >
                   {f === "all" ? "All" : f === "new" ? "New only" : `Held, maybe robots (${held.length})`}
                 </button>
               ))}

@@ -560,6 +560,19 @@ describe("the eve and the day", () => {
     expect(run(f.docs, { step: "day.freeze", frozen: false }, PA).docs.day.spots).toBeUndefined();
   });
 
+  it("gives what is added after the lock the next free number for good, whatever is added nearer the gate later", () => {
+    const locked = run(seededWedding().docs, { step: "day.freeze", frozen: true }, PA).docs;
+    const top = Math.max(...Object.values(locked.day.spots!));
+    const gate = locked.plan.land.gate;
+    const ids = makeCtx(900); // one maker of ids for both steps, as the server has
+    const plum = run(locked, { step: "item.add", item: itemIn({ label: "a late plum", at: { x: gate.x + 30, y: gate.y - 30 } }) }, PA, ids);
+    expect(plum.docs.day.spots![plum.id!]).toBe(top + 1);
+    const cherry = run(plum.docs, { step: "item.add", item: itemIn({ label: "a later cherry", at: { x: gate.x + 2, y: gate.y - 2 } }) }, PA, ids);
+    expect(cherry.docs.day.spots).toEqual({ ...plum.docs.day.spots, [cherry.id!]: top + 2 });
+    // a change that adds nothing writes no day
+    expect(run(cherry.docs, { step: "item.update", id: cherry.id!, patch: { label: "a later cherry tree" } }, PA).touched).toEqual(["plan"]);
+  });
+
   it("checks the eve, moves the phase and the reader", () => {
     let d = freshWedding();
     d = run(d, { step: "eve.check", key: "water", done: true }, PA).docs;
