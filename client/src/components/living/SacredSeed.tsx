@@ -192,8 +192,8 @@ export default function SacredSeed({ className = "", sky = false }: { className?
     let raf = 0;
     let running = false;
     const draw = (now: number) => {
-      m.x += (m.tx - m.x) * 0.05;
-      m.y += (m.ty - m.y) * 0.05;
+      m.x += (m.tx - m.x) * 0.1;
+      m.y += (m.ty - m.y) * 0.1;
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uR, canvas.width, canvas.height);
       gl.uniform1f(uT, reduce || held() ? 4.0 : (now - t0) / 1000);
@@ -201,9 +201,14 @@ export default function SacredSeed({ className = "", sky = false }: { className?
       gl.uniform1f(uS, (window.scrollY * 0.0008) % 6.2832);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
+    // the light breathes over seconds: thirty drawings a second are as smooth to the eye as sixty, for half the work
+    let drawn = 0;
     const loop = (now: number) => {
       if (!running) return;
-      draw(now);
+      if (now - drawn > 28) {
+        draw(now);
+        drawn = now;
+      }
       raf = requestAnimationFrame(loop);
     };
     const update = () => {
