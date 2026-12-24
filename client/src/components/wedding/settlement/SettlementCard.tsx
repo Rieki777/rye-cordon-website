@@ -67,7 +67,7 @@ export function SettlementCard() {
           <ul className="m-0 mt-1 flex list-none flex-col gap-2 p-0">
             {[...waiting, ...kept].map((h) => (
               <li key={h.id}>
-                <Button variant="outline" sentence href={`/space/s?id=${encodeURIComponent(h.id)}${h.ssid ? `&s=${encodeURIComponent(h.ssid)}` : ""}&w=${encodeURIComponent(h.w ?? sid)}`}>
+                <Button variant="outline" sentence href={`/space/s?id=${encodeURIComponent(h.id)}${h.ssid ? `&s=${encodeURIComponent(h.ssid)}` : ""}&w=${encodeURIComponent(h.kind === "invite" ? sid : (h.w ?? sid))}`}>
                   {h.kind === "invite" ? `${SETTLE_COPY.joinTitle}: ${h.name}` : h.name}
                 </Button>
               </li>

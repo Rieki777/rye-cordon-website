@@ -89,7 +89,7 @@ function ChangeName({ me, busy, act }: { me: DomainLine; busy: boolean; act: (s:
   );
 }
 
-export function MyDomain({ view, me, who, busy, act, onView, onLeft }: { view: SettleView; me: DomainLine; who: Asker; busy: boolean; act: (s: SettleStep) => Promise<unknown>; onView: (v: SettleView) => void; onLeft: () => void }) {
+export function MyDomain({ view, me, who, busy, act, onView, onLeft, onStale }: { view: SettleView; me: DomainLine; who: Asker; busy: boolean; act: (s: SettleStep) => Promise<unknown>; onView: (v: SettleView) => void; onLeft: () => void; /** a keeper took this land out while the page was open */ onStale: () => void }) {
   const [picture, setPicture] = useState(me.picture);
   const [state, setState] = useState<"" | "sending" | "sent" | "trouble">("");
   const [found, setFound] = useState<string[]>([]);
@@ -106,6 +106,7 @@ export function MyDomain({ view, me, who, busy, act, onView, onLeft }: { view: S
       onView(r.data.view);
       setState("sent");
     } else {
+      if (r.error === "not-found" || r.error === "not-allowed") onStale();
       setFound(r.found ?? []);
       setState("trouble");
     }

@@ -1587,9 +1587,12 @@ async function hectare() {
     const day = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
     await press(p, call.first());
     await form.getByLabel("Day", { exact: true }).fill(day);
-    await form.getByLabel("A note", { exact: true }).fill("Write to me@example.org");
+    // a name only their own design knows: refused, and the form says which word it is
+    const child = await neighbor.ctx.request.post(`${BASE}/api/w/do`, { data: { step: "item.add", item: { role: "orchard", label: "a pear", at: { x: 20, y: 20 }, qty: 1, when: "day", gift: { open: false }, childName: "Rosalind" } }, headers: { ...FRESH, "X-Wedding": second.sid } });
+    must(child.ok(), `the child's pear answered ${child.status()}`);
+    await form.getByLabel("A note", { exact: true }).fill("Come and meet Rosalind");
     await press(p, form.getByRole("button", { name: "Call a work party", exact: true }));
-    await form.getByRole("alert").filter({ hasText: 'I found "me@example.org" in your words.' }).waitFor({ timeout: 10000 });
+    await form.getByRole("alert").filter({ hasText: 'I found "Rosalind" in your words.' }).waitFor({ timeout: 10000 });
     await press(p, form.getByRole("button", { name: "Cancel", exact: true }));
     await press(p, call.first());
     await form.waitFor();

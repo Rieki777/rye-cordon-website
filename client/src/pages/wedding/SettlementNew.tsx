@@ -63,6 +63,12 @@ export default function SettlementNew() {
     return () => window.clearTimeout(t);
   }, [startedAt]);
 
+  // the form is gone once it is begun: the heading that says so takes the focus, and a screen reader reads it
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (made) title.current?.focus({ preventScroll: true });
+  }, [made]);
+
   const ready = rested && !!sid && name.trim().length >= SETTLE_LIMITS.nameMin && !busy;
   // an address in the words is taken out before a neighbor reads them: the person who wrote it hears so here, not from the neighbor
   const nameStays = whatStays(name, clean(name, SETTLE_LIMITS.name));
@@ -102,7 +108,9 @@ export default function SettlementNew() {
               Part of Space of Love
             </Link>
           </p>
-          <h1 className="wr-title">{made ? SETTLE_COPY.begun : SETTLE_COPY.newTitle}</h1>
+          <h1 ref={title} tabIndex={-1} className="wr-title" style={{ outline: "none" }}>
+            {made ? SETTLE_COPY.begun : SETTLE_COPY.newTitle}
+          </h1>
           <p className="wr-lead">{made ? SETTLE_COPY.linksLead : SETTLE_COPY.newLead}</p>
         </header>
 

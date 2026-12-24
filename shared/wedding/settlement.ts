@@ -245,7 +245,11 @@ export const gatheringsOn = (all: SettleGathering[], did: string): SettleGatheri
 /** Who may take a gathering away: a keeper, the domain that called it, and the domain whose land it is on. */
 export const mayTakeAway = (g: SettleGathering, all: SettleGathering[], who: SettleWho): boolean => who.keeper || (!!who.domainId && (g.by === who.domainId || hostOf(g, all) === who.domainId));
 
-/** Take a domain out, and everything that was its own: its answers, the work parties for its land and the open days after them. */
+/**
+ * Take a domain out, and everything that was its own: its answers, the work parties for its land and the open days after
+ * them. A gathering it called somewhere else keeps its day and its name for the others; what the domain wrote in it (where,
+ * which may be its own street address, the note, what to bring) goes with it.
+ */
 function withoutDomain(doc: Settlement, did: string): Settlement {
   const forIt = new Set(gatheringsOn(doc.gatherings, did).map((g) => g.id));
   const gatherings = doc.gatherings
@@ -254,7 +258,7 @@ function withoutDomain(doc: Settlement, did: string): Settlement {
       const coming = { ...g.coming };
       delete coming[did];
       const out: SettleGathering = { ...g, coming };
-      if (out.by === did) delete out.by;
+      if (out.by === did) for (const k of ["by", "where", "note", "bring"] as const) delete out[k];
       return out;
     });
   return { ...doc, domains: doc.domains.filter((d) => d.id !== did), gatherings };

@@ -260,14 +260,17 @@ describe("a settlement, as a record", () => {
   it("leaving takes the domain, its answers and the work parties for its land with it", () => {
     const { doc, ids } = withDomains("Hazel", "The Oak family");
     let d = go(doc, { step: "gathering.add", kind: "work-party", date: "2027-04-10", forDomain: ids[1] }, dom(ids[0])).doc;
-    const common = go(d, { step: "gathering.add", kind: "common", date: "2027-05-01", title: "Supper" }, dom(ids[1]));
+    const common = go(d, { step: "gathering.add", kind: "common", date: "2027-05-01", title: "Supper", where: "12 Mill Lane, second door", note: "Call me when you are near", bring: "A bowl" }, dom(ids[1]));
     d = go(common.doc, { step: "gathering.answer", id: common.id!, count: 3 }, dom(ids[1])).doc;
     const left = go(d, { step: "leave" }, dom(ids[1]));
     expect(left.gone?.id).toBe(ids[1]);
     expect(left.doc.domains.map((x) => x.id)).toEqual([ids[0]]);
     expect(left.doc.gatherings).toHaveLength(1);
     expect(left.doc.gatherings[0].coming).toEqual({});
-    expect(left.doc.gatherings[0].by).toBeUndefined();
+    // the day and the name stay for the others; where it was (a home address, often), the note and the list were the leaver's words
+    expect(left.doc.gatherings[0]).toMatchObject({ title: "Supper", date: "2027-05-01" });
+    expect(JSON.stringify(left.doc)).not.toMatch(/Mill Lane|Call me|A bowl/);
+    for (const k of ["by", "where", "note", "bring"] as const) expect(left.doc.gatherings[0][k], k).toBeUndefined();
   });
 
   it("holds at most 30 domains, each once, each with a name it chose", () => {
@@ -583,7 +586,11 @@ describe("a settlement over HTTP: begin, open, join, read", () => {
       expect((await call({ ...words, where: "the clearing" })).status, JSON.stringify(words)).toBe(422);
     }
     expect((await call({ where: "Mill Lane, ask for Rosalind" })).body).toEqual({ error: "private", found: ["Rosalind"] });
-    expect((await call({ where: "Mill Lane, or write to me@example.org" })).body).toEqual({ error: "private", found: ["me@example.org"] });
+    // an email or a web address is taken out, as the form says it will be, and the rest goes through
+    const emailed = await call({ where: "Mill Lane, or write to me@example.org", note: "More at https://example.org/party" });
+    expect(emailed.status).toBe(200);
+    expect(JSON.stringify(emailed.body)).not.toContain("example.org");
+    expect(emailed.body.view.gatherings.some((g: { where?: string }) => g.where === "Mill Lane, or write to")).toBe(true);
   });
 
   it("a domain that leaves is gone at once: its copy, its picture, its line in the design's list", async () => {

@@ -1389,6 +1389,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     }
   }
 
+  // with the stake numbers locked, what is added later takes the next free number and keeps it: its label may be printed
+  // already when something nearer the gate is added after it
+  if (changed.has("plan") && out.day.spots) {
+    const all = spotNumbers(out.plan, out.day);
+    if (Object.keys(all).some((k) => out.day.spots![k] === undefined)) mut("day").spots = { ...all, ...out.day.spots };
+  }
+
   const touched = Array.from(changed);
   for (const name of touched) out[name].v += 1;
   if (changed.has("plan")) out.plan.updatedAt = ctx.now;

@@ -312,6 +312,17 @@ describe("what each role sees", () => {
     void plum;
   });
 
+  it("says a wished gift is chosen once the couple have answered, and until then that it was asked for", () => {
+    const wishing = docs.circle.households.find((x) => x.wishItemId && docs.circle.claims.some((c) => c.itemId === x.wishItemId && c.householdId === x.id))!;
+    const chosen = structuredClone(docs);
+    expect(draw(household(wishing.id), at("invitation"), "invitation", chosen)).toContain("You are bringing");
+    for (const c of chosen.circle.claims) if (c.itemId === wishing.wishItemId && c.householdId === wishing.id) c.pending = true;
+    const waiting = draw(household(wishing.id), at("invitation"), "invitation", chosen);
+    expect(waiting).toContain("You have asked to bring");
+    expect(waiting).toContain("Waiting for Sarah and John to answer.");
+    expect(waiting).not.toContain("You are bringing");
+  });
+
   it("gives a guest the welcome and no praise", () => {
     const html = draw(guest, at("invitation"), "invitation", docs);
     expect(html).toContain("Come as you are, and bring what your hands can carry");

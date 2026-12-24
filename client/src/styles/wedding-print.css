@@ -767,10 +767,10 @@
     margin-top: 10mm;
   }
   html.wr-on .wk-book .wk-cover + .wp-part,
-  html.wr-on .wk-book [data-keepsake-part="map"],
-  html.wr-on .wk-book [data-keepsake-part="photos"],
-  html.wr-on .wk-book [data-keepsake-part="words"],
-  html.wr-on .wk-book [data-keepsake-part="closing"] {
+  html.wr-on .wk-book .wp-part[data-keepsake-part="map"],
+  html.wr-on .wk-book .wp-part[data-keepsake-part="photos"],
+  html.wr-on .wk-book .wp-part[data-keepsake-part="words"],
+  html.wr-on .wk-book .wp-part[data-keepsake-part="closing"] {
     break-before: page;
     margin-top: 0;
   }

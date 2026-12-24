@@ -154,6 +154,13 @@ export default function InvitationStage() {
               </Button>
             </div>
           </Card>
+        ) : mineOfWish?.pending && wish ? (
+          <Notice tone="ask" title={w.bring.waitingAnswer}>
+            You have asked to bring {wish.label}.{" "}
+            <Link href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
+              See it
+            </Link>
+          </Notice>
         ) : mineOfWish && wish ? (
           <Notice tone="good" title={w.bring.chosen}>
             You are bringing {wish.label}
