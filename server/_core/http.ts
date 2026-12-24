@@ -220,14 +220,14 @@ const ALIASES: Record<string, string> = {
 
 /**
  * The one tidy address for a page, or null when the visit is already there: a
- * menu name, a capital and a slash at the end each used to draw the page at a
- * second address. A private Space of Love (/w) is never touched: its address
- * is a key.
+ * menu name, a capital, a slash at the end and a letter written as a code
+ * ("/bo%6fk") each used to draw the page at a second address. A private Space
+ * of Love (/w) is never touched: its address is a key.
  */
 export function tidyTarget(pathname: string, lookups: MetaLookups): string | null {
   if (/^\/w(\/|$)/i.test(pathname)) return caseRedirectTarget(pathname, lookups);
-  const bare = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  const alias = ALIASES[bare.toLowerCase()];
+  const bare = safeDecode(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
+  const alias = Object.hasOwn(ALIASES, bare.toLowerCase()) ? ALIASES[bare.toLowerCase()] : undefined;
   if (alias) return alias;
   const to = caseRedirectTarget(bare, lookups) ?? bare;
   return to && to !== pathname && isRealPage(to, lookups) ? to : null;

@@ -238,11 +238,11 @@ export function plainPage(pathname: string, fallback: { title: string; descripti
   const hit = kept.get(path);
   if (hit) return hit;
   const slug = (re: RegExp) => path.match(re)?.[1];
-  const s = slug(/^\/blog\/([^/]+)$/);
-  const b = slug(/^\/book\/([^/]+)$/);
-  const body = (s && post(decodeURIComponent(s))) || (b && book(decodeURIComponent(b))) || PAGES[path]?.();
+  const s = slug(/^\/blog\/([\w-]+)$/);
+  const b = slug(/^\/book\/([\w-]+)$/);
+  const body = (s && post(s)) || (b && book(b)) || (Object.hasOwn(PAGES, path) ? PAGES[path]() : undefined);
   const html = (body ?? h(1, fallback.title.replace(/\s*[|·]\s*(multiplayer\.earth|Space of Love)\s*$/, "")) + p(fallback.description)) + nav;
-  // only real pages are remembered: a made-up address must not grow the memory
+  // only real pages are remembered, each under its one address: made-up ones, and one page spelled a thousand ways, must not grow the memory
   if (body) kept.set(path, html);
   return html;
 }

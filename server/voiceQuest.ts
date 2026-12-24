@@ -552,7 +552,7 @@ export function registerVoiceQuestRoutes(app: Express) {
             .join("\n\n")
             .slice(0, 5000),
           goals: msg.place ?? null,
-        }).catch((e: { code?: string; name?: string }) => console.error("[Quest] db mirror failed:", e.code ?? e.name)) // never the error itself: it repeats what the visitor wrote,
+        }).catch((e: { code?: string; name?: string; cause?: { code?: string } }) => console.error("[Quest] db mirror failed:", e.cause?.code ?? e.code ?? e.name)), // its code alone: the error itself repeats what the visitor wrote
       ]);
       if (!stored && !(mail.sent && mail.withAudio)) throw new Error("neither the bucket nor the email holds the whole message");
       if (stored && mail.sent) {
@@ -637,6 +637,7 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.set("Accept-Ranges", "bytes");
       if (out.ContentLength !== undefined) res.set("Content-Length", String(out.ContentLength));
       if (out.ContentRange) res.set("Content-Range", out.ContentRange);
+      if (res.destroyed) return void (out.Body as Readable).destroy(); // the listener left before it came
       pipeline(out.Body as Readable, res, () => {}); // closes the bucket's side too when the listener leaves
     } catch (e) {
       console.error("[Inbox] clip failed:", e);

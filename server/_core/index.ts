@@ -16,10 +16,14 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { healthAnswer, ownsItsBody, securityHeaders, TRUST_PROXY_HOPS, wwwRedirect } from "./http";
 
+// a development server is for this computer (HOST=0.0.0.0 opens it to a phone on the same network)
+const HOST = process.env.HOST || (process.env.NODE_ENV === "development" ? "127.0.0.1" : undefined);
+
+// asked on the same address the site will listen on: Windows lets one port be taken on 127.0.0.1 and free elsewhere
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
     const server = net.createServer();
-    server.listen(port, () => {
+    server.listen(port, HOST, () => {
       server.close(() => resolve(true));
     });
     server.on("error", () => resolve(false));
@@ -101,8 +105,7 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
-  // a development server is for this computer (HOST=0.0.0.0 opens it to a phone on the same network)
-  server.listen(port, process.env.HOST || (process.env.NODE_ENV === "development" ? "127.0.0.1" : undefined), () => {
+  server.listen(port, HOST, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
 }
