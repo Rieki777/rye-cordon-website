@@ -35,6 +35,9 @@ export function claimantKey(planId: string, claim: { householdId?: string; guest
   return `${fnv(s, 0x811c9dc5).toString(36)}${fnv(s, 0x9747b28c).toString(36)}`.slice(0, 12);
 }
 
+/** A short name for a design, for the pages of everyone but the couple: the same every time, and it can't be turned back into the design's id. */
+export const designName = (planId: string): string => `d${fnv(`name|${planId}`, 0x811c9dc5).toString(36)}${fnv(`name|${planId}`, 0x9747b28c).toString(36)}`;
+
 /** One person's claims, merged: the name to say, the sum of what they bring, and the claims behind it. */
 export interface PersonLine<T> {
   /** the key the claims were merged by */

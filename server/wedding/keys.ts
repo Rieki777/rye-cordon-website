@@ -39,7 +39,18 @@ export const isKeyShape = (s: unknown): s is string => typeof s === "string" && 
 export const isSid = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9_-]{10}$/.test(s);
 
 export const keyPath = (key: string) => `weddings/keys/${sha256hex(key)}.json`;
-export const emailPath = (email: string) => `weddings/emails/${sha256hex(email.trim().toLowerCase())}.json`;
+/** which designs an email opens: a list under a name made with the server's own secret */
+const listName = (fingerprint: string) => `weddings/lookup/${createHmac("sha256", secret()).update(`email|${fingerprint}`).digest("hex")}.json`;
+const fingerprintOf = (email: string) => sha256hex(email.trim().toLowerCase());
+export const emailPath = (email: string) => listName(fingerprintOf(email));
+/** where the lists were kept before; the housekeeping moves what is still there (repo.moveEmailLists) */
+export const EARLIER_EMAILS = "weddings/emails/";
+export const earlierEmailPath = (email: string) => `${EARLIER_EMAILS}${fingerprintOf(email)}.json`;
+/** the new name for a list found under its earlier one, or null for anything else in that folder */
+export function newNameOf(key: string): string | null {
+  const m = key.match(/^weddings\/emails\/([0-9a-f]{64})\.json$/);
+  return m ? listName(m[1]) : null;
+}
 export const docPath = (wid: string, name: string) => `weddings/${wid}/${name === "priv" ? "private" : name}.json`;
 export const indexPath = (wid: string) => `weddings/index/${wid}.json`;
 
