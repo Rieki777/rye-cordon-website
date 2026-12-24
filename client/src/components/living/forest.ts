@@ -29,6 +29,9 @@ export const LAYERS = [
   "Wetland",
 ] as const;
 
+/** the sheet the plants are cut from: its class in living.css (which picks the file) and its full size, which `rect` is measured in */
+export const PLANT_SHEET = { cls: "lg-art-plants", w: 1024, h: 1668 };
+
 export const PLANTS: Plant[] = [
   { id: "mango", name: "Mango", layer: 1, rect: [263, 0, 339, 397], h: 220, ground: 0.93, note: "shade and sweetness for a hundred years" },
   { id: "avocado", name: "Avocado", layer: 1, rect: [606, 0, 306, 397], h: 209, ground: 0.93, note: "the butter tree" },

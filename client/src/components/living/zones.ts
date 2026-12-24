@@ -30,6 +30,7 @@ export function loadZones(id: string): Promise<void> {
   const p = new Promise<void>((resolve) => {
     const img = new Image();
     img.decoding = "async";
+    img.fetchPriority = "high"; // 3 KB, and nothing can grow until it's here
     img.onload = () => {
       try {
         const c = document.createElement("canvas");

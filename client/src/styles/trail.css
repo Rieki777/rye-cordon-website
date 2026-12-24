@@ -66,6 +66,8 @@
 .zep.is-in .zep-flight { transform: none; opacity: 1; }
 /* a tap on the land behind it: it makes room */
 .zep.is-lifting .zep-flight { translate: 0 -72px; opacity: .28; transition: opacity .35s ease, translate .9s cubic-bezier(.2,.8,.2,1); }
+/* while it lifts out of the way its film can't be opened by the tap that comes next */
+.zep.is-lifting .zep-screen { pointer-events: none; }
 .zep-craft { position: relative; width: 100%; }
 .zep.is-in .zep-craft { animation: zep-bob 7s ease-in-out 2.8s infinite alternate; }
 .zep-caption { opacity: 0; }
@@ -157,12 +159,5 @@ html.film-open { overflow: hidden; }
   .ba-cell + .ba-cell { margin-top: 0; }
 }
 @keyframes ex-tip { from { opacity: .5; } to { opacity: 1; } }
-/* the seed's light breathes, not its drawing: a drawing that grows is laid out again on every frame.
-   Out of sight it holds still (SacredSeed says when) */
-.seed .seed-flower { animation: none; }
-.seed .seed-gl { animation: seed-breathe 9s ease-in-out infinite; }
-.seed.is-away * { animation-play-state: paused; }
-html.lg-still .seed .seed-gl { animation: none; }
-@media (prefers-reduced-motion: reduce) { .seed .seed-gl { animation: none; } }
 @keyframes zep-bob { from { transform: translateY(0) rotate(-.6deg); } to { transform: translateY(-10px) rotate(.6deg); } }
 @keyframes zep-pulse { 0% { opacity: .9; transform: scale(1); } 65%, 100% { opacity: 0; transform: scale(1.55); } }

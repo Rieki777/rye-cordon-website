@@ -7,6 +7,8 @@
  * Geometry comes from a seed, so a saved network grows back exactly as it
  * was. Everything lives in painting coordinates (u, v in 0..1) and travels
  * with the painting. Drawn on the living ground's canvas, under the plants.
+ * And a grown network does what real ones do: it fruits. Three small mushrooms
+ * come up through the grass over one of its spores.
  */
 
 export type Fungus = {
@@ -62,10 +64,11 @@ export const FUNGI: Fungus[] = [
   },
 ];
 
-const STYLE: Record<string, { under: string; line: string; tip: string; underW: number }> = {
-  mycorrhiza: { under: "255,246,214", line: "255,196,64", tip: "255,240,190", underW: 3.2 },
-  cords: { under: "70,48,24", line: "244,232,206", tip: "255,250,236", underW: 2.2 },
-  foxfire: { under: "110,255,200", line: "176,255,226", tip: "210,255,240", underW: 6 },
+/** cap = the mushrooms' lit side, their own colour and their stem */
+const STYLE: Record<string, { under: string; line: string; tip: string; underW: number; cap: [string, string, string] }> = {
+  mycorrhiza: { under: "255,246,214", line: "255,196,64", tip: "255,240,190", underW: 3.2, cap: ["#ffe3a3", "#cf8226", "#fbeecb"] },
+  cords: { under: "70,48,24", line: "244,232,206", tip: "255,250,236", underW: 2.2, cap: ["#f0cda0", "#96592c", "#fbf1dd"] },
+  foxfire: { under: "110,255,200", line: "176,255,226", tip: "210,255,240", underW: 6, cap: ["#ecfff7", "#5fbf9f", "#f1fff8"] },
 };
 
 /** a polyline that starts growing at t0 and is fully grown at t1 (0..1 of the whole network) */
@@ -82,6 +85,8 @@ export type Net = {
   born: number;
   dying: number;
   pulses: number[];
+  /** where its mushrooms come up: open grass over one of its spores (none where there isn't any) */
+  fruit?: [number, number] | null;
   /** once grown: its threads as paths in painting pixels, one per width, for a painting `size` px tall */
   grown?: { size: number; paths: Array<{ w: number; path: Path2D }> };
 };
@@ -236,8 +241,78 @@ export function pointAlong(pts: Array<[number, number]>, t: number): [number, nu
   return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
 }
 
-/** is this network still growing, fading or carrying a pulse? */
-export const netBusy = (n: Net, now: number) => now - n.born < GROW_MS + 200 || n.dying > 0 || n.pulses.length > 0;
+const FRUIT_MS = 1100; // from the last thread to the last mushroom
+
+/** is this network still growing, fruiting, fading or carrying a pulse? */
+export const netBusy = (n: Net, now: number) => now - n.born < GROW_MS + FRUIT_MS + 100 || n.dying > 0 || n.pulses.length > 0;
+
+const CAP = 64;
+const capCache = new Map<string, HTMLCanvasElement>();
+/** a mushroom in the ink and wash of the plants, CAP px tall, its foot at the bottom middle: painted once, then only stamped */
+function mushroom(id: string) {
+  const hit = capCache.get(id);
+  if (hit) return hit;
+  const [light, cap, stem] = STYLE[id].cap;
+  const h = CAP;
+  const c = document.createElement("canvas");
+  c.width = h * 1.2;
+  c.height = h * 1.2;
+  const g = c.getContext("2d")!;
+  g.translate(c.width / 2, h * 1.08);
+  const wash = (x0: number, x1: number, from: string, to: string) => {
+    const w = g.createLinearGradient(x0 * h, 0, x1 * h, 0);
+    w.addColorStop(0.2, from);
+    w.addColorStop(1, to);
+    return w;
+  };
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  g.fillStyle = "rgba(60,44,24,.22)";
+  g.beginPath();
+  g.ellipse(0, 0, 0.34 * h, 0.09 * h, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = "rgba(84,58,32,.75)";
+  g.lineWidth = 0.028 * h;
+  // the stem, a little swollen at the foot
+  g.beginPath();
+  g.moveTo(-0.12 * h, 0);
+  g.bezierCurveTo(-0.1 * h, -0.16 * h, -0.03 * h, -0.34 * h, -0.075 * h, -0.64 * h);
+  g.lineTo(0.075 * h, -0.64 * h);
+  g.bezierCurveTo(0.05 * h, -0.34 * h, 0.1 * h, -0.16 * h, 0.13 * h, 0);
+  g.quadraticCurveTo(0, 0.05 * h, -0.12 * h, 0);
+  g.fillStyle = wash(-0.14, 0.16, stem, cap);
+  g.fill();
+  g.stroke();
+  // the gills in the shade of the cap
+  g.beginPath();
+  g.ellipse(0, -0.585 * h, 0.4 * h, 0.085 * h, 0, 0, Math.PI * 2);
+  g.fillStyle = "rgba(88,58,34,.62)";
+  g.fill();
+  // the cap: a wash that pools at its right edge, and the light where the sun lies on it
+  g.beginPath();
+  g.moveTo(-0.47 * h, -0.56 * h);
+  g.bezierCurveTo(-0.47 * h, -0.86 * h, -0.2 * h, -1.02 * h, 0.03 * h, -h);
+  g.bezierCurveTo(0.28 * h, -0.98 * h, 0.47 * h, -0.82 * h, 0.46 * h, -0.55 * h);
+  g.bezierCurveTo(0.28 * h, -0.66 * h, -0.26 * h, -0.67 * h, -0.47 * h, -0.56 * h);
+  g.fillStyle = wash(-0.5, 0.5, light, cap);
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.ellipse(-0.15 * h, -0.86 * h, 0.13 * h, 0.05 * h, -0.42, 0, Math.PI * 2);
+  g.fillStyle = "rgba(255,252,236,.6)";
+  g.fill();
+  // and the grass it came up through
+  g.strokeStyle = "rgba(92,124,58,.9)";
+  g.lineWidth = 0.034 * h;
+  g.beginPath();
+  for (const [x, tip, tall] of [[-0.2, -0.27, 0.15], [-0.1, -0.12, 0.2], [0.02, 0.05, 0.13], [0.12, 0.17, 0.21], [0.21, 0.31, 0.14]]) {
+    g.moveTo(x * h, 0.04 * h);
+    g.quadraticCurveTo(x * h, -tall * 0.6 * h, tip * h, -tall * h);
+  }
+  g.stroke();
+  capCache.set(id, c);
+  return c;
+}
 
 /**
  * Draw every network on screen. sx/sy turn painting coords into screen px;
@@ -263,7 +338,7 @@ export function drawNets(
     }
     // spent pulses go first, on screen or off, so the loop can rest
     for (let j = net.pulses.length - 1; j >= 0; j--) if (now - net.pulses[j] > 1800) net.pulses.splice(j, 1);
-    if (sy(net.vMax) < top || sy(net.vMin) > bottom) continue;
+    if (sy(net.vMax) < top || sy(Math.min(net.vMin, net.fruit?.[1] ?? 1)) > bottom) continue;
     const p = reduce ? 1 : Math.min(1, (now - net.born) / GROW_MS);
     const st = STYLE[net.f.id];
     const fox = net.f.id === "foxfire";
@@ -332,6 +407,34 @@ export function drawNets(
     for (const [u, v] of [net.a, net.b]) {
       ctx.globalAlpha = 0.85 * fade;
       ctx.drawImage(spore, sx(u) - 12, sy(v) - 12);
+    }
+    // and what comes of it: three mushrooms in the grass above, one after another (over the newest eight: enough for one meadow)
+    if (net.fruit && i >= nets.length - 8) {
+      const r = rng(net.seed ^ 0x3f);
+      const big = 40 * Math.max(0.72, k);
+      const x = sx(net.fruit[0]);
+      const y = sy(net.fruit[1]);
+      [-0.62, 0.58, 0].forEach((off, j) => {
+        const h = big * [0.62, 0.76, 1][j] * (0.92 + r() * 0.16);
+        const lean = off * 0.26 + (r() - 0.5) * 0.12;
+        const px = x + off * big;
+        const py = y + (j === 2 ? 3 : -r() * 3);
+        const t = reduce ? 1 : (now - net.born - GROW_MS + 150 - j * 170) / 700;
+        if (t <= 0) return;
+        const up = t >= 1 ? 1 : 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
+        if (fox) {
+          const lit = glow(st.tip, 34);
+          ctx.globalAlpha = 0.4 * Math.min(1, t) * fade;
+          ctx.drawImage(lit, px - h * 0.95, py - h * 1.6, h * 1.9, h * 1.9);
+        }
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.translate(px, py);
+        ctx.rotate(lean);
+        ctx.scale((h / CAP) * (0.6 + 0.4 * Math.min(1, up)), (h / CAP) * up);
+        ctx.drawImage(mushroom(net.f.id), -CAP * 0.6, -CAP * 1.08);
+        ctx.restore();
+      });
     }
     // pulses of light carried along the trunk
     const pulse = glow(st.tip, 14);

@@ -149,7 +149,6 @@
 body:has(> .bk-hour[data-part="night"]) .lg-sky { z-index: 0; }
 body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) saturate(.9) drop-shadow(0 0 16px rgba(255, 214, 140, .5)); }
 @media (prefers-reduced-motion: no-preference) { body:has(> .bk-hour[data-part="night"]) .lg-ship-art { transition: filter 1.2s ease; } }
-body:has(> .bk-hour[data-part="night"]) .lg-ship-tag { color: #ffe9b8; text-shadow: 0 0 3px #10173f, 0 0 6px #10173f, 0 0 12px #10173f; }
 
 /* ---------- the sheet ---------- */
 /* a picture page is short: the soil that rises out of the footer stays clear of the sheet */

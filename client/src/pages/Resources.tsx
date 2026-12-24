@@ -10,7 +10,7 @@ import { useRef, type CSSProperties } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage, Plate, Polaroid } from "@/components/journal/Journal";
-import { PLANTS } from "@/components/living/forest";
+import { PLANT_SHEET, PLANTS } from "@/components/living/forest";
 import Words from "@/components/journal/Words";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT, type Card, type ShelfId } from "@/data/toolkit";
 import { bookSizes, bookSrcSet } from "@/lib/bookImage";
@@ -23,10 +23,7 @@ const specimen = (n: number) => `No. ${String(n).padStart(2, "0")}`;
 const numberOf = (card: Card) => specimen(CARDS.indexOf(card) + 2);
 const on = (shelf: ShelfId) => CARDS.filter((c) => c.shelf === shelf);
 
-/** the size of the food forest's sheet; the site has already loaded it for planting, so a pressed plant costs nothing */
-const SHEET = { w: 1024, h: 1668 };
-
-/** One plant from the food forest, pressed flat onto the paper. The stylesheet can press it smaller with --k. */
+/** One plant from the food forest, pressed flat onto the paper (its sheet is loaded for planting anyway). The stylesheet can press it smaller with --k. */
 function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
   const plant = PLANTS.find((p) => p.id === id);
   if (!plant) return null;
@@ -40,7 +37,7 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
       style={{
         width: px(rw),
         height: px(rh),
-        backgroundSize: `${px(SHEET.w)} ${px(SHEET.h)}`,
+        backgroundSize: `${px(PLANT_SHEET.w)} ${px(PLANT_SHEET.h)}`,
         backgroundPosition: `${px(-x)} ${px(-y)}`,
       }}
     />

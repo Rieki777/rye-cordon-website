@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LITE } from "@/lib/lite";
 import { PLANTS } from "./forest";
+import { forestSummary } from "./forestStore";
 import "@/styles/living.css";
 
 const FRAG = `#version 300 es
@@ -91,12 +92,43 @@ function petalCircles(cx: number, cy: number, r: number) {
 export default function SacredSeed({ className = "", sky = false }: { className?: string; sky?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
-  // the 27 ticks light up as the visitor finds each plant below
-  const [lit, setLit] = useState<Set<string>>(new Set());
+  // The 27 ticks light up as the visitor finds each plant below. What was found while the sun was out of sight waits
+  // for it, and lights when you come back up, one tick after another.
+  const [lit, setLit] = useState(() => new Set(forestSummary().ids));
   useEffect(() => {
-    const on = (e: Event) => setLit(new Set((e as CustomEvent<{ ids: string[] }>).detail.ids));
+    const el = wrap.current;
+    if (!el) return;
+    let found = forestSummary().ids;
+    let shown = new Set(found); // an earlier visit's finds are simply lit
+    let seen = false;
+    let t = 0;
+    const show = (ids: Iterable<string>) => setLit((shown = new Set(ids)));
+    const next = () => {
+      t = 0;
+      const p = PLANTS.find((q) => found.includes(q.id) && !shown.has(q.id)); // round the ring, in order
+      if (!seen || !p) return;
+      show([...Array.from(shown), p.id]);
+      t = window.setTimeout(next, 70);
+    };
+    const on = (e: Event) => {
+      found = (e as CustomEvent<{ ids: string[] }>).detail.ids;
+      if (found.length < shown.size) show(found); // cleared: it goes dark at once
+      else if (!t) t = window.setTimeout(next, 250);
+    };
+    const io = new IntersectionObserver(
+      ([e]) => {
+        seen = e.isIntersecting;
+        if (seen && !t) t = window.setTimeout(next, 500);
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
     window.addEventListener("forest:change", on);
-    return () => window.removeEventListener("forest:change", on);
+    return () => {
+      window.clearTimeout(t);
+      io.disconnect();
+      window.removeEventListener("forest:change", on);
+    };
   }, []);
 
   useEffect(() => {

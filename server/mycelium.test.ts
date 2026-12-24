@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FUNGI, buildNet } from "../client/src/components/living/mycelium";
+import { FUNGI, GROW_MS, buildNet, netBusy } from "../client/src/components/living/mycelium";
 import { CLEARED_KEY, clearForest, forestTally, loadForest, parseForest, saveForest, emptyForest } from "../client/src/components/living/forestStore";
 
 const soil = (_u: number, v: number) => v > 0.8;
@@ -28,6 +28,12 @@ describe("mycelial networks", () => {
   it("each fungus grows its own shape", () => {
     const shapes = FUNGI.map((f) => buildNet(f, [0.1, 0.85], [0.9, 0.88], 99, 1440, 5494, soil).segs.length);
     expect(new Set(shapes).size).toBeGreaterThan(1);
+  });
+
+  it("keep the canvas awake until their mushrooms are up, and then let it rest", () => {
+    const net = buildNet(FUNGI[0], [0.2, 0.85], [0.7, 0.9], 1, 1440, 5494, soil, 1000);
+    expect(netBusy(net, 1000 + GROW_MS + 900)).toBe(true);
+    expect(netBusy(net, 1000 + GROW_MS + 1300)).toBe(false);
   });
 
   it("are saved per garden, cleaned on the way in, and found once across gardens", () => {

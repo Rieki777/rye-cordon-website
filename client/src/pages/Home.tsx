@@ -91,12 +91,19 @@ const whole = (s: string) =>
 /** for someone who has planted here before: a word that it's all still growing (the forest lives in this browser) */
 function WelcomeBack() {
   const [was] = useState(() => ({ n: forestSummary().n, here: loadForest().plants.length > 0 }));
-  if (!was.n) return null;
+  // the count goes on with what you plant now, and the line goes when the land is cleared
+  const [n, setN] = useState(was.n);
+  useEffect(() => {
+    const on = (e: Event) => setN((e as CustomEvent<{ n: number }>).detail.n);
+    window.addEventListener("forest:change", on);
+    return () => window.removeEventListener("forest:change", on);
+  }, []);
+  if (!was.n || !n) return null;
   return (
     <p className="hm-back">
       <Sprout className="w-5 h-5" aria-hidden="true" />
       <span>
-        Welcome back. Your forest is still growing: {was.n === 27 ? "all 27 plants." : `${was.n} of 27 plants.`}{" "}
+        Welcome back. Your forest is still growing: {n === 27 ? "all 27 plants." : `${n} of 27 plants.`}{" "}
         {was.here && <a href="#lookout">Look out over it</a>}
       </span>
     </p>
