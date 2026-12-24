@@ -201,6 +201,14 @@ describe("the page without JavaScript", () => {
     expect(served("/")).toContain("<h1>Earth is a multiplayer game.</h1>");
   });
 
+  it("names whoever wrote a piece, and what Rye builds today", () => {
+    const friend = blogPosts.find((b) => b.by)!;
+    expect(served(`/blog/${friend.slug}`)).toContain(`<meta name="author" content="${friend.by}" />`);
+    for (const p of ["/", `/blog/${blogPosts.find((b) => !b.by)!.slug}`]) expect(served(p), p).toContain('<meta name="author" content="Rye Cordon" />');
+    const rye = JSON.parse(jsonLdFor("/", metaFor("/", lookups))!)["@graph"].find((n: { "@type": string }) => n["@type"] === "Person");
+    expect(rye.worksFor.map((o: { name: string }) => o.name)).toEqual(["ReGen Civics", "Amora"]);
+  });
+
   it("holds every post whole, down to its last words, and every chapter of the book", () => {
     const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&(?:amp|quot|lt|gt);/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     for (const post of blogPosts) {

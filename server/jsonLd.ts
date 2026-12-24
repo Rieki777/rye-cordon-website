@@ -25,6 +25,11 @@ const ryeHimself: Node = {
     "Game designer for regenerative villages: economic, governance and financial games that real people play to grow real villages.",
   knowsAbout: ["Village economy design", "Decentralized governance", "Regenerative economics", "Cryptocurrency design", "Permaculture", "Holistic health"],
   sameAs: ["https://www.linkedin.com/in/rieki-cordon777/", "https://steemit.com/@rieki", "https://rieki.medium.com"],
+  // what he builds today, as his short bio says
+  worksFor: [
+    { "@type": "Organization", name: "ReGen Civics", url: "https://regencivics.earth" },
+    { "@type": "Organization", name: "Amora", url: "https://amora.cr" },
+  ],
 };
 
 const site: Node = { "@type": "WebSite", "@id": `${SITE}/#site`, url: `${SITE}/`, name: "multiplayer.earth", description: "Earth is a multiplayer game. The field journal of Rye Cordon.", publisher: RYE, inLanguage: "en" };

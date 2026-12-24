@@ -299,6 +299,8 @@ export function injectMeta(html: string, meta: PageMeta, page: { words?: string;
   ].join("\n    ");
   // every replacement is a function: a "$" in a title or a post is only a dollar sign
   return html
+    // whoever wrote the piece: one of the writings is a friend's
+    .replace(/(<meta name="author" content=")[^"]*(")/, (_m, a: string, b: string) => `${a}${esc(meta.by ?? "Rye Cordon")}${b}`)
     .replace(/<!--words-->/, () => page.words ?? "")
     .replace(/(<meta property="og:type" content=")[^"]*(")/, (_m, a, b) => `${a}${meta.type ?? "website"}${b}`)
     .replace(/(<meta property="og:image" content=")[^"]*(")/, (_m, a, b) => `${a}${img}${b}`)
