@@ -95,6 +95,8 @@ export function itemFromPublic(p: PublicItem): ItemIn {
     ...(p.style ? { style: p.style } : {}),
     ...(p.mix?.length ? { mix: [...p.mix] } : {}),
     ...(p.look ? { look: p.look } : {}),
+    // the family grove keeps its mark, so the copy has its clearing and its own page too
+    ...(p.grove && p.role === "zone" ? { grove: true } : {}),
     ...(p.size ? { size: p.size } : {}),
     // where their plant stands today (a pot, the ground) is theirs: a copy begins as a design, drawn in full
     qty: p.qty,

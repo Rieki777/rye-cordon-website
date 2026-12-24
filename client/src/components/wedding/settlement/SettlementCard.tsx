@@ -38,7 +38,8 @@ export function SettlementCard() {
   }, [sample, partner, sid]);
   if (sample || !partner || !sid) return null;
   const inIds = new Set((mine ?? []).map((m) => m.id));
-  const waiting = here.filter((h) => h.kind === "invite" && !inIds.has(h.id));
+  // (an invitation this very design has used already is no invitation: it is in, or its land was taken out)
+  const waiting = here.filter((h) => h.kind === "invite" && h.w !== sid && !inIds.has(h.id));
   const kept = here.filter((h) => h.kind === "keeper" && !inIds.has(h.id));
   return (
     <Card className="mt-4" as="section" aria-labelledby="settle-card">

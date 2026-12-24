@@ -13,7 +13,7 @@
 import { dist, itemName, plantPoints } from "./geometry";
 import { insidePoint } from "./outline";
 import { compassVector, rowShares, spotNumbers, type ClaimLike } from "./land";
-import { laterRounds, roundName } from "./dayWords";
+import { dayWords, laterRounds, roundName, type RoundClock } from "./dayWords";
 import { namingKind } from "./terms";
 import { ROLE_KIND, type Compass, type Day, type Item, type ItemRole, type Land, type Plan, type Point } from "./types";
 
@@ -100,10 +100,11 @@ export function byWords(plan: Pick<Plan, "items">, at: Point | undefined, selfId
  * something they can see. "From the gate, walk toward the pond. It is a little
  * to the left of it." Compass words only when nothing lies on the way.
  */
-export function landmarkWalk(item: Pick<Item, "id" | "at"> & Pick<Partial<Item>, "outline">, plan: Pick<Plan, "items" | "land">): string {
+export function landmarkWalk(item: Pick<Item, "id" | "at"> & Pick<Partial<Item>, "outline" | "role">, plan: Pick<Plan, "items" | "land"> & Pick<Partial<Plan>, "kind">): string {
   const gate = plan.land.gate;
   const at = insidePoint(item);
-  if (!at) return "It has no spot on the land, so bring it to the gate.";
+  // a day of work is not a thing anyone can carry to the gate, and a planting day has no gifts, only what people bring
+  if (!at) return item.role === "work" ? (plan.kind === "land" ? "Come to the gate. Your hands are what you bring." : "Come to the gate. Your hands are the gift.") : "It has no spot on the land, so bring it to the gate.";
   const to = sub(at, gate);
   const d = len(to);
   if (d < 3) return "It is right by the gate.";
@@ -147,6 +148,25 @@ export function metersWalk(item: Pick<Item, "at"> & Pick<Partial<Item>, "outline
   if (total < 2) return "At the gate.";
   return `About ${total.toLocaleString("en-US")} m from the gate${parts.length ? `: ${parts.join(" and ")}` : ""}.`;
 }
+
+/* ---------------- a gift of hands ---------------- */
+
+/** The two work parties the app itself opens, also when more words were added ("dig the pond with the diggers"). */
+const BEFORE_THE_DAY = /^(dig the pond|cut the fence trench)\b/i;
+/** The note the app gives them. It stays with a party that was given a new name, and the guest reads it there. */
+const BEFORE_NOTE = /^a work party before\b/i;
+
+/** Work that is done on another day than the day itself: it has a date of its own, or it is one of the app's two work parties, by its name or its note. */
+export function isOtherDay(item: Pick<Item, "role" | "label" | "gift">, day: Pick<Day, "date">): boolean {
+  if (item.role !== "work") return false;
+  return item.gift.date ? item.gift.date !== day.date : BEFORE_THE_DAY.test(item.label.trim()) || BEFORE_NOTE.test(item.gift.note?.trim() ?? "");
+}
+
+/** "Saturday, February 20" */
+const dateSay = (ymd: string) => {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+};
 
 /* ---------------- one person's things ---------------- */
 
@@ -238,7 +258,7 @@ const lower = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s.ch
  * view marks them `mine`; the people designing it pass one person's claims).
  * Released claims are left out; one waiting for an answer is kept and says so.
  */
-export function myThings(plan: Plan, day: Day, claims: ClaimIn[], allClaims: ClaimLike[] = claims): { day: MyThing[]; later: { round: string; things: MyThing[] }[] } {
+export function myThings(plan: Plan, day: Day, claims: ClaimIn[], allClaims: ClaimLike[] = claims, gatherings?: RoundClock["gatherings"]): { day: MyThing[]; later: { round: string; things: MyThing[] }[] } {
   const live = claims.filter((c) => !c.releasedAt);
   const byItem = new Map<string, ClaimIn[]>();
   for (const c of live) byItem.set(c.itemId, [...(byItem.get(c.itemId) ?? []), c]);
@@ -259,11 +279,15 @@ export function myThings(plan: Plan, day: Day, claims: ClaimIn[], allClaims: Cla
     const round = item.when === "later" ? roundName(item) : null;
     const spot = item.at ? spotOf(item, round) : undefined;
     // "your pear", never "your the pear"
-    const name = lower(item.label.trim() || itemName(item, kind)).replace(/^(the|a|an|our|my) /i, "");
+    const label = lower(item.label.trim() || itemName(item, kind));
+    const name = label.replace(/^(the|a|an|our|my) /i, "");
     const qty = mine.reduce((n, c) => n + c.qty, 0);
     const what = `your ${name}`;
     const by = byWords(plan, insidePoint(item), item.id);
-    const title = spot !== undefined ? `Spot ${spot}${by ? `, ${by}` : ""}: ${what}` : item.at ? `${cap(by || "on the land")}: ${what}` : `At the gate: ${what}`;
+    const other = isOtherDay(item, day);
+    const onDate = other && item.gift.date ? dateSay(item.gift.date) : "";
+    const work = `${onDate || (plan.kind === "land" ? "Helping hands" : "A gift of hands")}: ${label}`;
+    const title = other || (item.role === "work" && !item.at) ? work : spot !== undefined ? `Spot ${spot}${by ? `, ${by}` : ""}: ${what}` : item.at ? `${cap(by || "on the land")}: ${what}` : `At the gate: ${what}`;
     const ids = new Set(mine.map((c) => c.id));
     const stretches = item.row ? mergeStretches(rowShares(item, allClaims.filter((c) => !c.pending || ids.has(c.id))).filter((s) => ids.has(s.claimId)).map((s) => ({ from: s.from, to: s.to }))) : [];
     const startWords = item.row ? startEndWords(item, plan.land) : "";
@@ -275,7 +299,7 @@ export function myThings(plan: Plan, day: Day, claims: ClaimIn[], allClaims: Cla
       spot,
       what,
       title,
-      walk: landmarkWalk(item, plan),
+      walk: !other ? landmarkWalk(item, plan) : onDate ? `This one is done together on ${onDate}.` : `This one is done before the day. ${dayWords(plan).guest.tellWhen}`,
       meters: metersWalk(item, plan.land),
       round,
       pending: mine.every((c) => !!c.pending),
@@ -287,11 +311,16 @@ export function myThings(plan: Plan, day: Day, claims: ClaimIn[], allClaims: Cla
   }
   const order = (a: MyThing, b: MyThing) => (a.spot ?? 1e6) - (b.spot ?? 1e6) || (a.item.id < b.item.id ? -1 : 1);
   const dayList = out.filter((t) => t.round === null).sort(order);
-  const later = laterRounds(plan.items)
+  const later = laterRounds(plan.items, { date: day.date, hemisphere: plan.land.hemisphere, gatherings })
     .map((r) => ({ round: r.name, things: out.filter((t) => t.round === r.name).sort(order) }))
     .filter((r) => r.things.length);
   // a thing for later that is not a plant (a tool, a day of work) has no round list of its own: it goes under its round name all the same
-  for (const t of out) if (t.round !== null && !later.some((r) => r.round === t.round)) later.push({ round: t.round, things: [t] });
+  for (const t of out) {
+    if (t.round === null) continue;
+    const r = later.find((x) => x.round === t.round);
+    if (!r) later.push({ round: t.round, things: [t] });
+    else if (!r.things.includes(t)) r.things.push(t);
+  }
   return { day: dayList, later };
 }
 

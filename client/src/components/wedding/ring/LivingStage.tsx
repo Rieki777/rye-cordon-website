@@ -16,6 +16,7 @@
  */
 
 import { useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "wouter";
 import { Button, ButtonRow, Card, CanonPanel, Empty, Notice, Page, Segmented, Sheet } from "@/components/wedding/kit";
 import { LandMap, MapFrame } from "@/components/wedding/map";
@@ -38,6 +39,7 @@ import { GroveLink, GrovePage } from "./Grove";
 import { YearSection } from "./YearSection";
 import { cap, dayPlantings, groundWords, groupLater, inGroundIds, kindsWords, monthDay, roundWords } from "./helpers";
 import { unwed } from "@shared/wedding/terms";
+import { roundClock } from "../circle/helpers";
 import MarkPlanted from "../day/MarkPlanted";
 import { TodayCard } from "@/components/wedding/today/TodayCard";
 import { OnCalendar } from "./OnCalendar";
@@ -81,13 +83,15 @@ function LivingMap() {
   const [season, setSeason] = useState<Season>("spring");
   const [years, setYears] = useState<Years>(0);
   const [landOpen, setLandOpen] = useState(false);
+  // the evening after, what the couple came for goes first. Decided once, so marking it does not move the card from under a finger
+  const [markFirst] = useState(() => partner && !alone && view.day.phase === "done" && view.day.planted.length === 0);
 
   const total = useMemo(() => dayPlantings(plan.items), [plan.items]);
   const planted = useMemo(() => inGroundIds(plan, view.day.planted), [plan, view.day.planted]);
   const groundSet = useMemo(() => new Set(planted), [planted]);
   const inGround = total.filter((i) => groundSet.has(i.id)).length;
   // care after a birth is asked of the circle, not planted: it has its own card there, and is no planting
-  const later = useMemo(() => groupLater(plan.items.filter((i) => !isCare(i))), [plan.items]);
+  const later = useMemo(() => groupLater(plan.items.filter((i) => !isCare(i)), roundClock(view)), [plan.items, view]);
   const itemById = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
 
   const noteCounts = new Map<string, number>();
@@ -115,9 +119,18 @@ function LivingMap() {
   // one person designing alone keeps it with "my" design
   const keepLabel = land ? "Keep this with your design" : unwed(plan, "Keep this with your wedding");
 
+  const toDesign = partner ? (
+    <ButtonRow>
+      <Button variant="outline" href={href("design")}>
+        Open the design
+      </Button>
+    </ButtonRow>
+  ) : null;
+
   return (
     <Page wide title={c.title} lead={land && !partner ? LAND_COPY.living.leadCircle : unwed(plan, c.lead)} hand={c.hand}>
       <div className="flex flex-col gap-10">
+        {markFirst ? <MarkPlanted /> : null}
         {/* lane NUDGE: one thing to consider today, partners only */}
         <TodayCard companions={false} />
         {/* lane FINAL2: a land design with no Gatherings stage yet keeps its gatherings here, to see, change or remove */}
@@ -154,7 +167,7 @@ function LivingMap() {
           </div>
         </section>
 
-        {partner && !alone ? <MarkPlanted /> : null}
+        {partner && !alone && !markFirst ? <MarkPlanted /> : null}
 
         <section aria-labelledby="live-journal">
           <h2 id="live-journal" className={sectionHead}>
@@ -216,41 +229,45 @@ function LivingMap() {
             <YearSection />
             {partner ? <KinCard /> : null}
             <ForWhom />
-            <Card>
-              <h3 className="m-0 mb-2 text-lg font-medium">Plantings still to come</h3>
-              {later.length === 0 ? (
+            {later.length === 0 ? (
+              <Card>
+                <h3 className="m-0 mb-2 text-lg font-medium">Plantings still to come</h3>
                 <p className="m-0">Nothing is waiting for a later season.</p>
-              ) : (
-                <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                  {later.map((g) => (
-                    <li key={g.round}>
-                      <p className="m-0 font-medium">
-                        {g.round}
-                        <span className="wr-hint">
-                          {": "}
-                          {roundWords(g)}
-                        </span>
-                      </p>
-                      <ul className="m-0 list-disc pl-5">
-                        {g.items.map((i) => (
-                          <li key={i.id}>
-                            {i.label}
-                            {i.qty > 1 ? ` (${i.qty})` : ""}
-                          </li>
-                        ))}
-                      </ul>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {partner ? (
-                <ButtonRow>
-                  <Button variant="outline" href={href("design")}>
-                    Open the design
-                  </Button>
-                </ButtonRow>
-              ) : null}
-            </Card>
+                {toDesign}
+              </Card>
+            ) : (
+              // a whole design has dozens, so the list waits behind its count
+              <details className="wr-fold !mt-0" data-later>
+                <summary>
+                  <h3 className="m-0 text-lg font-medium">Plantings still to come: {kindsWords(later.flatMap((g) => g.items))}</h3>
+                  <ChevronDown aria-hidden="true" />
+                </summary>
+                <div className="pb-4">
+                  <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                    {later.map((g) => (
+                      <li key={g.round}>
+                        <p className="m-0 font-medium">
+                          {g.round}
+                          <span className="wr-hint">
+                            {": "}
+                            {roundWords(g)}
+                          </span>
+                        </p>
+                        <ul className="m-0 list-disc pl-5">
+                          {g.items.map((i) => (
+                            <li key={i.id}>
+                              {i.label}
+                              {i.qty > 1 ? ` (${i.qty})` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    ))}
+                  </ul>
+                  {toDesign}
+                </div>
+              </details>
+            )}
           </div>
         </section>
 

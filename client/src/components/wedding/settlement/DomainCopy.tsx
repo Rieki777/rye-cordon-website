@@ -3,21 +3,24 @@
  * One domain's copy, as its neighbors see it (lane SETTLE): the same view
  * the shared library's design page gives, from the same kind of copy. The
  * name it goes by here, the land's facts, the map (read only, with the
- * picture when its people sent it), the key, and the plants by layer.
+ * picture when its people sent it), the key, and the plants by layer: each
+ * kind once with how many of it, and one press away where each one stands.
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { Card, Chip, cap } from "@/components/wedding/kit";
+import { CrownIcon } from "@/components/wedding/map";
 import LandMap from "@/components/wedding/map/LandMap";
 import MapFrame from "@/components/wedding/map/MapFrame";
 import MapKey from "@/components/wedding/map/MapKey";
 import { planOfPublic, type PublicDesign } from "@shared/wedding/commons";
-import { areaWords, itemName } from "@shared/wedding/geometry";
-import { layerOf } from "@shared/wedding/land";
+import { areaWords } from "@shared/wedding/geometry";
 import type { DomainLine } from "@shared/wedding/settlement";
 import { sentWords, SETTLE_COPY } from "@shared/wedding/settlementCopy";
-import { LAYERS, ROLE_KIND, type Layer } from "@shared/wedding/types";
+import { LAYERS } from "@shared/wedding/types";
 import { pictureOf, settleApi, type Asker } from "./api";
+import { growingOn } from "./growing";
 
 type Got = { state: "loading" } | { state: "gone" } | { state: "ok"; copy: PublicDesign };
 
@@ -45,25 +48,12 @@ export function DomainCopy({ settlementId, domain, who }: { settlementId: string
 
   const copy = got.state === "ok" ? got.copy : null;
   const plan = useMemo(() => (copy ? planOfPublic(copy) : null), [copy]);
-  const byLayer = useMemo(() => {
-    const out = new Map<Layer, Map<string, number>>();
-    if (!plan) return out;
-    for (const it of plan.items) {
-      if (ROLE_KIND[it.role] !== "plant") continue;
-      const layer = layerOf(it);
-      if (!layer) continue;
-      const name = it.label.trim() || itemName(it);
-      const m = out.get(layer) ?? new Map<string, number>();
-      m.set(name, (m.get(name) ?? 0) + it.qty);
-      out.set(layer, m);
-    }
-    return out;
-  }, [plan]);
+  const growing = useMemo(() => growingOn(plan?.items ?? []), [plan]);
 
   if (got.state === "loading") return <p role="status">One moment.</p>;
   if (!copy || !plan) return <p>This land is not here any more.</p>;
   const land = copy.land;
-  const layers = LAYERS.filter((l) => byLayer.has(l.id));
+  const layers = LAYERS.filter((l) => growing.has(l.id));
   return (
     <div>
       <p className="wr-hint m-0">
@@ -84,27 +74,50 @@ export function DomainCopy({ settlementId, domain, who }: { settlementId: string
       <MapKey plan={plan} ground={ground} show={{ spots: false }} className="mt-3" />
       <h3 className="mt-5 text-[1.15rem] font-medium">The plants, by layer</h3>
       {layers.length ? (
-        <div className="mt-2 grid gap-3">
-          {layers.map((l) => {
-            const names = Array.from(byLayer.get(l.id) ?? []);
-            const total = names.reduce((n, [, q]) => n + q, 0);
-            return (
-              <Card key={l.id} as="section" aria-label={`${l.name}, ${total}`}>
-                <h4 className="m-0 text-[1.05rem] font-semibold">
-                  {l.name} <span className="wr-hint">({total})</span>
-                </h4>
-                <ul className="mb-0 mt-2 list-none space-y-1 p-0 text-[1rem]">
-                  {names.map(([name, qty]) => (
-                    <li key={name}>
-                      {cap(name)}
-                      {qty > 1 ? <span className="text-[var(--wr-soft)]">{` × ${qty}`}</span> : null}
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            );
-          })}
-        </div>
+        <>
+          <div className="mt-2 grid gap-3">
+            {layers.map((l) => {
+              const g = growing.get(l.id)!;
+              return (
+                <Card key={l.id} as="section" aria-label={`${l.name}, ${g.total}`}>
+                  <h4 className="m-0 text-[1.05rem] font-semibold">
+                    {l.name} <span className="wr-hint">({g.total.toLocaleString("en-US")})</span>
+                  </h4>
+                  <ul className="mb-0 mt-2 list-none p-0 text-[1rem]">
+                    {g.kinds.map((k) => (
+                      <li key={k.key} className="flex min-h-[42px] items-center gap-3 border-t border-dashed border-[var(--wr-line-strong)]">
+                        <CrownIcon plantId={k.plantId} layer={l.id} size={30} />
+                        <span className="min-w-0 flex-1">{cap(k.name)}</span>
+                        <span className="font-medium">{k.n.toLocaleString("en-US")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              );
+            })}
+          </div>
+          <details className="wr-fold">
+            <summary>
+              Where each one stands
+              <ChevronDown aria-hidden="true" />
+            </summary>
+            <div className="pb-4">
+              {layers.map((l) => (
+                <div key={l.id} className="mt-3 first:mt-1">
+                  <h4 className="wr-label m-0">{l.name}</h4>
+                  <ul className="mb-0 mt-1 list-none space-y-1 p-0 text-[1rem]">
+                    {growing.get(l.id)!.placed.map(([name, n]) => (
+                      <li key={name}>
+                        {cap(name)}
+                        {n > 1 ? `,\u00a0${n.toLocaleString("en-US")}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </details>
+        </>
       ) : (
         <p className="wr-hint">No plants on this land yet.</p>
       )}

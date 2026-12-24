@@ -4,7 +4,7 @@ import { type Server } from "http";
 import { nanoid } from "nanoid";
 import path from "path";
 import { injectMeta, metaFor } from "../../shared/pageMeta";
-import { apiNotFound, isApiPath, tidyTarget, isPrivatePage, isRealPage, sharedGate, type SharedGateOptions, type SharedLookups, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
+import { apiNotFound, isApiPath, tidyTarget, isPrivatePage, isRealPage, sharedGate, sharedHead, type SharedGateOptions, type SharedLookups, notFoundHead, staticCacheControl, staticContentType, WEDDING_PAGE_HEADERS, weddingHead, pagePolicy } from "./http";
 import { getBlogPostBySlug } from "../../client/src/data/blogPosts";
 import { getEdition } from "../../client/src/data/books";
 import { jsonLdFor } from "../jsonLd";
@@ -62,6 +62,7 @@ export async function setupVite(app: Express, server: Server) {
 
 export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir?: string; gate?: SharedGateOptions } = {}) {
   const knownPage = opts.known ? sharedGate(opts.known, opts.gate) : undefined;
+  const nameOf = opts.known ? sharedHead(opts.known, opts.gate) : undefined;
   const distPath =
     opts.distDir ? opts.distDir
     : process.env.NODE_ENV === "development"
@@ -131,6 +132,9 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
     }
     // a made-up shared design or settlement id is not a page: ask the store, and answer 404 with no canonical
     const real = isRealPage(pathname, lookups) && (knownPage ? await knownPage(pathname) : true);
+    // then what a shared design is called, so a link to it says its own name. Asked only when it is there:
+    // made-up ids must not spend the names' budget, or real links would lose theirs
+    const named = real && nameOf ? await nameOf(pathname) : null;
     const wedding = real && isPrivatePage(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
     if (!real) res.status(404);
     res.set("Cache-Control", "no-cache");
@@ -140,7 +144,7 @@ export function serveStatic(app: Express, opts: { known?: SharedLookups; distDir
       policy ??= pagePolicy(template);
       res.set("Content-Type", "text/html; charset=utf-8");
       res.set("Content-Security-Policy", policy);
-      const meta = metaFor(real ? pathname : "/__not-found__", lookups);
+      const meta = metaFor(real ? pathname : "/__not-found__", named ? { ...lookups, sharedDesign: () => named } : lookups);
       const code = pageCodeLinks(pathname, manifest);
       // a private page says nothing but its title; every other page carries its words and what it is
       const html = injectMeta(template, meta, wedding ? { code } : { code, words: plainPage(real ? pathname : "/__not-found__", meta), jsonLd: jsonLdFor(pathname, meta) });

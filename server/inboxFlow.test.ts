@@ -207,6 +207,30 @@ describe("a message to Rye", () => {
     expect(mails.map((m) => m.subject)).toEqual(["A message is held in the voice inbox", "A message is held in the voice inbox"]);
   });
 
+  it("leaves room in the day's emails for the link that opens the inbox: a flood is kept, and its emails wait for the next day", async () => {
+    const short = words({ answers: [{ prompt: "Tell me about your land.", text: "A river." }] });
+    for (let i = 0; i < 64; i++) expect((await send(short)).status).toBe(200);
+    expect((await inbox()).messages).toHaveLength(64);
+    const today = mails.length;
+    expect(today).toBeGreaterThan(40);
+    expect(today).toBeLessThanOrEqual(60);
+    expect((await fetch(`${at(app)}/api/inbox/link`, { method: "POST" })).status).toBe(200);
+    await vi.waitFor(() => expect(mails).toHaveLength(today + 1));
+    // an email that is a message's only copy goes out all the same
+    down = true;
+    expect((await send(words())).status).toBe(200);
+    expect(mails).toHaveLength(today + 2);
+    down = false;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 25 * 3_600_000 });
+    try {
+      await tidyInbox();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mails).toHaveLength(2 + 64);
+    expect((await inbox()).messages.every((m) => m.emailed)).toBe(true);
+  });
+
   it("clears a held message after thirty days, and never touches the inbox", () => {
     const now = Date.parse("2026-12-23T12:00:00Z");
     expect(heldTooLong("held/2026-11-20-abc/meta.json", now)).toBe(true);

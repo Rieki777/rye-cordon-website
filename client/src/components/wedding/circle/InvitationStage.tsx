@@ -6,16 +6,19 @@
  * without the praise and the wish, with a warm welcome instead.
  */
 
-import { Button, Card, Eyebrow, Notice } from "@/components/wedding/kit";
+import { useState } from "react";
+import { Link } from "wouter";
+import { Button, Card, Eyebrow, NewTab, Notice } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { INVITE } from "@shared/wedding/copy";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
 import { dayWords } from "@shared/wedding/dayWords";
-import { claimedForMap, dateWords, OFFER_FLAG, timeWords } from "./helpers";
+import { fitOfLand, mapsLinkAt } from "@shared/wedding/walk";
+import { CALENDAR_FILE, calendarFile, calendarTitle, saveCalendarFile } from "./calendar";
+import { cap, claimedForMap, dateWords, OFFER_FLAG, timeWords } from "./helpers";
 import { Plain } from "./ui";
-
 
 export default function InvitationStage() {
   const { view } = useWedding();
@@ -32,6 +35,10 @@ export default function InvitationStage() {
   const date = dateWords(view.day.date);
   const time = timeWords(view.day.time);
   const claimed = claimedForMap(items, claims);
+  // once the day is done there is nothing left to put in a calendar
+  const calendar = view.day.phase === "done" ? null : calendarFile(view.day, calendarTitle(w, !!view.plan.couple.together));
+  const [asked, setAsked] = useState(false);
+  const gate = mapsLinkAt(fitOfLand(view.plan.land.fit), view.plan.land.gate);
 
   const somethingElse = () => {
     try {
@@ -44,16 +51,20 @@ export default function InvitationStage() {
 
   return (
     <div className="wr wr-page" style={{ paddingTop: 16 }}>
+      {/* a phone shows a strip of the painting it already has; a wider screen gets the dawn and the city cut whole from the
+          large one, as wide as the letter under it */}
       <picture>
+        <source media="(min-width: 768px)" srcSet="/images/paintings/golden-dawn.avif" type="image/avif" width={1440} height={568} />
+        <source media="(min-width: 768px)" srcSet="/images/paintings/golden-dawn.webp" type="image/webp" width={1440} height={568} />
         <source srcSet="/images/paintings/golden-mobile.avif" type="image/avif" />
         <img
           src="/images/paintings/golden-mobile.webp"
           alt=""
-          width={800}
-          height={200}
+          width={720}
+          height={2747}
           loading="eager"
           decoding="async"
-          style={{ display: "block", width: "100%", height: 160, objectFit: "cover", objectPosition: "50% 12%", borderRadius: 10 }}
+          className="block h-40 w-full max-w-[760px] rounded-[10px] object-cover object-[50%_12%] md:h-[clamp(160px,30vw,300px)] md:object-center"
         />
       </picture>
 
@@ -85,6 +96,32 @@ export default function InvitationStage() {
             {time ? `, at ${time}` : ""}
             {view.day.placeName ? <span className="block">{view.day.placeName}</span> : null}
             <span className="block">{w.invite.comeOn}</span>
+            {calendar || gate ? (
+              <span className="-ml-2.5 flex flex-wrap gap-x-3 print:hidden">
+                {calendar ? (
+                  <Button variant="quiet" 
+                    onClick={() => {
+                      saveCalendarFile(calendar);
+                      setAsked(true);
+                    }}
+                  >
+                    Add it to my calendar
+                  </Button>
+                ) : null}
+                {gate ? (
+                  <Button variant="quiet" href={gate} target="_blank" rel="noopener noreferrer">
+                    How to find the gate
+                    <NewTab />
+                  </Button>
+                ) : null}
+              </span>
+            ) : null}
+            {/* a browser never says whether it kept the file, and one inside a chat app may not, so this promises neither */}
+            {calendar ? (
+              <span role="status" className="block text-[0.95rem] print:hidden" style={{ color: "var(--wr-soft)" }}>
+                {asked ? `It comes as a small file, ${CALENDAR_FILE}. Open it to add the day. If no file came, open this invitation in your own browser and try there.` : ""}
+              </span>
+            ) : null}
           </p>
         ) : (
           <p className="m-0">
@@ -102,13 +139,13 @@ export default function InvitationStage() {
               <span id="wish-h">{INVITE.wish}</span>
             </Eyebrow>
             <p className="m-0 mt-1 text-xl font-semibold">
-              {wish.label}
+              {cap(wish.label)}
               {spots[wish.id] !== undefined ? ` · spot ${spots[wish.id]}` : ""}
             </p>
             <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
               If your heart says something else, bring that.
             </p>
-            <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 print:hidden">
               <Button href={href("circle", wish.id)} className="w-full">
                 We will bring it
               </Button>
@@ -121,9 +158,9 @@ export default function InvitationStage() {
           <Notice tone="good" title={w.bring.chosen}>
             You are bringing {wish.label}
             {spots[wish.id] !== undefined ? `, and ${w.dawn} you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
-            <a href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
+            <Link href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
               See it
-            </a>
+            </Link>
           </Notice>
         ) : null}
 
@@ -138,7 +175,7 @@ export default function InvitationStage() {
               label={w.invitation.mapLabel}
             />
           </MapFrame>
-          <div className="wr-btnrow">
+          <div className="wr-btnrow print:hidden">
             <Button href={href("circle")} size="large" variant={wishOpen ? "outline" : "solid"}>
               See the whole land
             </Button>

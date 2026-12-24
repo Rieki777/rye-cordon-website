@@ -16,7 +16,7 @@ import { keyFromHash, weddingApi } from "@/components/wedding/api";
 import { deviceKind, rememberDesign } from "@/components/wedding/journey/linkMemory";
 import { designTitle } from "@shared/wedding/terms";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
-import { designsHere, type DesignHere } from "./memory";
+import { designsHere, rememberOpened, type DesignHere } from "./memory";
 
 export function DesignPicker({ value, onChange, legend = SETTLE_COPY.chooseDesign, prefer }: { value: string; onChange: (sid: string) => void; legend?: string; prefer?: string | null }) {
   const [list, setList] = useState<DesignHere[]>(() => designsHere());
@@ -42,8 +42,9 @@ export function DesignPicker({ value, onChange, legend = SETTLE_COPY.chooseDesig
     if (v.role !== "partner" || !v.seat) return setState("not-yours");
     // the one list of designs on this device: a magic sign-in link carries no key, so only a key is kept there
     if ("key" in how) rememberDesign({ id: v.plan.id, seat: v.seat, sid: r.data.sid, title: designTitle(v.plan), kind: deviceKind(v.plan), lastOpened: new Date().toISOString(), key: how.key });
-    const opened = designsHere();
-    setList(opened.some((d) => d.sid === r.data.sid) ? opened : [{ sid: r.data.sid, title: designTitle(v.plan) }, ...opened]);
+    // the page draws this picker in another place once a design is chosen: the new one must still know this design
+    rememberOpened({ sid: r.data.sid, title: designTitle(v.plan) });
+    setList(designsHere());
     setLink("");
     setState("");
     onChange(r.data.sid);

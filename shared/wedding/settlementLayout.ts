@@ -95,8 +95,11 @@ export function boxOf(item: Pick<LayoutInput, "w" | "d" | "areaM2">, lands = 99)
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** Place every land. `items` in the order they joined. */
-export function layoutSettlement(items: LayoutInput[]): SettlementLayout {
+/**
+ * Place every land. `items` in the order they joined. `firstAt`: the angle at which the first land stands (straight
+ * up is minus a quarter turn), for a picture that has to be tall; left out, the ring starts where it always has.
+ */
+export function layoutSettlement(items: LayoutInput[], firstAt?: number): SettlementLayout {
   const clearingR = LAYOUT.clearingR + LAYOUT.clearingPerDomain * items.length;
   const boxes = items.map((it) => {
     const b = boxOf(it, items.length);
@@ -138,7 +141,7 @@ export function layoutSettlement(items: LayoutInput[]): SettlementLayout {
       }
     }
     // each ring starts a little further round, so the rings do not line up in spokes
-    const offset = -Math.PI / 2 + ki * 0.37;
+    const offset = ki === 0 && firstAt !== undefined ? firstAt - (2 * Math.PI * a[0]) / A : -Math.PI / 2 + ki * 0.37;
     let cum = 0;
     ring.forEach((x, i) => {
       const angle = offset + (2 * Math.PI * (cum + a[i])) / A;

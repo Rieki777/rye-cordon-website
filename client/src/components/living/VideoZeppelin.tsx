@@ -173,21 +173,20 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
     if (img.decode) img.decode().then(go, go);
     else go();
   };
-  const [lifting, setLifting] = useState(false);
-  // while it flies in or comes back down, its screen isn't for tapping yet: it slid under fingers aimed at the meadow
-  const [moving, setMoving] = useState(() => !calm());
-  const flown = useRef(false);
+  // making room for what grows behind it: each tap there (counted here) holds it up a little longer. On its way back down
+  // its screen isn't for tapping yet, or it would slide under a finger that is still planting.
+  const [lift, setLift] = useState(0);
+  const [landing, setLanding] = useState(false);
   useEffect(() => {
-    if (!moving || lifting || !inView || !built) return;
-    const t = window.setTimeout(
-      () => {
-        flown.current = true;
-        setMoving(false);
-      },
-      flown.current ? 900 : 1600,
-    );
+    if (!lift) return;
+    const t = window.setTimeout(() => setLift(0), 2600);
     return () => window.clearTimeout(t);
-  }, [moving, lifting, inView, built]);
+  }, [lift]);
+  useEffect(() => {
+    if (lift || !landing) return;
+    const t = window.setTimeout(() => setLanding(false), 900);
+    return () => window.clearTimeout(t);
+  }, [lift, landing]);
   const [open, setOpen] = useState<DOMRect | null>(null);
   const sp = SPRITES[z.sprite];
   const [sx, sy, sw, sh] = sp.screen;
@@ -225,28 +224,22 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   // tap the land behind it and it makes room, so you see what you grew
   useEffect(() => {
     if (!inView || away) return;
-    let t = 0;
     const onTap = (e: MouseEvent) => {
       const el = craft.current;
       if (!el || !(e.target instanceof Element) || e.target.closest("a, button, .ex-card, header, footer, [role='dialog']")) return;
       const r = el.getBoundingClientRect();
       if (e.clientX < r.left - 24 || e.clientX > r.right + 24 || e.clientY < r.top - 24 || e.clientY > r.bottom + 24) return;
-      setLifting(true);
-      setMoving(true);
-      window.clearTimeout(t);
-      t = window.setTimeout(() => setLifting(false), 2600);
+      setLift((n) => n + 1);
+      setLanding(true);
     };
     window.addEventListener("click", onTap);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener("click", onTap);
-    };
+    return () => window.removeEventListener("click", onTap);
   }, [inView, away]);
 
   return (
     <div
       ref={wrap}
-      className={`zep zep-from-${z.from} zep-dock-${z.dock ?? "right"} zep-at-${z.id}${inView && built ? " is-in" : ""}${away ? " is-away" : ""}${lifting ? " is-lifting" : ""}${moving ? " is-moving" : ""}`}
+      className={`zep zep-from-${z.from} zep-dock-${z.dock ?? "right"} zep-at-${z.id}${inView && built ? " is-in" : ""}${away ? " is-away" : ""}${lift ? " is-lifting" : ""}${landing ? " is-landing" : ""}`}
       style={{ ["--zep-w" as string]: `${z.width ?? 510}px`, ["--zep-card" as string]: `${(z.card ?? 700) / 16}rem` }}
     >
       <div className="zep-flight">

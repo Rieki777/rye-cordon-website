@@ -20,10 +20,11 @@ export default function Sample() {
   const [, navigate] = useLocation();
   useWeddingChrome();
   const as = useMemo<SampleAs>(() => {
-    const v = new URLSearchParams(search).get("as");
-    // a guest is an invited household: ?as=guest shows the household's view, with A household chosen (lane 4, CP-F10)
-    if (v === "guest" || v === "guests") return "household";
-    return v === "household" || v === "elder" ? v : "partner";
+    // read in any case, one or many; a guest is an invited household, so ?as=guest shows the household's view (lane 4,
+    // CP-F10 and the read of PR 101)
+    const v = (new URLSearchParams(search).get("as") ?? "").trim().toLowerCase().replace(/s$/, "");
+    if (v === "guest" || v === "household") return "household";
+    return v === "elder" ? "elder" : "partner";
   }, [search]);
 
   return (

@@ -238,6 +238,8 @@ export function tidyTarget(pathname: string, lookups: MetaLookups): string | nul
 export interface SharedLookups {
   design(id: string): Promise<boolean>;
   settlement(pid: string): Promise<boolean>;
+  /** a shared design's own name and words, for its head; null when it is not there */
+  head?(id: string): Promise<{ title: string; about?: string } | null>;
 }
 
 /**
@@ -331,6 +333,44 @@ export function sharedGate(known: SharedLookups, o: SharedGateOptions = {}): (pa
       flying.set(key, p);
     }
     return p;
+  };
+}
+
+/**
+ * A shared design's own name and words, for the head of its page, held to the
+ * same wait and budget as sharedGate: when the store is late, fails, or has
+ * been asked too often, the answer is null and the page keeps its plain words.
+ * Unlike the gate it remembers nothing: a name taken back is gone from the
+ * very next page.
+ */
+export function sharedHead(known: SharedLookups, o: SharedGateOptions = {}): (pathname: string) => Promise<{ title: string; about?: string } | null> {
+  const timeoutMs = o.timeoutMs ?? 1500;
+  const budget = o.budget ?? 120;
+  const windowMs = o.windowMs ?? 60_000;
+  const now = o.now ?? Date.now;
+  let windowStart = 0;
+  let spent = 0;
+  return async (pathname) => {
+    const id = pathname.replace(/\/+$/, "").match(SHARED_DESIGN)?.[1];
+    if (!id || !known.head) return null;
+    const t = now();
+    if (t - windowStart >= windowMs) {
+      windowStart = t;
+      spent = 0;
+    }
+    if (spent >= budget) return null;
+    spent++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    try {
+      return await Promise.race([known.head(id), late]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 }
 

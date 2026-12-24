@@ -283,7 +283,9 @@ export async function noClippedLabels(page, where) {
       if (!label) continue;
       // a label cut short with an ellipsis on purpose (a long name in a chip) is the app saying so
       if (cs.textOverflow === "ellipsis") continue;
-      const over = el.scrollWidth - el.clientWidth;
+      // the site bar's links carry a paper tag that hangs under them on hover: it widens scrollWidth and is no part of the
+      // label, so there the label's own words are measured against the box (`spill`, below) and nothing else
+      const over = el.querySelector(":scope > .bar-note") ? 0 : el.scrollWidth - el.clientWidth;
       // the box the words take: only words that are drawn (text for a screen reader is 1px and does not count)
       let left = Infinity, right = -Infinity;
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -352,6 +354,8 @@ export async function person(opts, tag, using = browser) {
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   await keepPausable(page);
+  // E2E_SLOW=4 gives the page a quarter of this computer's speed, as an older phone or a busy CI machine has (Chromium only)
+  if (process.env.E2E_SLOW && using === browser) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
   const errors = [];
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
@@ -470,6 +474,9 @@ export async function openTab(page, name) {
 
 export const LINK_RE = /https?:\/\/[^\s]+\/w#[A-Za-z0-9_-]+/;
 
+/** What holds the focus, as its tag and its words: "H1 The place". */
+export const focusedText = (page) => page.evaluate(() => `${document.activeElement?.tagName ?? "nothing"} ${(document.activeElement === document.body ? "" : (document.activeElement?.textContent ?? "")).trim().slice(0, 80)}`.trim());
+
 /** Visiting stage: add one household with praise, and read the private link it shows. */
 export async function addHousehold(page, name, praise, first) {
   // after a save the list shows, with the new household and its link: "Add a household" opens the blank form
@@ -480,7 +487,14 @@ export async function addHousehold(page, name, praise, first) {
   // a wedding's first household is asked in after "What your people will see": go on from it
   const goOn = page.getByRole("button", { name: "Go on to the first household", exact: true });
   await field.or(goOn).first().waitFor();
-  if (await goOn.count()) await press(page, goOn);
+  if (await goOn.count()) {
+    await press(page, goOn);
+    // the form takes the place of what they just read, at the same address: it has to open at its top, with the focus on its name
+    await field.waitFor();
+    must((await focusedText(page)) === "H1 Add a household", `after "Go on to the first household" the focus is on ${await focusedText(page)}`);
+    const box = await field.boundingBox();
+    must(box && box.y > 0 && box.y + box.height <= page.viewportSize().height, `the Household field is not on the screen: ${JSON.stringify(box)}, scrolled ${await page.evaluate(() => window.scrollY)}`);
+  }
   await page.getByLabel("Household", { exact: true }).fill(name);
   await page.getByLabel(/^What (we|I) admire in what you grow, make or tend$/).fill(praise);
   await press(page, page.getByRole("button", { name: "Save this household" }));
@@ -539,9 +553,27 @@ export function fromMapFit(fit, m) {
 export const KNOWN_FIT = { v: 1, lat0: 38.7, lon0: -9.1, mx: 10, my: 90, k: 1, theta: 0, sepM: 60, accM: 4 };
 
 /**
+ * The whole list of gifts on a household's circle: it opens on "Still open", with the fence and the later seasons folded
+ * when there are many, and a link inside a closed fold is not there for anyone to press.
+ */
+export async function showAllGifts(page) {
+  const all = page.getByRole("button", { name: /^All · \d+/ });
+  await all.waitFor({ timeout: 15000 });
+  if ((await all.getAttribute("aria-pressed")) !== "true") await press(page, all);
+  await openGiftFolds(page);
+}
+
+/** Open the folds of a household's gift list, whichever of them are there. */
+export async function openGiftFolds(page) {
+  const shut = page.locator("details[data-gift-fold]:not([open]) > summary");
+  while (await shut.count()) await press(page, shut.first());
+}
+
+/**
  * Open a gift from the circle: read its link and load it in full, like goStage.
  */
 export async function openGift(page, pattern) {
+  await showAllGifts(page);
   const href = await page.getByRole("link", { name: pattern }).first().getAttribute("href");
   const u = new URL(page.url());
   await page.goto(`${u.origin}${href}${u.hash}`);

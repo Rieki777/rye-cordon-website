@@ -106,10 +106,54 @@ export function forgetSettlement(id: string, store: Store | null = storage()) {
   write(SETTLEMENTS, settlementsHere(store).filter((x) => x.id !== id), store);
 }
 
-/** The designs this phone holds as their partner: "Your designs on this device", then any older entries. */
+/**
+ * A settlement that did not open for this asker is forgotten, unless this browser holds another way in: an old
+ * address, or a design that has left, must never cost a keeper the keepers' session kept here.
+ */
+export function forgetUnopened(id: string, ssid: string | null | undefined, store: Store | null = storage()) {
+  const had = settlementsHere(store).find((x) => x.id === id);
+  if (had && (!had.ssid || had.ssid === ssid)) forgetSettlement(id, store);
+}
+
+/**
+ * The server said which settlements the design `sid` is in. The ones this browser still ties to it, and which are not
+ * among them, were left, closed, or took it out: one known only through the design is forgotten, and a keeper's loses
+ * the tie. An invitation keeps its tie, so its page can still say that the land was taken out (Settlement.tsx).
+ * Answers with the ids that are no longer this design's, so a list can leave them out.
+ */
+export function noLongerIn(sid: string, ids: string[], store: Store | null = storage()): string[] {
+  const out = settlementsHere(store).filter((h) => h.w === sid && !ids.includes(h.id));
+  for (const h of out) {
+    if (h.kind === "member") forgetSettlement(h.id, store);
+    else if (h.kind === "keeper") rememberJoined(h.id, null, store);
+  }
+  return out.filter((h) => h.kind !== "keeper").map((h) => h.id);
+}
+
+/* ---- how far this browser has read each settlement, by the server's own clock ---- */
+const SEEN = "wr-settle-seen";
+interface Seen {
+  id: string;
+  at: string;
+}
+export const seenUpTo = (id: string, store: Store | null = storage()): string | null => read<Seen>(SEEN, store).find((x) => x?.id === id && typeof x.at === "string")?.at ?? null;
+export function rememberSeen(id: string, at: string, store: Store | null = storage()) {
+  write(SEEN, [{ id, at }, ...read<Seen>(SEEN, store).filter((x) => x && x.id !== id)], store);
+}
+
+/**
+ * Designs opened since this page was loaded that no list here could keep: opened by a sign-in link (it carries no
+ * key), or where the browser blocks storage. Held only until the page is loaded again.
+ */
+let openedNow: DesignHere[] = [];
+export function rememberOpened(d: DesignHere) {
+  if (!designsHere().some((x) => x.sid === d.sid)) openedNow = [d, ...openedNow];
+}
+
+/** The designs this phone holds as their partner: any just opened, "Your designs on this device", then any older entries. */
 export function designsHere(store: Store | null = storage()): DesignHere[] {
-  const out: DesignHere[] = [];
-  const seen = new Set<string>();
+  const out: DesignHere[] = [...openedNow];
+  const seen = new Set<string>(out.map((d) => d.sid));
   const device = (() => {
     try {
       return deviceDesigns(store as never);
@@ -132,5 +176,6 @@ export function designsHere(store: Store | null = storage()): DesignHere[] {
 
 /** A design that did not open as its partner's here: dropped from the older list (the device list keeps its own). */
 export function forgetDesign(sid: string, store: Store | null = storage()) {
+  openedNow = openedNow.filter((x) => x.sid !== sid);
   write(OLD_DESIGNS, read<DesignHere>(OLD_DESIGNS, store).filter((x) => x.sid !== sid), store);
 }

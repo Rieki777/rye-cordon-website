@@ -614,8 +614,8 @@ export interface SpotPlace {
  * `fit`: a disc where there is room, a dot where there is not (zoomed in, or a large screen).
  * `print`: every stake is a disc; one that would cover another moves to the nearest free place.
  */
-export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" | "print", bounds: { w: number; d: number }): Map<string, SpotPlace> {
-  if (mode === "print") return placePrintSpots(wishes, r, bounds);
+export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" | "print", bounds: { w: number; d: number }, keepOff: Box[] = []): Map<string, SpotPlace> {
+  if (mode === "print") return placePrintSpots(wishes, r, bounds, 2.3, keepOff);
   const out = new Map<string, SpotPlace>();
   const discs: Point[] = [];
   const free = (p: Point) => discs.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= r * 2.08);
@@ -654,13 +654,15 @@ export function planSpots(wishes: SpotWish[], r: number, mode: "quiet" | "fit" |
  * center to center). It uses no randomness: the same design always prints
  * the same way.
  */
-export function placePrintSpots(wishes: SpotWish[], r: number, bounds: { w: number; d: number }, gap = 2.3): Map<string, SpotPlace> {
+export function placePrintSpots(wishes: SpotWish[], r: number, bounds: { w: number; d: number }, gap = 2.3, keepOff: Box[] = []): Map<string, SpotPlace> {
   const out = new Map<string, SpotPlace>();
   const discs: Point[] = [];
   const leaders: [Point, Point][] = [];
   const inside = (c: Point) => c.x >= r && c.y >= r && c.x <= bounds.w - r && c.y <= bounds.d - r;
-  // a disc may not cover another disc, nor sit on a leader line already drawn
-  const free = (c: Point) => inside(c) && discs.every((q) => Math.hypot(q.x - c.x, q.y - c.y) >= r * gap) && leaders.every(([a, b]) => toSegment(c, a, b) >= r * 1.05);
+  // a disc may not cover another disc, nor sit on a leader line already drawn, nor on what the map keeps clear (the
+  // gate and its name, lane 4, CP-F12)
+  const offBox = (c: Point, b: Box) => Math.hypot(Math.max(b.x0 - c.x, 0, c.x - b.x1), Math.max(b.y0 - c.y, 0, c.y - b.y1));
+  const free = (c: Point) => inside(c) && discs.every((q) => Math.hypot(q.x - c.x, q.y - c.y) >= r * gap) && leaders.every(([a, b]) => toSegment(c, a, b) >= r * 1.05) && keepOff.every((b) => offBox(c, b) >= r * 1.1);
   // how many numbers a new leader line would run under
   const crossings = (a: Point, b: Point) => discs.reduce((n, q) => n + (toSegment(q, a, b) < r * 1.05 ? 1 : 0), 0);
   const ordered = wishes.map((s, i) => ({ s, i })).sort((a, b) => Number(!!b.s.first) - Number(!!a.s.first) || a.i - b.i).map(({ s }) => s);
@@ -809,7 +811,7 @@ export function stepFocus(from: string, dx: number, dy: number, feet: Foot[]): s
 /**
  * lane 4 (CP-F2): whether any of a thing's room lies inside a window on the land (a map drawn zoomed to the walk), so the
  * keyboard reaches only what the map shows. A shape of its own is read by its ring; any other by its box, turned at its
- * angle (its half diagonal, at any angle but a square one).
+ * angle.
  */
 export function footInWindow(f: Foot, win: { x: number; y: number; w: number; h: number }): boolean {
   let x0: number, x1: number, y0: number, y1: number;
@@ -819,10 +821,13 @@ export function footInWindow(f: Foot, win: { x: number; y: number; w: number; h:
     y0 = Math.min(...f.ring.map((p) => p.y));
     y1 = Math.max(...f.ring.map((p) => p.y));
   } else {
-    const square = f.angle % 90 === 0;
-    const turned = square && f.angle % 180 !== 0;
-    const hx = !square ? Math.hypot(f.rx, f.ry) : turned ? f.ry : f.rx;
-    const hy = !square ? Math.hypot(f.rx, f.ry) : turned ? f.rx : f.ry;
+    // its box turned at its angle, held tight: a long thin thing at a slant reaches no further than it does (the read of
+    // PR 101: the half diagonal took a 30 m swale outside the window in)
+    const a = (f.angle * Math.PI) / 180;
+    const c = Math.abs(Math.cos(a));
+    const n = Math.abs(Math.sin(a));
+    const hx = f.rx * c + f.ry * n;
+    const hy = f.rx * n + f.ry * c;
     x0 = f.cx - hx;
     x1 = f.cx + hx;
     y0 = f.cy - hy;

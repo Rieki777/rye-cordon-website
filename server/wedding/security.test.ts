@@ -822,14 +822,16 @@ describe("16. a reporter cannot forge a line of the mail", () => {
 /* ---------------- 17. caches ---------------- */
 
 describe("17. a design that goes private, comes down or rests stops being served at once", () => {
-  it("lets only the list sit in a shared cache; one design and its picture are checked every time with an ETag", async () => {
+  it("has the list, one design and its picture checked every time, with an ETag", async () => {
     const S = await serve({ limits: { shareAddr: 1000 } });
     const b = S.b();
     const made = await b.create({ kind: "land", name: "Cached" });
     await b.raw("POST", "/api/w/image?w=40&h=30", { sid: made.body.sid, type: "image/png", body: pngOf(40, 30) as unknown as BodyInit });
     const id = (await b.raw("POST", "/api/w/share", { sid: made.body.sid, json: { title: "Cached land", picture: true } })).body.view.plan.shared.id;
     const pub = S.b();
-    expect((await pub.raw("GET", "/api/space/designs")).headers.get("cache-control")).toBe("public, max-age=60");
+    const list = await pub.raw("GET", "/api/space/designs");
+    expect(list.headers.get("cache-control")).toBe("no-cache");
+    expect(list.headers.get("etag")).toBeTruthy();
     const one = await pub.raw("GET", `/api/space/designs/${id}`);
     expect(one.headers.get("cache-control")).toBe("no-cache");
     const etag = one.headers.get("etag")!;

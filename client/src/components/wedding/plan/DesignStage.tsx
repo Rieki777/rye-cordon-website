@@ -922,9 +922,18 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!full || !wide || !selectedId || tool !== "select") return;
     const id = selectedId;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // an input method's Escape (ending a composition) is the input method's
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest("dialog, [role=dialog]") || document.querySelector("dialog[open]")) return;
+      // Escape while typing in the thing's own fields first leaves the field, which keeps what was typed, and stops there:
+      // letting go of the thing (or closing full screen) took the field away before it could keep it, and a field moved
+      // or taken away is never left (the read of PR 101: a name typed and Escape, and the old name stayed)
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) {
+        e.preventDefault();
+        t.blur();
+        return;
+      }
       e.preventDefault();
       setSelectedId(null);
       setDetails(false);
@@ -978,18 +987,22 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setGuildId(item.id);
   };
 
-  /** add one thing; it is selected and welcomed with a short gold halo */
+  /**
+   * add one thing; it is selected and welcomed with a short gold halo. `quiet`, asked once the server has answered, says
+   * the person has gone on since (a late answer): then it is selected without lifting its sheet over what they are doing
+   */
   const addItem = useCallback(
-    async (item: ReturnType<typeof singleItem>) => {
+    async (item: ReturnType<typeof singleItem>, quiet?: () => boolean) => {
       if (!item) return null;
       const r = await designAct({ step: "item.add", item });
       if (r?.id) {
-        setSelectedId(r.id);
+        if (quiet?.()) selectQuietly(r.id);
+        else setSelectedId(r.id);
         if (item.at) setWelcome({ id: r.id, n: Date.now() });
       }
       return r;
     },
-    [designAct],
+    [designAct, selectQuietly],
   );
 
   /** place something, but ask first when the spot is past the land's line */
@@ -1214,6 +1227,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setSaid("");
     setDropAsk(false);
   };
+  /**
+   * A tool that ends once the server has answered ends only if it is still the one on: on a slow phone the answer can come
+   * after the person has already chosen another tool (Set the scale, then Edit the line), and that one must stay on.
+   */
+  const stillOn = (t: Tool) => live.current.tool === t;
   const choose = (c: Choice) => {
     asked.current = null;
     setChoice(c);
@@ -1381,7 +1399,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     rememberLandBefore(plan.id, land);
     const done = await designAct(step, "Set the scale of the picture.");
     if (done) {
-      endTool();
+      if (stillOn("scale")) endTool();
       setSaid(words);
     }
   };
@@ -1433,8 +1451,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!item) return;
     const r = await addItem(item);
     if (r) {
-      setDraw([]);
-      setTool("select");
+      // a tool chosen while the line was being kept has its own points: they stay
+      if (stillOn("line")) {
+        setDraw([]);
+        setTool("select");
+      }
       setSaid(`Added ${item.label}. Drag its grip on the map to move all of it.`);
     }
   };
@@ -1480,16 +1501,29 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!c || c.kind !== "shape") return;
     // every point the hand drew is kept on the land, as a tap is
     const raw = drawnRaw.map((q) => clampPoint(q, p.land));
+    // lane 4: the taps this shape was made from (or that a stroke was drawn over), as they are now. Once the server has
+    // answered only those go: on a slow connection the answer comes after the person has tapped on for the next one, and
+    // those taps stay, the line goes on counting them, and the shape is selected without lifting its sheet over them
+    const used = live.current.shapeTaps;
+    const usedFirst = (now: Point[]) => used.every((q, i) => now[i] === q);
+    const tappedOn = () => {
+      const now = live.current.shapeTaps;
+      return (usedFirst(now) ? now.length - used.length : now.length) > 0;
+    };
+    const kept = (drew: string, open: boolean) => {
+      const now = live.current.shapeTaps;
+      const left = usedFirst(now) ? now.slice(used.length) : now;
+      setShapeTaps(left);
+      if (!left.length) return setSaid(`${drew} Draw another, or press Done.`);
+      setSaid(`${drew} Point ${left.length}. ${open ? "Keep tapping, or press Done." : left.length >= 3 ? "Tap the first point to close the shape, or keep going." : "Keep tapping round it."}`);
+    };
     if (c.role === "swale") {
       const pts = stroke ? cleanOpen(raw, LIMITS.pathPoints) : cleanTapped(raw, LIMITS.pathPoints);
       const item = pts.length >= 2 ? lineItem("swale", pts, p) : null;
       if (!item) return setSaid("That line is too short to be a swale. Draw it longer, along the contour.");
       return guard(pts, async () => {
-        const r = await addItem(item);
-        if (r) {
-          setShapeTaps([]);
-          setSaid(`Drew ${item.label} along your line. Draw another, or press Done.`);
-        }
+        const r = await addItem(item, tappedOn);
+        if (r) kept(`Drew ${item.label} along your line.`, true);
       });
     }
     const ring = stroke ? cleanDrawn(raw) : raw;
@@ -1515,11 +1549,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const item = shapeItem(c.role, ring, p);
     if (!item) return setSaid("Pick the plant for the patch first, beside the map.");
     guard(ring, async () => {
-      const r = await addItem(item);
-      if (r) {
-        setShapeTaps([]);
-        setSaid(`Drew ${item.label}. Its edge follows your line.${drawnOver(ring, p)} Draw another, or press Done.`);
-      }
+      const r = await addItem(item, tappedOn);
+      if (r) kept(`Drew ${item.label}. Its edge follows your line.${drawnOver(ring, p)}`, false);
     });
   };
   /** the handles moved a point, added one or took one away: keep the new ring, or say why not */
@@ -1580,7 +1611,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     }
     const means = doneMeans(t, pts.length, !!p.land.boundary && !live.current.fresh);
     if (means === "finish") return void finishLine();
-    if (means === "close") return void closeBoundary().then(() => setTool("select"));
+    if (means === "close") return void closeBoundary().then(() => stillOn("boundary") && setTool("select"));
     if (means === "ask") return setDropAsk(true);
     endTool();
   };
@@ -2152,7 +2183,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   );
 
   const seeAs = (
-    <div className="flex flex-none items-center gap-2" data-design-see-as>
+    <div className="flex flex-none items-center gap-2 print:hidden" data-design-see-as>
       <Segmented label="See the design as" hideLabel value={mode} onChange={setMode} options={[{ value: "map", label: "Map" }, { value: "list", label: "List" }]} className="flex-none [&_.wr-seg-btn]:!min-h-11" />
       {wide || mode === "list" ? more : null}
     </div>
@@ -2277,7 +2308,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     );
     // the rails stay under the site's bar while the page moves, each with its own scroll and a soft fade at its foot
     const rail = (
-      <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col gap-3" data-design-rail="right">
+      <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col gap-3 print:hidden" data-design-rail="right">
         {/* the tabs stay put; only what is under them scrolls */}
         <TabBar tabs={SIDE_TABS} value={sideTab} onChange={setSideTab} label="Beside the map" look="rail" idBase="side" className="flex-none" />
         <ScrollFade bodyRef={railBody} className="pb-6 pr-1">
@@ -2298,7 +2329,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               {inFull ? (
                 <div data-design-rail="left" />
               ) : (
-                <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col" data-design-rail="left">
+                <div className="sticky top-24 flex h-[calc(100dvh-7rem)] flex-col print:hidden" data-design-rail="left">
                   <ScrollFade className="pb-6 pr-1">
                     <div className="flex flex-col gap-3">
                       <MovableSpot box={paletteBox}>
@@ -2310,17 +2341,25 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
                 </div>
               )}
               <div className="flex min-w-0 flex-col gap-3">
-                {inFull ? null : <MemoView {...viewProps} look="bar" />}
+                {inFull ? null : (
+                  <div className="print:hidden">
+                    <MemoView {...viewProps} look="bar" />
+                  </div>
+                )}
                 {/* what just happened, the tool that is on, Undo and Done: above the map, and held under the site's bar when the
                     page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4). In full
                     screen it lives in the layer instead, and nothing of it is left here */}
                 {inFull ? null : (
-                  <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2" data-design-status>
+                  <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2 print:hidden" data-design-status>
                     <MovableSpot box={statusBox}>{statusRow}</MovableSpot>
                   </div>
                 )}
                 {map}
-                {inFull || !toolBox ? null : <MovableSpot box={toolsBox}>{toolBox}</MovableSpot>}
+                {inFull || !toolBox ? null : (
+                  <div className="print:hidden">
+                    <MovableSpot box={toolsBox}>{toolBox}</MovableSpot>
+                  </div>
+                )}
               </div>
               {inFull ? <div data-design-rail="right" /> : rail}
               {/* full screen: the line and Done first, a running tool's buttons, then the tabs beside the map (Details first, so
@@ -2403,12 +2442,16 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               className={`${pin ? "sticky top-16 z-20 md:top-20" : "relative"} -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1`}
             >
               {map}
-              {inFull ? null : <MovableSpot box={statusBox}>{statusRow}</MovableSpot>}
-              {pin && !inFull ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} /> : null}
+              {inFull ? null : (
+                <div className="print:hidden">
+                  <MovableSpot box={statusBox}>{statusRow}</MovableSpot>
+                </div>
+              )}
+              {pin && !inFull ? <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} className="print:hidden" /> : null}
               {pin ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" /> : null}
             </div>
             {pin || inFull ? null : (
-              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20">
+              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20 print:hidden">
                 <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
               </div>
@@ -2455,7 +2498,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
             <div
               ref={content}
               data-design-panels
-              className="flex min-w-0 flex-col gap-3 pb-24 pt-3 [&_*]:[scroll-margin-top:var(--wr-pin)]"
+              className="flex min-w-0 flex-col gap-3 pb-24 pt-3 [&_*]:[scroll-margin-top:var(--wr-pin)] print:hidden"
               style={{ minHeight: `calc(100dvh - ${stuck}px)`, ["--wr-pin" as string]: `${stuck + 12}px` }}
             >
               {startOverAsk}

@@ -346,6 +346,15 @@ export function heldMail(count: number): Mail {
   };
 }
 
+/**
+ * How many of a day's emails may be about messages. The mail service takes a set number a day, and the link that opens the
+ * inbox goes out through it too, so a flood of messages has to leave room. A stored message over the number waits for the
+ * hourly round, which mails it once there is room again.
+ */
+const MESSAGE_MAILS_A_DAY = 60;
+let mailed: number[] = [];
+const roomToMail = () => (mailed = mailed.filter((at) => Date.now() - at < 86_400_000)).length < MESSAGE_MAILS_A_DAY;
+
 /** Tell Rye about a message, with its recordings when they are small enough, and once more without them if that fails. */
 async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; base64: string }>): Promise<{ sent: boolean; withAudio: boolean }> {
   const bytes = msg.clips.reduce((n, c) => n + c.bytes, 0);
@@ -355,9 +364,14 @@ async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; bas
       console.warn("[Quest] email with the recordings failed, trying without:", e);
       return false;
     });
-    if (sent) return { sent, withAudio: true };
+    if (sent) {
+      mailed.push(Date.now());
+      return { sent, withAudio: true };
+    }
   }
-  return { sent: await mailRye(questMail(msg, false, held)), withAudio: !audio.length };
+  const sent = await mailRye(questMail(msg, false, held));
+  if (sent) mailed.push(Date.now());
+  return { sent, withAudio: !audio.length };
 }
 
 /** how many messages wait in the held folder; none when the bucket won't say */
@@ -374,12 +388,14 @@ export async function tidyInbox(now = Date.now()) {
     const day = new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
     for (const key of await keysUnder(`inbox/${day}-`)) {
       if (!key.endsWith("/meta.json")) continue;
+      if (!roomToMail()) break;
       // one message that can't be read or sent never holds up the others
       try {
         const msg = JSON.parse(await getText(key)) as StoredMessage;
         // one just written may still be on its way through the first try
         if (msg.emailed || msg.heard || Date.now() - Date.parse(msg.createdAt) < 10 * 60_000) continue;
         if (!(await mailRye(questMail(msg, false)))) continue;
+        mailed.push(Date.now());
         // read again: it may have been marked as heard meanwhile
         await put(key, JSON.stringify({ ...(JSON.parse(await getText(key)) as StoredMessage), emailed: true }, null, 2), "application/json");
       } catch (e) {
@@ -516,10 +532,13 @@ export function registerVoiceQuestRoutes(app: Express) {
       }
 
       const [mail] = await Promise.all([
-        emailRye(msg, attach).catch((e) => {
-          console.error("[Quest] email failed:", e);
-          return { sent: false, withAudio: false };
-        }),
+        // (a message the bucket doesn't hold is always mailed: the email is then its only copy)
+        stored && !roomToMail()
+          ? { sent: false, withAudio: false }
+          : emailRye(msg, attach).catch((e) => {
+              console.error("[Quest] email failed:", e);
+              return { sent: false, withAudio: false };
+            }),
         createContactSubmission({
           name: msg.name,
           email: msg.email,

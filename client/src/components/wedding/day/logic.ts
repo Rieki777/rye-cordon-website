@@ -10,10 +10,10 @@ import { num } from "@/components/wedding/kit/num";
 import { itemName } from "@shared/wedding/geometry";
 import { plantById, plantShort } from "@shared/wedding/plants";
 import { layerOf, rowShares, speechLines, spotNumbers, type ClaimLike, type SpeechLine } from "@shared/wedding/land";
-import { seedCardLine, seedKind } from "@shared/wedding/dayWords";
+import { LATER_NAME, seedCardLine, seedKind, sortRounds, type RoundClock } from "@shared/wedding/dayWords";
 import { who, namingKind } from "@shared/wedding/terms";
 import { onePerPerson } from "@shared/wedding/claimants";
-import { landmarkWalk, mergeStretches, metersWalk } from "@shared/wedding/whereGo";
+import { isOtherDay, landmarkWalk, mergeStretches, metersWalk } from "@shared/wedding/whereGo";
 import type { Day, Item, ItemRole, Layer, Plan, Season, Seat } from "@shared/wedding/types";
 import { ROLE_KIND, layerInfo } from "@shared/wedding/types";
 
@@ -44,6 +44,32 @@ export function whenText(day: Pick<Day, "date" | "time">): string {
   return [longDate(day.date), clockTime(day.time)].filter(Boolean).join(", ");
 }
 
+/** What someone has typed over the day and not kept yet: only the fields they touched. */
+export interface DayDraft {
+  date?: string;
+  time?: string;
+  placeName?: string;
+}
+type WhenWhere = Pick<Day, "date" | "time" | "placeName">;
+const DRAFT_KEYS = ["date", "time", "placeName"] as const;
+
+/** The draft with one more field typed. A field put back to what is kept is no longer touched, so it never undoes a later change by the other partner. */
+export function draftWith(day: WhenWhere, draft: DayDraft, part: DayDraft): DayDraft {
+  const next = { ...draft, ...part };
+  for (const k of DRAFT_KEYS) if (next[k] === (day[k] ?? "")) delete next[k];
+  return next;
+}
+
+/** What "Keep this day" sends: the fields that differ from what is kept, with null for one that was emptied. */
+export function dayChanges(day: WhenWhere, draft: DayDraft): { date?: string | null; time?: string | null; placeName?: string | null } {
+  const out: { date?: string | null; time?: string | null; placeName?: string | null } = {};
+  for (const k of DRAFT_KEYS) {
+    const typed = draft[k]?.trim();
+    if (typed !== undefined && typed !== (day[k] ?? "")) out[k] = typed || null;
+  }
+  return out;
+}
+
 /** The season a date falls in for the land's hemisphere (for the map's colors). */
 export function seasonOf(ymd: string | undefined, hemisphere: "N" | "S"): Season {
   const m = /^\d{4}-(\d{2})-/.exec(ymd ?? "");
@@ -68,18 +94,33 @@ export function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+/** a run of digits with spaces, dots, dashes or brackets between them that adds up to a phone number, even one broken over two lines */
+const dropPhones = (text: string) => text.replace(/[+(]?\d[\d\s().-]{4,}\d/g, (m) => (m.replace(/\D/g, "").length >= 7 ? (m.includes("\n") ? "\n" : " ") : m));
+
+/** One line without the words that look like an address or a number. */
+const keepWords = (line: string) =>
+  line
+    .split(/\s+/)
+    .filter((w) => w && !w.includes("@") && w.replace(/\D/g, "").length < 7)
+    .join(" ");
+
 /**
  * Printed pages never carry an email address or a phone number, even if a
  * person typed one where a name goes. Words that look like either are dropped.
  */
 export function scrub(text: string | undefined): string {
+  return text ? keepWords(dropPhones(text)) : "";
+}
+
+/** The same for a text whose lines matter (a rhyme, a letter, a note): the numbers are looked for over the whole of it first, then each line keeps its place. */
+export function scrubLines(text: string | undefined): string {
   if (!text) return "";
-  // a run of digits with spaces, dots, dashes or brackets between them that adds up to a phone number
-  const noPhones = text.replace(/[+(]?\d[\d\s().-]{4,}\d/g, (m) => (m.replace(/\D/g, "").length >= 7 ? " " : m));
-  return noPhones
-    .split(/\s+/)
-    .filter((w) => w && !w.includes("@") && w.replace(/\D/g, "").length < 7)
-    .join(" ");
+  return dropPhones(text)
+    .split(/\r\n?|\n/)
+    .map(keepWords)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** A name for paper: scrubbed, and never empty. */
@@ -150,7 +191,8 @@ export interface GuestCard {
  * One card for each person on each wedding day item: two claims of one
  * person on one row (the same `who`) are one card with both stretches. A
  * claim that is waiting for the couple's yes, or has been released, never
- * gets one. Cards come in stake order.
+ * gets one, and neither does a work party held on another day: a card is
+ * handed over on the morning itself. Cards come in stake order.
  */
 export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string; who?: string })[]): GuestCard[] {
   const spots = spotNumbers(plan, day);
@@ -160,7 +202,7 @@ export function guestCards(plan: Plan, day: Day, claims: (ClaimLike & { pending?
   for (const c of claims) {
     if (c.pending || c.releasedAt) continue;
     const item = byId.get(c.itemId);
-    if (!item || item.when !== "day") continue;
+    if (!item || item.when !== "day" || isOtherDay(item, day)) continue;
     if (c.who) {
       if (done.has(`${c.who}|${item.id}`)) continue;
       done.add(`${c.who}|${item.id}`);
@@ -270,10 +312,11 @@ export interface PlantGroup {
 
 /**
  * Every plant on the plan as the wedding day's inventory: the day's plants
- * first in stake order, then each later planting by its round. A claim that
+ * first in stake order, then each later planting by its round, in the order
+ * the rounds come. A claim that
  * is waiting for the couple's yes, or has been released, is not a bringer.
  */
-export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string })[]): PlantGroup[] {
+export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?: boolean; releasedAt?: string })[], gatherings?: RoundClock["gatherings"]): PlantGroup[] {
   const spots = spotNumbers(plan, day);
   const liveClaims = claims.filter((c) => !c.pending && !c.releasedAt);
   const rowOf = (item: Item): PlantRow => {
@@ -308,7 +351,8 @@ export function plantList(plan: Plan, day: Day, claims: (ClaimLike & { pending?:
     const r = p.item.round?.trim() || "Planted in a later season";
     rounds.set(r, [...(rounds.get(r) ?? []), p.row]);
   }
-  Array.from(rounds.entries()).forEach(([title, rows]) => groups.push(make(`later-${title}`, title, rows)));
+  const named = (title: string) => (title === "Planted in a later season" ? LATER_NAME : title);
+  sortRounds(Array.from(rounds.entries()), ([title]) => named(title), { date: day.date, hemisphere: plan.land.hemisphere, gatherings }).forEach(([title, rows]) => groups.push(make(`later-${title}`, title, rows)));
   return groups;
 }
 

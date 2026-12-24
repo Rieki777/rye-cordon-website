@@ -9,9 +9,9 @@
  *
  * Reading, for everyone, under /api/space: the list, one public copy, its
  * picture when it was ticked, and a way to report a design. These routes have
- * no session and set no cookie. Only the list is cached (a minute); a design
- * and its picture are asked again every time, so a take-down, "make private"
- * or Rye's switch is seen at once. A design Rye switched off is not served.
+ * no session and set no cookie. A browser asks again every time for the list, a
+ * design and its picture, so a take-down, "make private" or Rye's switch is
+ * seen at once. A design Rye switched off is not served.
  *
  * Taking a reported design down: the report mail carries one signed link,
  * good for 30 days, signed the way the wedding report's switch link is. It
@@ -139,6 +139,8 @@ export interface Commons {
   rest(wid: string, resting: boolean): Promise<void>;
   /** is there a public copy of this design that is being served (not taken down, not switched off)? Reads the store directly; the page's head asks it. */
   has(id: string): Promise<boolean>;
+  /** a served public copy's own name and words, for the head of its page; null when it is not there or rests */
+  head(id: string): Promise<{ title: string; about?: string } | null>;
 }
 
 export function mountCommons(d: CommonsDeps): Commons {
@@ -340,9 +342,9 @@ export function mountCommons(d: CommonsDeps): Commons {
 
   /* ---- reading: everyone, no session, no cookie ---- */
   const pub = express.Router();
-  // Only the list may sit in a shared cache, for a minute. One design and its picture are asked
-  // again every time (no-cache, with the ETag Express gives them, so an unchanged one costs a 304):
-  // after a take-down, "make private" or Rye's switch they stop at once.
+  // The list, a design and its picture are asked again every time (no-cache, with the ETag Express
+  // gives them, so an unchanged one costs a 304): after a take-down, "make private" or Rye's switch
+  // they stop at once, on the shelf too.
   pub.use((_req, res, next) => {
     res.set("Cache-Control", "no-cache");
     res.set("X-Content-Type-Options", "nosniff");
@@ -379,13 +381,18 @@ export function mountCommons(d: CommonsDeps): Commons {
     return thumb;
   }
 
+  // phone keyboards drop accents: "Cafe" finds "Café". The last six are letters of their own, with no mark to take off:
+  // "oster" finds "Øster". The library page folds its plants the same way (client/src/pages/wedding/Library.tsx).
+  const PLAIN: Record<string, string> = { "\u00f8": "o", "\u0142": "l", "\u0111": "d", "\u00df": "ss", "\u00e6": "ae", "\u0153": "oe" };
+  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\u00f8\u0142\u0111\u00df\u00e6\u0153]/g, (c) => PLAIN[c]);
+
   pub.get(
     "/designs",
     guard(async (req, res) => {
       if (d.limiter.over("spaceRead", addressOf(req))) return send(res, 429, "slow-down");
       const climate = typeof req.query.climate === "string" && req.query.climate ? req.query.climate : "";
       const kind = typeof req.query.kind === "string" && req.query.kind ? req.query.kind : "";
-      const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase().slice(0, 60) : "";
+      const q = typeof req.query.q === "string" ? fold(req.query.q.trim()).slice(0, 60) : "";
       const pageRaw = typeof req.query.page === "string" ? req.query.page : "1";
       if ((climate && !CLIMATES.includes(climate as Climate)) || (kind && !(KINDS as readonly string[]).includes(kind)) || !/^\d{1,4}$/.test(pageRaw)) {
         return send(res, 400, "bad");
@@ -395,11 +402,10 @@ export function mountCommons(d: CommonsDeps): Commons {
         (e) =>
           (!climate || e.climate === climate) &&
           (!kind || e.kind === kind) &&
-          (!q || e.title.toLowerCase().includes(q) || (e.ecoregion ?? "").toLowerCase().includes(q)),
+          (!q || [e.title, e.by, e.ecoregion].some((t) => t && fold(t).includes(q))),
       );
       const slice = all.slice((page - 1) * COMMONS_LIMITS.perPage, page * COMMONS_LIMITS.perPage);
       const designs = await Promise.all(slice.map(async (e) => ({ ...e, thumb: await thumbFor(e) })));
-      res.set("Cache-Control", "public, max-age=60");
       res.json({ designs, total: all.length, page, pages: Math.max(1, Math.ceil(all.length / COMMONS_LIMITS.perPage)) });
     }),
   );
@@ -545,5 +551,11 @@ export function mountCommons(d: CommonsDeps): Commons {
   d.app.use("/api/space", pub);
 
   const has = async (id: string) => COMMONS_ID.test(id) && (await store.get(designKey(id))) !== null && !(await isResting(id));
-  return { unshare, index: readIndex, rest, has };
+  const head = async (id: string): Promise<{ title: string; about?: string } | null> => {
+    const raw = COMMONS_ID.test(id) ? await store.get(designKey(id)) : null;
+    if (!raw || (await isResting(id))) return null;
+    const { title, about } = JSON.parse(raw) as PublicDesign;
+    return title ? { title, ...(about ? { about } : {}) } : null;
+  };
+  return { unshare, index: readIndex, rest, has, head };
 }

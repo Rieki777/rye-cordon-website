@@ -17,7 +17,7 @@
 
 import { plantPoints } from "./geometry";
 import { CLIMATE_FIRST, PLANTS, layerHint, layerHintPlants, lifeAt, plantById, plantWord, suitsHere, type Plant } from "./plants";
-import { compassVector, harvestBySeason, layerCounts, layerOf } from "./land";
+import { compassVector, harvestBySeason, layerCounts, layerOf, layersGrowing } from "./land";
 import { SCALE_OF_PERMANENCE, type ScaleStep } from "./keyline";
 import { coldWind, windShelter } from "./scent";
 import { LAYERS, ROLE_KIND, SEASONS, gardenStyle, type Compass, type Land, type Layer, type Plan, type Season } from "./types";
@@ -111,9 +111,9 @@ export function wholeness(plan: Plan): Gauge[] {
   };
 
   /* ---- layers ---- */
-  const counts = layerCounts(plan);
-  const filled = LAYERS.filter((l) => counts[l.id] > 0);
-  const empty = LAYERS.filter((l) => counts[l.id] === 0);
+  const growing = layersGrowing(plan.items);
+  const filled = LAYERS.filter((l) => growing.has(l.id));
+  const empty = LAYERS.filter((l) => !growing.has(l.id));
   const layers: Raw = (() => {
     const value = filled.length;
     const whole = value === 9;
@@ -127,8 +127,9 @@ export function wholeness(plan: Plan): Gauge[] {
       value,
       target: 9,
       unit: "layers",
-      sentence: !plants.length
-        ? "Nothing is planted yet, so all nine layers are open."
+      // a plant with no place on the land yet is there, and fills no layer
+      sentence: !value
+        ? `Nothing is ${plants.length ? "growing on the land" : "planted"} yet, so all nine layers are open.`
         : whole
           ? "All nine layers have something growing."
           : `${cap(num(value))} of the nine layers ${value === 1 ? "has" : "have"} something growing. Still open: ${list(empty.map((l) => l.name.toLowerCase()))}.`,

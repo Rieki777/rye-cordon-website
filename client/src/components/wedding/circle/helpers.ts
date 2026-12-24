@@ -10,8 +10,11 @@ import { itemName } from "@shared/wedding/geometry";
 import { compassVector, landCenter, leftToClaim, type ClaimLike } from "@shared/wedding/land";
 import { plantById } from "@shared/wedding/plants";
 import { onePerPerson } from "@shared/wedding/claimants";
-import { LATER_NAME, isCare, laterRounds, roundGatheringTitle, type DayWords } from "@shared/wedding/dayWords";
-import { ROLE_KIND, type ClaimView, type Gathering, type Household, type Item, type PlantSize, type Plan } from "@shared/wedding/types";
+import { LATER_NAME, isCare, laterRounds, roundGatheringTitle, roundName, type DayWords, type RoundClock } from "@shared/wedding/dayWords";
+import { isOtherDay, type MyThing } from "@shared/wedding/whereGo";
+import { ROLE_KIND, type ClaimView, type Day, type Gathering, type Household, type Item, type PlantSize, type Plan } from "@shared/wedding/types";
+
+import { cap as capFirst } from "../kit/cap";
 
 /** A first letter capital, for the start of a sentence. */
 export { cap } from "../kit/cap";
@@ -79,16 +82,17 @@ export interface GiftList {
  * The gift lists a screen draws, worded for this design. The same groups as
  * groupItems, except that the plants for later seasons are split by round,
  * each round its own list that can be claimed. A lone unnamed round keeps the
- * group's old title. Pass the items to list (the open gifts, for a guest).
+ * group's old title. Pass the items to list (the open gifts, for a guest),
+ * and `clock` (from roundClock) to have the rounds in the order they come.
  */
-export function giftLists(items: Item[], w: Pick<DayWords, "groups">): GiftList[] {
+export function giftLists(items: Item[], w: Pick<DayWords, "groups">, clock?: RoundClock): GiftList[] {
   const out: GiftList[] = [];
   for (const g of groupItems(items)) {
     if (g.id !== "later") {
       out.push({ key: g.id, title: w.groups[g.id], label: w.groups[g.id], items: g.items });
       continue;
     }
-    const rounds = laterRounds(g.items);
+    const rounds = laterRounds(g.items, clock);
     rounds.forEach((r, k) => {
       const lone = rounds.length === 1 && r.name === LATER_NAME;
       out.push({
@@ -111,7 +115,8 @@ export function leftWords(item: Item, claims: ClaimLike[]): string {
   const left = leftToClaim(item, claims);
   const hands = item.role === "work";
   if (item.qty <= 1) return left > 0 ? "Still open" : "Spoken for";
-  if (left === 0) return hands ? `All ${item.qty} pairs of hands are spoken for` : `All ${item.qty} are spoken for`;
+  const all = item.qty === 2 ? "Both" : `All ${item.qty}`;
+  if (left === 0) return hands ? `${all} pairs of hands are spoken for` : `${all} are spoken for`;
   return hands ? `${left} of ${item.qty} pairs of hands still to come` : `${left} of ${item.qty} still to come`;
 }
 
@@ -223,6 +228,9 @@ export function dateWords(ymd: string | undefined, opts: { year?: boolean } = {}
   return opts.year === false ? base : `${base}, ${y}`;
 }
 
+/** A gift's own date beside the day's: the year is said only when it is not the day's own year, so nobody comes a year early. */
+export const dateBeside = (ymd: string | undefined, day: Pick<Day, "date">): string => dateWords(ymd, { year: ymd?.slice(0, 4) !== day.date?.slice(0, 4) });
+
 /** "06:10" as "6:10 AM". */
 export function timeWords(hm: string | undefined): string {
   const m = /^(\d{2}):(\d{2})$/.exec(hm ?? "");
@@ -332,8 +340,9 @@ export function claimedForMap(items: Item[], claims: ClaimView[]): Record<string
   return out;
 }
 
-/** Wording for one claim's stretch: "plants 13 to 24 of the birches along the north fence". */
+/** Wording for one claim's stretch: "plants 13 to 24 of the birches along the north fence", or "a pair of hands to dig the pond". */
 export function stretchWords(item: Item, share: { from: number; to: number } | undefined, qty: number): string {
+  if (item.role === "work") return handsFor(item.label, qty);
   if (item.row && share) return `plants ${share.from} to ${share.to} of ${item.label}`;
   if (item.qty > 1) return `${qty} of ${item.label}`;
   return item.label;
@@ -347,6 +356,56 @@ export function offerState(o: { placedItemId?: string; declinedAt?: string }): "
 }
 
 /* ---------------- later rounds: the day each is called for ---------------- */
+
+/** What puts this design's later rounds in the order they come: its day, its half of the world and the planting days already called. */
+export const roundClock = (view: { plan: Pick<Plan, "land">; day: Pick<Day, "date">; circle: { gatherings: Gathering[] } }): RoundClock => ({
+  date: view.day.date,
+  hemisphere: view.plan.land.hemisphere,
+  gatherings: view.circle.gatherings,
+});
+
+/** A plant kept for a later round (the fence's second planting, a guild's helpers): it has no place in the first morning. */
+export const laterPlanting = (item: Pick<Item, "when" | "round" | "role" | "gift">): boolean => item.when === "later" && !isCare(item) && !item.gift.date && ROLE_KIND[item.role] === "plant";
+
+/**
+ * Where a gift with no stake of its own is brought, for the person bringing
+ * it: a day of work names its own day and never "bring it to the gate", and
+ * a plant for a later round waits for that round.
+ */
+export function bringTo(item: Item, day: Pick<Day, "date">, w: Pick<DayWords, "guest" | "dawn" | "land">): string {
+  if (laterPlanting(item)) return `This one waits for a later planting day (${roundName(item)}), so it is not for the first morning.`;
+  const date = dateBeside(item.gift.date, day);
+  if (isCare(item)) return date ? `This one is for ${date}.` : w.guest.tellWhen;
+  if (item.role === "work") {
+    if (isOtherDay(item, day)) return date ? `This one is done together on ${date}.` : w.guest.tellWhen;
+    // a planting day has no gifts, only what people bring
+    return w.land ? "Come to the gate. Your hands are what you bring." : "Come to the gate. Your hands are the gift.";
+  }
+  return `Bring it to the gate ${w.dawn}.`;
+}
+
+/** "A meal for the house" inside a sentence. A name in capitals keeps them. */
+const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
+/**
+ * How one thing is named and told on "Where your things go". Care after a
+ * birth and a day of work are not carried to a stake, so they take their
+ * words from bringTo, which the gift's own page asks too: the two pages can
+ * never name two different days for one gift.
+ */
+export function dayLine(t: Pick<MyThing, "item" | "title" | "walk">, day: Pick<Day, "date">, w: Pick<DayWords, "guest" | "dawn" | "land">): { title: string; walk: string } {
+  const { item } = t;
+  const care = isCare(item);
+  const other = isOtherDay(item, day);
+  if (!care && !other && (item.role !== "work" || item.at)) return { title: t.title, walk: t.walk };
+  const date = care || other ? dateBeside(item.gift.date, day) : "";
+  const label = lowerFirst(item.label.trim() || itemName(item));
+  return {
+    title: date ? `${date}: ${label}` : care ? capFirst(label) : `${w.land ? "Helping hands" : "A gift of hands"}: ${label}`,
+    // a work party with no date yet also says that it comes before the day
+    walk: other && !care && !date ? t.walk : bringTo(item, day, w),
+  };
+}
 
 /** The calendar entry that calls this round's planting day, if the people of this design made one. */
 export function roundGathering(gatherings: Gathering[], round: string): Gathering | undefined {
@@ -421,13 +480,12 @@ export interface PlaceList {
   id: PlaceId;
   title: string;
   items: Item[];
-  /** how many of the things in it are brought, and how many are still open, counting each plant of a row */
-  brought: number;
-  open: number;
+  /** how many of its gifts have someone bringing them: a row of a fence is one gift, as in the count at the top of the page */
+  coming: number;
 }
 
 /** The gifts sorted by where they stand. Places with nothing in them are left out. */
-export function placeLists(items: Item[], plan: Plan, claims: ClaimLike[]): PlaceList[] {
+export function placeLists(items: Item[], plan: Plan, claims: Held[]): PlaceList[] {
   const byId = new Map(plan.items.map((i) => [i.id, i]));
   const out = new Map<PlaceId, Item[]>();
   for (const it of items) {
@@ -436,9 +494,7 @@ export function placeLists(items: Item[], plan: Plan, claims: ClaimLike[]): Plac
   }
   return PLACE_ORDER.filter((id) => out.has(id)).map((id) => {
     const list = out.get(id)!;
-    const open = list.reduce((n, i) => n + leftToClaim(i, claims), 0);
-    const total = list.reduce((n, i) => n + i.qty, 0);
-    return { id, title: PLACE_TITLES[id], items: list, brought: total - open, open };
+    return { id, title: PLACE_TITLES[id], items: list, coming: list.filter((i) => isComing(i, claims)).length };
   });
 }
 

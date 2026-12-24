@@ -6,6 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { twoOnPhone } from "../../client/src/components/wedding/settlement/SettlementMap";
 import { boxOf, frameLayout, LAYOUT, layoutSettlement, minSideFor, placeNames, seatNames, type LayoutInput, type NameAsk, type NameBox } from "../../shared/wedding/settlementLayout";
 
 /** a steady mix of lands: a hectare, a quarter acre, a yard, long ones and tall ones */
@@ -227,6 +228,53 @@ describe("a few lands are drawn larger, and the picture fits its frame (art roun
     // with three lands on a wide frame there is room to grow
     const three = frameLayout(layoutSettlement(lands(3)), { min: 3 / 2, grow: 1.7 });
     expect(three.cells[0].w).toBeGreaterThan(frameLayout(layoutSettlement(lands(3)), { min: 3 / 2 }).cells[0].w * 1.05);
+  });
+});
+
+describe("two lands on a phone (space-19)", () => {
+  const PHONE_PX = 358;
+  const hectares: LayoutInput[] = [
+    { id: "aaaaaaaaaa", w: 120, d: 85, areaM2: 10000 },
+    { id: "bbbbbbbbbb", w: 120, d: 85, areaM2: 10000 },
+  ];
+  it("stands one above the clearing and one below it, each half as large again as side by side", () => {
+    const L = twoOnPhone(hectares);
+    const [a, b] = L.cells;
+    expect(a.y + a.h + LAYOUT.label).toBeLessThan(L.clearing.cy - L.clearing.r + 0.01);
+    expect(b.y).toBeGreaterThan(L.clearing.cy + L.clearing.r - 0.01);
+    expect(a.cx).toBeCloseTo(L.clearing.cx, 0);
+    expect(b.cx).toBeCloseTo(L.clearing.cx, 0);
+    const strip = frameLayout(layoutSettlement(hectares), { grow: 1.7 });
+    expect((a.w / L.width) * PHONE_PX).toBeGreaterThan((strip.cells[0].w / strip.width) * PHONE_PX * 1.45);
+    // taller than wide, and never so tall that it leaves the screen
+    expect(L.width / L.height).toBeLessThan(1);
+    expect((L.height / L.width) * PHONE_PX).toBeLessThan(620);
+  });
+  it("holds for any two lands: no overlap, the clearing open, everything inside the frame", () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const L = twoOnPhone(lands(2, seed));
+      const [a, b] = L.cells;
+      expect(rectsOverlap(a, b), `${seed}`).toBe(false);
+      for (const c of L.cells) {
+        const px = Math.max(c.x, Math.min(c.x + c.w, L.clearing.cx));
+        const py = Math.max(c.y, Math.min(c.y + c.h, L.clearing.cy));
+        expect(Math.hypot(px - L.clearing.cx, py - L.clearing.cy), `${seed}`).toBeGreaterThanOrEqual(L.clearing.r - 0.01);
+        expect(Math.min(c.x, c.y), `${seed}`).toBeGreaterThanOrEqual(0);
+        expect(c.x + c.w, `${seed}`).toBeLessThanOrEqual(L.width + 0.01);
+        expect(c.y + c.h, `${seed}`).toBeLessThanOrEqual(L.height + 0.01);
+      }
+    }
+  });
+  it("changes nothing where no angle is asked for", () => {
+    // where each land stood before two could stand on a phone, written down
+    const middles = (l: LayoutInput[]) => layoutSettlement(l).cells.map((c) => [c.cx, c.cy]);
+    const near = (got: number[][], want: number[][]) => {
+      expect(got).toHaveLength(want.length);
+      got.flat().forEach((v, i) => expect(v).toBeCloseTo(want.flat()[i], 1));
+    };
+    near(middles(lands(2)), [[351.1, 97.85], [69.91, 61.91]]);
+    near(middles(lands(3)), [[322.32, 82.65], [169.33, 281.37], [71.08, 63.08]]);
+    near(middles([...hectares, { id: "cccccccccc", w: 120, d: 85, areaM2: 10000 }]), [[332.39, 74.61], [207.5, 290.93], [82.61, 74.61]]);
   });
 });
 

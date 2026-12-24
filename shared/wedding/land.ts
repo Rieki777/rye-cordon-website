@@ -403,6 +403,21 @@ export function layerCounts(plan: Plan): Record<Layer, number> {
   return out;
 }
 
+/**
+ * The layers a design's own page can show: every plant with a place on the
+ * land, and every plant blended into a garden bed. The shared copy and the
+ * wholeness gauge both count with this, so a maker and a reader see one number.
+ */
+export function layersGrowing(items: readonly Pick<Item, "role" | "plantId" | "layer" | "at" | "mix">[]): Set<Layer> {
+  const out = new Set<Layer>();
+  for (const it of items) {
+    if (!it.at) continue;
+    const here = it.role === "garden" ? (it.mix ?? []).map((id) => plantById(id)?.layer) : ROLE_KIND[it.role] === "plant" ? [layerOf(it)] : [];
+    for (const l of here) if (l) out.add(l);
+  }
+  return out;
+}
+
 /** Plants that give food in each season, and how many of those keep through a winter. Only library plants are counted, since only they say when they fruit. */
 export function harvestBySeason(plan: Plan): Record<Season, { count: number; keeps: number }> {
   const out: Record<Season, { count: number; keeps: number }> = {

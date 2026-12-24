@@ -16,7 +16,6 @@ import MapFrame from "@/components/wedding/map/MapFrame";
 import { Button, ButtonRow, Card, Chip, Empty, Field, Notice, Page, Select, Sheet, TextArea } from "@/components/wedding/kit";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { aboutGroups, aboutSpot } from "@/components/wedding/journey/elderAbout";
-import { useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { ELDER_PROMPTS, LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
 import { itemName } from "@shared/wedding/geometry";
@@ -148,7 +147,8 @@ function ElderFace() {
             ) : null}
           </div>
 
-          <Card className="mt-4">
+          {/* a form is for the screen: on paper the page is what has been designed and said (lane 4, CP-F13) */}
+          <Card className="mt-4 print:hidden">
             <h2 className="m-0 text-[1.2rem] font-medium">Leave a thought about a place or a tree</h2>
             <p className="wr-hint">If tapping the map is hard, you can choose here instead.</p>
             <form
@@ -236,7 +236,6 @@ function ElderFace() {
 
 function CoupleFace() {
   const { view, act, links, sample } = useWedding();
-  const { href } = useStage();
   const plan = view.plan;
   const isLand = plan.kind === "land";
   const copy = isLand ? LAND_COPY.elders : STAGE_COPY.elders;
@@ -389,14 +388,6 @@ function CoupleFace() {
           </>
         )}
       </section>
-
-      {isLand ? null : (
-        <ButtonRow className="mt-8">
-          <Button href={href("visiting")} size="large">
-            On to the visiting
-          </Button>
-        </ButtonRow>
-      )}
     </Page>
   );
 }

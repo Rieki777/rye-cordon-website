@@ -3,28 +3,56 @@
  * The circle as a household or an open guest sees it: their own gifts, the
  * land with every claimed spot lit, the list of gifts by kind with what is
  * left, and a place to offer something else, with what became of earlier
- * offers.
+ * offers. A long list opens on the trees and handmade gifts a person can
+ * picture; the stretches of the fence and the plantings for later seasons
+ * wait folded under their count. What a person opened stays open while they
+ * go to a gift and back.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "wouter";
 import { Button, Card, Chip, Empty, Field, Notice, Page, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
+import { useWedding } from "@/components/wedding/store";
 import { WHERE } from "@shared/wedding/dayWords";
-import { LAND_COPY, STAGE_COPY } from "@shared/wedding/copy";
+import { STAGE_COPY } from "@shared/wedding/copy";
 import { leftToClaim, rowShares } from "@shared/wedding/land";
 import { LIMITS, type Item, type Offer } from "@shared/wedding/types";
 import { useCircleData } from "./data";
 import { RoundDate } from "./BooksGifts";
-import { cap, dateWords, giftLists, leftWords, OFFER_FLAG, offerState, stretchWords } from "./helpers";
+import { bringTo, cap, dateBeside, giftLists, leftWords, OFFER_FLAG, offerState, roundClock, stretchWords, type GiftList } from "./helpers";
 import { Plain, useRememberedName, useTry } from "./ui";
+
+/** More gifts than this, and the fence and the later seasons are folded. */
+const LONG_LIST = 12;
+const isFence = (i: Item) => i.role === "fence-tree" || i.role === "fence-shrub";
+const FENCE_FOLD = { title: "The living fence", lead: "A hedge of trees and shrubs grows all the way around the land. Each row here is one stretch of it: open one, and choose how many plants you will bring." };
+
+/**
+ * How this person left the list, for as long as the tab is open: the folds
+ * they opened, and All or Still open once they chose. Without it, everyone
+ * who compares two stretches of the fence finds the fold shut each time they
+ * come back. Kept apart for each wedding and, in the sample, for each view.
+ */
+interface ListLeft {
+  open: Set<string>;
+  onlyOpen?: boolean;
+}
+const left = new Map<string, ListLeft>();
+
+function useListLeft(): ListLeft {
+  const { base, suffix = "", view } = useWedding();
+  const key = `${base}${suffix} ${view.role}`;
+  if (!left.has(key)) left.set(key, { open: new Set() });
+  return left.get(key)!;
+}
 
 export default function GuestCircle() {
   const { view, items, claims, spots, claimed, mine, byId, couple, w } = useCircleData();
   const { href, go } = useStage();
-  const c = w.land ? LAND_COPY.circle : STAGE_COPY.circle;
-  const [onlyOpen, setOnlyOpen] = useState(false);
+  const c = { ...w.guest.circle, title: STAGE_COPY.circle.title };
   const [said, setSaid] = useState("");
   const elseRef = useRef<HTMLElement>(null);
 
@@ -41,11 +69,31 @@ export default function GuestCircle() {
     }
   }, []);
 
-  const all = giftLists(items.filter((i) => i.gift.open), w);
+  const all = giftLists(items.filter((i) => i.gift.open), w, roundClock(view));
   const stillOpen = (i: Item) => leftToClaim(i, claims) > 0;
+  // it opens on what is still open, while anything is
+  const kept = useListLeft();
+  const [onlyOpen, setOnlyOpen] = useState(() => kept.onlyOpen ?? all.some((g) => g.items.some(stillOpen)));
+  const show = (only: boolean) => {
+    kept.onlyOpen = only;
+    setOnlyOpen(only);
+  };
   const groups = all.map((g) => ({ ...g, items: onlyOpen ? g.items.filter(stillOpen) : g.items })).filter((g) => g.items.length > 0);
   const openCount = all.reduce((n, g) => n + g.items.filter(stillOpen).length, 0);
   const total = all.reduce((n, g) => n + g.items.length, 0);
+
+  // a long list: the fence's stretches and the later seasons fold, as long as something is left to see without them
+  const shownCount = groups.reduce((n, g) => n + g.items.length, 0);
+  const near = groups.filter((g) => !g.round).map((g) => ({ ...g, items: g.items.filter((i) => !isFence(i)) })).filter((g) => g.items.length > 0);
+  const fold = shownCount > LONG_LIST && near.length > 0;
+  const open = fold ? near : groups;
+  const fence = fold ? groups.filter((g) => !g.round).flatMap((g) => g.items.filter(isFence)) : [];
+  const later = fold ? groups.filter((g) => g.round) : [];
+  // with every gift shown, a fold says both numbers, so the count matches what opens
+  const foldCount = (list: Item[]) => {
+    const n = list.filter(stillOpen).length;
+    return `${onlyOpen ? n : n === list.length ? `All ${n}` : `${n} of ${list.length}`} still open`;
+  };
 
   return (
     <Page eyebrow={`${couple}'s circle`} title={c.title} lead={c.lead} hand={c.hand} wide>
@@ -71,7 +119,7 @@ export default function GuestCircle() {
                       {spots[it.id] !== undefined ? <SpotDisc n={spots[it.id]} small /> : null}
                     </p>
                     <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-                      {cl.pending ? w.bring.waitingAnswer : spots[it.id] !== undefined ? `${cap(w.dawn)} you will stand on spot ${spots[it.id]}.` : `Bring it to the gate ${w.dawn}.`}
+                      {cl.pending ? w.bring.waitingAnswer : spots[it.id] !== undefined ? `${cap(w.dawn)} you will stand on spot ${spots[it.id]}.` : bringTo(it, view.day, w)}
                       {it.row && share ? ` Your stretch is plants ${share.from} to ${share.to}.` : ""}
                     </p>
                     <div className="wr-btnrow" style={{ marginTop: 10 }}>
@@ -116,50 +164,100 @@ export default function GuestCircle() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="m-0 text-2xl font-medium">{w.bring.all}</h2>
             <div className="flex gap-2">
-              <Chip onClick={() => setOnlyOpen(false)} pressed={!onlyOpen}>
+              <Chip onClick={() => show(false)} pressed={!onlyOpen}>
                 All · {total}
               </Chip>
-              <Chip onClick={() => setOnlyOpen(true)} pressed={onlyOpen} tone={onlyOpen ? "forest" : "plain"}>
+              <Chip onClick={() => show(true)} pressed={onlyOpen} tone={onlyOpen ? "forest" : "plain"}>
                 Still open · {openCount}
               </Chip>
             </div>
           </div>
-          {groups.length === 0 ? (
+          {open.length > 0 ? (
+            <GiftSection list={open[0]} />
+          ) : (
             <div className="mt-4">
               <Empty>{total === 0 ? w.bring.noneOpen : w.bring.allTaken}</Empty>
             </div>
-          ) : (
-            groups.map((g) => (
-              <section key={g.key} aria-label={g.label} className="mt-5">
-                {g.round ? (
-                  <>
-                    {g.heading ? <h3 className="m-0 mb-1 text-lg font-semibold">{g.heading}</h3> : null}
-                    {g.title ? <p className="m-0 mb-1 font-medium">{g.title}</p> : null}
-                    <RoundDate round={g.round} />
-                  </>
-                ) : (
-                  <h3 className="m-0 mb-2 text-lg font-semibold">{g.title}</h3>
-                )}
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {g.items.map((it) => (
-                    <li key={it.id}>
-                      <GiftRow item={it} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
           )}
+          {/* right after the first list, so nobody has to pass every gift to say "something else". It keeps this one place
+              in the page whatever the lists above and below it do, so words half written in it are never lost to a refresh */}
+          <section ref={elseRef} id="something-else" aria-labelledby="else-h" className="mt-6">
+            <OfferBox />
+          </section>
+          {open.slice(1).map((g) => (
+            <GiftSection key={g.key} list={g} />
+          ))}
+          {fence.length > 0 ? (
+            <GiftFold name="fence" title={FENCE_FOLD.title} count={foldCount(fence)}>
+              <p className="m-0 mb-3 mt-2 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+                {FENCE_FOLD.lead}
+              </p>
+              <GiftRows items={fence} />
+            </GiftFold>
+          ) : null}
+          {later.length > 0 ? (
+            <GiftFold name="later" title={w.groups.later} count={foldCount(later.flatMap((g) => g.items))}>
+              {later.map((g) => (
+                <GiftSection key={g.key} list={{ ...g, heading: undefined }} />
+              ))}
+            </GiftFold>
+          ) : null}
         </div>
       </div>
 
-      <section ref={elseRef} id="something-else" aria-labelledby="else-h" className="mt-10">
-        <OfferBox />
-      </section>
       <p className="mt-8 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
         {w.bring.noMoney}
       </p>
     </Page>
+  );
+}
+
+/** One list under its heading. A later round's own name sits under the group's, with the day called for it. */
+function GiftSection({ list }: { list: GiftList }) {
+  return (
+    <section aria-label={list.label} className="mt-5">
+      {list.round ? (
+        <>
+          {list.heading ? <h3 className="m-0 mb-1 text-lg font-semibold">{list.heading}</h3> : null}
+          {list.title ? <p className="m-0 mb-1 font-medium">{list.title}</p> : null}
+          <RoundDate round={list.round} />
+        </>
+      ) : (
+        <h3 className="m-0 mb-2 text-lg font-semibold">{list.title}</h3>
+      )}
+      <GiftRows items={list.items} />
+    </section>
+  );
+}
+
+function GiftRows({ items }: { items: Item[] }) {
+  return (
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {items.map((it) => (
+        <li key={it.id}>
+          <GiftRow item={it} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A long part of the list, folded under its name and how much of it is still open. */
+function GiftFold({ name, title, count, children }: { name: string; title: string; count: string; children: ReactNode }) {
+  const kept = useListLeft();
+  // read once: open from the first draw, so the page is as tall as it was and Back can land on the row they came from
+  const [startOpen] = useState(() => kept.open.has(name));
+  return (
+    <details className="wr-fold" data-gift-fold={name} open={startOpen} onToggle={(e) => (e.currentTarget.open ? kept.open.add(name) : kept.open.delete(name))}>
+      <summary>
+        <h3 className="m-0 min-w-0 flex-1 text-lg font-semibold">{title}</h3>
+        <span className="flex-none text-[0.95rem]" style={{ color: "var(--wr-soft)", fontWeight: 400 }}>
+          {count}
+        </span>
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      <div className="pb-4">{children}</div>
+    </details>
   );
 }
 
@@ -179,9 +277,8 @@ export function SpotDisc({ n, small }: { n: number; small?: boolean }) {
 }
 
 function GiftRow({ item }: { item: Item }) {
-  const { claims, spots, mine, byId } = useCircleData();
+  const { view, claims, spots, mine } = useCircleData();
   const { href } = useStage();
-  void byId;
   const held = mine.filter((m) => m.itemId === item.id);
   return (
     <Link
@@ -195,7 +292,7 @@ function GiftRow({ item }: { item: Item }) {
           {held.length ? "You are bringing this. " : ""}
           {leftWords(item, claims)}
           {spots[item.id] !== undefined ? ` · spot ${spots[item.id]}` : ""}
-          {item.gift.date ? ` · ${dateWords(item.gift.date, { year: false })}` : ""}
+          {item.gift.date ? ` · ${dateBeside(item.gift.date, view.day)}` : ""}
         </span>
       </span>
       <span aria-hidden style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
@@ -232,9 +329,10 @@ function OfferBox() {
 
   return (
     <Card tone="gold">
-      <h2 id="else-h" className="m-0 text-2xl font-medium">
+      {/* one of the gifts, not a part of the page beside them: the lists after it still belong to "The gifts" */}
+      <h3 id="else-h" className="m-0 text-2xl font-medium">
         Something else
-      </h2>
+      </h3>
       <p className="m-0 mt-1">{w.bring.offerLead}</p>
       {!open && offers.length === 0 ? (
         <div className="wr-btnrow">
@@ -282,7 +380,7 @@ function OfferBox() {
 
       {offers.length > 0 ? (
         <div className="mt-6">
-          <h3 className="m-0 mb-2 text-lg font-semibold">Your offers</h3>
+          <h4 className="m-0 mb-2 text-lg font-semibold">Your offers</h4>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {offers.map((o) => (
               <li key={o.id}>
@@ -311,7 +409,7 @@ function OfferLine({ offer }: { offer: Offer }) {
         {state === "declined" ? w.declined(couple) : null}
         {state === "placed" ? (
           <>
-            {w.bring.placed}{placed ? <>: <a href={href("circle", placed.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>{placed.label}</a></> : ""}. Thank you.
+            {w.bring.placed}{placed ? <>: <Link href={href("circle", placed.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>{placed.label}</Link></> : ""}. Thank you.
           </>
         ) : null}
       </p>

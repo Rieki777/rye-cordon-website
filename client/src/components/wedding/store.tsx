@@ -11,7 +11,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { applyStep, withLandImage } from "@shared/wedding/apply";
-import { demoDocs } from "@shared/wedding/demo";
+import { sampleDocs } from "@shared/wedding/demo";
 import { StepError, stepSchema, type Step } from "@shared/wedding/steps";
 import type { LibraryAnswer } from "@shared/wedding/library";
 import type { Actor, Docs, Links, View } from "@shared/wedding/types";
@@ -101,6 +101,8 @@ export interface WeddingCtx {
   sample: boolean;
   /** the start of every address in this wedding: "/w/abc123" or "/games/wedding/sample" */
   base: string;
+  /** the end of every address, set only in the sample seen as a household or an elder: "?as=household" keeps that view from tap to tap */
+  suffix?: string;
 }
 
 /** lane 6b: the written reading's route (server/wedding/reading.ts). */
@@ -486,7 +488,7 @@ export function WeddingProvider({
 export type SampleAs = "partner" | "household" | "elder";
 
 /** The sample wedding as this tab has changed it. Gone on reload. */
-let sampleDocs: Docs | null = null;
+let keptSample: Docs | null = null;
 let sampleGround: string | null = null;
 const OFFLINE: LibraryAnswer = { plants: [], offline: true, credit: "" };
 const samplePhotos = new Map<string, Blob>();
@@ -504,7 +506,7 @@ function sampleActor(docs: Docs, as: SampleAs): Actor {
 /** The sample wedding. `as` lets a visitor see it as the couple, as an invited household or as an elder. */
 export function SampleProvider({ as = "partner", children, base = "/games/wedding/sample" }: { as?: SampleAs; children: ReactNode; base?: string }) {
   // one sample for the whole tab: what you do as a household is there when you look again as the couple
-  const docs = useRef<Docs>((sampleDocs ??= demoDocs()));
+  const docs = useRef<Docs>((keptSample ??= sampleDocs()));
   const actor = useMemo(() => sampleActor(docs.current, as), [as]);
   const [view, setView] = useState<View>(() => viewFor(docs.current, actor));
   const [error, setError] = useState<Trouble | null>(null);
@@ -525,7 +527,7 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
           id: () => `s${(++sampleIds).toString(36).padStart(5, "0")}`,
         });
         if (done.deleteNow) return { deleted: true };
-        docs.current = sampleDocs = done.docs;
+        docs.current = keptSample = done.docs;
         setView(viewFor(done.docs, actor));
         return { id: done.id };
       } catch (e) {
@@ -546,7 +548,7 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       if (actor.role !== "partner") return false;
       if (sampleGround) URL.revokeObjectURL(sampleGround);
       sampleGround = URL.createObjectURL(blob);
-      docs.current = sampleDocs = withLandImage(docs.current, { id: `s${(++sampleIds).toString(36).padStart(5, "0")}`, pxW: Math.round(w), pxH: Math.round(h) }, { now: new Date().toISOString(), id: () => "" });
+      docs.current = keptSample = withLandImage(docs.current, { id: `s${(++sampleIds).toString(36).padStart(5, "0")}`, pxW: Math.round(w), pxH: Math.round(h) }, { now: new Date().toISOString(), id: () => "" });
       setView(viewFor(docs.current, actor));
       setGroundUrl(sampleGround);
       return true;
@@ -585,8 +587,9 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       reading: NO_READING,
       sample: true,
       base,
+      suffix: as === "partner" ? "" : `?as=${as}`,
     }),
-    [view, act, error, base, ground, setGround],
+    [view, act, error, base, as, ground, setGround],
   );
 
   return (

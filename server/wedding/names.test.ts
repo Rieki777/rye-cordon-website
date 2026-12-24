@@ -23,6 +23,12 @@ describe("the list of designs an email opens", () => {
     expect(emailPath(EMAIL)).not.toContain(sha256hex(EMAIL));
     expect(emailPath(EMAIL)).toMatch(/^weddings\/lookup\/[0-9a-f]{64}\.json$/);
     expect(newNameOf(earlierEmailPath(EMAIL))).toBe(emailPath(EMAIL));
+    const names = ["one secret of thirty-two letters and more", "another secret of thirty-two letters and more"].map((s) => {
+      vi.stubEnv("JWT_SECRET", s);
+      return emailPath(EMAIL);
+    });
+    vi.unstubAllEnvs();
+    expect(new Set(names).size).toBe(2);
     for (const other of ["weddings/emails/readme.txt", "weddings/emails/x/y.json", "weddings/keys/" + "a".repeat(64) + ".json"]) expect(newNameOf(other)).toBeNull();
   });
 
@@ -37,6 +43,24 @@ describe("the list of designs an email opens", () => {
     expect(await repo.emailList(EMAIL)).toEqual(all);
     expect(await store.list(EARLIER_EMAILS)).toEqual([]);
     expect(await repo.moveEmailLists()).toBe(0);
+  });
+
+  it("is found by a sign-in that reads it while it moves", async () => {
+    const inner = memoryStore();
+    await inner.put(earlierEmailPath(EMAIL), JSON.stringify([{ wid: "w1", seat: "a" }]));
+    let moved: Promise<number> | undefined;
+    const mover = new WeddingRepo(inner, () => T0);
+    // the whole move happens between the sign-in's two reads
+    const store: WeddingStore = {
+      ...inner,
+      get: async (key: string) => {
+        const found = await inner.get(key);
+        await (moved ??= mover.moveEmailLists());
+        return found;
+      },
+    };
+    expect((await new WeddingRepo(store, () => T0).emailList(EMAIL)).map((r) => r.wid)).toEqual(["w1"]);
+    expect(await inner.list(EARLIER_EMAILS)).toEqual([]);
   });
 
   it("stays where it was when the new one can't be written or read back whole", async () => {

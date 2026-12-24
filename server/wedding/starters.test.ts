@@ -278,6 +278,15 @@ describe("what a new design sends when it begins from a shared design", () => {
     }
   });
 
+  it("keeps the family grove's mark, on a zone only, through to the design it becomes", () => {
+    const grove = { role: "zone" as const, label: "the family grove", at: { x: 40, y: 40 }, area: { w: 12, h: 10 }, qty: 1, grove: true };
+    expect(itemFromPublic(grove).grove).toBe(true);
+    expect(itemIn.safeParse(itemFromPublic(grove)).success).toBe(true);
+    expect(itemFromPublic({ ...grove, role: "garden" }).grove).toBeUndefined();
+    const made = send(fresh(), fromSteps({ ...pub, items: [...pub.items.filter((i) => !i.grove), grove] }));
+    expect(made.plan.items.filter((i) => i.grove).map((i) => i.label)).toEqual(["the family grove"]);
+  });
+
   it("is one land.set with the shape, then one items.replace", () => {
     const steps = fromSteps(pub);
     expect(steps.map((s) => s.step)).toEqual(["land.set", "items.replace"]);

@@ -72,15 +72,40 @@ describe("the Our words stage, for a partner", () => {
 
   it("says that every part is optional and can be left empty", () => {
     expect(html).toContain("Every part is optional");
-    expect(count(html, "Empty is fine.")).toBe(4);
+    // said once, at the top, and not again under every box
+    expect(count(html, esc(WORDS_NOTE.optional))).toBe(1);
+    expect(html).not.toContain("Empty is fine.");
   });
 
-  it("offers a starting line for each part, and says whose it is", () => {
-    expect(count(html, "Start from these words")).toBe(4);
+  it("shows a starting line for each part, and says whose it is", () => {
+    expect(count(html, "Begin with this line")).toBe(4);
+    const plan = demoDocs().plan;
+    for (const p of VOW_PARTS) expect(html, p).toContain(esc(starterFor(p, plan, "a")));
     expect(count(html, esc("A starting line of mine, not the books'"))).toBe(3);
     expect(count(html, esc("The books' own line"))).toBe(1);
     expect(starterSource("you")).toBe("books");
     for (const p of ["land", "life", "god"] as const) expect(starterSource(p)).toBe("ours");
+  });
+
+  it("offers the line only while the box is empty: not under the line as they changed it, nor under words of their own", () => {
+    const line = starterFor("land", demoDocs().plan, "a");
+    const held = render(A, (d) => {
+      // the line with its last letter taken away, and a few words that are all theirs
+      d.plan.couple.seats.a.vows = { land: line.slice(0, -1), life: "Bread, and bees." };
+    });
+    expect(count(held, "Begin with this line")).toBe(2);
+    expect(held).toContain('data-starter="you"');
+    expect(held).toContain('data-starter="god"');
+    expect(held).not.toContain('data-starter="land"');
+    expect(held).not.toContain('data-starter="life"');
+    // there once: in the box, as they left it
+    expect(count(held, esc(line.slice(0, -1)))).toBe(1);
+    // taken whole, it goes too; and a box holding only spaces is still empty
+    const spaces = render(A, (d) => {
+      d.plan.couple.seats.a.vows = { land: line, life: "   " };
+    });
+    expect(spaces).not.toContain('data-starter="land"');
+    expect(spaces).toContain('data-starter="life"');
   });
 
   it("asks each question kindly, naming the beloved in the first", () => {

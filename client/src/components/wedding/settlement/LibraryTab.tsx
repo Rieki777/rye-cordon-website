@@ -59,13 +59,13 @@ export function SettlementsTab() {
         <nav aria-label="Pages of listed settlements" className="mt-5">
           <ButtonRow>
             <Button variant="outline" disabled={page <= 1} onClick={() => (setPage(page - 1), top.current?.focus())}>
-              Earlier
+              Newer settlements
             </Button>
             <span className="wr-hint self-center">
               Page {got.list.page} of {got.list.pages}
             </span>
             <Button variant="outline" disabled={page >= got.list.pages} onClick={() => (setPage(page + 1), top.current?.focus())}>
-              More
+              Older settlements
             </Button>
           </ButtonRow>
         </nav>

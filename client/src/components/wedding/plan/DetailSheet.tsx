@@ -155,11 +155,14 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // tabs that sit lower than the sheet can start (a short screen, or a page not yet scrolled) are brought up just
     // enough to sit above it, so the sheet never covers them and the thing chosen on the map stays in view
     // (never while a map is full screen: the page behind it stays where it was)
-    // Every scroll the sheet makes is instant: the site's page glides ("auto" follows its smooth scrolling), and a glide
-    // had not moved anything yet when the sheet looked again, so it lifted twice or took its scroll back (lane 4, CP-F1)
+    // The lift glides as the page's own scrolls do ("auto" follows the site's smooth scrolling, and a person who asked
+    // for less motion gets none), to one place on the page: asked again while it glides (the settling passes below), it
+    // goes to the same place, never a second lift on top of the first (lane 4, CP-F1 and the read of PR 101: an instant
+    // lift jumped the page 300 px in a frame). What brings a focused stop out from under the sheet stays instant.
     const lift = () => {
       const a0 = anchor.current?.getBoundingClientRect();
-      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM && !document.documentElement.hasAttribute("data-wr-map-full")) window.scrollBy({ top: a0.bottom - (window.innerHeight - SHEET_ROOM), behavior: "instant" });
+      if (a0 && a0.height > 0 && heightNow.current === "half" && a0.bottom > window.innerHeight - SHEET_ROOM + 1 && !document.documentElement.hasAttribute("data-wr-map-full"))
+        window.scrollTo({ top: Math.round(window.scrollY + a0.bottom - (window.innerHeight - SHEET_ROOM)), behavior: "auto" });
     };
     lift();
     // and again while the page settles: full screen closing puts the tabs and the page's scroll back over the next moments
@@ -284,9 +287,21 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // half a second): what was in sight as focus came can end under the sheet, so the sheet looks again once the page has
     // stood still for three frames (1.5 s at most), while focus is still there (lane 4, CP-F1 on the iPhone 13)
     let settle = 0;
+    // a finger or a mouse gives focus as it presses, a moment before its click. Moving the page then slid the thing from
+    // under the finger, and the click landed beside it: a tab half under the sheet took the tap and did nothing. What is
+    // pressed was in sight to be pressed, so only the focus a key or the page itself moves is brought up.
+    let press = 0;
+    const pressed = () => {
+      window.clearTimeout(press);
+      press = window.setTimeout(() => (press = 0), 1000);
+    };
+    const clicked = () => {
+      window.clearTimeout(press);
+      press = 0;
+    };
     const reveal = (e: FocusEvent) => {
       const t = e.target instanceof Element ? e.target : null;
-      if (!t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
+      if (press || !t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
       bringUp(t);
       if (settle) cancelAnimationFrame(settle);
       let was = window.scrollY;
@@ -303,6 +318,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       settle = requestAnimationFrame(look);
     };
     document.addEventListener("focusin", reveal);
+    document.addEventListener("pointerdown", pressed, true);
+    document.addEventListener("click", clicked, true);
     let frame = 0;
     const mo = new MutationObserver((records) => {
       if (records.every((r) => sheet.contains(r.target))) return;
@@ -315,6 +332,9 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     return () => {
       mo.disconnect();
       document.removeEventListener("focusin", reveal);
+      document.removeEventListener("pointerdown", pressed, true);
+      document.removeEventListener("click", clicked, true);
+      window.clearTimeout(press);
       if (settle) cancelAnimationFrame(settle);
       if (frame) cancelAnimationFrame(frame);
       release();

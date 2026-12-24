@@ -110,10 +110,15 @@ function Words({ seat }: { seat: Seat }) {
     timers.current[part] = window.setTimeout(() => void keep(part), REST_MS);
   };
 
-  const start = (part: VowPart) => {
-    const line = starterFor(part, plan, seat);
-    const have = latest.current[part].trim();
-    write(part, (have ? `${have}\n\n${line}` : line).slice(0, LIMITS.words));
+  /** The starting line, only while the box is empty: words of their own, or the line as they changed it, need no offer under them. */
+  const offered = (part: VowPart, text: string) => (text.trim() ? null : starterFor(part, plan, seat));
+
+  const start = (part: VowPart, from: HTMLElement) => {
+    const line = offered(part, latest.current[part]);
+    if (!line) return;
+    write(part, line);
+    // the button goes with the line, so the cursor moves into the words
+    from.closest("section")?.querySelector("textarea")?.focus();
   };
 
   return (
@@ -130,14 +135,14 @@ function Words({ seat }: { seat: Seat }) {
       </Card>
       {sample ? (
         <p className="m-0 mt-4 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-          The sample wedding keeps nothing of its own. Whatever you write here is gone when you reload.
+          {cap(who(plan, "a").call)} and {who(plan, "b").call} wrote these. Change anything you like: it is gone when you reload.
         </p>
       ) : null}
 
       <div className="mt-6 flex flex-col gap-4">
         {VOW_PARTS.map((part) => {
           const text = drafts[part];
-          const src = starterSource(part);
+          const line = offered(part, text);
           const s = state[part];
           return (
             <Card key={part} as="section" aria-label={PART_COPY[part].title}>
@@ -152,15 +157,20 @@ function Words({ seat }: { seat: Seat }) {
                   if (dirty.current.has(part)) void keep(part);
                 }}
               />
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
-                <Button variant="quiet" onClick={() => start(part)}>
-                  Start from these words
-                </Button>
-                <p className="wr-hint m-0">{src === "books" ? "The books' own line, spoken after the last plant is named." : "A starting line of mine, not the books'. Change it as you like."}</p>
-              </div>
+              {line ? (
+                <div className="mt-3" data-starter={part}>
+                  <p className="wr-hint m-0">{starterSource(part) === "books" ? "The books' own line, spoken after the last plant is named." : "A starting line of mine, not the books'. Change it as you like."}</p>
+                  <p className="m-0 mt-1 text-[1.05rem] italic leading-snug" style={{ fontFamily: "var(--wr-serif)" }}>
+                    &ldquo;{line}&rdquo;
+                  </p>
+                  <Button variant="quiet" className="!px-0" onClick={(e) => start(part, e.currentTarget)}>
+                    Begin with this line
+                  </Button>
+                </div>
+              ) : null}
               {/* a fixed height, so the page below never jumps when this line changes */}
               <p className="wr-hint m-0 mt-1 min-h-[1.6em]" role="status" aria-live="polite">
-                {s === "saving" ? "Keeping this" : s === "saved" ? "Kept" : s === "trouble" ? "That did not save. Your words are still here." : text.trim() ? "" : "Empty is fine."}
+                {s === "saving" ? "Keeping this" : s === "saved" ? "Kept" : s === "trouble" ? "That did not save. Your words are still here." : ""}
               </p>
             </Card>
           );

@@ -90,8 +90,8 @@ export interface WeddingHandle {
   health(): StoreHealth;
   /** lane SEC3: the settlements, for tests (a settlement's record as kept) */
   settlements: SettleHandle;
-  /** what the page's head needs to know: is this shared design, this listed settlement, really there? */
-  shared: { design(id: string): Promise<boolean>; settlement(pid: string): Promise<boolean> };
+  /** what the page's head needs to know: is this shared design, this listed settlement, really there, and what is the design called? */
+  shared: { design(id: string): Promise<boolean>; settlement(pid: string): Promise<boolean>; head(id: string): Promise<{ title: string; about?: string } | null> };
 }
 
 /**
@@ -854,7 +854,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
   return {
     repo,
     settlements,
-    shared: { design: commons.has, settlement: settlements.listed },
+    shared: { design: commons.has, settlement: settlements.listed, head: commons.head },
     health: () => ({ ok: health.ok, store: health.store, ...(health.error ? { error: health.error } : {}) }),
     sweep: async () => {
       const gone = await repo.sweep();

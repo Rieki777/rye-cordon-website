@@ -15,6 +15,8 @@ export interface StageNavProps {
   current: StageId;
   /** the wedding's own address, such as /w/abc123 */
   base: string;
+  /** what every address ends with: the sample keeps its view here, such as "?as=household" */
+  suffix?: string;
   className?: string;
   /** what a screen reader calls the row; "Stages of the rite" when none is given */
   label?: string;
@@ -22,7 +24,7 @@ export interface StageNavProps {
   onIntent?: (id: StageId) => void;
 }
 
-export function StageNav({ stages, current, base, className, label = "Stages of the rite", onIntent }: StageNavProps) {
+export function StageNav({ stages, current, base, suffix = "", className, label = "Stages of the rite", onIntent }: StageNavProps) {
   const list = useRef<HTMLOListElement>(null);
   const root = base.replace(/\/+$/, "");
   const [more, setMore] = useState({ left: false, right: false });
@@ -77,7 +79,7 @@ export function StageNav({ stages, current, base, className, label = "Stages of 
         {stages.map((s) => (
           <li key={s.id}>
             <Link
-              href={`${root}/${s.id}`}
+              href={`${root}/${s.id}${suffix}`}
               className="wr-stage-link"
               aria-current={s.id === current ? "page" : undefined}
               onPointerEnter={() => onIntent?.(s.id)}

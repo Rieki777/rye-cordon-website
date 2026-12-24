@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
-import { Button } from "@/components/wedding/kit";
+import { Button, NewTab } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import type { Step } from "@shared/wedding/steps";
 import { SEED, seedLine, type SeedKind } from "@shared/wedding/dayWords";
@@ -178,6 +178,7 @@ export function FindIt({ note }: { note: string }) {
         "href" in p ? (
           <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow ugc" style={{ color: "var(--wr-forest)", textDecoration: "underline", overflowWrap: "anywhere" }}>
             {p.text}
+            <NewTab />
           </a>
         ) : (
           <span key={i}>{p.text}</span>

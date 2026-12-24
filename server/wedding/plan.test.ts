@@ -1068,11 +1068,16 @@ describe("How whole is it?", () => {
     }
     expect(t.match(/Next, a small step:/g)!.length).toBe(8);
     expect(t).toContain("These gauges show how our design is growing whole. They are not grades");
-    expect(t).toContain("Place a mushroom");
+    expect(t).toContain("Nothing to add. Watch how the layers fill in.");
+    expect(t).not.toContain("Place a mushroom");
     // no red: the kit's warm red is for care notes only
     expect(html).not.toContain("--wr-warm-red");
     expect(html).not.toContain("--wr-care");
-    expect(html).toMatch(/<button type="button" class="wr-btn wr-btn-outline">Place a mushroom<\/button>/);
+    // the sample has no step left that needs a button; take the mushrooms out of its garden beds and the open layer has one
+    const open = { ...plan(), items: plan().items.map((i) => ({ ...i, mix: i.mix?.filter((id) => plantById(id)?.layer !== 8) })) };
+    const less = sampleRender(h(Wholeness, { plan: open, onGo: () => {}, defaultOpen: true }));
+    expect(tx(less)).toContain("Still open: mushroom.");
+    expect(less).toContain('<button type="button" class="wr-btn wr-btn-outline">Place a mushroom</button>');
   });
 
   it("opens 'Design in this order' with its source, a tick for each and a button that opens the group", () => {

@@ -11,20 +11,27 @@ import express from "express";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   applySettleStep,
+  clean,
   comingWords,
   gatheringTitle,
+  hostNotYet,
   joinDomain,
+  mayTakeAway,
+  newestIn,
   newSettlement,
+  newsSince,
+  othersComing,
   publicSettlement,
   settlementView,
   settleStepSchema,
   SETTLE_LIMITS,
+  stillToCome,
   type DomainRec,
   type Settlement,
   type SettleStep,
   type SettleWho,
 } from "../../shared/wedding/settlement";
-import type { Thumb } from "../../shared/wedding/commons";
+import { cleanForMembers, cleanText, whatStays, type Thumb } from "../../shared/wedding/commons";
 import type { Mail } from "./mail";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { byDesignKey, copyKey, copyPictureKey, readSettleTakedown, settleDocKey, SETTLE_INDEX_KEY, signSettleTakedown, thumbKey, type SettleOptions } from "./settlement";
@@ -134,6 +141,109 @@ describe("a settlement, as a record", () => {
     expect(go(b.doc, { step: "gathering.remove", id: a.id }, dom(ids[0])).doc.gatherings).toEqual([]);
   });
 
+  it("the people whose land it is on can call it off too, the open day after it included, and nobody else can", () => {
+    const { doc, ids } = withDomains("Hazel", "The Oak family", "Rowan");
+    // Hazel calls a work party, and an open day after it, for the Oaks' land
+    const wp = go(doc, { step: "gathering.add", kind: "work-party", date: "2027-04-10", forDomain: ids[1] }, dom(ids[0]));
+    const od = go(wp.doc, { step: "gathering.add", kind: "open-day", date: "2027-04-11", after: wp.id }, dom(ids[0]));
+    const all = od.doc.gatherings;
+    for (const id of [wp.id, od.id]) {
+      expect(() => go(od.doc, { step: "gathering.remove", id }, dom(ids[2]))).toThrow("not-allowed");
+      expect(() => go(od.doc, { step: "gathering.remove", id }, INVITED)).toThrow("not-allowed");
+    }
+    expect(go(od.doc, { step: "gathering.remove", id: od.id }, dom(ids[1])).doc.gatherings.map((g) => g.id)).toEqual([wp.id]);
+    expect(go(od.doc, { step: "gathering.remove", id: wp.id }, dom(ids[1])).doc.gatherings).toEqual([]);
+    // the page asks the same rule before it shows the button
+    expect([KEEPER, dom(ids[0]), dom(ids[1]), dom(ids[2]), INVITED].map((w) => mayTakeAway(all[0], all, w))).toEqual([true, true, true, false, false]);
+    // until the Oaks answer or tie it to their planting day, their yes is awaited; a party for your own land waits for nobody
+    expect(all.map((g) => hostNotYet(g, all))).toEqual([ids[1], ids[1]]);
+    const yes = go(od.doc, { step: "gathering.answer", id: wp.id, count: 2 }, dom(ids[1])).doc.gatherings;
+    expect(hostNotYet(yes[0], yes)).toBeUndefined();
+    const tied = go(od.doc, { step: "gathering.link", id: wp.id, on: true }, dom(ids[1])).doc.gatherings;
+    expect(hostNotYet(tied[0], tied)).toBeUndefined();
+    const own = go(doc, { step: "gathering.add", kind: "work-party", date: "2027-04-10" }, dom(ids[0])).doc.gatherings;
+    expect(hostNotYet(own[0], own)).toBeUndefined();
+  });
+
+  it("counts the gatherings that go with a land, only those still to come", () => {
+    const { doc, ids } = withDomains("Hazel", "The Oak family");
+    let d = go(doc, { step: "gathering.add", kind: "work-party", date: "2026-10-01", forDomain: ids[1] }, dom(ids[0])).doc;
+    const wp = go(d, { step: "gathering.add", kind: "work-party", date: "2027-04-10", forDomain: ids[1] }, dom(ids[0]));
+    d = go(wp.doc, { step: "gathering.add", kind: "open-day", date: "2027-04-11", after: wp.id }, dom(ids[0])).doc;
+    d = go(d, { step: "gathering.add", kind: "common", date: "2027-05-01", title: "Supper" }, dom(ids[1])).doc;
+    expect(stillToCome(d.gatherings, ids[1], "2026-11-26")).toBe(2);
+    expect(stillToCome(d.gatherings, ids[1], "2027-04-11")).toBe(1);
+    expect(stillToCome(d.gatherings, ids[0], "2026-11-26")).toBe(0);
+    // and that is what goes: only the supper is left
+    expect(go(d, { step: "leave" }, dom(ids[1])).doc.gatherings.map((g) => g.title)).toEqual(["Supper"]);
+  });
+
+  it("counts whom to tell before a gathering is called off: never the reader, and the open day's people too, once each", () => {
+    const { doc, ids } = withDomains("Hazel", "The Oak family", "Rowan");
+    const wp = go(doc, { step: "gathering.add", kind: "work-party", date: "2027-04-10" }, dom(ids[0]));
+    const od = go(wp.doc, { step: "gathering.add", kind: "open-day", date: "2027-04-11", after: wp.id }, dom(ids[0]));
+    const say = (d: Settlement, who: string, g: string, count: number) => go(d, { step: "gathering.answer", id: g, count }, dom(who)).doc;
+    const count = (d: Settlement, me?: string) => othersComing(d.gatherings[0], d.gatherings, me);
+    let now = say(od.doc, ids[0], wp.id!, 1);
+    expect(count(now, ids[0])).toBe(0);
+    // somebody coming to the open day alone is told too
+    now = say(now, ids[1], od.id!, 4);
+    expect(count(now, ids[0])).toBe(4);
+    // both days: one household, at its larger number
+    now = say(say(say(now, ids[1], wp.id!, 2), ids[2], wp.id!, 3), ids[2], od.id!, 1);
+    expect(count(now, ids[0])).toBe(7);
+    // a keeper with no domain of their own hears of everybody; the open day alone counts only its own
+    expect(count(now)).toBe(8);
+    expect(othersComing(now.gatherings[1], now.gatherings, ids[0])).toBe(5);
+  });
+
+  it("a gathering keeps a street address for the people of the settlement, and still drops links; its title does not", () => {
+    const { doc, ids } = withDomains("Hazel");
+    const g = go(doc, { step: "gathering.add", kind: "work-party", date: "2027-04-10", title: "Hedges at 12 Mill Lane", where: "12 Mill Lane, the green gate", note: "Or 46.0312, 8.0187 on a map. See www.example.org", bring: "Boots from 44 River Road\u202e" }, dom(ids[0])).doc.gatherings[0];
+    expect(g.where).toBe("12 Mill Lane, the green gate");
+    expect(g.note).toBe("Or 46.0312, 8.0187 on a map. See");
+    expect(g.bring).toBe("Boots from 44 River Road");
+    expect(g.title).toBe("Hedges at");
+    expect(cleanForMembers("Write a@b.org or https://x.example/y, evil.example", 200)).toBe("Write or");
+    // the public cleaner is as strict as it was
+    expect(cleanText("12 Mill Lane, the green gate", 80)).toBe(", the green gate");
+  });
+
+  it("a domain changes its own name and nobody else's, by the rule it joined under", () => {
+    const { doc, ids } = withDomains("Hazel", "The Oak family");
+    expect(go(doc, { step: "goesBy.set", goesBy: "  The Hazels\u200b see www.example.org " }, dom(ids[0])).doc.domains.map((d) => d.goesBy)).toEqual(["The Hazels see", "The Oak family"]);
+    expect(() => go(doc, { step: "goesBy.set", goesBy: "12" }, dom(ids[0]))).toThrow("bad");
+    for (const who of [KEEPER, INVITED, dom("notamember")]) expect(() => go(doc, { step: "goesBy.set", goesBy: "Mine" }, who)).toThrow("not-allowed");
+    // nothing else of it changes
+    const { goesBy: _a, ...was } = doc.domains[0];
+    const { goesBy: _b, ...now } = go(doc, { step: "goesBy.set", goesBy: "New" }, dom(ids[0])).doc.domains[0];
+    expect(now).toEqual(was);
+  });
+
+  it("tells what came since a visit, and leaves out the reader's own", () => {
+    const { doc, ids } = withDomains("Hazel", "The Oak family");
+    const later = { now: "2026-12-01T10:00:00.000Z", id: ctx().id };
+    let d = joinDomain(doc, { goesBy: "Rowan", wid: "w9", picture: false, alone: true, onPublicMap: false, areaM2: 10 }, later).doc;
+    d = applySettleStep(d, { step: "gathering.add", kind: "work-party", date: "2027-04-10", forDomain: ids[0] }, dom(ids[1]), later).doc;
+    const seen = newestIn(settlementView(doc, dom(ids[0])));
+    expect(seen).toBe("2026-11-26T10:00:00.000Z");
+    const news = newsSince(settlementView(d, dom(ids[0])), seen);
+    expect([news.joined.map((x) => x.goesBy), news.called.length]).toEqual([["Rowan"], 1]);
+    expect(newsSince(settlementView(d, dom(ids[1])), seen).called).toEqual([]);
+    expect(newsSince(settlementView(d, dom(d.domains[2].id)), seen).joined).toEqual([]);
+    expect(newsSince(settlementView(d, dom(ids[0])), newestIn(settlementView(d, dom(ids[0]))))).toEqual({ joined: [], called: [] });
+    // a keeper who looked while it was empty hears of the first neighbor
+    expect(newestIn({ domains: [], gatherings: [] })).toBe("0");
+    expect(newsSince(settlementView(doc, KEEPER), "0").joined).toHaveLength(2);
+  });
+
+  it("says what words will read like only when the cleaner takes one out, never for a space", () => {
+    const stays = (t: string) => whatStays(t, clean(t, 200));
+    for (const fine of ["", "Linden Hollow ", "Linden  Hollow", "Come , all of you", "Linden\u200b Hollow"]) expect(stays(fine), fine).toBeNull();
+    expect(stays("Write to me@example.org please")).toBe("Write to please");
+    expect(stays("12 Mill Lane")).toBe("");
+  });
+
   it("a common gathering needs a title, and the gatherings are capped", () => {
     // lane SEC3: one domain keeps at most gatheringsPerDomain, so the settlement's own cap is reached by several
     const per = SETTLE_LIMITS.gatheringsPerDomain;
@@ -194,6 +304,12 @@ describe("a settlement, as a record", () => {
     expect(pub.count).toBe(2);
     const text = JSON.stringify(pub);
     for (const s of ["Hazel", "Oak", "wid-", ids[0], ids[1], doc.id, "Three families"]) expect(text, s).not.toContain(s);
+    // a gathering, with the address its people may write in it, is never on the public page
+    const called = go(listed.doc, { step: "gathering.add", kind: "work-party", date: "2027-04-10", where: "12 Mill Lane", note: "Ring at 44 River Road" }, dom(ids[0])).doc;
+    expect(called.gatherings[0].where).toBe("12 Mill Lane");
+    expect(publicSettlement(called, thumbs)).toEqual(pub);
+    // nor does someone holding only the invitation read it
+    expect(settlementView(called, INVITED)).not.toHaveProperty("gatherings");
   });
 
   it("speaks for one person as I, never we", () => {
@@ -429,6 +545,45 @@ describe("a settlement over HTTP: begin, open, join, read", () => {
     expect((await new Browser(ctx.base).raw("GET", `/api/w/settle/${id}/domains/${n1.domainId}/picture`)).status).toBe(404);
     // the keeper alone (no design in it) cannot send
     expect((await keeper.raw("POST", `/api/w/settle/${id}/send`, { ssid: kss, json: {} })).status).toBe(403);
+  });
+
+  it("a domain renames itself over HTTP, and a private word of its design is refused there as it is on joining", async () => {
+    const { b: keeper, ssid: kss, id, links } = await begin();
+    // a note is private in a design
+    const n1 = await neighbor(links.invite, "Hazel");
+    expect(n1.join.status).toBe(200);
+    expect((await n1.b.raw("POST", "/api/w/do", { sid: n1.own.sid, json: { step: "note.add", at: { x: 5, y: 5 }, text: "Rosalind sleeps here" } })).status).toBe(200);
+    const rename = (goesBy: string) => n1.b.raw("POST", `/api/w/settle/${id}/do`, { sid: n1.own.sid, json: { step: "goesBy.set", goesBy } });
+    const no = await rename("Rosalind sleeps here");
+    expect(no.status).toBe(422);
+    expect(no.body).toEqual({ error: "private", found: ["Rosalind sleeps here"] });
+    expect((await keeper.raw("GET", `/api/w/settle/${id}`, { ssid: kss })).body.domains[0].goesBy).toBe("Hazel");
+    const yes = await rename("The Hazels");
+    expect(yes.status).toBe(200);
+    expect(yes.body.view.domains[0].goesBy).toBe("The Hazels");
+    // a keeper with no domain has no name to change
+    expect((await keeper.raw("POST", `/api/w/settle/${id}/do`, { ssid: kss, json: { step: "goesBy.set", goesBy: "Mine" } })).status).toBe(403);
+  });
+
+  it("a host can say where to come in the words of its own design, in Where to meet alone; names and emails stay refused there", async () => {
+    const { links, id } = await begin();
+    const n1 = await neighbor(links.invite, "Hazel");
+    const step = (json: Record<string, unknown>) => n1.b.raw("POST", "/api/w/do", { sid: n1.own.sid, json });
+    expect((await step({ step: "place.add", name: "Mill Lane", note: "the green gate" })).status).toBe(200);
+    expect((await step({ step: "note.add", at: { x: 5, y: 5 }, text: "Behind the old barn" })).status).toBe(200);
+    // a child's name also stands alone in a note: it is still found as a name
+    expect((await step({ step: "note.add", at: { x: 6, y: 6 }, text: "Rosalind" })).status).toBe(200);
+    expect((await step({ step: "item.add", item: { role: "orchard", label: "a pear", at: { x: 20, y: 20 }, qty: 1, when: "day", gift: { open: false }, childName: "Rosalind" } })).status).toBe(200);
+    const call = (words: Record<string, string>) => n1.b.raw("POST", `/api/w/settle/${id}/do`, { sid: n1.own.sid, json: { step: "gathering.add", kind: "work-party", date: "2027-04-10", ...words } });
+    const yes = await call({ where: "12 Mill Lane, the green gate, behind the old barn" });
+    expect(yes.status).toBe(200);
+    expect(yes.body.view.gatherings[0].where).toBe("12 Mill Lane, the green gate, behind the old barn");
+    // the same words anywhere else are refused as before
+    for (const words of [{ title: "Hedges at Mill Lane" }, { note: "Come in by the green gate" }, { bring: "Boots for behind the old barn" }] as Record<string, string>[]) {
+      expect((await call({ ...words, where: "the clearing" })).status, JSON.stringify(words)).toBe(422);
+    }
+    expect((await call({ where: "Mill Lane, ask for Rosalind" })).body).toEqual({ error: "private", found: ["Rosalind"] });
+    expect((await call({ where: "Mill Lane, or write to me@example.org" })).body).toEqual({ error: "private", found: ["me@example.org"] });
   });
 
   it("a domain that leaves is gone at once: its copy, its picture, its line in the design's list", async () => {

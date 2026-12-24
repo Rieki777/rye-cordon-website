@@ -60,8 +60,10 @@ const CLIMATE_WORD = Object.fromEntries(CLIMATES.map((c) => [c.value, c.label]))
 const ANY_CLIMATE = [{ value: "", label: "Any climate" }, ...CLIMATES];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const MARKS = new RegExp("\\p{M}", "gu");
-/** Letters as a phone types them: no accents, all small. */
-const fold = (s: string) => s.normalize("NFD").replace(MARKS, "").toLowerCase();
+/** letters of their own that carry no mark to take off, as a phone types them */
+const PLAIN: Record<string, string> = { "\u00f8": "o", "\u0142": "l", "\u0111": "d", "\u00df": "ss", "\u00e6": "ae", "\u0153": "oe" };
+/** Letters as a phone types them: no accents, all small. The designs are searched on the server, with the same fold (server/wedding/commons.ts). */
+const fold = (s: string) => s.normalize("NFD").replace(MARKS, "").toLowerCase().replace(/[\u00f8\u0142\u0111\u00df\u00e6\u0153]/g, (c) => PLAIN[c]);
 
 /* ---------------- what the address holds ---------------- */
 
@@ -192,7 +194,7 @@ function DesignCard({ d, take }: { d: IndexEntry & { thumb: Thumb | null }; take
           </p>
           {d.ecoregion ? <p>{d.ecoregion}</p> : null}
           <p className="sd-ink">
-            {d.counts.plants.toLocaleString("en-US")} {d.counts.plants === 1 ? "plant" : "plants"} in {d.counts.layers} of 9 layers
+            {d.counts.plants.toLocaleString("en-US")} {d.counts.plants === 1 ? "plant" : "plants"}, {d.counts.layers} of 9 layers
             {d.kind === "wedding" ? ", from a wedding's land" : ""}
           </p>
         </div>
@@ -262,7 +264,7 @@ function Designs({ f, first, onPlants }: { f: Filters; first: Asked<DesignList> 
               f.set({ q: typed.trim(), page: "" });
             }}
           >
-            <Field label="Search by title or ecoregion" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />
+            <Field label="Search by title, signature or ecoregion" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />
             <Button type="submit" variant="outline">
               Search
             </Button>

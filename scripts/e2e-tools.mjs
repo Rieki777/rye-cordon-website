@@ -1500,6 +1500,54 @@ async function shapes({ ctx, page, sid, tag }) {
     }
   });
 
+  // lane 4: on a slow connection the server keeps a swale drawn by hand before the page hears so. A person goes on tapping
+  // the next one meanwhile; the late answer cleared those taps (the line said "Point 1" twice, and the swale kept 2 points
+  // of 3) and selected the drawn swale, whose sheet on a phone rose over Done. Found as a flake under load; held here on
+  // purpose: the page hears the answer to the drawn swale 4 s after the server has it
+  await check(`shapes ${tag}: taps made while a swale drawn by hand is still on its way are kept, and Done stays in reach`, page, async () => {
+    const before = await ids();
+    const HOLD = 4000;
+    let held = 0;
+    let heardAt = 0;
+    const hold = async (route) => {
+      if (held || !(route.request().postData() ?? "").includes("item.add")) return route.fallback();
+      held++;
+      const answer = await route.fetch();
+      await new Promise((r) => setTimeout(r, HOLD));
+      heardAt = Date.now();
+      return route.fulfill({ response: answer });
+    };
+    try {
+      await fresh(page, sid);
+      await custom(page, "A swale of your own shape");
+      const l = await land();
+      const c = await roomFor(page, l, 10);
+      const stroke = Array.from({ length: 30 }, (_, i) => ({ x: c.x - 10 + (20 * i) / 29, y: c.y + 2.5 * Math.sin(i / 5) }));
+      await page.route("**/api/w/**", hold);
+      await dragThrough(page, stroke);
+      // the server has it; the page has not heard yet
+      const [one] = await newItems(ctx, sid, before, 1, "the swale drawn by hand to be stored");
+      const taps = [{ x: c.x - 8, y: c.y + 6 }, { x: c.x, y: c.y + 7 }, { x: c.x + 8, y: c.y + 6 }];
+      const heardAfter = [];
+      for (const p of taps) {
+        await tapShape(page, p);
+        heardAfter.push(await said(page));
+      }
+      const tapsDone = Date.now();
+      if (!heardAt || heardAt > tapsDone) await until(async () => heardAt > 0, HOLD + WAIT, "the page to hear the late answer");
+      must(tapsDone < heardAt, `the three taps took past the held answer (${HOLD} ms), so this check tested nothing: the line said ${heardAfter.map((h) => `"${h}"`).join(", ")}`);
+      await painted(page);
+      await painted(page);
+      const lineBeforeDone = await said(page);
+      await done(page);
+      const [two] = await newItems(ctx, sid, new Set([...before, one.id]), 1, `the tapped swale to be stored on Done (the line said after each tap: ${heardAfter.map((h) => `"${h}"`).join(", ")}; once the late answer came: "${lineBeforeDone}"; nothing stored means the late answer took the taps)`);
+      must(two.role === "swale" && two.path?.length === 3 && taps.every((p, i) => near(two.path[i], p, 1)), `the tapped swale goes through ${two.path?.map(fmt).join(" ") ?? "none"}, tapped at ${taps.map(fmt).join(" ")}; the line said after each tap: ${heardAfter.map((h) => `"${h}"`).join(", ")}`);
+    } finally {
+      await page.unroute("**/api/w/**", hold).catch(() => {});
+      await putBack(ctx, sid, before);
+    }
+  });
+
   await check(`shapes ${tag}: a patch of plants of your own shape is of the plant picked beside the map, as many as its ground holds`, page, async () => {
     const before = await ids();
     try {
@@ -1921,6 +1969,41 @@ async function fullEditor({ ctx, page, sid, tag, wedding }) {
         await slot(page).waitFor({ state: "detached", timeout: WAIT });
       } finally {
         await closeFull(page).catch(() => {});
+      }
+    });
+
+    // an Escape pressed while typing in the thing's own fields is the field's: the thing stays selected and what was typed
+    // is kept (the read of PR 101: renamed "the pond renamed", Escape let go of the pond and its name stayed "the pond"),
+    // and an Escape that ends a composition (choosing among an input method's suggestions) lets go of nothing
+    await check(`full ${tag}: in full screen, Escape while typing a thing's name keeps the thing selected and the name typed`, page, async () => {
+      const before = await itemsOf(ctx, sid);
+      const it = before.find((i) => i.at && !i.row && !i.area);
+      try {
+        await fresh(page, sid);
+        await openFull(page);
+        await toolInFull(page, "Select a thing");
+        await tapFull(page, it.at);
+        const s = await detailsInFull(page);
+        const panel = s.getByRole("tabpanel", { name: "Details", exact: true });
+        const name = panel.getByLabel(/^(What we call it|Its name)/).first();
+        await name.waitFor({ timeout: WAIT });
+        // an input method's Escape: it ends the composition, and nothing else (the thing stays, full screen stays)
+        await name.evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true })));
+        await painted(page);
+        must(await name.isVisible(), `an Escape that ends a composition let go of ${it.label} or closed full screen`);
+        // then an Escape of the person's own while typing: it leaves the field, so what was typed is kept, and goes no
+        // further: the thing stays selected and full screen stays open (one level at a time)
+        const typed = `${it.label} renamed`;
+        await name.fill(typed);
+        await page.keyboard.press("Escape");
+        await painted(page);
+        await until(async () => (await itemsOf(ctx, sid)).find((i) => i.id === it.id)?.label === typed, WAIT, `the name typed before Escape ("${typed}") to be kept; it is "${(await itemsOf(ctx, sid)).find((i) => i.id === it.id)?.label}"`);
+        const still = page.getByRole("tabpanel", { name: "Details", exact: true }).getByLabel(/^(What we call it|Its name)/).first();
+        must((await still.isVisible().catch(() => false)) && (await still.inputValue()) === typed, `after Escape in the name field ${it.label} is no longer selected`);
+        must((await slot(page).count()) === 1, "Escape in the name field closed full screen, a level too far");
+      } finally {
+        await closeFull(page).catch(() => {});
+        if (it) await apiDo(ctx, sid, { step: "item.update", id: it.id, patch: { label: it.label } }).catch(() => {});
       }
     });
   }
@@ -2744,14 +2827,88 @@ async function keyboardWay({ ctx, page, sid, tag }) {
     await check(`keys ${tag}: with smooth scrolling on, a thing's half sheet still keeps Tab and Shift+Tab off what it covers`, page, async () => {
       await page.emulateMedia({ reducedMotion: "no-preference" });
       try {
+        const sheet = await halfSheet();
+        // read once the design is open: the page's smooth scrolling is the design's own (the read of PR 101: read before it
+        // opened, the land's page said "auto")
         const smooth = await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
         must(smooth === "smooth", `the page scrolls "${smooth}", not smoothly, so this check would not see a glide`);
-        const sheet = await halfSheet();
         await sheet.locator("h2").focus();
         const ahead = await coveredWalk(page, "Tab", 40);
         await sheet.locator("h2").focus();
         const back = await coveredWalk(page, "Shift+Tab", 40);
         must(!ahead.length && !back.length, `with smooth scrolling on and the half sheet open, the keyboard landed on things it covers: Tab ${ahead.join("; ") || "none"}; Shift+Tab ${back.join("; ") || "none"}`);
+        await closeDetails(page);
+      } finally {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+      }
+    });
+
+    // with motion on, the half sheet's opening lift (the tabs brought up above it) glides as the page's scrolls do, and
+    // lands once: the read of PR 101 saw it jump 300 px in one frame, where main glided over about 300 ms
+    await check(`keys ${tag}: with smooth scrolling on, the half sheet's opening lift glides once to its place, the tabs above the sheet`, page, async () => {
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      try {
+        // the sample's design, from the top of its page: there the tabs sit lower than a half sheet starts (the
+        // closing proof's iPhone 13), so the sheet lifts them; a design of the check's own already has them above it
+        await page.goto(`${BASE}/games/wedding/sample/design`);
+        await ready(page);
+        await mapSvg(page).waitFor({ timeout: WAIT });
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await painted(page);
+        // a thing whose middle is in sight on the map, in its upper half, to tap
+        const at = await page.evaluate(() => {
+          const svg = document.querySelector(".wr-frame-view svg");
+          const w = svg.getBoundingClientRect();
+          for (const g of Array.from(svg.querySelectorAll("g[data-hit]"))) {
+            const r = g.getBoundingClientRect();
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
+            const hit = document.elementFromPoint(x, y);
+            if (r.width < 60 && y > Math.max(w.top, 90) + 20 && y < w.top + w.height / 2 && hit && g.contains(hit)) return { x, y };
+          }
+          return null;
+        });
+        if (!at) throw new NoCase("no thing alone under the finger in the upper half of the sample's map");
+        // every place the page stands at, frame by frame, from just before the tap for 2 s (the lift runs in the same moment
+        // as the sheet appears, so the page is watched from before it)
+        await page.evaluate(() => {
+          const w = window;
+          w.__lift = { ys: [Math.round(scrollY)], done: false, atSheet: null };
+          // where the page stands the moment the sheet appears: an instant lift has already arrived there, a glide has not
+          // begun (a busy machine draws few frames, so the frames alone cannot tell a glide from a jump)
+          const mo = new MutationObserver(() => {
+            if (!document.querySelector('section[role="region"].fixed')) return;
+            mo.disconnect();
+            w.__lift.atSheet = Math.round(scrollY);
+          });
+          mo.observe(document.body, { childList: true, subtree: true });
+          const t0 = performance.now();
+          const f = () => {
+            const y = Math.round(scrollY);
+            if (y !== w.__lift.ys.at(-1)) w.__lift.ys.push(y);
+            if (performance.now() - t0 < 2000) requestAnimationFrame(f);
+            else w.__lift.done = true;
+          };
+          requestAnimationFrame(f);
+        });
+        await page.touchscreen.tap(at.x, at.y);
+        const sheet = detailSheet(page);
+        await sheet.waitFor({ timeout: WAIT });
+        if (await sheet.getByRole("button", { name: "Show the map again", exact: true }).count()) throw new NoCase("the sheet opened at full height, which is not lifted");
+        await until(() => page.evaluate(() => window.__lift.done), WAIT, "2 s from the tap to pass");
+        const { ys, atSheet } = await page.evaluate(() => window.__lift);
+        const moved = Math.abs(ys.at(-1) - ys[0]);
+        if (moved < 60) throw new NoCase(`the tabs were already above the sheet (the page moved ${moved} px: ${ys.join(" ")})`);
+        must(atSheet !== null && Math.abs(ys.at(-1) - atSheet) >= moved / 2, `the opening lift had already moved the page when the sheet appeared (at ${atSheet}, of ${ys[0]} to ${ys.at(-1)}): a jump, not a glide; frame by frame ${ys.join(" ")}`);
+        // once: never past its place and back
+        const dir = Math.sign(ys.at(-1) - ys[0]);
+        must(ys.every((y, i) => i === 0 || Math.sign(y - ys[i - 1]) === dir), `the opening lift went back and forth: ${ys.join(" ")}`);
+        const clear = await page.evaluate(() => {
+          const sh = document.querySelector('section[role="region"].fixed').getBoundingClientRect().top;
+          const tabs = document.querySelector('[role=tablist][aria-label="The design"]')?.getBoundingClientRect().bottom ?? 0;
+          return tabs <= sh + 1;
+        });
+        must(clear, "after the lift the sheet lies over the tabs");
         await closeDetails(page);
       } finally {
         await page.emulateMedia({ reducedMotion: "reduce" });
@@ -2949,6 +3106,8 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       must(inQuestion, `the question "Start this design over?" came, and focus is on "${await focusName(page)}"`);
       await press(page, keep);
       await keep.waitFor({ state: "hidden", timeout: WAIT });
+      // the focus goes back once the question has left the page, which a busy machine draws a frame or two later
+      await until(async () => (await focusName(page)) === MORE, 2000, "").catch(() => {});
       const back = await focusName(page);
       must(back === MORE, `after Keep the design, focus is on "${back}"`);
     } finally {
@@ -3022,8 +3181,11 @@ export async function checkTools({ ctx, page, sid }, label) {
   // these checks read the map in the page many times (its scale, every tap target); a busy machine has taken longer than
   // a click's 10 s over one such read, so here every step gets the screen change's budget, and the caller's is given back
   for (const c of [ctx, other.ctx]) c.setDefaultTimeout(WAIT);
+  // E2E_TOOLS=phone or E2E_TOOLS=desktop walks one size only: CI gives each a machine of its own
+  const sizes = (process.env.E2E_TOOLS || "phone,desktop").split(",");
+  const people = [{ ctx, page }, other].filter((p) => sizes.includes(p.page.__phone ? "phone" : "desktop"));
   try {
-    for (const p of [{ ctx, page }, other]) {
+    for (const p of people) {
       const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
       await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
@@ -3051,7 +3213,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       }
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
-    for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
+    for (const p of people) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
   } finally {
     ctx.setDefaultTimeout(ACT_MS);
     await other.ctx.close().catch(() => {});

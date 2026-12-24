@@ -66,8 +66,8 @@
 .zep.is-in .zep-flight { transform: none; opacity: 1; }
 /* a tap on the land behind it: it makes room */
 .zep.is-lifting .zep-flight { translate: 0 -72px; opacity: .28; transition: opacity .35s ease, translate .9s cubic-bezier(.2,.8,.2,1); }
-/* its film opens only from an airship that holds still: not by a tap that was meant for the meadow behind it */
-.zep.is-moving .zep-screen { pointer-events: none; }
+/* from the moment it lifts until it is back in its place, a tap goes to the land behind it, not to its film */
+.zep.is-landing .zep-screen { pointer-events: none; }
 .zep-craft { position: relative; width: 100%; }
 .zep.is-in .zep-craft { animation: zep-bob 7s ease-in-out 2.8s infinite alternate; }
 .zep-caption { opacity: 0; }

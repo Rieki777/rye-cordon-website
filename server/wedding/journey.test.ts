@@ -654,7 +654,7 @@ describe("the public pages of the commons", () => {
     for (const t of ["Designs", "Plants", "Guilds", "Wild neighbors", "Settlements"]) expect(html).toContain(`>${t}<`);
     expect(count(html, /role="tab"/g)).toBe(5);
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Designs/);
-    expect(html).toContain("Search by title or ecoregion");
+    expect(html).toContain("Search by title, signature or ecoregion");
   });
 
   it("draws the plants and the guilds from our own library, and a plain card for the neighbors still to come", () => {

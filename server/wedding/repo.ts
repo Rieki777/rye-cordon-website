@@ -238,7 +238,9 @@ export class WeddingRepo {
 
   /** the designs an email opens (with those of a list the housekeeping has not moved yet) */
   async emailList(email: string): Promise<EmailRecord[]> {
-    return joined(emailRecords(await this.store.get(emailPath(email))), emailRecords(await this.store.get(earlierEmailPath(email))));
+    // the earlier name first: a list on the move stands under its new name before the earlier one goes, so one of the two has it
+    const earlier = emailRecords(await this.store.get(earlierEmailPath(email)));
+    return joined(emailRecords(await this.store.get(emailPath(email))), earlier);
   }
 
   /**

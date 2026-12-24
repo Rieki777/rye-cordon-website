@@ -45,9 +45,11 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 .bar-link[aria-current] { color: #24261d; }
 .bar-doors { display: flex; align-items: center; gap: .625rem; }
 /* a link's note, in Rye's hand, on a paper tag under it */
-.bar-note { position: absolute; left: 50%; top: calc(100% - .4rem); z-index: 2; padding: .3rem .7rem .22rem; border: 1.5px solid #24261d; border-radius: 4px; background: #f8f2e3; box-shadow: 3px 4px 0 rgba(201, 184, 143, .95); color: #2c6464; font: 600 1.16rem/1.1 var(--hand); letter-spacing: 0; text-transform: none; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, -5px) rotate(-1.2deg); transition: opacity .16s, transform .28s cubic-bezier(.2, 1.4, .4, 1); }
-@media (hover: hover) { .bar-link:hover .bar-note { opacity: 1; transform: translate(-50%, 0) rotate(-1.2deg); transition-delay: .18s; } }
-.bar-link:focus-visible .bar-note { opacity: 1; transform: translate(-50%, 0) rotate(-1.2deg); }
+.bar-note { position: absolute; left: 50%; top: calc(100% - .4rem); z-index: 2; padding: .3rem .7rem .22rem; border: 1.5px solid #24261d; border-radius: 4px; background: #f8f2e3; box-shadow: 3px 4px 0 rgba(201, 184, 143, .95); color: #2c6464; font: 600 1.16rem/1.1 var(--hand); letter-spacing: 0; text-transform: none; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(var(--note-x, -50%), -5px) rotate(-1.2deg); transition: opacity .16s, transform .28s cubic-bezier(.2, 1.4, .4, 1); }
+@media (hover: hover) { .bar-link:hover .bar-note { opacity: 1; transform: translate(var(--note-x, -50%), 0) rotate(-1.2deg); transition-delay: .18s; } }
+.bar-link:focus-visible .bar-note { opacity: 1; transform: translate(var(--note-x, -50%), 0) rotate(-1.2deg); }
+/* where the bar ends with a link (inside a private design the buttons step aside), its note hangs from the edge they share */
+.bar-link:last-child .bar-note { left: auto; right: 0; --note-x: 0px; }
 @media (min-width: 768px) { .bar-in { height: 5rem; } }
 @media (min-width: 64em) {
   .bar-wide { display: flex; align-items: center; gap: clamp(.8rem, 1.45vw, 1.28rem); }

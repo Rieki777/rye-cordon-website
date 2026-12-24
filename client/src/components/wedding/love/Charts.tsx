@@ -31,7 +31,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Button, ButtonRow, Check, Chip, Field, Select } from "@/components/wedding/kit";
+import { Button, ButtonRow, Check, Chip, Field, NewTab, Select } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { CHARTS } from "@shared/wedding/love/copy";
 import { pairFacts, type PairFacts } from "@shared/wedding/love/facts";
@@ -565,6 +565,7 @@ function Credits({ facts }: { facts: PairFacts }) {
         {c.short[0]}{" "}
         <a href={c.url} target="_blank" rel="noopener noreferrer">
           {c.link}
+          <NewTab />
         </a>
       </p>
       <p className="m-0">{c.short[1]}</p>

@@ -54,22 +54,31 @@ jobs:
           - name: The main pages in Safari's and Firefox's engines
             browsers: webkit firefox
             run: node scripts/engines.mjs http://localhost:3000
-          # the wedding rite, end to end, in four parts
+          # the wedding rite, end to end, in five parts
           - name: "Wedding rite: two couples on a desktop, and what each can't see of the other"
             env: E2E_SKIP=headers,sample,phone,land
             run: node scripts/wedding-e2e.mjs http://localhost:3000
           - name: "Wedding rite: the sample and the private pages' headers, desktop and phone"
             env: E2E_SKIP=weddings,phone,land
             run: node scripts/wedding-e2e.mjs http://localhost:3000
-          - name: "Wedding rite: a couple on a phone"
-            env: E2E_SKIP=weddings,headers,sample,land
+          - name: "Wedding rite: a couple on a phone, and every design tool under a thumb"
+            env: E2E_SKIP=weddings,headers,sample,land E2E_TOOLS=phone
+            run: node scripts/wedding-e2e.mjs http://localhost:3000
+          - name: "Wedding rite: a couple on a phone, and every design tool with a mouse"
+            env: E2E_SKIP=weddings,headers,sample,land E2E_TOOLS=desktop
             run: node scripts/wedding-e2e.mjs http://localhost:3000
           - name: "Wedding rite: the land designer, desktop and phone"
             env: E2E_SKIP=weddings,headers,sample,phone
             run: node scripts/wedding-e2e.mjs http://localhost:3000
-          # the land designer, end to end, in two
+          # the land designer, end to end, in four
           - name: "Land designer: a hectare, its guilds and planting day, the library and photos"
-            env: E2E_ONLY=hectare,rowan
+            env: E2E_ONLY=hectare
+            run: node scripts/space-e2e.mjs http://localhost:3000
+          - name: "Land designer: a land on one's own, and every design tool under a thumb"
+            env: E2E_ONLY=rowan E2E_TOOLS=phone
+            run: node scripts/space-e2e.mjs http://localhost:3000
+          - name: "Land designer: a land on one's own, and every design tool with a mouse"
+            env: E2E_ONLY=rowan E2E_TOOLS=desktop
             run: node scripts/space-e2e.mjs http://localhost:3000
           - name: "Land designer: a balcony and a yard, and what stays private"
             env: E2E_ONLY=pot,yard
