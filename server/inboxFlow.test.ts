@@ -91,10 +91,12 @@ describe("a message to Rye", () => {
   });
 
   const sound = Buffer.from("not really sound, but every byte of it matters");
+  let letters = 0; // each one differs by a word: the very same letter is kept once
   const words = (over: object = {}) => ({
     path: "village",
     name: "Marisol",
     email: "marisol@example.com",
+    place: `Huila, valley ${++letters}`,
     company: "",
     openMs: 95_000,
     answers: [{ prompt: "Tell me about your land.", text: "Forty hectares and a river." }, { prompt: "What do you dream of?", audio: { mime: "audio/webm;codecs=opus", base64: sound.toString("base64"), seconds: 42 } }],
@@ -123,6 +125,32 @@ describe("a message to Rye", () => {
     expect(Buffer.from(await part.arrayBuffer())).toEqual(sound.subarray(4, 10));
     expect((await fetch(`${at(app)}/api/inbox/${sent.body.id}/heard`, { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: "{}" })).status).toBe(200);
     expect((await inbox()).messages[0].heard).toBe(true);
+  });
+
+  it("is kept once when the very same letter is sent again, and again when a word of it changed", async () => {
+    const letter = words({ link: "@marisol on Instagram" });
+    const first = await send(letter);
+    // the answer got lost on its way back: they press Send it once more, a little later
+    expect((await send({ ...letter, openMs: 200_000 })).body).toEqual(first.body);
+    expect(mails).toHaveLength(1);
+    const { messages } = await inbox();
+    expect(messages).toHaveLength(1);
+    // the link field's words aren't lost when they aren't a web address
+    expect(messages[0]).toMatchObject({ linkWords: "@marisol on Instagram" });
+    expect(messages[0].link).toBeUndefined();
+    expect((await send({ ...letter, name: "Marisol R." })).body.id).not.toBe(first.body.id);
+    // two at the same moment are one too, and one that could not be saved may come again
+    const twin = words();
+    const [a, b] = await Promise.all([send(twin), send(twin)]);
+    expect(a.body.id).toBe(b.body.id);
+    const unlucky = words();
+    down = true;
+    mailWorks = false;
+    expect((await send(unlucky)).status).toBe(500);
+    down = false;
+    mailWorks = true;
+    expect((await send(unlucky)).status).toBe(200);
+    expect((await inbox()).messages).toHaveLength(4);
   });
 
   it("is kept from a visitor whose clock runs five minutes ahead", async () => {
@@ -208,8 +236,8 @@ describe("a message to Rye", () => {
   });
 
   it("leaves room in the day's emails for the link that opens the inbox: a flood is kept, and its emails wait for the next day", async () => {
-    const short = words({ answers: [{ prompt: "Tell me about your land.", text: "A river." }] });
-    for (let i = 0; i < 64; i++) expect((await send(short)).status).toBe(200);
+    const short = () => words({ answers: [{ prompt: "Tell me about your land.", text: "A river." }] });
+    for (let i = 0; i < 64; i++) expect((await send(short())).status).toBe(200);
     expect((await inbox()).messages).toHaveLength(64);
     const today = mails.length;
     expect(today).toBeGreaterThan(40);

@@ -9,6 +9,9 @@ import { MailOpen, Mic, Send, ShieldCheck } from "lucide-react";
 import { EMAIL_ME } from "./send";
 import { smallImage, type Character } from "./questData";
 
+/** under both link fields: what isn't a web address reaches me as words, and can't be pressed */
+export const LINK_HINT = "A web address, like instagram.com/name";
+
 /** a line of words in which my email address is a link */
 export function WithEmail({ text }: { text: string }) {
   const parts = text.split(EMAIL_ME);
@@ -36,6 +39,8 @@ type FieldProps = {
   max?: number;
   required?: boolean;
   auto?: string;
+  /** while the letter is on its way: what is typed now would not be in it */
+  readOnly?: boolean;
   className?: string;
 };
 
@@ -72,7 +77,7 @@ export function Field({
   rows,
   ...f
 }: FieldProps & { type?: HTMLInputTypeAttribute; inputMode?: "url" | "email" | "numeric"; /** more than one line */ rows?: number }) {
-  const common = { id: f.id, name: f.name, value: f.value, maxLength: f.max, required: f.required, autoComplete: f.auto ?? "off", className: "ct-input", ...aria(f) };
+  const common = { id: f.id, name: f.name, value: f.value, maxLength: f.max, required: f.required, readOnly: f.readOnly, autoComplete: f.auto ?? "off", className: "ct-input", ...aria(f) };
   return (
     <Frame {...f}>
       {rows ? (

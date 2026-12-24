@@ -17,7 +17,7 @@ import Player from "@/components/quest/Player";
 import QuickBookingForm, { TALK_TITLES } from "@/components/quest/QuickBookingForm";
 import Sent from "@/components/quest/Sent";
 import VoiceAnswer, { canRecord, canTranscribe, clock, finishRecording } from "@/components/quest/VoiceAnswer";
-import { Before, Field, Price, SendIt, Stamp, WhatNext, WithEmail } from "@/components/quest/bits";
+import { Before, Field, LINK_HINT, Price, SendIt, Stamp, WhatNext, WithEmail } from "@/components/quest/bits";
 import {
   LIMITS,
   answersOf,
@@ -30,6 +30,7 @@ import {
   lastSent,
   rememberChat,
   rememberSent,
+  setAlong,
   setAnswer,
   setQuick,
   setWho,
@@ -96,7 +97,6 @@ export default function Quest() {
   const answers = path ? answersOf(draft, path, role) : [];
 
   const [company, setCompany] = useState(""); // honeypot
-  const [along, setAlong] = useState(true); // the browser writes your words down as you talk, where it can
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -283,7 +283,7 @@ export default function Quest() {
               role={role}
               prompts={prompts}
               answers={answers}
-              along={along}
+              along={draft.along}
               onAlong={setAlong}
               onBack={() => leave(() => back(at("about")))}
               onNext={() => leave(() => go(at("review")))}
@@ -438,6 +438,7 @@ function AboutYou({
           inputMode="url"
           value={who.link}
           onChange={(link) => setWho({ link })}
+          hint={LINK_HINT}
           max={LIMITS.link}
           auto={c.id === "stage" ? undefined : "url"}
         />
@@ -579,6 +580,7 @@ function LastLook({
         <p className="ct-dear">Dear Rye,</p>
         {prompts.map((p, i) => {
           const a = answers[i];
+          const gone = Boolean(a?.lost && !a.audio); // they spoke to this one, and the page was reloaded since
           return (
             <div key={i} className="ct-said">
               <h2>{p}</h2>
@@ -591,11 +593,19 @@ function LastLook({
                     Change
                   </button>
                 </>
-              ) : (
+              ) : gone ? null : (
                 <p className="ct-skipped">
                   You skipped this one.{" "}
                   <button type="button" className="ct-linkbtn" onClick={() => onAnswer(i)} disabled={sending} aria-label={`Answer: ${p}`}>
                     Answer it
+                  </button>
+                </p>
+              )}
+              {gone && (
+                <p className="ct-note">
+                  The page was reloaded, and a recording can't come through that.{" "}
+                  <button type="button" className="ct-linkbtn" onClick={() => onAnswer(i)} disabled={sending} aria-label={`Tell me again: ${p}`}>
+                    Tell me again
                   </button>
                 </p>
               )}
@@ -608,6 +618,7 @@ function LastLook({
             {who.email.trim()}
             {who.place.trim() ? `, ${who.place.trim()}` : ""}
           </span>
+          {who.link.trim() && <span className="ct-from-link">{who.link.trim()}</span>}
           <button type="button" className="ct-linkbtn" onClick={onAbout} disabled={sending} aria-label="Change your name or email">
             Change
           </button>

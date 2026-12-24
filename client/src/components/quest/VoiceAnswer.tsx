@@ -56,6 +56,8 @@ const spoken = (s: number) => {
 
 /* one microphone: starting a new answer finishes the one before, and so does moving on to the next step */
 let running: { finish: () => Promise<void> } | null = null;
+/** how many times a microphone was asked for: when two wait for the browser's yes, the last one pressed gets it */
+let asked = 0;
 /** stop a recording that is still running and wait until it is kept */
 export const finishRecording = () => running?.finish() ?? Promise.resolve();
 
@@ -158,6 +160,7 @@ export default function VoiceAnswer({
     setRemoved(null);
     setPhase("waiting");
     await finishRecording();
+    const mine = ++asked;
     let live: MediaStream;
     try {
       live = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -169,9 +172,10 @@ export default function VoiceAnswer({
           : undefined,
       );
     }
-    // you moved on while the browser was asking: the microphone goes straight back off
-    if (!alive.current) {
+    // you moved on while the browser was asking, or pressed another question's microphone: this one goes straight back off
+    if (!alive.current || mine !== asked) {
       live.getTracks().forEach((t) => t.stop());
+      if (alive.current) setPhase("idle");
       return;
     }
     stream.current = live;
@@ -196,7 +200,9 @@ export default function VoiceAnswer({
       const blob = new Blob(chunks, { type });
       const said = `${words.current.final} ${words.current.interim}`.trim();
       if (blob.size) {
-        const audio = { blob, url: URL.createObjectURL(blob), mime: type, seconds: Math.max(1, Math.round((Date.now() - began) / 1000)) };
+        // read off the clock, which runs on while a lid is closed or a phone sleeps: never longer than a recording can be
+        const length = Math.min(MAX_SECONDS, Math.max(1, Math.round((Date.now() - began) / 1000)));
+        const audio = { blob, url: URL.createObjectURL(blob), mime: type, seconds: length };
         // a new take replaces the old one and its words; words without a recording are kept and added to
         change.current((a) => ({
           ...a,
@@ -347,8 +353,10 @@ export default function VoiceAnswer({
   const room = LIMITS.text - (value.text?.length ?? 0);
 
   return (
-    <div className="ct-q" id={id}>
-      <h2 className="ct-q-ask">{prompt}</h2>
+    <div className="ct-q" id={id} role="group" aria-labelledby={`${id}-ask`}>
+      <h2 className="ct-q-ask" id={`${id}-ask`}>
+        {prompt}
+      </h2>
 
       {canTalk && (
         <p className="sr-only" role="status">

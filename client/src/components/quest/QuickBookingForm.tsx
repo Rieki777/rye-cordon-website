@@ -9,8 +9,8 @@ import { useState, type ReactNode } from "react";
 import { Mic } from "lucide-react";
 import { TALKS } from "@/components/speaking/speakerData";
 import { canRecord } from "./VoiceAnswer";
-import { Choice, Field, SendIt, WhatNext, WithEmail } from "./bits";
-import { LIMITS, emailTrouble, setQuick, setWho, type Draft } from "./draft";
+import { Choice, Field, LINK_HINT, SendIt, WhatNext, WithEmail } from "./bits";
+import { LIMITS, besideTheForm, emailTrouble, setQuick, setWho, type Draft } from "./draft";
 import { characterById } from "./questData";
 import { FORMATS, HELP_ME_CHOOSE, QUICK_REQUIRED, quickErrors, type QuickField } from "./quickBooking";
 
@@ -47,6 +47,7 @@ export default function QuickBookingForm({
     onChange: (v: string) => setQuick({ [id]: v }),
     trouble: show(missing[id]),
     required: QUICK_REQUIRED.includes(id),
+    readOnly: sending,
   });
 
   return (
@@ -94,7 +95,7 @@ export default function QuickBookingForm({
       <fieldset className="ct-reach">
         <legend>And how do I reach you?</legend>
         <div className="ct-fields">
-          <Field id="q-name" name="name" label="Your name" value={who.name} onChange={(name) => setWho({ name })} trouble={show(noName)} max={LIMITS.name} required auto="name" />
+          <Field id="q-name" name="name" label="Your name" value={who.name} onChange={(name) => setWho({ name })} trouble={show(noName)} max={LIMITS.name} required auto="name" readOnly={sending} />
           <Field
             id="q-email"
             name="email"
@@ -107,6 +108,7 @@ export default function QuickBookingForm({
             max={LIMITS.email}
             required
             auto="email"
+            readOnly={sending}
           />
           <Field
             id="q-link"
@@ -115,13 +117,23 @@ export default function QuickBookingForm({
             inputMode="url"
             value={who.link}
             onChange={(link) => setWho({ link })}
+            hint={LINK_HINT}
             max={LIMITS.link}
             className="is-wide"
+            readOnly={sending}
           />
         </div>
       </fieldset>
       {children}
 
+      {besideTheForm(draft) && (
+        <p className="ct-note">
+          What you told me on the other page isn't in this short form.{" "}
+          <button type="button" className="ct-linkbtn" onClick={onTalk}>
+            Send the two together
+          </button>
+        </p>
+      )}
       <WhatNext c={characterById("stage")} />
       {error && (
         <p role="alert" className="ct-err">

@@ -41,6 +41,8 @@ export interface Draft {
   quick: QuickBooking;
   /** the short booking form's words, as they were last copied into the Storyteller's first answer */
   carried: string;
+  /** the browser may write the words down as they talk (some browsers send the sound to their maker for it) */
+  along: boolean;
   startedAt: number;
 }
 
@@ -72,7 +74,7 @@ export const whoIsFine = (w: Who) => w.name.trim().length > 0 && emailTrouble(w.
 export const hasWords = (a: AnswerValue | undefined) => Boolean(a?.text?.trim() || a?.transcript?.trim());
 export const isAnswered = (a: AnswerValue | undefined) => Boolean(a?.audio) || hasWords(a);
 
-const fresh = (): Draft => ({ who: { name: "", email: "", place: "", link: "" }, answers: {}, asked: {}, quick: { ...EMPTY_QUICK }, carried: "", startedAt: Date.now() });
+const fresh = (): Draft => ({ who: { name: "", email: "", place: "", link: "" }, answers: {}, asked: {}, quick: { ...EMPTY_QUICK }, carried: "", along: true, startedAt: Date.now() });
 
 /** the answers under the questions on the page. role: the one they're asking about, on the Crewmate's page. */
 export function answersOf(d: Draft, path: PathId, role: string | null): AnswerValue[] {
@@ -111,6 +113,7 @@ export function parseDraft(raw: string | null): Draft {
   }
   for (const [role, a] of Object.entries((d.asked ?? {}) as Record<string, unknown>)) out.asked[role] = readAnswer(a);
   out.carried = str(d.carried);
+  out.along = d.along !== false; // a "no" holds for as long as the letter does
   return out;
 }
 
@@ -140,10 +143,14 @@ export function getDraft(): Draft {
   return (draft ??= parseDraft(storage()?.getItem(DRAFT_KEY) ?? null));
 }
 
-/* closing the tab on a recording that hasn't been sent: the browser asks first */
+/* closing the tab on a recording that hasn't been sent: the browser asks first. My email address opens the mail app and the
+   page stays, but a browser calls that leaving too, so it is let through. */
 let recording = false;
 let guarded = false;
+let toMail = 0;
+if (typeof window !== "undefined") window.addEventListener("click", (e) => e.target instanceof Element && e.target.closest('a[href^="mailto:"]') && (toMail = Date.now()), true);
 const ask = (e: BeforeUnloadEvent) => {
+  if (Date.now() - toMail < 1000) return;
   e.preventDefault();
   e.returnValue = "";
 };
@@ -173,6 +180,7 @@ function put(next: Draft, store = true) {
 }
 
 export const setWho = (part: Partial<Who>) => put({ ...getDraft(), who: { ...getDraft().who, ...part } });
+export const setAlong = (along: boolean) => put({ ...getDraft(), along });
 export const setQuick = (part: Partial<QuickBooking>) => put({ ...getDraft(), quick: { ...getDraft().quick, ...part } });
 
 const release = (a: AnswerValue | undefined) => a?.audio && URL.revokeObjectURL(a.audio.url);
@@ -207,6 +215,10 @@ export function carryQuick() {
   put({ ...getDraft(), carried: said });
 }
 
+/** something was said or written on the Storyteller's other page that isn't in the short booking form: sending the form alone would leave it behind */
+export const besideTheForm = (d: Draft) =>
+  answersOf(d, "stage", null).some((a, i) => Boolean(a.audio) || hasWords({ transcript: a.transcript, text: i === 0 && d.carried ? a.text?.replace(d.carried, "") : a.text }));
+
 /** it has been sent: that part of the letter is empty again. What was written to another character, or about another role, stays. */
 export function clearSent(path: PathId, quick: boolean, role: string | null = null) {
   const d = getDraft();
@@ -229,7 +241,7 @@ export function clearSent(path: PathId, quick: boolean, role: string | null = nu
     next.carried = "";
     next.who = { ...d.who, link: "" }; // it was the event's link
   }
-  put(next, everyAnswer(next).some(isAnswered) || Object.values(next.quick).some((v) => v.trim()));
+  put(next, everyAnswer(next).some(isAnswered) || Object.values(next.quick).some((v) => v.trim()) || !next.along);
 }
 
 export function useDraft(): Draft {
@@ -239,11 +251,13 @@ export function useDraft(): Draft {
   }, getDraft);
 }
 
+let sentNow: Sent | null = null; // where the browser keeps nothing for a site, the thank-you still has to know
 export function rememberSent(s: Sent) {
+  sentNow = s;
   try {
     storage()?.setItem(SENT_KEY, JSON.stringify(s));
   } catch {
-    /* the thank-you shows this once */
+    /* blocked: it is remembered until the page closes */
   }
 }
 
@@ -259,6 +273,7 @@ export const rememberChat = (links: ChatLinks) => {
 export const chatLinks = () => chat;
 
 export function lastSent(): Sent | null {
+  if (sentNow) return sentNow;
   try {
     const s = JSON.parse(storage()?.getItem(SENT_KEY) ?? "null") as Partial<Sent> | null;
     return s && isPathId(s.path) ? { path: s.path, email: str(s.email), quick: s.quick === true } : null;
