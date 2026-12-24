@@ -112,7 +112,12 @@ for (const depth of DEPTHS) {
     // the airships drift, and the food forest button comes back between taps, so ask again right before the tap
     const now = await page.evaluate(([x, y]) => {
       const t = document.elementFromPoint(x, y);
-      return { would: window.__lg.would(x, y), open: window.__lg.open(x, y), link: !!t?.closest("a,button,input,textarea,select,label,summary,[role=button]") };
+      // a phone gives a tap right beside a button to the button (a finger has a width), so the rim of a film's screen is the film's
+      const rim = [...document.querySelectorAll(".zep-screen")].some((s) => {
+        const r = s.getBoundingClientRect();
+        return getComputedStyle(s).pointerEvents !== "none" && x > r.left - 22 && x < r.right + 22 && y > r.top - 22 && y < r.bottom + 22;
+      });
+      return { would: window.__lg.would(x, y), open: window.__lg.open(x, y), link: rim || !!t?.closest("a,button,input,textarea,select,label,summary,[role=button]") };
     }, [g0.x, g0.y]);
     if (now.link) continue;
     const g = { ...g0, ...now };

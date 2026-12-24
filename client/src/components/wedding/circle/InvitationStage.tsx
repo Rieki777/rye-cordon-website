@@ -145,7 +145,7 @@ export default function InvitationStage() {
             <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
               If your heart says something else, bring that.
             </p>
-            <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 print:hidden">
               <Button href={href("circle", wish.id)} className="w-full">
                 We will bring it
               </Button>

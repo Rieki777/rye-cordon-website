@@ -3106,6 +3106,8 @@ async function keyboardWay({ ctx, page, sid, tag }) {
       must(inQuestion, `the question "Start this design over?" came, and focus is on "${await focusName(page)}"`);
       await press(page, keep);
       await keep.waitFor({ state: "hidden", timeout: WAIT });
+      // the focus goes back once the question has left the page, which a busy machine draws a frame or two later
+      await until(async () => (await focusName(page)) === MORE, 2000, "").catch(() => {});
       const back = await focusName(page);
       must(back === MORE, `after Keep the design, focus is on "${back}"`);
     } finally {
@@ -3179,8 +3181,11 @@ export async function checkTools({ ctx, page, sid }, label) {
   // these checks read the map in the page many times (its scale, every tap target); a busy machine has taken longer than
   // a click's 10 s over one such read, so here every step gets the screen change's budget, and the caller's is given back
   for (const c of [ctx, other.ctx]) c.setDefaultTimeout(WAIT);
+  // E2E_TOOLS=phone or E2E_TOOLS=desktop walks one size only: CI gives each a machine of its own
+  const sizes = (process.env.E2E_TOOLS || "phone,desktop").split(",");
+  const people = [{ ctx, page }, other].filter((p) => sizes.includes(p.page.__phone ? "phone" : "desktop"));
   try {
-    for (const p of [{ ctx, page }, other]) {
+    for (const p of people) {
       const tag = `${label} ${p.page.__phone ? "phone" : "desktop"}`;
       await moreTools({ ctx: p.ctx, page: p.page, sid, tag, wedding });
       await everyGroup({ ctx: p.ctx, page: p.page, sid, tag, wedding });
@@ -3208,7 +3213,7 @@ export async function checkTools({ ctx, page, sid }, label) {
       }
     }
     // last: the one check that changes the design for good (its fence rows), so nothing is checked on it after
-    for (const p of [{ ctx, page }, other]) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
+    for (const p of people) await cornerToOval({ ctx: p.ctx, page: p.page, sid, tag: `${label} ${p.page.__phone ? "phone" : "desktop"}` });
   } finally {
     ctx.setDefaultTimeout(ACT_MS);
     await other.ctx.close().catch(() => {});

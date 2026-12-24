@@ -32,7 +32,10 @@ async function engine(name, type, options) {
     page.on("pageerror", (e) => fail(`${route} threw: ${String(e.message).slice(0, 200)}`));
     page.on("response", (r) => r.status() >= 400 && r.url().startsWith(BASE) && !/\/api\//.test(r.url()) && fail(`${route} asked for ${r.url().slice(BASE.length)} and got ${r.status()}`));
     await page.goto(BASE + route, { waitUntil: "load", timeout: 60000 });
-    await page.waitForSelector("main h1", { state: "attached", timeout: 30000 });
+    await page.waitForSelector("main h1", { state: "attached", timeout: 30000 }).catch(async () => {
+      const says = await page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").trim().slice(0, 160)).catch(() => "nothing (the page does not answer)");
+      throw new Error(`${route} has no title after 30 s; it shows: ${says}`);
+    });
     return page;
   };
   const y = (page) => page.evaluate(() => Math.round(window.scrollY));

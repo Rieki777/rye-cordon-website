@@ -919,7 +919,7 @@ async function hectare() {
     await hh.page.locator("[data-toward]").first().waitFor({ timeout: 8000 });
     const link = hh.page.locator(`a[data-maps-link="${claimedItem.id}"]`);
     must((await link.innerText()).trim() === "Open in Google Maps", "no Open in Google Maps on the spot");
-    must(/^Open spot \d+, .+, in Google Maps$/.test((await link.getAttribute("aria-label")) ?? ""), `the Google Maps link is named "${await link.getAttribute("aria-label")}", not "Open spot N, its title, in Google Maps"`);
+    must(/^Open spot \d+, .+, in Google Maps \(opens in a new tab\)$/.test((await link.getAttribute("aria-label")) ?? ""), `the Google Maps link is named "${await link.getAttribute("aria-label")}", not "Open spot N, its title, in Google Maps (opens in a new tab)"`);
     const want = fromMapFit(KNOWN_FIT, spot);
     const m = (await link.getAttribute("href")).match(/query=(-?[\d.]+),(-?[\d.]+)/);
     must(m && Number(m[1]).toFixed(4) === want.lat.toFixed(4) && Number(m[2]).toFixed(4) === want.lon.toFixed(4), `the Google Maps link says ${m?.[0]}, not ${want.lat.toFixed(4)},${want.lon.toFixed(4)}`);
@@ -1879,6 +1879,8 @@ async function yard() {
     must(n >= 1, "no helper picked");
     await press(pg, plant);
     await until(async () => (await items()).filter((i) => i.companionOf === tree.id).length === n, 8000, `${n} helpers`);
+    // the server has them a moment before the page does: go on when the page says so, as a person would
+    await pg.getByText(new RegExp(`^Planted ${n} helpers? around `)).first().waitFor({ timeout: 8000 });
   });
   await check("How whole is it? and Design in this order open on a phone, and a next step works", pg, async () => {
     await unfold(pg, /^How whole is it\?/);

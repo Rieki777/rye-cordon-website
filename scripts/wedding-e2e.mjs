@@ -2345,7 +2345,8 @@ async function landDesigner(opts, label) {
     must(sheet.toLowerCase().includes(first.toLowerCase().slice(0, 8)), `"${first}" is not on the list`);
     const plants = all.filter((i) => i.role === "layer-plant").reduce((n, i) => n + (i.qty ?? 1), 0);
     must(new RegExp(`${plants} plants in all`).test(sheet), `the list should say ${plants} plants in all: ${sheet.slice(0, 200)}`);
-    must(!/wedding/i.test(await text(pg)), "the print stage says wedding");
+    // the site's own menu calls the app a wedding and land designer; the design's pages speak of the land only
+    must(!/wedding/i.test(await mainText(pg)), "the print stage says wedding");
     await pg.emulateMedia({ media: "print" });
     await pg.waitForTimeout(250);
     must(!/wedding/i.test(await text(pg)), "the printed page says wedding");
@@ -2359,7 +2360,7 @@ async function landDesigner(opts, label) {
     const hits = [];
     for (const id of ["place", "elders", "settings"]) {
       await goStage(pg, id);
-      const t = await text(pg);
+      const t = await mainText(pg);
       const m = t.match(/wedding/i);
       if (m) hits.push(`/${id}: "...${t.slice(Math.max(0, m.index - 50), m.index + 40).replace(/\s+/g, " ")}..."`);
     }
