@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Button, Field } from "@/components/wedding/kit";
+import { Button, Field, NewTab } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { useDesignAct } from "./undo";
 import type { LibraryPlant } from "@shared/wedding/library";
@@ -134,6 +134,7 @@ export default function WhatIsIt({ item, land, onDone }: WhatIsItProps) {
                 {found.credit}.{" "}
                 <a href="https://permapeople.org" target="_blank" rel="noopener noreferrer" className="underline">
                   Visit Permapeople
+                  <NewTab />
                 </a>
               </p>
             ) : null}

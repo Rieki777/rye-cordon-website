@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { Link } from "wouter";
-import { Button, Card, Eyebrow, Notice } from "@/components/wedding/kit";
+import { Button, Card, Eyebrow, NewTab, Notice } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
@@ -111,6 +111,7 @@ export default function InvitationStage() {
                 {gate ? (
                   <Button variant="quiet" href={gate} target="_blank" rel="noopener noreferrer">
                     How to find the gate
+                    <NewTab />
                   </Button>
                 ) : null}
               </span>

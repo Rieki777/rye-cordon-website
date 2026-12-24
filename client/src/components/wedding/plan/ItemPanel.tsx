@@ -16,7 +16,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useStage } from "@/components/wedding/nav";
-import { Button, Card, Check, Notice, Segmented, Select } from "@/components/wedding/kit";
+import { Button, Card, Check, NewTab, Notice, Segmented, Select } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { itemName, pathLength } from "@shared/wedding/geometry";
 import { companionsFor, type LandNote } from "@shared/wedding/land";
@@ -272,6 +272,7 @@ export default function ItemPanel({ item, plan, seat, years, notes, taken, onGon
           Plant data from{" "}
           <a href="https://permapeople.org" target="_blank" rel="noopener noreferrer" className="underline">
             Permapeople.org
+            <NewTab />
           </a>
           , CC BY-SA 4.0.
         </p>

@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Button, Check, Empty, Notice, Page } from "@/components/wedding/kit";
+import { Button, Check, Empty, NewTab, Notice, Page } from "@/components/wedding/kit";
 import { useTitleOver } from "@/components/wedding/kit/useTitle";
 import { shouldPin } from "@/components/wedding/plan/pin";
 import LandMap from "@/components/wedding/map/LandMap";
@@ -248,6 +248,7 @@ export default function WhereThingsGo() {
                 {" "}
                 <a className="inline-flex min-h-[44px] items-center font-medium text-[#1F4A4A] underline underline-offset-4" href={gateLink} target="_blank" rel="noopener noreferrer" data-maps-gate>
                   {WHERE.mapsGate}
+                  <NewTab />
                 </a>
               </>
             ) : null}
@@ -362,7 +363,7 @@ function Row({ t, ringed, onRing, toward, maps }: { t: MyThing; ringed: boolean;
               target="_blank"
               rel="noopener noreferrer"
               data-maps-link={t.item.id}
-              aria-label={WHERE.mapsFor(t.spot, t.title)}
+              aria-label={`${WHERE.mapsFor(t.spot, t.title)} (opens in a new tab)`}
             >
               {WHERE.maps}
             </a>

@@ -29,7 +29,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronDown } from "lucide-react";
-import { Button, Card, Field, Notice } from "@/components/wedding/kit";
+import { Button, Card, Field, NewTab, Notice } from "@/components/wedding/kit";
 import { COMMONS_ID, type PublicDesign } from "@shared/wedding/commons";
 import type { Step } from "@shared/wedding/steps";
 import { getDesign } from "@/pages/wedding/commonsApi";
@@ -291,6 +291,7 @@ export default function WeddingStarters() {
           Find one you love in the{" "}
           <a href="/space/library" target="_blank" rel="noopener" className="underline">
             library
+            <NewTab />
           </a>
           , copy its address and put it here. You get its land and its plants as a copy of your own. They begin closed to guests: open any of them in its registry tab, or the whole first planting at once in the registry.
         </p>

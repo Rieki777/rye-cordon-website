@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, TextArea } from "@/components/wedding/kit";
+import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, NewTab, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
 import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
@@ -272,6 +272,7 @@ function Songs({ partner }: { partner: boolean }) {
                         {" "}
                         <a href={href} target="_blank" rel="noopener noreferrer nofollow ugc" className="break-all underline" style={{ color: "var(--wr-forest)" }}>
                           {s.url}
+                          <NewTab />
                         </a>
                       </>
                     ) : null}
