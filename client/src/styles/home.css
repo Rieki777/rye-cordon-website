@@ -25,6 +25,9 @@
    It lies under the airships' sky (z -1) and over the painting (z -2, earlier in the page). */
 .seed.hm-sun { --sun: min(300px, 76vw); position: relative; z-index: -2; display: block; justify-self: center; width: var(--sun); margin: 0 0 calc(var(--sun) * -.42); }
 .hm-sun .seed-gl { mix-blend-mode: normal; }
+/* where its light can't be drawn (light mode, or a browser that took it away) a painted glow shines in its place */
+.hm-sun .seed-bloom-css { inset: 18%; background: radial-gradient(circle, #fff3a4, #f8dd5e 48%, #f4c96a 72%, #f1b98f); }
+.hm-sun.seed-nogl .seed-bloom-css { opacity: .78; }
 .hm-sun::before { content: ""; position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(circle, rgba(255, 244, 205, .85) 0 18%, rgba(255, 226, 150, .5) 36%, rgba(255, 214, 140, .18) 54%, rgba(255, 210, 140, 0) 70%); }
 @media (prefers-reduced-motion: no-preference) {
   .hm-sun { animation: hm-rise 2.2s cubic-bezier(.16, 1, .3, 1) both; }

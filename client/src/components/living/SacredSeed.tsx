@@ -131,6 +131,7 @@ export default function SacredSeed({ className = "", sky = false }: { className?
     };
   }, []);
 
+  const [given, setGiven] = useState(0); // how often the browser has given the light back
   useEffect(() => {
     const el = wrap.current;
     const canvas = cv.current;
@@ -158,16 +159,34 @@ export default function SacredSeed({ className = "", sky = false }: { className?
       light();
     });
     io.observe(el);
+    // A browser short of memory takes the light away and leaves its canvas white. The painted glow stands in for it, and
+    // the light is made anew when the browser gives it back.
+    let gone = () => {};
+    const lost = (e: Event) => {
+      e.preventDefault(); // or it would never come back
+      gone();
+      el.classList.remove("seed-on");
+      el.classList.add("seed-nogl");
+    };
+    const back = () => setGiven((n) => n + 1);
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", back);
+    const deaf = () => {
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", back);
+    };
     const unlit = () => {
+      el.classList.remove("seed-on");
       el.classList.add("seed-nogl");
       return () => {
+        deaf();
         io.disconnect();
         window.removeEventListener("scroll", onScroll);
       };
     };
 
     const gl = LITE ? null : canvas.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true });
-    if (!gl) return unlit();
+    if (!gl || gl.isContextLost()) return unlit();
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
@@ -182,6 +201,7 @@ export default function SacredSeed({ className = "", sky = false }: { className?
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return unlit();
+    el.classList.remove("seed-nogl");
     gl.useProgram(prog);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -244,7 +264,7 @@ export default function SacredSeed({ className = "", sky = false }: { className?
       raf = requestAnimationFrame(loop);
     };
     const update = () => {
-      const should = visible && !document.hidden && !reduce && !held();
+      const should = visible && !document.hidden && !reduce && !held() && !gl.isContextLost();
       if (should && !running) {
         running = true;
         raf = requestAnimationFrame(loop);
@@ -254,18 +274,20 @@ export default function SacredSeed({ className = "", sky = false }: { className?
       }
     };
     light = update;
+    gone = update;
     document.addEventListener("visibilitychange", update);
     window.addEventListener("motion:change", update);
     size();
     draw(performance.now());
     // shown two frames after the first light is drawn (Safari could open it as a black disc)
-    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("seed-on")));
+    requestAnimationFrame(() => requestAnimationFrame(() => !gl.isContextLost() && el.classList.add("seed-on")));
     update();
 
     return () => {
       running = false;
       cancelAnimationFrame(raf);
       cancelAnimationFrame(sraf);
+      deaf();
       io.disconnect();
       ro.disconnect();
       window.removeEventListener("scroll", onScroll);
@@ -275,7 +297,7 @@ export default function SacredSeed({ className = "", sky = false }: { className?
       gl.deleteProgram(prog);
       gl.deleteBuffer(buf);
     };
-  }, [sky]);
+  }, [sky, given]);
 
   const C = 250;
   const flower = petalCircles(C, C, 34);
