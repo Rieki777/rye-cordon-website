@@ -71,14 +71,25 @@ export function singleRange(header: string | undefined): string | null {
 
 /** Our PDFs were stored under random letters: this is what each one is called once someone saves it. */
 export const PDF_NAMES: Record<string, string> = {
-  SYbsbMzlBalxPPVw: "a-day-in-the-life-of-a-regen-neighborgood",
-  QFfHxSeZHaGRfLsE: "a-day-in-the-life-illustrated",
   RkIIOGRbRQxLbRuC: "our-neighbourgood-blueprint-2017",
   iKjnhQwWfucduwbb: "hypha-handbook-v0.3",
   tJDipmbuNVGCXHdm: "operation-life-hack",
   KGuZbIegxKFTRAhi: "terrain-model-diet-lauren-whiteman",
-  ahfdIElWoYHzPtyh: "lead-with-heart",
 };
+
+/**
+ * The first files of the two books and the guide: older drafts, one with two chapters missing. The addresses live on in
+ * links people saved and shared, so each leads to the file that is laid out from the words as they are now
+ * (client/public/downloads, scripts/make-pdfs.mjs).
+ */
+export const MOVED_PDFS: Record<string, string> = {
+  SYbsbMzlBalxPPVw: "/downloads/a-day-in-the-life-of-a-regen-neighborgood.pdf",
+  QFfHxSeZHaGRfLsE: "/downloads/a-day-in-the-life-illustrated.pdf",
+  ahfdIElWoYHzPtyh: "/downloads/lead-with-heart.pdf",
+};
+
+/** what a table says of a file, and nothing for a name it doesn't hold ("constructor" is a word too) */
+const of = (table: Record<string, string>, id: string) => (Object.hasOwn(table, id) ? table[id] : undefined);
 
 const sniffed = new Map<string, string | null>();
 
@@ -111,6 +122,14 @@ export function registerStorageRoutes(app: Express) {
       return;
     }
 
+    const pdfId = key.match(/([^/]+)\.pdf$/)?.[1] ?? "";
+    const moved = of(MOVED_PDFS, pdfId);
+    if (moved) {
+      // remembered for a day and no longer, so the address can move again
+      res.set("Cache-Control", "public, max-age=86400").redirect(301, moved);
+      return;
+    }
+
     const bucket = process.env.AWS_BUCKET_NAME;
     if (!bucket) {
       res.status(503).send("Storage not configured");
@@ -126,7 +145,7 @@ export function registerStorageRoutes(app: Express) {
         "Content-Type",
         await pictureType(bucket, key, object.ContentType ?? "application/octet-stream")
       );
-      const pdf = PDF_NAMES[key.match(/([^/]+)\.pdf$/)?.[1] ?? ""];
+      const pdf = of(PDF_NAMES, pdfId);
       if (pdf) res.setHeader("Content-Disposition", `inline; filename="${pdf}.pdf"`);
       // files are stored whole and never change: say they can be fetched in parts
       res.setHeader("Accept-Ranges", "bytes");

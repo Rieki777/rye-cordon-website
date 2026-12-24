@@ -35,8 +35,8 @@ The book follows a single day. The design should too. This is the organizing ide
 - From regencivics.earth: the dawn-forest depth, glass surfaces, gold-on-dark accents for the night spreads
 
 **Typography system** (same fonts as the site, so book and site are one world):
-- Chapter marks and drop caps: DM Serif Display
-- Story text: Cormorant Garamond at generous size (children's edition) with real typographic care: hung punctuation, consistent measure, no centered paragraphs
+- Chapter marks and titles: Newsreader (the plan first said DM Serif Display, which the site no longer uses)
+- Story text: Newsreader at generous size (first Cormorant Garamond) with real typographic care: hung punctuation, consistent measure, no centered paragraphs
 - Time-of-day marks: small gold sun/moon glyph plus the hour in DM Sans caps, one consistent treatment replacing the "playful time displays"
 
 **Layout system:**
@@ -48,7 +48,7 @@ The book follows a single day. The design should too. This is the organizing ide
 
 ## Single source of truth
 
-`docs/BOOK-MANUSCRIPT.md`: the full text of the book in markdown, one section per spread, with front matter per spread (hour, edition flags, illustration brief). Rye edits this file; every output builds from it.
+`client/src/data/books.ts`: the full text of both editions, one entry per spread. The reader on the site and the PDFs are both made from it. (`docs/BOOK-MANUSCRIPT.md` was the source until 2026-11-22 and is kept for the record.)
 
 First step is extracting the complete text from the rescued PDFs (`SYbsbMzlBalxPPVw.pdf`, `QFfHxSeZHaGRfLsE.pdf` in `~/Downloads/rye-cordon-assets/`) into the manuscript, flagged with the rhymed vs prose question for Rye to settle per spread.
 
@@ -70,8 +70,8 @@ Because everything builds from one manuscript and one template, a text fix by Ry
 | B1 | DONE. Extracted both editions verbatim into `BOOK-MANUSCRIPT.md`: 14 spreads (Prelude through the night Wolf Howl), ~9,845 words complete + a 22-block children's retelling. Finding: neither rescued edition is rhymed, so the AABB/ABAB rewrite noted in the old todo was either lost or never shipped. Rye still settles rhyme vs prose per spread. | Editable manuscript (shipped) |
 | B2 | Character sheets (family, Bear) + style anchor selection + color script table (hour by hour) | Art direction doc + anchor images |
 | B3 | Generate/regrade all illustrations to the color script | Final art set in R2. **Volume II done 2026-07-24**: 9 images in `client/public/images/book/`, one style anchor prompt reused across all of them, each graded to its hour (dawn rose, gold-green morning, clear midday, amber afternoon, violet dusk, deep blue night, starlight). Regenerate or extend with `scripts/gen-book-art.sh`, convert with `scripts/to-webp.py`. |
-| B4 | Build the HTML/CSS template + render pipeline; proof the complete edition | Digital PDFs v2 |
-| B5 | Children's edition layout pass + KDP files (interior + cover) | Print-ready files |
+| B4 | DONE. `node scripts/make-pdfs.mjs` lays out the complete edition from the site's own words, paintings and fonts, and `server/downloads.test.ts` holds the file to them | `client/public/downloads/` |
+| B5 | The illustrated edition is DONE by the same script. KDP files (interior + cover) are still to make | Print-ready files |
 | B6 | Web reader at /book with email-gated download | Live page |
 
 Rye's only required inputs: the rhyme-vs-prose call (B1), a yes/no on the art direction board (B2), and final proof approval (B4/B5).

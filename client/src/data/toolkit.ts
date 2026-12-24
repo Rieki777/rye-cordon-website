@@ -145,11 +145,11 @@ export const CARDS: Card[] = [
     shelf: "how-i-work",
     title: "Lead with Heart, Manage with Mind, Know with Gut",
     kind: "PDF",
-    size: "3 pages · 0.2 MB",
+    size: "8 pages · 0.7 MB",
     plant: "strawberry",
     about: "Three centers for making sense of the world: heart, mind and gut, and how I use each one to decide. For the days when you feel lost.",
     action: "Download the PDF",
-    href: `${PDF}/ahfdIElWoYHzPtyh.pdf`,
+    href: "/downloads/lead-with-heart.pdf",
     also: { href: "/blog/lead-with-heart", label: "Read my first essay on it" },
   },
 ];

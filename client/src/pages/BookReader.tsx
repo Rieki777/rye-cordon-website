@@ -8,123 +8,40 @@
  * Rye's words are untouched. No em-dashes.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, ArrowRight, Leaf, List, X } from "lucide-react";
 import { JournalPage } from "@/components/journal/Journal";
 import ReadingTrail from "@/components/journal/ReadingTrail";
 import { onPaint, paint } from "@/components/living/paint";
-import { getEdition, readingMinutes, type BookEdition, type BookSpread } from "@/data/books";
+import { getEdition, readingMinutes, type BookEdition } from "@/data/books";
 import { daypartForHour, DAYPARTS, type Daypart } from "@/hooks/useDaypart";
 import { typeset } from "@/lib/blogHeadings";
 import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, wordsIn, writePlace, type BookPlace } from "@/lib/bookImage";
+import { at, HEADINGS, hoursOf, linesOf, paintingFor, runsOf } from "@/lib/bookPages";
 import { focusNew } from "@/lib/focusNew";
 import { metaFor } from "@shared/pageMeta";
 import NotFound from "./NotFound";
 import "@/styles/shelf.css";
 
-/* ---------- the pictures ---------- */
-
-interface Painting {
-  src: string;
-  alt: string;
-  /** a detail of the painting: where it is (percent across and down) and how close */
-  detail?: { x: number; y: number; zoom: number };
-}
-
-const at = (name: string) => `/images/book/${name}.webp`;
-
-/** what each painting shows, for people who hear it */
-const ALT: Record<string, string> = {
-  "v1-cover-neighborgood": "A village at sunrise: homes with living roofs, children swimming in a pond, a stone tower, and neighbors cooking under one big roof",
-  "v1-01-prelude": "A writing desk by two round windows, with an open notebook, a steaming cup and a cat asleep on the sill",
-  "v1-02-wake-up": "A family waking up in bed, with a moss floor and a greenhouse full of plants beyond the arch",
-  "v1-03-garden-greenhouse": "A father and his laughing toddler picking berries in a greenhouse, with neighbors gardening behind them",
-  "v1-04-food-forest": "A family walking under an arch of apples, grapes and beans, with squirrels, a fox and a crow looking on",
-  "v1-05-sunrise-tower": "Two people on top of a stone tower, hand in hand, watching the sun come up over the valley",
-  "v1-06-morning-swim": "A morning swim in a clear pond, among geese, ducks and water lilies",
-  "v1-07-play-bear": "A bear splashing out of the pond toward a delighted toddler and his father, with a beaver swimming by",
-  "v1-08-massage-pergola": "A massage table under a flowering pergola beside the pond, while geese land on the water",
-  "v1-09-journey-center": "A traveler hugging a llama on the path, a child riding an alpaca, and otters playing in the grass",
-  "v1-10-community-center": "The round community center among gardens, with a home made of old tires going up beside it",
-  "v1-11-food-circle": "Neighbors giving thanks around a long table full of food",
-  "v1-12-play-with-son": "A father and son lying nose to nose on the moss, while a crow helps itself to their berries",
-  "v1-13-sunset-climb": "A family climbing a berry covered hill at sunset, watched by mountain goats",
-  "v1-14-fire-ceremony": "Neighbors dancing around a fire under a full moon",
-  "v1-15-wolf-howl-night": "The village under a full moon and the Milky Way, with wolves howling on the far ridge",
-};
-
-/*
- * Pages whose manuscript names no painting, and a painting from the book's own
- * box that shows them: a whole one, or a closer look at a corner of one.
- */
-const EXTRA: Record<string, Painting> = {
-  "spread-11": { src: at("v1-09-journey-center"), alt: "A traveler hugging a llama on the garden path", detail: { x: 17, y: 62, zoom: 1.9 } },
-  "kids-2": { src: at("v1-01-prelude"), alt: ALT["v1-01-prelude"] },
-  "kids-4": { src: at("v1-03-garden-greenhouse"), alt: "A father holding up a big purple raspberry while his son laughs", detail: { x: 84, y: 66, zoom: 1.75 } },
-  "kids-6": { src: at("ch2-garden-trellis"), alt: "A crow riding on a man's shoulder in the food forest", detail: { x: 84, y: 34, zoom: 2 } },
-  "kids-7": { src: at("ch2-garden-trellis"), alt: "Three squirrels under an oak with their pile of acorns", detail: { x: 7, y: 84, zoom: 2.1 } },
-  "kids-8": { src: at("v1-04-food-forest"), alt: "A fox peeking out from behind a tree, with a deer beside her", detail: { x: 88, y: 76, zoom: 2.3 } },
-  "kids-13": { src: at("v1-09-journey-center"), alt: "Otters playing in the grass while a child rides by on an alpaca", detail: { x: 86, y: 80, zoom: 1.95 } },
-  "kids-21": { src: at("ch8-walking-home"), alt: "A family walking home through the trees under a shooting star, the little one asleep on his father's shoulder" },
-  "kids-22": { src: at("ch1-dawn-waking"), alt: "The family's room in the violet dark, mother and child asleep among the plants" },
-};
-
-function paintingFor(s: BookSpread): Painting | null {
-  if (!s.image) return EXTRA[s.id] ?? null;
-  const name = s.image.match(/([^/]+)\.webp$/)?.[1] ?? "";
-  return { src: s.image, alt: ALT[name] ?? chapterOf(s.title).name };
-}
-
 /** the same answer for the picture on the page and the one fetched ahead, or the browser fetches it twice */
 const SIZES = bookSizes(800);
 
-/* ---------- the words ---------- */
-
-/**
- * Breaks "1. … 2. …" and "• …" onto their own lines. A number starts an item
- * only when it is the next one, or "into the top 10. He did it." becomes a list.
- */
-function linesOf(text: string) {
-  const lines: string[] = [];
-  let count = 0;
-  for (const piece of text.split(/\s(?=(?:\d{1,2}\. [A-Z])|(?:• ))/)) {
-    const n = Number(piece.match(/^(\d{1,2})\. [A-Z]/)?.[1]);
-    if (n === count + 1) count = n;
-    else if (n && lines.length) {
-      lines[lines.length - 1] += ` ${piece}`;
-      continue;
-    }
-    if (piece.trim()) lines.push(piece.trim());
-  }
-  return lines;
-}
-
-/** a paragraph of the book: its typed quotes are set as a printer sets them, [text](url) becomes a link, and lists get their lines */
+/** a paragraph of the book, line by line, with its links: its typed quotes are set as a printer sets them */
 function BookText({ text }: { text: string }) {
-  const lines = linesOf(typeset(text));
   return (
     <>
-      {lines.map((full, li) => {
-        const mark = full.match(/^(?:\d{1,2}\.|•)(?= )/)?.[0];
-        const line = mark ? full.slice(mark.length + 1) : full;
-        const parts: ReactNode[] = [];
-        let last = 0;
-        // the manuscript writes a plain ~ as \~
-        const plain = (s: string) => s.replace(/\\([~*_])/g, "$1");
-        const re = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g;
-        let m: RegExpExecArray | null;
-        while ((m = re.exec(line))) {
-          parts.push(plain(line.slice(last, m.index)));
-          parts.push(
-            <a key={m.index} href={m[2]} target="_blank" rel="noopener noreferrer">
-              {m[1]}
+      {linesOf(typeset(text)).map(({ mark, words }, li) => {
+        const parts = words.map((w, i) =>
+          typeof w === "string" ? (
+            w
+          ) : (
+            <a key={i} href={w.href} target="_blank" rel="noopener noreferrer">
+              {w.text}
               <span className="sr-only"> (opens in a new tab)</span>
-            </a>,
-          );
-          last = m.index + m[0].length;
-        }
-        parts.push(plain(line.slice(last)));
+            </a>
+          ),
+        );
         if (mark) {
           return (
             <span key={li} className={`bk-item${mark === "•" ? " is-dot" : ""}`}>
@@ -143,27 +60,7 @@ function BookText({ text }: { text: string }) {
   );
 }
 
-/** two lines in "Closing thoughts" are headings, printed bold in his PDF */
-const HEADINGS = new Set(["Free Audiobook", "What about Taxes?"]);
-
 /* ---------- the light of the hour ---------- */
-
-/** Every chapter's time of day, in hours. One without a clock falls between the two around it. */
-function hoursOf(edition: BookEdition): number[] {
-  const clocks = edition.spreads.map((s) => chapterOf(s.title).hour);
-  return clocks.map((own, i) => {
-    if (own !== null) return own;
-    let a = i;
-    let b = i;
-    while (a >= 0 && clocks[a] === null) a--;
-    while (b < clocks.length && clocks[b] === null) b++;
-    const before = a < 0 ? null : clocks[a];
-    const after = b === clocks.length ? null : clocks[b];
-    // the pages before the first clock wake with it, the ones after the last go to bed with it
-    if (before === null || after === null) return before ?? after ?? 6;
-    return before + ((after - before) * (i - a)) / (b - a);
-  });
-}
 
 /**
  * Lays the hour over the painted world: one wash per part of the day, faded
@@ -564,14 +461,23 @@ function Reader({ edition }: { edition: BookEdition }) {
               {chapter.name}
             </h1>
             <div className="fj-prose" ref={words}>
-              {spread.paragraphs.map((p, i) =>
-                HEADINGS.has(p) ? (
+              {runsOf(spread.paragraphs).map((run, i) =>
+                run.length > 1 ? (
+                  // a speech that runs on for several paragraphs is set apart, so it's clear who is talking
+                  <blockquote key={i} className="bk-said">
+                    {run.map((p) => (
+                      <p key={p}>
+                        <BookText text={p} />
+                      </p>
+                    ))}
+                  </blockquote>
+                ) : HEADINGS.has(run[0]) ? (
                   <h2 key={i} className="bk-sub">
-                    {p}
+                    {run[0]}
                   </h2>
                 ) : (
                   <p key={i} className={i === 0 && page > 0 ? "has-cap" : undefined}>
-                    <BookText text={p} />
+                    <BookText text={run[0]} />
                   </p>
                 ),
               )}
