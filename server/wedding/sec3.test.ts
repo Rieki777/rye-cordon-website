@@ -563,12 +563,17 @@ describe("8. dates written out, a birth town, and a settlement's words are guard
     for (const json of [
       { step: "gathering.add", kind: "common", date: "2027-05-01", title: "Supper at SECRET-METPLACE Lakeside" },
       { step: "gathering.add", kind: "common", date: "2027-05-01", title: "Supper", note: "born March 17, 1991" },
-      { step: "gathering.add", kind: "work-party", date: "2027-05-01", bring: "write me at mira@example.org" },
+      { step: "gathering.add", kind: "work-party", date: "2027-05-01", bring: "Boots, and a photo of SECRET-METPLACE Lakeside" },
     ]) {
       const r = await b.raw("POST", `/api/w/settle/${k.id}/do`, { sid: own.sid, ssid: o.body.ssid, json });
       expect(r.status, JSON.stringify(json)).toBe(422);
     }
     expect((await b.raw("POST", `/api/w/settle/${k.id}/do`, { sid: own.sid, ssid: o.body.ssid, json: { step: "gathering.add", kind: "common", date: "2027-05-01", title: "Spring supper" } })).status).toBe(200);
+    // an email is no reason to refuse: it is taken out before anything is kept, as the form says
+    const mailed = await b.raw("POST", `/api/w/settle/${k.id}/do`, { sid: own.sid, ssid: o.body.ssid, json: { step: "gathering.add", kind: "work-party", date: "2027-05-01", bring: "Boots, or write me at mira@example.org" } });
+    expect(mailed.status).toBe(200);
+    expect(mailed.body.view.gatherings.some((g: { bring?: string }) => g.bring === "Boots, or write me at")).toBe(true);
+    expect(JSON.stringify(mailed.body)).not.toContain("mira@");
   });
 });
 
