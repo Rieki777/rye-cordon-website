@@ -2456,6 +2456,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       raf = 0;
       const guide = guideRef.current;
       if (!guide || moving || document.hidden || live.current.view !== "normal") return;
+      // a page is still arriving, or opening out of the emblem (lib/portal.ts), when nothing on it can be touched: look once it stands
+      if (document.querySelector(".page-wait") || document.documentElement.classList.contains("through-portal")) return settle(200);
       // the cards are stepping aside for the news: what looks open now is paper again in a moment
       if (document.documentElement.classList.contains("lg-lookout")) return setSpot({ chip: false, build: false });
       const r = guide.getBoundingClientRect();

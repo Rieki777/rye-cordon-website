@@ -271,3 +271,21 @@ html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direc
 }
 /* the emblem's place when no picture will come */
 .brand-sky { display: block; width: 46px; height: 46px; background: linear-gradient(180deg, #8687cc, #d8b7ce 60%, #e6d2c0); }
+
+/* ---------- a new page opens out of the emblem (lib/portal.ts) ---------- */
+html.through-portal .bar { view-transition-name: bar; }
+html.through-portal .page-enter { animation: none; }
+html.through-portal .brand-mark { animation: portal-spark .8s ease-out; }
+.portal-light { position: fixed; left: calc(var(--px) - 500px); top: calc(var(--py) - 500px); width: 1000px; height: 1000px; border-radius: 50%; pointer-events: none; view-transition-name: portal-light;
+  background: radial-gradient(closest-side, rgba(255, 244, 208, 0) 78%, rgba(255, 238, 186, .5) 88%, rgba(255, 246, 214, .98) 95.5%, rgba(255, 222, 140, .75) 97.5%, rgba(240, 191, 102, 0) 100%); }
+html.through-portal::view-transition-group(*) { animation: none; }
+html.through-portal::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html.through-portal::view-transition-new(root) { mix-blend-mode: normal; animation: portal-open .62s cubic-bezier(.42, .04, .4, 1) both; }
+html.through-portal::view-transition-group(portal-light) { z-index: 1; }
+html.through-portal::view-transition-new(portal-light) { animation: portal-ring .62s cubic-bezier(.42, .04, .4, 1) both; }
+html.through-portal::view-transition-group(bar) { z-index: 2; }
+html.through-portal::view-transition-old(bar) { display: none; }
+html.through-portal::view-transition-new(bar) { animation: none; }
+@keyframes portal-open { from { clip-path: circle(18px at var(--px) var(--py)); } to { clip-path: circle(var(--pe) at var(--px) var(--py)); } }
+@keyframes portal-ring { from { transform: scale(.036); opacity: 1; } 70% { opacity: 1; } to { transform: scale(var(--pr)); opacity: 0; } }
+@keyframes portal-spark { from { box-shadow: 0 0 0 0 rgba(255, 226, 150, .95); } to { box-shadow: 0 0 0 26px rgba(255, 226, 150, 0); } }
