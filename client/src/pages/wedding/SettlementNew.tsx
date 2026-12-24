@@ -20,19 +20,14 @@ import { DesignPicker } from "@/components/wedding/settlement/DesignPicker";
 import { settleLink } from "@/components/wedding/settlement/KeeperTools";
 import { designsHere, rememberSettlement } from "@/components/wedding/settlement/memory";
 import { SETTLEMENT_PANEL } from "@shared/wedding/canon";
+import { TAKEN_OUT, whatStays } from "@shared/wedding/commons";
 import { clean, cleanLong, SETTLE_LIMITS, type SettleView } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
-import { stripHidden } from "@shared/wedding/text";
 import "@/styles/wedding.css";
 
 const SID = /^[A-Za-z0-9_-]{10}$/;
 /** how long the form rests after it appears: longer than the server's own wait for a person */
 export const SETTLE_REST_MS = 4000;
-
-const TAKEN_OUT = "I take out emails, web addresses, street addresses and map coordinates before anyone else sees this.";
-const unspaced = (s: string) => s.replace(/\s+/g, "");
-/** `cleaned` when the server's cleaner takes a word out of `typed`, else null: it tidies the spaces too, and that is nothing to tell anyone. */
-const whatStays = (typed: string, cleaned: string) => (unspaced(cleaned) === unspaced(stripHidden(typed)) ? null : cleaned);
 
 export default function SettlementNew() {
   useTitle("Begin a settlement · Space of Love");
@@ -118,11 +113,11 @@ export default function SettlementNew() {
             </h2>
             <Card className="wr-slip is-letter">
               <Mail aria-hidden="true" />
-              <LinkBox title={SETTLE_COPY.inviteLink} note={SETTLE_COPY.inviteNote} url={settleLink(made.links.invite)} shareText={SETTLE_COPY.inviteShare} />
+              <LinkBox title={SETTLE_COPY.inviteLink} note={SETTLE_COPY.inviteNote} url={settleLink(made.links.invite, "join")} shareText={SETTLE_COPY.inviteShare} />
             </Card>
             <Card className="wr-slip is-care">
               <KeyRound aria-hidden="true" />
-              <LinkBox title={SETTLE_COPY.keeperLink} note={SETTLE_COPY.keeperNote} url={settleLink(made.links.keeper)} />
+              <LinkBox title={SETTLE_COPY.keeperLink} note={SETTLE_COPY.keeperNote} url={settleLink(made.links.keeper, "keepers")} />
             </Card>
             <p className="wr-hint mt-6">Your own land is not on the map yet. Open the settlement, and join with your design there.</p>
             <ButtonRow className="mt-3">

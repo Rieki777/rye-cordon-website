@@ -11,6 +11,7 @@
 import { useMemo, type ReactNode } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
 import MapKey from "@/components/wedding/map/MapKey";
+import { num } from "@/components/wedding/kit/num";
 import { useWedding } from "@/components/wedding/store";
 import { areaWords, landArea } from "@shared/wedding/geometry";
 import { designTitle } from "@shared/wedding/terms";
@@ -43,9 +44,9 @@ export function RunHead({ head, children }: { head: ReactNode; children: ReactNo
 }
 
 /** A sheet that can run over several pages. Its head is printed again at the top of each page after the first. One with nothing in it shows on screen and is left off the paper. */
-export function RunSheet({ head, labelledBy, empty, children }: { head: string; labelledBy: string; empty?: boolean; children: ReactNode }) {
+export function RunSheet({ head, labelledBy, empty, open, children }: { head: string; labelledBy: string; empty?: boolean; /** on a phone, whether the whole sheet is shown (PrintPack) */ open?: boolean; children: ReactNode }) {
   return (
-    <section className={empty ? "wp-part wp-sheet wp-part-empty" : "wp-part wp-sheet"} aria-labelledby={labelledBy}>
+    <section data-open={open ? "" : undefined} className={empty ? "wp-part wp-sheet wp-part-empty" : "wp-part wp-sheet"} aria-labelledby={labelledBy}>
       <RunHead head={head}>{children}</RunHead>
     </section>
   );
@@ -64,7 +65,7 @@ export function landSpots(plan: View["plan"]): Record<string, number> {
 }
 
 /** The plants of the design in the nine layers, with counts. One sheet. */
-export function LayersSheet({ view, spots }: { view: View; spots?: Record<string, number> }) {
+export function LayersSheet({ view, spots, open }: { view: View; spots?: Record<string, number>; open?: boolean }) {
   const { plan } = view;
   const layers = useMemo(() => plantsByLayer(plan), [plan]);
   const total = layers.reduce((n, g) => n + g.count, 0);
@@ -72,19 +73,19 @@ export function LayersSheet({ view, spots }: { view: View; spots?: Record<string
   // plants from the open library ask for credit wherever they are listed
   const credit = plan.items.some((i) => i.plantId?.startsWith("pp-"));
   return (
-    <RunSheet head={`${title} · ${LAND_PRINT.layers}`} labelledBy="wp-layers-h" empty={!layers.length}>
+    <RunSheet head={`${title} · ${LAND_PRINT.layers}`} labelledBy="wp-layers-h" empty={!layers.length} open={open}>
       <h2 id="wp-layers-h" className="wp-h1">
         {LAND_PRINT.layers}
       </h2>
       {layers.length ? (
         <>
           <p className="wp-plants-sum">
-            {total.toLocaleString("en-US")} {total === 1 ? "plant" : "plants"} in all
+            {num(total)} {total === 1 ? "plant" : "plants"} in all
           </p>
           {layers.map((g) => (
             <div key={g.layer} className="wp-plantgroup" data-layer={g.layer}>
               <h3 className="wp-h2">
-                {g.layer}. {g.name} · {g.count} {g.count === 1 ? "plant" : "plants"}
+                {g.layer}. {g.name} · {num(g.count)} {g.count === 1 ? "plant" : "plants"}
               </h3>
               <ul className={spots ? "wp-plants" : "wp-plants wp-plants-plain"}>
                 {g.rows.map((r) => (
@@ -97,7 +98,7 @@ export function LayersSheet({ view, spots }: { view: View; spots?: Record<string
                     ) : null}
                     <span className="wp-plants-what">{cap(r.name)}</span>
                     <span className="wp-plants-qty">
-                      {r.qty}
+                      {num(r.qty)}
                       <span className="sr-only"> {r.qty === 1 ? "plant" : "plants"}</span>
                     </span>
                   </li>

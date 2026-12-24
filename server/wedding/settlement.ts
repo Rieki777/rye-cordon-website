@@ -416,6 +416,13 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
     });
   }
 
+  /**
+   * A design as "Where to meet" is checked against it: without the places its people visited and the notes on their
+   * map, since a host has often written the lane or the gate there, and must be able to say where to come. The words
+   * themselves are left out, not a kind of finding, so a name that also stands in a note is still found as a name.
+   */
+  const withoutPlaceWords = (docs: Docs): Docs => ({ ...docs, plan: { ...docs.plan, notes: [], land: { ...docs.plan.land, places: [] } } });
+
   /* ---- a domain's copy: the shared library's own allow-list ---- */
   async function buildCopy(id: string, did: string, wid: string, docs: Docs, picture: boolean) {
     const now = ctx().now;
@@ -591,7 +598,15 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
       if (over("do", `${id}|${req.get("x-settlement") ?? ""}|${first.design?.wid ?? ""}`)) return fail(res, "slow-down");
       // lane SEC3: a gathering's words reach every domain: nothing private from the caller's own design may stand in them
       if (step.step === "gathering.add" && first.design) {
-        const found = privateInWords([step.title ?? "", step.where ?? "", step.note ?? "", step.bring ?? ""], first.design.docs);
+        const found = Array.from(new Set([...privateInWords([step.title ?? "", step.note ?? "", step.bring ?? ""], first.design.docs), ...privateInWords([step.where ?? ""], withoutPlaceWords(first.design.docs))]));
+        if (found.length) {
+          res.status(422).json({ error: "private", found });
+          return;
+        }
+      }
+      // a new name reaches every domain too: the same check as joining makes, so a change of name is no way round it
+      if (step.step === "goesBy.set" && first.design) {
+        const found = privateInWords([clean(step.goesBy, SETTLE_LIMITS.goesBy)], first.design.docs);
         if (found.length) {
           res.status(422).json({ error: "private", found });
           return;

@@ -16,7 +16,7 @@ import { leftToClaim } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Household, type Item, type ItemRole, type Offer } from "@shared/wedding/types";
 import BooksGifts, { FirstNightLine } from "./BooksGifts";
 import { useCircleData } from "./data";
-import { bringersLine, comingWords, dateWords, giftLists, isComing, offerState, placeLists } from "./helpers";
+import { bringersLine, comingWords, dateBeside, dateWords, giftLists, isComing, offerState, placeLists, roundClock } from "./helpers";
 import { DAY_PAGE, SHARE_LOC, isFirstNight } from "@shared/wedding/dayWords";
 import ShareSheet from "../day/ShareSheet";
 import { AskFirst, MiniBar, Plain, Stepper, useTry } from "./ui";
@@ -111,10 +111,10 @@ export default function Registry({ id }: { id?: string }) {
           Everything
         </Chip>
         <Chip onClick={() => setFilter("open")} pressed={filter === "open"} tone={filter === "open" ? "forest" : "plain"}>
-          Open · {openList.length}
+          Still open · {openList.length}
         </Chip>
         <Chip onClick={() => setFilter("coming")} pressed={filter === "coming"} tone={filter === "coming" ? "forest" : "plain"}>
-          Brought · {comingList.length}
+          Coming · {comingList.length}
         </Chip>
         <Chip onClick={() => setFilter("mine")} pressed={filter === "mine"} tone={filter === "mine" ? "forest" : "plain"}>
           Mine · {mineList.length}
@@ -210,7 +210,7 @@ export default function Registry({ id }: { id?: string }) {
           ) : (
             <div className="mt-3 flex flex-col gap-3">
               {groups.map((g) => (
-                <FoldSection key={g.id} id={g.id} title={g.title} brought={g.brought} open={g.open} startOpen={filter !== "all" || groups.length === 1}>
+                <FoldSection key={g.id} id={g.id} title={g.title} count={`${g.coming} of ${g.items.length}${w.land ? "" : g.items.length === 1 ? " gift" : " gifts"} coming`} startOpen={filter !== "all" || groups.length === 1}>
                   <ul className="m-0 flex list-none flex-col gap-3 p-0">
                     {g.items.map((it) => (
                       <li key={it.id}>
@@ -243,12 +243,12 @@ export default function Registry({ id }: { id?: string }) {
 /* ---------------- a place on the land that folds ---------------- */
 
 /**
- * One place on the land, with what is brought and what is open written on
+ * One place on the land, with how many of its gifts are coming written on
  * its heading. Its gifts are drawn only once it has been opened (and always
  * when there is no browser to open it), so a long list never costs a screen
  * for every card at once.
  */
-function FoldSection({ id, title, brought, open, startOpen, children }: { id: string; title: string; brought: number; open: number; startOpen: boolean; children: ReactNode }) {
+function FoldSection({ id, title, count, startOpen, children }: { id: string; title: string; count: string; startOpen: boolean; children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(startOpen);
   const [seen, setSeen] = useState(startOpen);
   // a filter turned on later opens the groups that hold a match, not only on the first draw
@@ -274,7 +274,7 @@ function FoldSection({ id, title, brought, open, startOpen, children }: { id: st
       <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="m-0 text-lg font-semibold">{title}</h3>
         <span className="text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-          {brought} brought · {open} open
+          {count}
         </span>
       </summary>
       <div className="mt-3">{seen || typeof document === "undefined" ? children : null}</div>
@@ -285,7 +285,7 @@ function FoldSection({ id, title, brought, open, startOpen, children }: { id: st
 /* ---------------- one gift ---------------- */
 
 function GiftBlock({ item, households, spots, startOpen }: { item: Item; households: Household[]; spots: Record<string, number>; startOpen?: boolean }) {
-  const { claims, w } = useCircleData();
+  const { view, claims, w } = useCircleData();
   const [open, setOpen] = useState(!!startOpen);
   const spot = spots[item.id];
   const here = claims.filter((cl) => cl.itemId === item.id);
@@ -295,14 +295,14 @@ function GiftBlock({ item, households, spots, startOpen }: { item: Item; househo
   const got = item.qty - left;
   const hhName = (hid?: string) => households.find((h) => h.id === hid)?.name;
   const wishedBy = households.filter((h) => h.wishItemId === item.id);
-  const date = dateWords(item.gift.date);
+  const date = dateBeside(item.gift.date, view.day);
   return (
     <Card as="article" aria-labelledby={`gift-${item.id}`}>
       <div className="flex items-start justify-between gap-3">
         <p id={`gift-${item.id}`} className="m-0 text-[1.1rem] font-semibold leading-snug">
           {cap(item.label)}
           {spot !== undefined ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · spot ${spot}`}</span> : null}
-          {date ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · ${dateWords(item.gift.date, { year: false })}`}</span> : null}
+          {date ? <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · ${date}`}</span> : null}
         </p>
         {!item.gift.open ? <Chip tone="gold">Closed</Chip> : item.gift.talkFirst ? <Chip tone="river">Talk first</Chip> : item.when === "later" ? <Chip tone="gold">{item.round?.trim() || "A later season"}</Chip> : null}
       </div>
@@ -579,14 +579,14 @@ function OfferCard({ offer }: { offer: Offer }) {
 }
 
 function PlaceOffer({ offer, onDone }: { offer: Offer; onDone: () => void }) {
-  const { items, claims, spots, w } = useCircleData();
+  const { view, items, claims, spots, w } = useCircleData();
   const { run, busy, why } = useTry();
   const [how, setHow] = useState<"existing" | "new">("existing");
   const [itemId, setItemId] = useState("");
   const [label, setLabel] = useState("");
   const [role, setRole] = useState<ItemRole>("craft");
   const [empty, setEmpty] = useState(false);
-  const groups = giftLists(items.filter((i) => i.gift.open), w)
+  const groups = giftLists(items.filter((i) => i.gift.open), w, roundClock(view))
     .map((g) => ({ ...g, items: g.items.filter((i) => leftToClaim(i, claims) > 0) }))
     .filter((g) => g.items.length > 0);
 

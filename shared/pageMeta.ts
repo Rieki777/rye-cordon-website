@@ -224,10 +224,13 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
   const sharedDesign = path.match(SHARED_DESIGN);
   if (sharedDesign) {
     const d = lookups.sharedDesign?.(sharedDesign[1]);
+    // their own words often have no full stop, and the next sentence follows straight on
+    const said = d?.about ? atWord(d.about.trim(), 150) : "";
+    const stop = /[.?\u2026!]$/.test(said) ? "" : ".";
     return {
       title: `${d?.title ?? "A shared design"} · Space of Love`,
-      description: d?.about
-        ? `${atWord(d.about, 150)} A land design shared in Space of Love on multiplayer.earth.`
+      description: said
+        ? `${said}${stop} A land design shared in Space of Love on multiplayer.earth.`
         : "A land design someone chose to share in Space of Love on multiplayer.earth. Look at the map, the plants and the climate, and start your own from it.",
       canonical,
       ...card("library", "The shared library."),

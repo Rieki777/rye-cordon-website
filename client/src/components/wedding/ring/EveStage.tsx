@@ -2,16 +2,18 @@
 /*
  * The eve: the checklist for the evening before, saved as each row is
  * ticked. It also says how the planting window suits the wedding date, how
- * many plants the morning holds, and whether the stake numbers are fixed.
+ * many plants the morning holds, and whether the stake numbers are locked.
  * For the couple only.
  */
 
+import { useRef, useState } from "react";
 import { Button, ButtonRow, Card, Check, Notice, Page, Progress } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { useWedding } from "@/components/wedding/store";
+import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
-import { eveList, plantCounts, plantingWindow } from "@shared/wedding/land";
+import { LOCK_FIRST } from "@shared/wedding/dayWords";
+import { eveList, plantCounts, plantingWindow, spotNumbers } from "@shared/wedding/land";
 import { unwed } from "@shared/wedding/terms";
 import { seasonOn } from "@shared/wedding/year";
 import { countSentence, dayWords } from "./helpers";
@@ -39,13 +41,23 @@ const WINDOW_TITLE = { fine: "A good time to plant", soft: "Plant with extra car
 const WINDOW_TONE = { fine: "good", soft: "ask", strong: "care" } as const;
 
 function Eve() {
-  const { view, act, busy } = useWedding();
+  const { view, act, busy, error } = useWedding();
   const { href } = useStage();
   const c = STAGE_COPY.eve;
   const list = eveList(view.plan);
   const done = list.filter((r) => view.day.eve[r.key]).length;
   const counts = plantCounts(view.plan);
   const fixed = !!view.day.spots && Object.keys(view.day.spots).length > 0;
+  const numbered = fixed || Object.keys(spotNumbers(view.plan, view.day)).length > 0;
+  const lockLine = useRef<HTMLParagraphElement>(null);
+  const [failed, setFailed] = useState(false);
+  const lock = async () => {
+    if (busy) return;
+    setFailed(false);
+    if (!(await act({ step: "day.freeze", frozen: true }))) return setFailed(true);
+    // the button is gone, so whoever pressed it with a key stays where they were
+    lockLine.current?.focus({ preventScroll: true });
+  };
   const win = view.day.date ? plantingWindow(view.plan.land, view.day.date) : null;
 
   return (
@@ -100,20 +112,29 @@ function Eve() {
           <Card>
             <p className="m-0">{countSentence(counts)}</p>
           </Card>
-          <Card tone={fixed ? "selected" : "plain"}>
-            <p className="m-0">
-              {fixed
-                ? "The stake numbers are fixed, so the cards, the stakes and the map agree."
-                : "The stake numbers are not fixed yet. Fix them once the design is settled, so the cards, the stakes and the map agree."}
-            </p>
-            {fixed ? null : (
-              <ButtonRow>
-                <Button variant="outline" href={href("day")}>
-                  Fix the numbers
-                </Button>
-              </ButtonRow>
-            )}
-          </Card>
+          {/* nothing on the land yet, nothing to number */}
+          {numbered ? (
+            <Card tone={fixed ? "selected" : "plain"}>
+              <p ref={lockLine} tabIndex={-1} role="status" className="m-0">
+                {fixed
+                  ? "The stake numbers are locked, so the cards, the stakes and the map agree."
+                  : "The stake numbers can still change. Lock them once the design is settled, so the cards, the stakes and the map agree."}
+              </p>
+              {fixed ? null : (
+                <>
+                  <p role="alert" className="wr-error mt-2 empty:mt-0">
+                    {failed && error ? TROUBLE[error] : ""}
+                  </p>
+                  <ButtonRow>
+                    {/* resting, never disabled: a disabled button would drop the place of someone on a keyboard when the save fails */}
+                    <Button variant="outline" aria-disabled={busy || undefined} onClick={() => void lock()} data-lock-numbers>
+                      {LOCK_FIRST.button}
+                    </Button>
+                  </ButtonRow>
+                </>
+              )}
+            </Card>
+          ) : null}
         </section>
 
         <section aria-labelledby="eve-print">

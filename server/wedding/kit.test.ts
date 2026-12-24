@@ -98,6 +98,14 @@ describe("kit", () => {
     expect(html).toContain('href="/w/abc123/place"');
   });
 
+  it("StageNav keeps the sample's view at the end of every address", () => {
+    const stages = STAGES.filter((s) => s.roles.includes("household"));
+    const html = r(h(Router, { ssrPath: "/" } as never, h(StageNav, { stages, current: "circle", base: "/games/wedding/sample", suffix: "?as=household" })));
+    const links = html.match(/href="[^"]*"/g) ?? [];
+    expect(links).toHaveLength(stages.length);
+    for (const s of stages) expect(links).toContain(`href="/games/wedding/sample/${s.id}?as=household"`);
+  });
+
   it("StageNav names itself for a screen reader, by default for the rite and by label for a land design", () => {
     const stages = STAGES.filter((s) => s.roles.includes("partner"));
     const nav = (label?: string) => r(h(Router, { ssrPath: "/" } as never, h(StageNav, { stages, current: "design", base: "/w/abc123", ...(label ? { label } : {}) })));

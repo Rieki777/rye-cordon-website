@@ -170,9 +170,13 @@ describe("a kept text", () => {
     expect(keepsAlive("/open", "{}")).toBe(false);
   });
 
-  it("is what every story field, the places walked and the day's place name use, and none of them saves only on leaving", () => {
+  it("is what every story field and the places walked use, and none of them saves only on leaving; the day's form keeps a draft", () => {
     const root = path.resolve(__dirname, "../../client/src/components/wedding");
-    for (const f of ["journey/StoryStage.tsx", "journey/PlaceStage.tsx", "day/PartnerDay.tsx"]) {
+    // the day is kept on purpose, with a button, so what is typed there waits as a draft for as long as the tab is open
+    const day = readFileSync(path.join(root, "day/PartnerDay.tsx"), "utf8");
+    expect(day).toMatch(/waiting\.set\(base, /);
+    expect(day).toMatch(/useState<DayDraft>\(\(\) => waiting\.get\(base\)/);
+    for (const f of ["journey/StoryStage.tsx", "journey/PlaceStage.tsx"]) {
       const src = readFileSync(path.join(root, f), "utf8");
       expect(src, f).toContain("KeptField");
       expect(src, f).not.toMatch(/onBlur=\{\(e\) => \{\s*const v = e\.currentTarget\.value/);

@@ -14,7 +14,7 @@
  * first stage are fetched while the answer is on its way.
  */
 
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { firstViews, keyFromHash, weddingApi, type Trouble } from "@/components/wedding/api";
 import { forgetByKey, linkRole, rememberLink, rememberPage } from "@/components/wedding/journey/linkMemory";
@@ -28,32 +28,6 @@ const EnterHelp = lazy(() => import("@/components/wedding/journey/EnterHelp"));
 const CircleClosed = lazy(() => import("@/components/wedding/journey/EnterHelp").then((m) => ({ default: m.CircleClosed })));
 const Fallback = lazy(() => import("@/components/wedding/journey/Shell").then((m) => ({ default: m.Fallback })));
 const loadWedding = () => import("./Wedding");
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BAD_EMAIL = "That does not look like an email address. Check it and try again.";
-const emailIn = (e: FormEvent) => (e.target as HTMLElement).closest("form")?.querySelector<HTMLInputElement>("input[type=email]") ?? null;
-
-/**
- * The sheet the help and the closed pages lie on. The sign-in form in them
- * always answers with the same words, so a mistyped address would wait for an
- * email that can never come: the address is read here, on its way out, and one
- * that cannot be an email is given back with the reason, the cursor in it.
- */
-function Desk({ children }: { children: ReactNode }) {
-  const check = (e: FormEvent) => {
-    const input = emailIn(e);
-    if (!input || !input.value.trim()) return;
-    input.setCustomValidity(EMAIL.test(input.value.trim()) ? "" : BAD_EMAIL);
-    if (input.reportValidity()) return;
-    e.preventDefault();
-    e.stopPropagation();
-  };
-  return (
-    <div className="wr-desk" onSubmitCapture={check} onInputCapture={(e) => emailIn(e)?.setCustomValidity("")}>
-      {children}
-    </div>
-  );
-}
 
 /**
  * What stands after the # when it can be a key. The skip link's own address
@@ -144,7 +118,8 @@ export default function Enter() {
   if (trouble === null) return <Opening />;
   return (
     <Suspense fallback={<Opening />}>
-      <Desk>
+      {/* the sheet the help and the closed pages lie on */}
+      <div className="wr-desk">
         {cut ? (
           <p className="wr wr-desk-note" role="alert">
             <strong>This link looks cut short.</strong> Copy the whole link, up to its last letter, and open it again.
@@ -160,7 +135,7 @@ export default function Enter() {
         ) : (
           <EnterHelp trouble={trouble === "none" ? null : trouble} />
         )}
-      </Desk>
+      </div>
     </Suspense>
   );
 }

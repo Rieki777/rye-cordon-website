@@ -6,6 +6,7 @@
 
 import { num } from "@/components/wedding/kit/num";
 import { RULING_BODIES, type RulingBody } from "@shared/wedding/canon";
+import { sortRounds, type RoundClock } from "@shared/wedding/dayWords";
 import { itemName } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import type { Step } from "@shared/wedding/steps";
@@ -161,8 +162,8 @@ export interface Round {
   plants: number;
 }
 
-/** The plantings still to come, grouped by their round name, in the order the rounds first appear. */
-export function groupLater(items: Item[]): Round[] {
+/** The plantings still to come, grouped by their round name: in the order they come when a clock is given, else as the rounds first appear. */
+export function groupLater(items: Item[], clock?: RoundClock): Round[] {
   const groups = new Map<string, Round>();
   for (const it of items) {
     if (it.when !== "later") continue;
@@ -172,7 +173,8 @@ export function groupLater(items: Item[]): Round[] {
     g.items.push(it);
     if (ROLE_KIND[it.role] === "plant") g.plants += it.qty;
   }
-  return Array.from(groups.values());
+  const out = Array.from(groups.values());
+  return clock ? sortRounds(out, (g) => g.round, clock) : out;
 }
 
 /** "3 plantings", "3 plantings and 2 places", "2 places and 1 other thing": a creek or an owl box is a place, never a planting. */
@@ -264,7 +266,7 @@ export interface GatheringDraft {
 
 /** What "Call a gathering for this" puts in the form: the day, the holiday's name and one line to start the note. */
 export function gatheringFromHoliday(h: { name: string; date: string; text: string }): GatheringDraft {
-  const first = h.text.split(/(?<=\.)\s/)[0] ?? h.text;
+  const first = h.text.match(/^[\s\S]*?\.(?=\s)/)?.[0] ?? h.text;
   return { date: h.date, title: h.name.slice(0, LIMITS.name), note: first.slice(0, LIMITS.note) };
 }
 

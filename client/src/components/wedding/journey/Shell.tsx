@@ -12,7 +12,7 @@
  * for a stage it does not have lands on the design instead of on an error.
  */
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
 import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
 import { CircleClosed, SignInForm } from "@/components/wedding/journey/EnterHelp";
@@ -20,9 +20,9 @@ import { deleteWaitWords } from "@/components/wedding/journey/deleteWait";
 import { FirstLinkCard, RememberHere } from "@/components/wedding/journey/FirstLink";
 import { OnThisDevice } from "@/components/wedding/journey/OnThisDevice";
 import { forgetBySid } from "@/components/wedding/journey/linkMemory";
-import { useStage } from "@/components/wedding/nav";
+import { focusTitle, useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
-import { homeStage, stagesFor, type StageId } from "@shared/wedding/stages";
+import { homeStage, stagesFor, type Stage, type StageId } from "@shared/wedding/stages";
 import type { Role } from "@shared/wedding/types";
 import { preloadStage } from "@/pages/wedding/registry";
 import { GONE, LAND_COPY } from "@shared/wedding/copy";
@@ -40,7 +40,7 @@ export function stageAllowed(stages: { id: StageId }[], stage: StageId, role: Ro
 }
 
 export default function Shell({ children }: { children: ReactNode }) {
-  const { view, base, error, clearError, sample } = useWedding();
+  const { view, base, suffix, error, clearError, sample } = useWedding();
   const { stage, href } = useStage();
   const quiet = QUIET.has(stage);
   const land = view.plan.kind === "land";
@@ -60,8 +60,9 @@ export default function Shell({ children }: { children: ReactNode }) {
             ? LAND_COPY.guestYouAre
             : "You are here as a guest";
 
-  // a stage this person or this kind of design does not have: go home at once, before anything of it is drawn
-  if (!sample && !stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
+  // a stage this person or this kind of design does not have: go home at once, before anything of it is drawn.
+  // The sample keeps the same rule, so a visitor looking as a household never stands on the couple's own pages.
+  if (!stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
 
   return (
     <div className="wr wr-shell" data-stage={stage}>
@@ -77,7 +78,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <>
             <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
             <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
-            <StageNav stages={stages} current={stage} base={base} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
+            <StageNav stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
           </>
         )}
       </header>
@@ -98,7 +99,57 @@ export default function Shell({ children }: { children: ReactNode }) {
       {!quiet && !sample ? <FirstLinkCard /> : null}
       {!sample ? <RememberHere /> : null}
       <div>{children}</div>
+      <NextStage stages={stages} />
       <Footer quiet={quiet} design={stage === "design"} />
+    </div>
+  );
+}
+
+/**
+ * The way on, at the foot of every stage and for every role: the next part of
+ * the path, so nobody has to climb back to the row of stages. Left off where
+ * it would be in the way or a second one: the design (its map needs the whole
+ * screen), settings, the page of one gift, household or tree, and the
+ * invitation, whose letter has its own door into the circle. The sample's
+ * last stage leads to a design of your own.
+ * A press here also carries the focus to the name of the page it opens. Kept
+ * on this button, it would sit at the foot of a page nobody has read yet, and
+ * a second Enter would skip that page.
+ */
+function NextStage({ stages }: { stages: Stage[] }) {
+  const { sample } = useWedding();
+  const { stage, id, href } = useStage();
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    const shell = document.querySelector(".wr-shell");
+    if (!shell) return;
+    // the page's code can take a moment to come, and until then the page just left is still here, hidden: only a name that shows
+    // is the new one. Whoever has moved the focus by then keeps it where they put it
+    const arrive = () => {
+      const h1 = Array.from(shell.querySelectorAll<HTMLElement>("h1")).find((h) => h.getClientRects().length > 0);
+      const at = document.activeElement;
+      if (h1 && (!at || at === document.body)) focusTitle(h1);
+      return !!h1;
+    };
+    if (arrive()) return;
+    const drawn = new MutationObserver(() => arrive() && drawn.disconnect());
+    drawn.observe(shell, { childList: true, subtree: true });
+    return () => drawn.disconnect();
+  }, [stage]);
+  if (id || stage === "design" || stage === "settings") return null;
+  const path = stages.filter((s) => s.id !== "settings");
+  const at = path.findIndex((s) => s.id === stage);
+  if (at < 0) return null;
+  const next = path[at + 1];
+  if (next ? stage === "invitation" : !sample) return null;
+  return (
+    <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 pb-6 lg:max-w-[72rem]" data-next-stage>
+      {/* a new button for each stage: the one that was pressed goes away with its page, and the focus with it */}
+      <Button key={stage} href={next ? href(next.id) : "/w/new"} size="large" onClick={() => (pressed.current = true)}>
+        {next ? `On to ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}` : "Begin your own"}
+      </Button>
     </div>
   );
 }

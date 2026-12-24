@@ -193,7 +193,7 @@ export const STARTERS: Starter[] = [
     name: "A small yard",
     line: "About the size of a backyard, with a living fence, a few trees and a corner for the bees.",
     ...frameOf("yard", 150, 1.4),
-    size: "About 150 square meters, a soft oblong",
+    size: "About 150 square meters",
     itemsFor: books,
   },
   {
@@ -201,7 +201,7 @@ export const STARTERS: Starter[] = [
     name: "A quarter acre",
     line: "Room for an orchard, a pond and a place to sit with the people you love.",
     ...frameOf("quarter", 1000, 1.3),
-    size: "About 1,000 square meters, a quarter acre, a soft oblong",
+    size: "About 1,000 square meters, a quarter acre",
     itemsFor: books,
   },
   {
@@ -209,7 +209,7 @@ export const STARTERS: Starter[] = [
     name: "A full hectare",
     line: "The books' own layout: a family tree, a living fence, a forest, a pond, bees, a gazebo and a bath house.",
     ...frameOf("hectare", 10000, 150 / 110),
-    size: "A hectare (2.47 acres), a soft oblong",
+    size: "A hectare (2.47 acres)",
     itemsFor: books,
   },
   {
@@ -217,7 +217,7 @@ export const STARTERS: Starter[] = [
     name: "Bare land",
     line: "A hectare with nothing on it yet, for you to draw.",
     ...frameOf("bare", 10000, 150 / 110),
-    size: "A hectare (2.47 acres), a soft oblong, empty",
+    size: "A hectare (2.47 acres), empty",
     itemsFor: () => [],
   },
 ];

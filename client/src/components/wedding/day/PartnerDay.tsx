@@ -12,9 +12,9 @@
  * "words" or "planting"): they simply show this page.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ChevronDown } from "lucide-react";
 import { Button, Card, Field, Notice, Page } from "@/components/wedding/kit";
-import { KeptField } from "@/components/wedding/kit/Kept";
 import { RoundsCard } from "@/components/wedding/circle/BooksGifts";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
@@ -24,7 +24,123 @@ import { OfflineLine } from "./bits";
 import { useOnline } from "./hooks";
 import ShareSheet, { peopleWhoChose } from "./ShareSheet";
 import SortableOrder from "./SortableOrder";
-import { countWords, dayLines, lineCounts, whenText } from "./logic";
+import { countWords, dayChanges, dayLines, draftWith, lineCounts, whenText, type DayDraft } from "./logic";
+
+/** A day typed and not kept yet, by design, for as long as this tab is open: someone who looks at another page finds it again. */
+const waiting = new Map<string, DayDraft>();
+
+/**
+ * The day, the time and the place, in words. Everyone who is invited reads
+ * them, so they change only when someone means to: "Change the day" opens the
+ * fields, and nothing is sent before "Keep this day". Only the fields a person
+ * touched are sent, so a change the other partner makes meanwhile stands.
+ * From the press until the answer comes, the form holds still: it cannot be
+ * left, sent twice or typed in, so what it shows is what everyone gets.
+ */
+function WhenAndWhere() {
+  const { view, act, base } = useWedding();
+  const { day } = view;
+  const [editing, setEditing] = useState(() => !day.date || waiting.has(base));
+  const [draft, setDraft] = useState<DayDraft>(() => waiting.get(base) ?? {});
+  const [saving, setSaving] = useState(false);
+  const [said, setSaid] = useState<"" | "notKept" | "keptNoDate" | "keptDateGone" | "nothingNew">("");
+  const changed = dayChanges(day, draft);
+  const fresh = Object.keys(changed).length > 0;
+  const open = editing || !day.date;
+  const form = useRef<HTMLFormElement>(null);
+  const change = useRef<HTMLButtonElement>(null);
+  // opening goes to the first field, and closing goes back to the button that opened it
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    if (open) form.current?.querySelector("input")?.focus();
+    else change.current?.focus();
+  }, [open]);
+  const turn = (to: boolean) => {
+    moved.current = to !== open;
+    waiting.delete(base);
+    setDraft({});
+    setSaid("");
+    setEditing(to);
+  };
+  const write = (part: DayDraft) => {
+    if (saving) return;
+    const next = draftWith(day, draft, part);
+    if (Object.keys(next).length) waiting.set(base, next);
+    else waiting.delete(base);
+    setDraft(next);
+    setSaid("");
+  };
+  const keep = async (e: FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    if (fresh) {
+      setSaid("");
+      setSaving(true);
+      const kept = await act({ step: "day.set", ...changed });
+      setSaving(false);
+      if (!kept) return setSaid("notKept");
+    }
+    // (someone who left the page meanwhile and typed again keeps what they typed)
+    if (waiting.get(base) === draft) waiting.delete(base);
+    setDraft({});
+    if (changed.date === undefined ? day.date : changed.date) {
+      moved.current = true;
+      setSaid("");
+      return setEditing(false);
+    }
+    // with no date the form stays open, so it says what became of the press
+    setSaid(changed.date === null ? "keptDateGone" : fresh ? "keptNoDate" : "nothingNew");
+  };
+
+  if (!open) {
+    return (
+      <>
+        <p id="wd-when-words" className="m-0 mt-2 text-[1.08rem]">
+          {whenText(day)}
+          {day.placeName ? (
+            <>
+              <br />
+              {day.placeName}
+            </>
+          ) : null}
+        </p>
+        <div className="wr-btnrow wr-noprint">
+          <Button ref={change} variant="outline" aria-describedby="wd-when-words" onClick={() => turn(true)}>
+            {DAY_PAGE.change}
+          </Button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <form ref={form} className="wr-noprint" onSubmit={(e) => void keep(e)}>
+      <div className="grid gap-x-4 sm:grid-cols-2">
+        <Field label="The day" type="date" min="1900-01-01" max="2999-12-31" readOnly={saving} value={draft.date ?? day.date ?? ""} onChange={(e) => write({ date: e.target.value })} />
+        <Field label="The time" hint="Dawn is usual." type="time" readOnly={saving} value={draft.time ?? day.time ?? ""} onChange={(e) => write({ time: e.target.value })} />
+      </div>
+      <Field label="The name of the place" value={draft.placeName ?? day.placeName ?? ""} maxLength={80} readOnly={saving} onChange={(e) => write({ placeName: e.target.value })} />
+      <p role="alert" className="wr-error mt-2 empty:mt-0">
+        {said === "notKept" ? DAY_PAGE.notKept : ""}
+      </p>
+      <p role="status" className="m-0 mt-2 empty:mt-0" data-day-said>
+        {saving ? DAY_PAGE.keeping : said === "notKept" ? "" : said ? DAY_PAGE[said] : fresh ? DAY_PAGE.notYet : ""}
+      </p>
+      <div className="wr-btnrow">
+        {/* resting while it saves, never disabled: a disabled button would drop the place of someone on a keyboard */}
+        <Button type="submit" aria-disabled={saving || undefined}>
+          {DAY_PAGE.keep}
+        </Button>
+        {day.date ? (
+          <Button variant="quiet" disabled={saving} onClick={() => turn(false)}>
+            {DAY_PAGE.leave}
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
 
 export default function PartnerDay() {
   const { view, act, busy, error } = useWedding();
@@ -44,43 +160,39 @@ export default function PartnerDay() {
   const [sharing, setSharing] = useState(false);
   const chose = useMemo(() => peopleWhoChose(view.circle.households, view.circle.claims).length, [view.circle.households, view.circle.claims]);
 
+  const whenPart = (
+    <section key="when" className="mt-8" aria-labelledby="wd-when">
+      <h2 id="wd-when" className="m-0 text-[1.5rem] font-medium">
+        When and where
+      </h2>
+      <WhenAndWhere />
+      {win ? (
+        <Notice tone={tone} title={winTitle} className="mt-4">
+          <p>{win.reason}</p>
+        </Notice>
+      ) : null}
+    </section>
+  );
+  const holdsPart = (
+    <section key="holds" className="mt-8" aria-labelledby="wd-holds" data-day-holds>
+      <h2 id="wd-holds" className="m-0 text-[1.5rem] font-medium">
+        {DAY_PAGE.holdsTitle}
+      </h2>
+      <ol className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-6 text-[1.08rem] leading-snug">
+        {holds.map((h) => (
+          <li key={h}>{h}</li>
+        ))}
+      </ol>
+      {!lines.length ? <p className="mt-3 text-[#4A3F30]">Nothing has a place on the land yet. Place your plants in the design first.</p> : null}
+    </section>
+  );
+
   return (
     <Page title={w.dayName} lead={whenText(day) ? `${whenText(day)}${day.placeName ? `, ${day.placeName}` : ""}.` : w.reader.lead} hand={w.land ? DAY_PAGE.paperLineLand : DAY_PAGE.paperLine}>
       {error === "offline" || !online ? <OfflineLine /> : null}
 
-      <section className="mt-6" aria-labelledby="wd-when">
-        <h2 id="wd-when" className="m-0 text-[1.5rem] font-medium">
-          When and where
-        </h2>
-        <div className="wr-noprint grid gap-x-4 sm:grid-cols-2">
-          <Field label="The day" type="date" defaultValue={day.date ?? ""} onChange={(e) => void act({ step: "day.set", date: e.target.value || null })} />
-          <Field label="The time" hint="Dawn is usual." type="time" defaultValue={day.time ?? ""} onChange={(e) => void act({ step: "day.set", time: e.target.value || null })} />
-        </div>
-        <KeptField
-          className="wr-noprint"
-          label="The name of the place"
-          saved={day.placeName ?? ""}
-          maxLength={80}
-          onKeep={(text) => text.trim() === (day.placeName ?? "") || act({ step: "day.set", placeName: text.trim() || null })}
-        />
-        {win ? (
-          <Notice tone={tone} title={winTitle} className="mt-4">
-            <p>{win.reason}</p>
-          </Notice>
-        ) : null}
-      </section>
-
-      <section className="mt-8" aria-labelledby="wd-holds" data-day-holds>
-        <h2 id="wd-holds" className="m-0 text-[1.5rem] font-medium">
-          {DAY_PAGE.holdsTitle}
-        </h2>
-        <ol className="m-0 mt-3 flex list-decimal flex-col gap-2 pl-6 text-[1.08rem] leading-snug">
-          {holds.map((h) => (
-            <li key={h}>{h}</li>
-          ))}
-        </ol>
-        {!lines.length ? <p className="mt-3 text-[#4A3F30]">Nothing has a place on the land yet. Place your plants in the design first.</p> : null}
-      </section>
+      {/* once there is a date, what the day holds comes first: it is what someone opens this page for */}
+      {day.date ? [holdsPart, whenPart] : [whenPart, holdsPart]}
 
       <Card className="mt-8" tone="gold" as="section" aria-labelledby="wd-share">
         <h2 id="wd-share" className="m-0 text-[1.3rem] font-medium">
@@ -100,10 +212,13 @@ export default function PartnerDay() {
       <ShareSheet open={sharing} onClose={() => setSharing(false)} />
 
       <Card className="wr-noprint mt-6">
-        <h2 className="m-0 text-[1.25rem] font-medium">Fix the stake numbers</h2>
-        <p className="mt-1">Once fixed, the cards, the stakes, the map and each person's page keep these numbers, even if the design changes later.</p>
-        <Button variant={frozen ? "outline" : "solid"} onClick={() => void act({ step: "day.freeze", frozen: !frozen })} disabled={busy}>
-          {frozen ? "The numbers are fixed. Let them move again" : "Fix the stake numbers"}
+        <h2 className="m-0 text-[1.25rem] font-medium">{DAY_PAGE.lockTitle}</h2>
+        <p className="mt-1">{DAY_PAGE.lockLead}</p>
+        <p className="m-0 mt-2 font-medium empty:mt-0" role="status">
+          {frozen ? DAY_PAGE.locked : ""}
+        </p>
+        <Button className="mt-2" variant={frozen ? "outline" : "solid"} aria-disabled={busy || undefined} onClick={() => void (busy || act({ step: "day.freeze", frozen: !frozen }))}>
+          {frozen ? DAY_PAGE.unlock : DAY_PAGE.lockTitle}
         </Button>
       </Card>
 
@@ -116,10 +231,15 @@ export default function PartnerDay() {
       </Card>
 
       {lines.length ? (
-        <details className="wr-noprint mt-4 rounded-xl border-[1.5px] border-[#B9A77F] bg-[#FFFDF6] px-3 py-1">
-          <summary className="flex min-h-[44px] cursor-pointer items-center text-[1.05rem] font-medium">{w.land ? DAY_PAGE.orderTitleLand : DAY_PAGE.orderTitle}</summary>
+        <details className="wr-fold wr-noprint">
+          <summary>
+            {w.land ? DAY_PAGE.orderTitleLand : DAY_PAGE.orderTitle}
+            <ChevronDown aria-hidden="true" />
+          </summary>
           <div className="pb-3">
-            <p className="m-0 mt-1 text-[0.95rem] text-[#4A3F30]">Drag a row by its handle to move it. With a keyboard, focus a handle and press the up or down arrow. The printed speech and the stake numbers follow this order.</p>
+            <p className="m-0 mt-1 text-[0.95rem] text-[#4A3F30]">
+              {DAY_PAGE.orderHow} {DAY_PAGE.orderFollows(w.land, frozen)}
+            </p>
             {day.order.length ? (
               <div className="mt-2">
                 <Button variant="outline" onClick={() => void act({ step: "day.set", order: [] })}>

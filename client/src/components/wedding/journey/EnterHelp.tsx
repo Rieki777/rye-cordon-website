@@ -12,16 +12,27 @@ import { Button, ButtonRow, Field, Notice, Page, useTitle } from "@/components/w
 import { TROUBLE, weddingApi, type Trouble } from "@/components/wedding/store";
 import { OnThisDevice } from "./OnThisDevice";
 
-/** Ask for a sign-in email. The answer never says whether the address is on a wedding. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const BAD_EMAIL = "That does not look like an email address. Check it and try again.";
+
+/** Ask for a sign-in email. The answer never says whether the address is on a wedding, so an address that cannot be one is given back here, before anyone waits for an email that can never come. */
 export function SignInForm() {
   const [email, setEmail] = useState("");
+  const [wrong, setWrong] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
 
-  async function send(e: FormEvent) {
+  async function send(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy || !email.trim()) return;
+    if (!EMAIL.test(email.trim())) {
+      setWrong(true);
+      setDone(false);
+      setTrouble(null);
+      e.currentTarget.querySelector("input")?.focus();
+      return;
+    }
     setBusy(true);
     setTrouble(null);
     const r = await weddingApi.magic(email.trim());
@@ -37,7 +48,11 @@ export function SignInForm() {
         hint="If you began this design and gave an email, use it here. I will send a link that works once, for half an hour."
         type="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        error={wrong ? BAD_EMAIL : undefined}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setWrong(false);
+        }}
         autoComplete="email"
         inputMode="email"
       />

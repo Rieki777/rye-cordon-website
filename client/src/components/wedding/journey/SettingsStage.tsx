@@ -24,9 +24,10 @@ import { ForWhom } from "@/components/wedding/ring/KinSection";
 import { WhoIHopeToMeet } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { LandLoveStory } from "@/components/wedding/love/LandLoveStory";
 import SettlementCard from "@/components/wedding/settlement/SettlementCard";
+import { TakenOut } from "@/components/wedding/settlement/TakenOut";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, SETTINGS_MORE, STAGE_COPY, TAKEN_DOWN, TAKEN_DOWN_BEFORE } from "@shared/wedding/copy";
-import { COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
+import { cleanText, COMMONS_LIMITS, leaks, publicCopy } from "@shared/wedding/commons";
 import { stagesFor } from "@shared/wedding/stages";
 import { crownLine, who, unwed } from "@shared/wedding/terms";
 import type { Links, Seat } from "@shared/wedding/types";
@@ -179,6 +180,13 @@ function ShareCard() {
               onChange={(e) => setPicture(e.target.checked)}
             />
           ) : null}
+          <TakenOut
+            words={[
+              { what: "The title", typed: title, cleaned: cleanText(title, COMMONS_LIMITS.title) },
+              { what: "The few words", typed: about, cleaned: cleanText(about, COMMONS_LIMITS.about) },
+              { what: "The signature", typed: by, cleaned: cleanText(by, COMMONS_LIMITS.by) },
+            ]}
+          />
           {found.length ? (
             <Notice tone="ask" title="Something private is in what you would share">
               <p className="m-0">

@@ -6,15 +6,23 @@
  */
 
 import express from "express";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { COMMONS_ID, indexEntry, leaks, planOfPublic, publicCopy, thumbOf, type PublicDesign } from "../../shared/wedding/commons";
 import { demoDocs } from "../../shared/wedding/demo";
+import { layersGrowing } from "../../shared/wedding/land";
+import { wholeness } from "../../shared/wedding/wholeness";
+import { sharedHead } from "../_core/http";
+import { serveStatic } from "../_core/vite";
 import type { Docs, Shared } from "../../shared/wedding/types";
 import { pngOf } from "./imagefixtures";
 import type { Mail } from "./mail";
 import { registerWeddingRoutes, type WeddingHandle } from "./index";
 import { TAKEN_DOWN } from "../../shared/wedding/copy";
 import { INDEX_KEY, designKey, ownerKey, pictureKey, readTakedown, signTakedown } from "./commons";
+import { signSwitch } from "./session";
 import { memoryStore, type WeddingStore } from "./store";
 import { seededWedding } from "./testkit";
 
@@ -122,6 +130,25 @@ describe("a public copy", () => {
     const back = planOfPublic(pub).items.find((i) => i.label === "the meadow garden")!;
     expect(back.style).toBe("young-forest");
     expect(back.mix).toEqual(["kale", "pea", "comfrey"]);
+  });
+
+  it("counts a garden bed's layers with the planted ones, the same for the maker's gauge, and leaves out what has no place yet", () => {
+    const docs = richDocs();
+    const pear = docs.plan.items.find((i) => i.role === "orchard")!;
+    const bed = { ...pear, id: "g0000002", role: "garden" as const, label: "the bed", plantId: undefined, layer: undefined, area: { w: 4, h: 3 }, mix: ["kale", "pea", "NOT AN ID"] };
+    // a tree is one layer; kale (an herb) and pea (a vine) in the bed are two more
+    docs.plan.items = [pear, bed, { ...pear, id: "p0000002", layer: 8, at: undefined }];
+    expect(layersGrowing([pear]).size).toBe(1);
+    expect(layersGrowing(docs.plan.items).size).toBe(3);
+    expect(wholeness(docs.plan).find((g) => g.id === "layers")?.value).toBe(3);
+    expect(publicCopy(docs, shared()).counts.layers).toHaveLength(3);
+    // a bed alone is something growing
+    const alone = wholeness({ ...docs.plan, items: [bed] }).find((g) => g.id === "layers")!;
+    expect(alone.value).toBe(2);
+    expect(alone.sentence).toMatch(/^Two of the nine layers have something growing/);
+    // plants, and none of them has a place yet
+    const homeless = wholeness({ ...docs.plan, items: [{ ...pear, at: undefined }] }).find((g) => g.id === "layers")!;
+    expect([homeless.value, homeless.sentence]).toEqual([0, "Nothing is growing on the land yet, so all nine layers are open."]);
   });
 
   it("carries nothing of style, mix or growing for an item that has none", () => {
@@ -311,7 +338,7 @@ describe("sharing, renewing and making private", () => {
 
     const list = await stranger.raw("GET", "/api/space/designs");
     expect(list.status).toBe(200);
-    expect(list.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(list.headers.get("cache-control")).toBe("no-cache");
     expect(list.headers.getSetCookie()).toEqual([]);
     expect(list.body.designs.map((d: any) => d.id)).toContain(id);
     const line = list.body.designs.find((d: any) => d.id === id);
@@ -366,6 +393,37 @@ describe("sharing, renewing and making private", () => {
     expect(unticked.body.view.plan.shared.picture).toBe(false);
     expect(await ctx.store.getBytes(pictureKey(id))).toBeNull();
     expect((await b.raw("GET", `/api/space/designs/${id}/picture`)).status).toBe(404);
+  });
+
+  it("is off the shelf the moment it is private, for a browser that already holds the list", async () => {
+    const { b, sid } = await land("a pear");
+    const id = (await b.share(sid, { title: "Taken back in a worry" })).body.view.plan.shared.id;
+    const url = `${ctx.base}/api/space/designs?q=worry`;
+    const ask = (etag: string) => fetch(url, { headers: { "if-none-match": etag, "cache-control": "max-age=0" } });
+    const held = await fetch(url);
+    const etag = held.headers.get("etag")!;
+    // what makes a real browser ask again: with a max-age here it would show the list it holds
+    expect(held.headers.get("cache-control")).toBe("no-cache");
+    expect((await held.json()).designs.map((d: any) => d.id)).toEqual([id]);
+    // nothing changed: a 304, with nothing to carry
+    expect((await ask(etag)).status).toBe(304);
+    await b.share(sid, { off: true });
+    const after = await ask(etag);
+    expect(after.status).toBe(200);
+    expect((await after.json()).designs).toEqual([]);
+  });
+
+  it("finds a design by title, signature or ecoregion, with or without its accents", async () => {
+    const { b, sid } = await land("a pear");
+    const id = (await b.share(sid, { title: "Hawthorn Caf\u00e9 \u00d1and\u00fa", by: "Mar\u00eda Jos\u00e9" })).body.view.plan.shared.id;
+    const found = async (q: string) => (await b.raw("GET", `/api/space/designs?q=${encodeURIComponent(q)}`)).body.designs.map((d: any) => d.id);
+    // the last two: a phone that sends the accent as its own letter, and capitals
+    for (const q of ["cafe", "Caf\u00e9", "nandu", "maria jose", "Mar\u00eda", "Cafe\u0301", "HAWTHORN"]) expect(await found(q), q).toEqual([id]);
+    expect(await found("no such grove")).toEqual([]);
+    // letters of their own, which carry no mark to take off
+    const other = await land("a plum");
+    const north = (await other.b.share(other.sid, { title: "\u00d8ster Stra\u00dfe", by: "\u0141ucja \u00c6gir" })).body.view.plan.shared.id;
+    for (const q of ["oster", "strasse", "\u00d8STER", "Stra\u00dfe", "lucja", "aegir"]) expect(await found(q), q).toEqual([north]);
   });
 
   it("makes a design private again: copy, picture and index line all go", async () => {
@@ -783,5 +841,113 @@ describe("taking a reported design down", () => {
     expect((await new Browser(ctx.base).raw("GET", `/api/space/designs/${r.id}`)).status).toBe(404);
     // it cannot find the design to mark, so the design keeps saying it is shared until its people make it private
     expect((await me(r)).plan.shared.id).toBe(r.id);
+  });
+});
+
+/* ---------------- a link to a shared design says its name ---------------- */
+
+describe("the head of a shared design's page", () => {
+  const { ctx, land } = setup();
+  let dist = "";
+  let base = "";
+  let pages: ReturnType<ReturnType<typeof express>["listen"]>;
+  beforeAll(async () => {
+    dist = fs.mkdtempSync(path.join(os.tmpdir(), "commons-head-"));
+    fs.writeFileSync(path.join(dist, "index.html"), fs.readFileSync(path.resolve(import.meta.dirname, "../../client/index.html"), "utf-8"));
+    const app = express();
+    serveStatic(app, { known: ctx.handle.shared, distDir: dist });
+    pages = app.listen(0);
+    await new Promise((r) => pages.once("listening", r));
+    base = `http://127.0.0.1:${(pages.address() as import("net").AddressInfo).port}`;
+  });
+  afterAll(() => {
+    pages.close();
+    fs.rmSync(dist, { recursive: true, force: true });
+  });
+  const page = async (id: string) => {
+    const html = await (await fetch(`${base}/space/d/${id}`)).text();
+    return { html, title: /<title>([^<]*)<\/title>/.exec(html)?.[1], og: /property="og:title" content="([^"]*)"/.exec(html)?.[1], about: /name="description" content="([^"]*)"/.exec(html)?.[1] };
+  };
+
+  it("carries its title and words as they were typed, and never its signature", async () => {
+    const { b, sid } = await land("a pear");
+    const typed = "Hill $' farm $& <b>orchard</b>";
+    const id = (await b.share(sid, { title: typed, about: "Our first year on the hill.", by: "A friend of the land" })).body.view.plan.shared.id;
+    const p = await page(id);
+    expect(p.title).toBe("Hill $' farm $&amp; &lt;b&gt;orchard&lt;/b&gt; \u00b7 Space of Love");
+    expect(p.og).toBe(p.title);
+    expect(p.about).toMatch(/^Our first year on the hill\. A land design shared in Space of Love/);
+    expect(p.html).not.toContain("<b>orchard");
+    expect(p.html).not.toContain("A friend of the land");
+    // words typed with no full stop get one, so the next sentence stands apart
+    await b.share(sid, { title: typed, about: "A home for bees and us" });
+    expect((await page(id)).about).toMatch(/^A home for bees and us\. A land design shared/);
+  });
+
+  it("drops the name from the very next page once it is private", async () => {
+    const { b, sid } = await land("a pear");
+    const id = (await b.share(sid, { title: "Meadow of the two pears" })).body.view.plan.shared.id;
+    expect((await page(id)).title).toContain("Meadow of the two pears");
+    expect(await ctx.handle.shared.head(id)).toEqual({ title: "Meadow of the two pears" });
+    await b.share(sid, { off: true });
+    expect((await page(id)).html).not.toContain("two pears");
+    expect(await ctx.handle.shared.head(id)).toBeNull();
+    expect(await ctx.handle.shared.head("../../etc/passwd")).toBeNull();
+  });
+
+  it("drops the name while Rye's switch rests the design, and has it again when it wakes", async () => {
+    const { b, sid, wid } = await land("a pear");
+    const id = (await b.share(sid, { title: "Garden behind the mill" })).body.view.plan.shared.id;
+    const flip = async (to: "off" | "on") => (await new Browser(ctx.base).raw("POST", `/api/w/switch?t=${encodeURIComponent(await signSwitch(wid))}&to=${to}`)).status;
+    expect((await page(id)).title).toContain("Garden behind the mill");
+    expect(await flip("off")).toBe(200);
+    expect(await ctx.handle.shared.head(id)).toBeNull();
+    expect((await page(id)).html).not.toContain("behind the mill");
+    expect(await flip("on")).toBe(200);
+    expect(await ctx.handle.shared.head(id)).toEqual({ title: "Garden behind the mill" });
+  });
+
+  it("drops the name when Rye takes the copy down", async () => {
+    const { b, sid } = await land("a pear");
+    const id = (await b.share(sid, { title: "Orchard of the long wall" })).body.view.plan.shared.id;
+    expect((await page(id)).title).toContain("Orchard of the long wall");
+    expect((await new Browser(ctx.base).raw("POST", `/api/space/takedown?t=${encodeURIComponent(await signTakedown(id))}`)).status).toBe(200);
+    expect(await ctx.handle.shared.head(id)).toBeNull();
+    expect((await page(id)).html).not.toContain("long wall");
+  });
+
+  it("asks for a name only when the design is there, so made-up ids cannot use up the names' budget", async () => {
+    const asked: string[] = [];
+    const app = express();
+    const known = { design: async (id: string) => id === "AbCdEfGhIjKl", settlement: async () => false, head: async (id: string) => (asked.push(id), { title: "Hill Farm" }) };
+    serveStatic(app, { known, distDir: dist });
+    const server = app.listen(0);
+    await new Promise((r) => server.once("listening", r));
+    try {
+      const at = `http://127.0.0.1:${(server.address() as import("net").AddressInfo).port}/space/d/`;
+      for (const id of ["AAAAAAAAAAAA", "BBBBBBBBBBBB"]) expect((await fetch(at + id)).status).toBe(404);
+      expect(asked).toEqual([]);
+      expect(await (await fetch(`${at}AbCdEfGhIjKl`)).text()).toContain("<title>Hill Farm");
+      expect(asked).toEqual(["AbCdEfGhIjKl"]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("keeps the plain words when the store is late, fails, or has been asked too often", async () => {
+    const yes = { design: async () => true, settlement: async () => true };
+    const at = "/space/d/AbCdEfGhIjKl";
+    expect(await sharedHead({ ...yes, head: () => new Promise(() => {}) }, { timeoutMs: 30 })(at)).toBeNull();
+    expect(await sharedHead({ ...yes, head: async () => Promise.reject(new Error("store down")) })(at)).toBeNull();
+    expect(await sharedHead(yes)(at)).toBeNull();
+    let asked = 0;
+    let clock = 0;
+    const named = sharedHead({ ...yes, head: async () => (asked++, { title: "Hill Farm" }) }, { budget: 2, windowMs: 1000, now: () => clock });
+    expect([await named(at), await named(at), await named(at)]).toEqual([{ title: "Hill Farm" }, { title: "Hill Farm" }, null]);
+    // no other page asks at all
+    expect(await named("/space/library")).toBeNull();
+    expect(asked).toBe(2);
+    clock = 1000;
+    expect(await named(at)).toEqual({ title: "Hill Farm" });
   });
 });

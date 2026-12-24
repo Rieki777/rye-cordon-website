@@ -18,13 +18,13 @@ import { CrownIcon } from "@/components/wedding/map";
 import LandMap from "@/components/wedding/map/LandMap";
 import MapFrame from "@/components/wedding/map/MapFrame";
 import MapKey from "@/components/wedding/map/MapKey";
+import { growingOn, type Growing } from "@/components/wedding/settlement/growing";
 import { COMMONS_ID, planOfPublic, type PublicDesign } from "@shared/wedding/commons";
-import { areaWords, itemName } from "@shared/wedding/geometry";
-import { layerOf } from "@shared/wedding/land";
+import { areaWords } from "@shared/wedding/geometry";
 import { plantById } from "@shared/wedding/plants";
 import { gardenWords } from "@shared/wedding/polyculture";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
-import { DEFAULT_GARDEN_STYLE, LAYERS, ROLE_KIND, type Climate, type Item, type Layer, type Years } from "@shared/wedding/types";
+import { DEFAULT_GARDEN_STYLE, LAYERS, type Climate, type Layer, type Years } from "@shared/wedding/types";
 import { getDesign, pictureUrl, reportDesign } from "./commonsApi";
 import TakeIntoWedding from "@/components/wedding/journey/TakeIntoWedding";
 import "@/styles/journal.css";
@@ -37,43 +37,6 @@ const num = (n: number) => n.toLocaleString("en-US");
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 
 /* ---------------- what grows on it ---------------- */
-
-interface Kind {
-  key: string;
-  name: string;
-  plantId?: string;
-  /** how many of it stand on the land */
-  n: number;
-}
-interface Growing {
-  /** each kind of plant once, the most first */
-  kinds: Kind[];
-  /** the same plants as their people placed them: "The birches along the north fence", 10 */
-  placed: [string, number][];
-  total: number;
-}
-
-/** The plants on a design, layer by layer. A plant is known by its kind: the library's, one from the wider catalogue by its own name, or what it was placed as. */
-function growingOn(items: Item[]): Map<Layer, Growing> {
-  const out = new Map<Layer, { kinds: Map<string, Kind>; placed: Map<string, number>; total: number }>();
-  for (const it of items) {
-    const layer = ROLE_KIND[it.role] === "plant" ? layerOf(it) : undefined;
-    if (!layer) continue;
-    const n = Math.max(1, Math.round(it.qty));
-    const here = out.get(layer) ?? { kinds: new Map<string, Kind>(), placed: new Map<string, number>(), total: 0 };
-    const name = itemName(it);
-    const key = plantById(it.plantId) ? it.plantId! : name;
-    const kind = here.kinds.get(key) ?? { key, name, plantId: it.plantId, n: 0 };
-    here.kinds.set(key, { ...kind, n: kind.n + n });
-    const as = it.label.trim() || name;
-    here.placed.set(as, (here.placed.get(as) ?? 0) + n);
-    here.total += n;
-    out.set(layer, here);
-  }
-  const done = new Map<Layer, Growing>();
-  out.forEach((g, l) => done.set(l, { kinds: Array.from(g.kinds.values()).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)), placed: Array.from(g.placed), total: g.total }));
-  return done;
-}
 
 /** Each garden, with what is blended in it by layer. */
 function gardensOn(items: PublicDesign["items"]) {

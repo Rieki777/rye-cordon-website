@@ -33,7 +33,7 @@ export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "words", title: WORDS_PRINT.title, hint: WORDS_PRINT.hint },
   { id: "eve", title: "The eve checklist", hint: "With boxes to tick by hand." },
   { id: "cards", title: "Cards for each person", hint: "Up to eight to a page, with dashed lines to cut along." },
-  { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
+  { id: "stakes", title: "Stake labels", hint: "Up to twenty to a page, to tie to each stake." },
 ];
 
 /** Whether either partner has written any of "Our words". Only the couple's own view carries them. */
@@ -55,7 +55,7 @@ export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "speech", title: "The naming", hint: "In large type, to read aloud at the mound or the gate, then everyone plants at once." },
   { id: "layers", title: "The plants, by layer", hint: "The design's plants in the nine layers of a food forest." },
   { id: "cards", title: "Cards for each person", hint: "Up to eight to a page, with dashed lines to cut along." },
-  { id: "stakes", title: "Stake labels", hint: "Up to twenty-four to a page, to tie to each stake." },
+  { id: "stakes", title: "Stake labels", hint: "Up to twenty to a page, to tie to each stake." },
 ];
 
 /** The parts of the pack this view can print: "Our words" only when something is written, and a planting day's own list for a land design. */
@@ -63,6 +63,9 @@ export const partsFor = (view: View) =>
   view.plan.kind === "land"
     ? PLANTING_PARTS
     : PARTS.filter((p) => p.id !== "words" || hasWords(view)).map((p) => (p.id === "map" && view.plan.couple.together ? { ...p, title: "The map for the day" } : p));
+
+/** The stake labels on one sheet: four across and five down, each as large as Letter allows. */
+const STAKES_A_PAGE = 20;
 
 const WORD: Record<Compass, string> = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west", NW: "northwest" };
 
@@ -122,6 +125,55 @@ function cardPages<T extends { seed: string }>(cards: T[]): T[][] {
   return pages;
 }
 
+/**
+ * On a phone each part is folded to its first screenful, with this button under it. The rest stays in the page, and
+ * paper and wider screens always have all of it (styles/wedding-print.css). A part that is short has no button.
+ */
+function ShowAll({ title, open, onOpen }: { title: string; open: boolean; onOpen: (open: boolean) => void }) {
+  const row = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  useEffect(() => {
+    const part = row.current?.previousElementSibling;
+    if (!part) return;
+    // an open part is never cut: what was read last stands, so its button stays under the finger that folds it again
+    const read = () => {
+      if (!part.hasAttribute("data-open")) setCut(part.scrollHeight > part.clientHeight + 4);
+    };
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    // a folded part keeps its own height while its words grow (a late font, larger text), so what is inside it is watched too
+    const sizes = new ResizeObserver(read);
+    const watch = () => {
+      sizes.disconnect();
+      for (const el of [part, ...Array.from(part.children)]) sizes.observe(el);
+    };
+    watch();
+    const inside = new MutationObserver(watch);
+    inside.observe(part, { childList: true });
+    return () => {
+      inside.disconnect();
+      sizes.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={row} className="wp-more wr-noprint" data-more={open ? "open" : ""} hidden={!cut && !open}>
+      <button
+        type="button"
+        className="wr-btn wr-btn-outline"
+        aria-expanded={open}
+        onClick={() => {
+          onOpen(!open);
+          // folded again, the part's own top comes back into sight
+          if (open) requestAnimationFrame(() => row.current?.previousElementSibling?.scrollIntoView({ block: "start", behavior: "instant" }));
+        }}
+      >
+        {open ? "Show less" : "Show all of it"}
+        <span className="sr-only">: {title}</span>
+      </button>
+    </div>
+  );
+}
+
 export default function PrintPack({ view, parts }: { view: View; parts: Partial<Record<PartId, boolean>> }) {
   const { plan, day } = view;
   // claims the couple sees; pending or released ones never reach a card or a name
@@ -130,8 +182,9 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
   const spots = useMemo(() => spotNumbers(plan, day), [plan, day]);
   const cards = useMemo(() => guestCards(plan, day, claims), [plan, day, claims]);
   const items = useMemo(() => new Map(plan.items.map((i) => [i.id, i])), [plan.items]);
-  const eve = useMemo(() => eveList(plan), [plan]);
-  const plants = useMemo(() => plantList(plan, day, claims), [plan, day, claims]);
+  // (the pack is on paper already, so its own list does not ask to print it)
+  const eve = useMemo(() => eveList(plan).filter((e) => e.key !== "print"), [plan]);
+  const plants = useMemo(() => plantList(plan, day, claims, view.circle.gatherings), [plan, day, claims, view.circle.gatherings]);
 
   // lane 4 (CP-F11): the cards are cut into pages by their own heights, measured out of sight once the page is drawn
   // (and again once the fonts have come); until then, and in a page drawn without a browser, by the old count
@@ -208,10 +261,17 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
 
   const seats: Seat[] = plan.settings.speakers[0] === "b" ? ["b", "a"] : ["a", "b"];
 
+  // on a phone, the parts someone has opened
+  const [open, setOpen] = useState<Partial<Record<PartId, boolean>>>({});
+  const more = (id: PartId) => <ShowAll title={partsFor(view).find((p) => p.id === id)?.title ?? ""} open={!!open[id]} onOpen={(v) => setOpen((o) => ({ ...o, [id]: v }))} />;
+  // under a line of the speech: who brings it, or room to write a name by hand. A place such as the pond is not brought.
+  const bringer = (l: (typeof lines)[number]) =>
+    l.bringers.length ? <small>{l.bringers.map(printName).join(", ")}</small> : isPlace(items.get(l.itemId)) ? null : <span className="wp-speech-room" data-name-room aria-hidden="true" />;
+
   return (
-    <div className="wp-pack">
+    <div className="wp-pack wp-folds">
       {parts.map ? (
-        <section className="wp-part wp-sheet" aria-labelledby="wp-map-h">
+        <section className="wp-part wp-sheet" aria-labelledby="wp-map-h" data-open={open.map ? "" : undefined}>
           <header className="wp-head">
             <div>
               <p className="wp-eyebrow">{w.print.mapTitle}</p>
@@ -281,9 +341,10 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           <p className="wp-foot">No email address or phone number is ever printed.</p>
         </section>
       ) : null}
+      {parts.map ? more("map") : null}
 
       {parts.plants ? (
-        <RunSheet head={`${title} · ${PLANT_LIST.title}`} labelledBy="wp-plants-h" empty={!plants.length}>
+        <RunSheet head={`${title} · ${PLANT_LIST.title}`} labelledBy="wp-plants-h" empty={!plants.length} open={open.plants}>
           <h2 id="wp-plants-h" className="wp-h1">
             {PLANT_LIST.title}
           </h2>
@@ -296,7 +357,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                 <div key={g.key} className="wp-plantgroup" data-plant-group={g.key}>
                   <h3 className="wp-h2">
                     {g.title} · {num(g.total)} {g.total === 1 ? "plant" : "plants"}
-                    {g.open > 0 ? ` · ${g.open} still open` : ""}
+                    {g.open > 0 ? ` · ${num(g.open)} still open` : ""}
                   </h3>
                   <ol className="wp-plants">
                     {g.rows.map((r) => (
@@ -312,7 +373,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                             {r.open > 0 ? (
                               <>
                                 {r.form || r.bringers.length ? " · " : ""}
-                                <strong>{r.bringers.length ? `${r.open} still open` : PLANT_LIST.open}</strong>
+                                <strong>{r.bringers.length ? `${num(r.open)} still open` : PLANT_LIST.open}</strong>
                               </>
                             ) : null}
                           </em>
@@ -333,9 +394,10 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           )}
         </RunSheet>
       ) : null}
+      {parts.plants ? more("plants") : null}
 
       {parts.speech && isLand ? (
-        <RunSheet head={`${title} · The naming`} labelledBy="wp-speech-h">
+        <RunSheet head={`${title} · The naming`} labelledBy="wp-speech-h" open={open.speech}>
           <h2 id="wp-speech-h" className="wp-h1">
             The naming
           </h2>
@@ -347,7 +409,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                   <span className="wp-speech-n">{l.spot}</span>
                   <span className="wp-speech-t">
                     {scrub(l.text)}
-                    <small>{l.bringers.length ? l.bringers.map(printName).join(", ") : isPlace(items.get(l.itemId)) ? "" : "No one yet"}</small>
+                    {bringer(l)}
                   </span>
                 </li>
               ))}
@@ -362,7 +424,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       ) : null}
 
       {parts.speech && !isLand ? (
-        <RunSheet head={`${title} · The speech`} labelledBy="wp-speech-h">
+        <RunSheet head={`${title} · The speech`} labelledBy="wp-speech-h" open={open.speech}>
           <h2 id="wp-speech-h" className="wp-h1">
             The speech
           </h2>
@@ -382,7 +444,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
                   <span className="wp-speech-n">{l.spot}</span>
                   <span className="wp-speech-t">
                     {scrub(l.text)}
-                    <small>{l.bringers.length ? l.bringers.map(printName).join(", ") : "No one yet"}</small>
+                    {bringer(l)}
                   </span>
                 </li>
               ))}
@@ -409,9 +471,10 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           </div>
         </RunSheet>
       ) : null}
+      {parts.speech ? more("speech") : null}
 
       {parts.words && !isLand && hasWords(view) ? (
-        <section className="wp-part wp-sheet" aria-labelledby="wp-ourwords-h" data-our-words>
+        <section className="wp-part wp-sheet" aria-labelledby="wp-ourwords-h" data-our-words data-open={open.words ? "" : undefined}>
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-ourwords-h" className="wp-h1">
             {WORDS_PRINT.title}
@@ -434,11 +497,13 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           })}
         </section>
       ) : null}
+      {parts.words && !isLand && hasWords(view) ? more("words") : null}
 
-      {parts.layers && isLand ? <LayersSheet view={view} /> : null}
+      {parts.layers && isLand ? <LayersSheet view={view} open={open.layers} /> : null}
+      {parts.layers && isLand ? more("layers") : null}
 
       {parts.eve && !isLand ? (
-        <section className="wp-part wp-sheet wp-keep" aria-labelledby="wp-eve-h">
+        <section className="wp-part wp-sheet wp-keep" aria-labelledby="wp-eve-h" data-open={open.eve ? "" : undefined}>
           <p className="wp-eyebrow">{title}</p>
           <h2 id="wp-eve-h" className="wp-h1">
             The eve checklist
@@ -454,10 +519,11 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           </ul>
         </section>
       ) : null}
+      {parts.eve && !isLand ? more("eve") : null}
 
       {/* the parts to cut come last, each on pages of its own, so the reading parts can share pages and none is left near empty */}
       {parts.cards ? (
-        <section className={cards.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-cards-h">
+        <section className={cards.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-cards-h" data-open={open.cards ? "" : undefined}>
           <div className="wp-sheet wp-sheet-cards">
             <p className="wp-eyebrow" id="wp-cards-h">
               {cardsHead}
@@ -473,14 +539,14 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
             )}
           </div>
           {/* the cards once more, out of sight at the print area's width, two across, each as tall as its own words: what
-              the pages are cut from (never printed, never read out) */}
+              the pages are cut from (never printed, never read out, and with no height of its own to make the page longer) */}
           {mounted && cards.length ? (
             <div
               ref={measure}
               aria-hidden="true"
               inert
               className="wp-pack print:hidden"
-              style={{ position: "absolute", left: -99999, top: 0, width: `${CARD_AREA.w}mm`, visibility: "hidden", display: "block", margin: 0 }}
+              style={{ position: "absolute", left: -99999, top: 0, width: `${CARD_AREA.w}mm`, visibility: "hidden", display: "block", margin: 0, height: 0, overflow: "hidden" }}
             >
               <p className="wp-eyebrow" data-measure-head>
                 {cardsHead}
@@ -492,15 +558,16 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           ) : null}
         </section>
       ) : null}
+      {parts.cards ? more("cards") : null}
 
       {parts.stakes ? (
-        <section className={lines.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-stakes-h">
+        <section className={lines.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-stakes-h" data-open={open.stakes ? "" : undefined}>
           <div className="wp-sheet wp-sheet-stakes">
             <p className="wp-eyebrow" id="wp-stakes-h">
-              Stake labels · tie one to each stake {isLand ? "the day before" : "on the eve"} · up to 24 to a page
+              Stake labels · tie one to each stake {isLand ? "the day before" : "on the eve"} · up to {STAKES_A_PAGE} to a page
             </p>
             {lines.length ? (
-              chunk(lines, Math.ceil(lines.length / Math.ceil(lines.length / 24))).map((page, k) => (
+              chunk(lines, Math.ceil(lines.length / Math.ceil(lines.length / STAKES_A_PAGE))).map((page, k) => (
                 <div className="wp-stakepage" key={k}>
                   {page.map((l) => {
                     const item = items.get(l.itemId);
@@ -519,6 +586,7 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           </div>
         </section>
       ) : null}
+      {parts.stakes ? more("stakes") : null}
     </div>
   );
 }

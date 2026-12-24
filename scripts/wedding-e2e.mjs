@@ -42,7 +42,7 @@ import {
   FRESH,
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, slideOnMap, frameState, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
-  viewOf, waitNoText, waitText, pickApple,
+  viewOf, waitNoText, waitText, pickApple, openGiftFolds, focusedText,
   refuseLiveWrites, detailSheet, codeSettled,
 } from "./e2e-kit.mjs";
 import { checkTools } from "./e2e-tools.mjs";
@@ -140,6 +140,207 @@ async function sample(opts, label) {
       must(!wrong.length, wrong.join("; "));
     });
   }
+
+  // a tap keeps whose eyes the visitor is looking through: before, the first one turned a household back into the couple and
+  // showed it the couple's own editing tools
+  await check("sample household: every stage and a gift, by tap, are still seen as the household; an address of the couple's goes home", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/invitation?as=household`);
+    await ready(page);
+    const nav = page.getByRole("navigation", { name: "Stages of the rite" });
+    const still = async (where) => {
+      must(/[?]as=household$/.test(page.url()), `${where}: the address is ${page.url()}`);
+      must((await page.getByRole("group", { name: "See the sample wedding as" }).locator("button[aria-pressed=true]").innerText()).trim().toLowerCase() === "a household", `${where}: A household is not the view chosen`);
+    };
+    for (const [name, id] of [["The circle", "circle"], ["The festivities", "festivities"], ["The living map", "living"], ["Your invitation", "invitation"], ["The circle", "circle"]]) {
+      await press(page, nav.getByRole("link", { name, exact: true }));
+      await page.waitForURL(new RegExp(`/sample/${id}[?]as=household$`));
+      await waitText(page, "You are here for The Lindqvist family", 8000);
+      await still(name);
+    }
+    await press(page, page.getByRole("link", { name: /^the family cedar/i }).first());
+    await page.waitForURL(/\/sample\/circle\/[^/?]+[?]as=household$/);
+    await page.getByRole("heading", { level: 1, name: /family cedar/i }).waitFor();
+    await still("the family cedar");
+    must(!/Change this gift|Add someone with no phone/.test(await text(page)), "the household is shown the couple's own tools");
+    await page.goto(`${BASE}/games/wedding/sample/design?as=household`);
+    await page.waitForURL(/\/sample\/invitation[?]as=household$/);
+    await waitText(page, "You are here for The Lindqvist family", 8000);
+    await page.goto(`${BASE}/games/wedding/sample/settings?as=elder`);
+    await page.waitForURL(/\/sample\/elders[?]as=elder$/);
+    await press(page, nav.getByRole("link", { name: "The elders", exact: true }));
+    await waitText(page, "You are here as an elder", 8000);
+  });
+  await check("sample household: the wish is open on the invitation, and taking it is kept from page to page", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/invitation?as=household`);
+    await ready(page);
+    await waitText(page, "A wish, if it feels right to you", 8000);
+    await press(page, page.getByRole("link", { name: "We will bring it", exact: true }));
+    await page.getByLabel("Your name", { exact: true }).fill("Anders Lindqvist");
+    await press(page, page.getByRole("button", { name: "I will bring this", exact: true }));
+    await page.getByRole("heading", { name: "You are bringing this" }).waitFor();
+    await press(page, page.getByRole("navigation", { name: "Stages of the rite" }).getByRole("link", { name: "Your invitation", exact: true }));
+    await waitText(page, "Your gift is chosen", 8000);
+    // "See it" moves inside the page: a full load here would forget what was just chosen
+    await press(page, page.getByRole("link", { name: "See it", exact: true }));
+    await page.getByRole("heading", { name: "You are bringing this" }).waitFor();
+  });
+  await check("sample couple: the button at the foot of each stage walks the whole path, and the last one begins your own", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/story`);
+    await ready(page);
+    const on = page.locator("[data-next-stage] a");
+    const walked = [];
+    for (const id of ["conditions", "place", "design"]) {
+      await press(page, on);
+      await page.waitForURL(new RegExp(`/sample/${id}$`));
+      walked.push(id);
+    }
+    must((await on.count()) === 0, "the design, whose map takes the screen, has a next button too");
+    await page.goto(`${BASE}/games/wedding/sample/words`);
+    await ready(page);
+    for (const id of ["eve", "day", "print", "living"]) {
+      await press(page, on);
+      await page.waitForURL(new RegExp(`/sample/${id}$`));
+      walked.push(id);
+    }
+    must((await on.getAttribute("href")) === "/w/new", `after ${walked.join(", ")} the last button goes to ${await on.getAttribute("href")}`);
+  });
+
+  // the button used to be the same one on every page, so the focus stayed at the foot of the page it opened and a second Enter skipped that page
+  await check("sample couple: the button at the foot, by keyboard, puts the focus on the new page's name, and a second Enter goes nowhere", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/story`);
+    await ready(page);
+    const on = page.locator("[data-next-stage] a");
+    for (const [from, id] of [["story", "conditions"], ["conditions", "place"], ["place", "design"], ["words", "eve"], ["eve", "day"], ["day", "print"], ["print", "living"]]) {
+      if (!new RegExp(`/sample/${from}$`).test(page.url())) {
+        await page.goto(`${BASE}/games/wedding/sample/${from}`);
+        await ready(page);
+      }
+      await on.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(new RegExp(`/sample/${id}$`));
+      await until(async () => /^H1 ./.test(await focusedText(page)), 15000, `the focus to reach the name of ${id}`);
+      must((await page.evaluate(() => window.scrollY)) < 5, `${id} does not open at its top`);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(500);
+      must(new RegExp(`/sample/${id}$`).test(page.url()), `a second Enter on ${id} went on to ${page.url()}`);
+    }
+    // a tap on a stage's own name in the row is not this button: it leaves the focus alone
+    await press(page, page.getByRole("navigation", { name: "Stages of the rite" }).locator('a[href$="/sample/story"]'));
+    await page.waitForURL(/\/sample\/story$/);
+    await page.waitForTimeout(500);
+    must(!/^H1/.test(await focusedText(page)), "a tap in the row of stages moved the focus to the page's name");
+  });
+  await check("sample household: a gift opens from the list as it first shows; the fence fold opens by its name and is still open after a stretch and Back, and so is All", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/circle?as=household`);
+    await ready(page);
+    const stillOpen = page.getByRole("button", { name: /^Still open · \d+/ });
+    await stillOpen.waitFor({ timeout: 15000 });
+    must((await stillOpen.getAttribute("aria-pressed")) === "true", "the list does not open on what is still open");
+    const first = page.locator('section[aria-label] a[href*="/sample/circle/"]').first();
+    const named = (await first.innerText()).split("\n")[0].trim();
+    await press(page, first);
+    await page.getByRole("heading", { level: 1, name: named }).waitFor();
+    await page.goBack();
+    const fence = page.locator('details[data-gift-fold="fence"]');
+    const row = fence.getByRole("link").nth(3);
+    await fence.waitFor();
+    must(!(await row.isVisible()), "the fence is open before anyone opened it");
+    must(/^\d+ still open$/.test(((await fence.locator("summary > span").innerText()) ?? "").trim()), `the fold on Still open says ${await fence.locator("summary > span").innerText()}`);
+    await press(page, fence.locator("summary"));
+    await row.waitFor();
+    const goAndBack = async (what) => {
+      await row.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await press(page, row);
+      await page.waitForURL(/\/sample\/circle\/[^/?]+[?]as=household$/);
+      await page.waitForTimeout(400);
+      await page.goBack();
+      await fence.waitFor();
+      must(await fence.evaluate((d) => d.open), `${what}: the fence is shut again after Back`);
+      await until(async () => row.evaluate((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), 5000, `${what}: the row they came from to be on the screen`);
+    };
+    await goAndBack("Still open");
+    const all = page.getByRole("button", { name: /^All · \d+/ });
+    await press(page, all);
+    must(/^\d+ of \d+ still open$/.test((await fence.locator("summary > span").innerText()).trim()), `the fold on All says ${await fence.locator("summary > span").innerText()}`);
+    await goAndBack("All");
+    must((await all.getAttribute("aria-pressed")) === "true", "All was forgotten after Back");
+    // the couple's own view and a fresh visit keep nothing of it
+    await page.reload();
+    await ready(page);
+    must(!(await fence.evaluate((d) => d.open)), "a fresh visit opens with the fence open");
+  });
+  await check("sample household: Add it to my calendar gives the file and says what to do with it", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/invitation?as=household`);
+    await ready(page);
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 10000 }), press(page, page.getByRole("button", { name: "Add it to my calendar", exact: true }))]);
+    must(file.suggestedFilename() === "invitation.ics", `the file is called ${file.suggestedFilename()}`);
+    await waitText(page, "It comes as a small file, invitation.ics. Open it to add the day.", 3000);
+  });
+
+  await check("sample eve: Lock the numbers locks them there and then, says so with the focus on it, and the print page no longer asks", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/eve`);
+    await ready(page);
+    await waitText(page, "The stake numbers can still change.", 8000);
+    await press(page, page.getByRole("button", { name: "Lock the numbers", exact: true }));
+    await waitText(page, "The stake numbers are locked, so the cards, the stakes and the map agree.", 4000);
+    must(/\/sample\/eve$/.test(page.url()), `Lock the numbers went to ${page.url()}`);
+    must((await page.getByRole("button", { name: "Lock the numbers", exact: true }).count()) === 0, "the button stays after the numbers are locked");
+    must(/^The stake numbers are locked/.test(await page.evaluate(() => document.activeElement?.textContent ?? "")), "the focus is not on the words that say it is done");
+    await press(page, page.getByRole("link", { name: "Open the print page", exact: true }));
+    await page.waitForURL(/\/sample\/print$/);
+    await page.locator(".wp-part").first().waitFor();
+    must((await page.locator("[data-lock-numbers]").count()) === 0, "the print page still asks for the numbers to be locked");
+  });
+
+  await check("sample couple: a starting line goes into an empty box once, and changing it does not bring the offer back", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/words`);
+    await ready(page);
+    const offer = page.locator("[data-starter]").first();
+    const part = await offer.getAttribute("data-starter");
+    const card = page.locator("section").filter({ has: page.locator(`[data-starter="${part}"]`) }).last();
+    const box = await card.locator("textarea").elementHandle();
+    await press(page, offer.getByRole("button", { name: "Begin with this line", exact: true }));
+    await until(async () => box.evaluate((b) => b.value.length > 20 && b === document.activeElement), 4000, "the line in the box, with the cursor in it");
+    const whole = await box.evaluate((b) => b.value);
+    await page.keyboard.press("Backspace");
+    must((await box.evaluate((b) => b.value)) === whole.slice(0, -1), "Backspace did not take the last letter of the line");
+    must((await page.locator(`[data-starter="${part}"]`).count()) === 0, "one changed letter brings the starting line back under the box");
+  });
+  await check("sample household: a rhyme is thanked where it was written, the thank you takes the focus, and typing clears it", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/festivities?as=household`);
+    await ready(page);
+    await page.getByLabel("Your name", { exact: true }).fill("Anders Lindqvist");
+    const box = page.getByLabel("Your rhyme", { exact: true });
+    await box.fill("The pear is small, the hole is wide");
+    await page.getByRole("button", { name: "Add to the wall", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    const said = page.locator("[data-rhyme-said]");
+    await until(async () => (await said.innerText()).trim() === "It is on the wall. Thank you.", 8000, "the thank you under the button");
+    await until(async () => said.evaluate((e) => e === document.activeElement), 4000, "the focus on the thank you");
+    must((await box.inputValue()) === "", "the rhyme is still in the box");
+    await box.pressSequentially("A");
+    await until(async () => (await said.innerText()).trim() === "", 4000, "the thank you to go once typing starts");
+  });
+  await check("signing in: an address that cannot be one is given back under the field, with the cursor in it, and nothing is sent", page, async () => {
+    await page.goto(`${BASE}/w`);
+    await ready(page);
+    const posts = [];
+    const note = (r) => r.method() === "POST" && posts.push(r.url());
+    page.on("request", note);
+    try {
+      const field = page.getByLabel("Your email", { exact: true });
+      await field.fill("someone@nowhere");
+      await press(page, page.getByRole("button", { name: "Send a sign-in link", exact: true }));
+      await waitText(page, "That does not look like an email address. Check it and try again.", 4000);
+      await until(async () => field.evaluate((f) => f === document.activeElement && f.getAttribute("aria-invalid") === "true"), 4000, "the cursor in the field, marked as wrong");
+      must((await field.evaluate((f) => (f.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent).join(" "))).includes("That does not look like an email address"), "the field is not tied to its error");
+      await page.waitForTimeout(500);
+      must(posts.length === 0, `something was sent: ${posts.join(", ")}`);
+    } finally {
+      page.off("request", note);
+    }
+  });
 
   // the List view link in the sentence under the tools is a tap target like any other: 44 px tall, its sentence unmoved
   // (CP-F5, the closing proof: 56 by 20)
@@ -602,6 +803,8 @@ async function weddingX() {
     await claim(h1, apple, { name: "Rosa Lindqvist", email: "rosa.lindqvist@example.org", many: 1 });
     await goStage(h1, "circle");
     // the circle fills in a moment after the page opens: wait for a row along a fence, whatever it holds and wherever it lies
+    await h1.locator('details[data-gift-fold="fence"]').waitFor({ timeout: 15000 });
+    await openGiftFolds(h1);
     const rows = h1.getByRole("link", { name: /along the [\w -]+ fence/ });
     await rows.first().waitFor({ timeout: 15000 });
     const names = await rows.evaluateAll((as) => as.map((a) => (a.getAttribute("aria-label") ?? a.textContent ?? "").replace(/\s+/g, " ").trim()));
@@ -613,10 +816,10 @@ async function weddingX() {
   });
   await check("claims: the couple's circle shows both, with the household's full name", pa, async () => {
     await goStage(pa, "circle");
-    // the gifts sit in folded places: the "Brought" filter opens the places that have something brought
-    await press(pa, pa.getByRole("button", { name: /^Brought/ }));
-    // a place folds shut when the filter changes after it was drawn: open each place that has something brought
-    const places = pa.locator("details[data-place]:not([open]) > summary").filter({ hasText: /[1-9]\d* brought/ });
+    // the gifts sit in folded places: the "Coming" filter opens the places that have something coming
+    await press(pa, pa.getByRole("button", { name: /^Coming/ }));
+    // a place folds shut when the filter changes after it was drawn: open each place that has something coming
+    const places = pa.locator("details[data-place]:not([open]) > summary").filter({ hasText: /[1-9]\d* of \d+ gifts? coming/ });
     while (await places.count()) await press(pa, places.first());
     // the circle refreshes every 15 seconds
     const appleCard = pa.getByRole("article", { name: apple });
@@ -925,8 +1128,17 @@ async function weddingX() {
   // 6. the day: nobody follows a reader on a phone any more. The partners have a calm page, and each person has "Where your things go".
   await check("the day: the partners set a date, and their page is a calm one (when and where, what the day holds, Share locations, Print the pack, who reads, the order, after the day)", pa, async () => {
     await goStage(pa, "day");
+    // with a date already set the fields stay shut until someone means to change them
+    const change = pa.getByRole("button", { name: "Change the day", exact: true });
+    if (await change.count()) await press(pa, change);
+    const before = (await viewOf(A.ctx, sid)).day.date ?? null;
     await pa.getByLabel("The day", { exact: true }).fill("2027-05-14");
+    await pa.waitForTimeout(600);
+    must(((await viewOf(A.ctx, sid)).day.date ?? null) === before, "the date was sent before Keep this day was pressed");
+    await press(pa, pa.getByRole("button", { name: "Keep this day", exact: true }));
     await waitText(pa, "May", 4000);
+    must((await pa.getByLabel("The day", { exact: true }).count()) === 0, "the date fields stay open after the day is kept");
+    await until(async () => change.evaluate((b) => b === document.activeElement), 4000, "focus back on Change the day");
     for (const h of ["When and where", "What the day holds", "Share locations", "After the day"]) await pa.getByRole("heading", { name: h, exact: true }).waitFor({ timeout: 5000 });
     must(await pa.getByRole("button", { name: "Share locations", exact: true }).isVisible(), "no Share locations button on the partners' day page");
     must(await pa.getByRole("link", { name: "Print the pack", exact: true }).isVisible(), "no Print the pack link on the partners' day page");
@@ -938,6 +1150,86 @@ async function weddingX() {
     for (const gone of ["Begin the speech", "Now our words", "Everyone plants now", "The land is planted", "Read this round", "Your turn"]) must(!t.includes(gone), `the partners' day page still says "${gone}"`);
     must((await pa.getByRole("region", { name: "The speech" }).count()) === 0, "a speech reader is on the partners' day page");
     await axeScan(pa, "X /day (the partners' page)", 1280);
+  });
+  await check("the day: while a save is on its way the form cannot be left or typed in, and what is shown is what was sent", pa, async () => {
+    await goStage(pa, "day");
+    const change = pa.getByRole("button", { name: "Change the day", exact: true });
+    const keep = pa.getByRole("button", { name: "Keep this day", exact: true });
+    const leave = pa.getByRole("button", { name: "Leave it as it was", exact: true });
+    const place = pa.getByLabel("The name of the place", { exact: true });
+    let sent = 0;
+    const slow = async (route) => {
+      sent++;
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue().catch(() => {});
+    };
+    await press(pa, change);
+    await place.fill("The slow meadow");
+    await waitText(pa, "Not kept yet.", 3000);
+    await pa.route("**/api/w/do", slow);
+    try {
+      await press(pa, keep);
+      await waitText(pa, "Keeping it now.", 1000);
+      must(await leave.isDisabled(), "Leave it as it was can be pressed while the day is being saved");
+      must(await place.evaluate((e) => e.readOnly), "the place can be typed over while it is being saved");
+      must(await keep.evaluate((b) => b === document.activeElement), "Keep this day lost the focus while saving");
+      await pa.keyboard.press("Enter");
+      await change.waitFor({ timeout: 6000 });
+    } finally {
+      await pa.unroute("**/api/w/do", slow);
+    }
+    must(sent === 1, `the day was sent ${sent} times`);
+    must(/The slow meadow/.test(await pa.locator("#wd-when-words").innerText()), "the place that was kept is not on the page");
+    must((await viewOf(A.ctx, sid)).day.placeName === "The slow meadow", "the place that was kept is not on the server");
+  });
+  await check("the day: a save that fails keeps what was typed, says so by the button and leaves the focus there; a draft waits while another page is looked at", pa, async () => {
+    const date = pa.getByLabel("The day", { exact: true });
+    const keep = pa.getByRole("button", { name: "Keep this day", exact: true });
+    const before = (await viewOf(A.ctx, sid)).day.date;
+    await press(pa, pa.getByRole("button", { name: "Change the day", exact: true }));
+    await date.fill("2027-06-20");
+    const fail = (route) => route.abort("connectionfailed");
+    await pa.route("**/api/w/do", fail);
+    try {
+      await press(pa, keep);
+      await waitText(pa, "That did not save.", 5000);
+    } finally {
+      await pa.unroute("**/api/w/do", fail);
+    }
+    must((await date.inputValue()) === "2027-06-20", "the typed date is gone after a save that failed");
+    must(await keep.evaluate((b) => b === document.activeElement), "the focus is not on Keep this day after a save that failed");
+    // in the page, as a person moves: to the print page and back
+    await press(pa, pa.getByRole("link", { name: "Print the pack", exact: true }));
+    await pa.waitForURL(/\/print/);
+    await ready(pa);
+    await pa.goBack();
+    await pa.waitForURL(/\/day/);
+    await date.waitFor({ timeout: 8000 });
+    must((await date.inputValue()) === "2027-06-20", "the date that was typed did not wait for the person to come back");
+    await waitText(pa, "Not kept yet.", 3000);
+    must((await viewOf(A.ctx, sid)).day.date === before, "a date that was never kept reached the server");
+    await press(pa, pa.getByRole("button", { name: "Leave it as it was", exact: true }));
+    await pa.locator("#wd-when-words").waitFor();
+    must(/May 14, 2027/.test(await pa.locator("#wd-when-words").innerText()), "Leave it as it was did not leave the day alone");
+  });
+  await check("the day: with no date the form stays open, and a press on Keep says what became of it", pa, async () => {
+    const date = pa.getByLabel("The day", { exact: true });
+    const time = pa.getByLabel("The time", { exact: true });
+    const keep = pa.getByRole("button", { name: "Keep this day", exact: true });
+    const said = pa.locator("[data-day-said]");
+    await press(pa, pa.getByRole("button", { name: "Change the day", exact: true }));
+    await date.fill("");
+    await press(pa, keep);
+    await until(async () => (await said.innerText()) === "Kept. There is no date now.", 5000, "the words that the date is gone");
+    await time.fill("06:10");
+    must(/^Not kept yet/.test(await said.innerText()), `after the next change the line says "${await said.innerText()}"`);
+    await press(pa, keep);
+    await until(async () => (await said.innerText()) === "Kept. Add the day when you know it.", 5000, "the words that the time is kept");
+    must(await keep.evaluate((b) => b === document.activeElement), "the focus left Keep this day");
+    // the day the checks below know, again
+    await date.fill("2027-05-14");
+    await press(pa, keep);
+    await pa.getByRole("button", { name: "Change the day", exact: true }).waitFor({ timeout: 6000 });
   });
   // an open-link guest chooses one thing, through the API as the circle's own button would: setup for the checks below
   let guestSid = null;
@@ -1047,6 +1339,7 @@ async function weddingX() {
     await pa.locator(".wp-part").first().waitFor();
     await pa.waitForTimeout(300);
     const parts = await pa.locator(".wp-part").count();
+    must(!/Print the pack/.test(await pa.locator("#wp-eve-h").locator("xpath=ancestor::section[1]").innerText()), "the printed eve list asks to print the pack");
     must(parts === 7, `expected 7 print parts (map, plant list, cards, speech, our words, stakes, eve), found ${parts}`);
     for (const id of ["wp-map-h", "wp-plants-h", "wp-cards-h", "wp-speech-h", "wp-ourwords-h", "wp-stakes-h", "wp-eve-h"]) {
       must(await pa.locator(`#${id}`).isVisible(), `part ${id} is not visible in print`);
@@ -1459,6 +1752,22 @@ async function weddingZ() {
     await noSideways(pa);
     await pa.locator(".wp-part").first().waitFor(); // the heading shows before the pack has been drawn
     await pa.waitForTimeout(300);
+    if (pa.__phone) {
+      // on a phone a long part is folded, and its own button opens it
+      const map = pa.locator("section[aria-labelledby=wp-map-h]");
+      const tall = () => map.evaluate((e) => e.getBoundingClientRect().height);
+      const folded = await tall();
+      await press(pa, pa.locator(".wp-more:visible button").first());
+      await until(async () => (await tall()) > folded + 100, 4000, "the whole map part");
+      // a part that grows by itself, as with a late font, gets its button without the page being drawn again
+      const eve = pa.locator("section[aria-labelledby=wp-eve-h]");
+      const more = eve.locator("xpath=following-sibling::*[1]");
+      await eve.evaluate((e) => [...e.children].slice(1).forEach((c) => (c.style.display = "none")));
+      await until(async () => !(await more.isVisible()), 4000, "no button under a part that fits");
+      await eve.evaluate((e) => [...e.children].slice(1).forEach((c) => ((c.style.display = ""), (c.style.fontSize = "200%"), (c.style.minHeight = "600px"))));
+      await until(() => more.isVisible(), 4000, "a button under a part that grew past its fold");
+      await eve.evaluate((e) => [...e.children].slice(1).forEach((c) => c.removeAttribute("style")));
+    }
     const nParts = await pa.locator(".wp-part").count();
     must(nParts === 6, `expected 6 print parts (no Our words are written in Z), found ${nParts}: ${(await pa.locator(".wp-part h2, .wp-part p.wp-eyebrow").allInnerTexts()).join(" | ")}`);
     must(/The plant list/.test(await pa.locator("#wp-plants-h").innerText()), "the print has no plant list page");

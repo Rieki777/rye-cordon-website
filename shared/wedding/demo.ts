@@ -14,6 +14,62 @@ import type { Claim, Docs, Household, Item, Land, Layer, Plan, Point } from "./t
 
 const T = (day: string, hm = "10:00") => `${day}T${hm}:00.000Z`;
 
+/**
+ * The sample a visitor walks through: the same wedding with its private rooms
+ * lived in, so the story, our words and the seven conditions are never blank
+ * forms. Everything added here is the couple's own and stays out of every
+ * other view (view.ts). John has written all four parts of his words and
+ * Sarah two, so two are left for the visitor to try. The tests keep using
+ * demoDocs(), where those rooms are still empty.
+ */
+export function sampleDocs(): Docs {
+  const docs = demoDocs();
+  const { couple, land } = docs.plan;
+  const met = land.places.find((p) => p.chosen);
+  if (met) met.knewOn = "2026-10-17";
+  couple.love = {
+    metPlace: "The spring seed swap, at the table with the lilacs",
+    metOn: "2025-spring",
+    hour: "We talked about which apples our grandmothers grew, until they stacked the chairs.",
+    hands: {
+      a: "A birch bark box for the lilac seed, stitched with spruce root.",
+      b: "A spoon, carved from a cherry branch the storm took down.",
+    },
+    daysFrom: "2025-06-20",
+    daysTo: "2025-06-22",
+    daysWords: "John came with a tent and the spoon in his pocket. We sowed the lilac seed along Grandma Rosa's fence, and nobody wanted Sunday to end.",
+  };
+  couple.seats.a.vows = {
+    you: "John, you held out the last packet of lilac seed and asked for nothing. I choose you at first light, and I will choose you on the days when it rains on the washing.",
+    land: "Meadow, I will plant what outlives me, and I will keep the spring in your low corner clear.",
+  };
+  couple.seats.b.vows = {
+    you: "Sarah, you called me over the day the lilac seed came up, so I could see it too. I will show you every first leaf I find, for as long as I can walk this land.",
+    land: "We came to you with a spade and a hundred questions. I will learn your wet corners and your dry ones, and I will leave your soil deeper than I found it.",
+    life: "To the bees, to whoever moves into the old birch, and to everything at work under the leaves: there is room for you here. The wild edge is yours.",
+    god: "Thank you for the morning I nearly stayed home from the seed swap, and went.",
+  };
+  docs.priv.reflections = {
+    a: {
+      answers: {
+        "1": "A home where people come in without knocking. John wants a long table. I think it is the same hope.",
+        "3": "The first evening the frogs start up at the pond. I have not told him I am waiting for that sound.",
+        "5": "The family cedar, with Wren's children asking me how old it is.",
+      },
+      sharedAt: T("2026-11-18", "20:10"),
+    },
+    b: {
+      answers: {
+        "1": "To grow something that is still growing when I am gone. Sarah says that about a tree, and I say it about a family.",
+        "3": "Mud on the kitchen floor, and nobody minding it.",
+        "5": "The linden. I want to sit under it with Sarah and argue about whose idea it was to plant it there.",
+      },
+      sharedAt: T("2026-11-18", "21:35"),
+    },
+  };
+  return docs;
+}
+
 /** A fresh copy each call, so the sample can be changed freely in memory. */
 export function demoDocs(): Docs {
   const place = { id: "pl001", name: "The south meadow, Hollis farm", note: "Open and sunny, with the old hedge on the west side and a spring in the low corner.", felt: "We both stopped at the same moment.", chosen: true };
@@ -162,20 +218,27 @@ export function demoDocs(): Docs {
     },
   ];
 
+  // the two work parties are held on days of their own, the ones on the calendar below, so nobody reads "bring it to the gate"
+  for (const [label, date] of [["dig the pond", "2027-02-20"], ["cut the fence trench", "2027-03-12"]]) {
+    const party = byLabel(label);
+    if (party) party.gift = { ...party.gift, date };
+  }
+
   /* ---- the circle ---- */
+  // the first household is the one a visitor sees through, so its wish is still open: the invitation shows its gold card
   const households: Household[] = [
-    { id: "h001", name: "The Lindqvist family", praise: "Your old apple tree by the gate was the first welcome we ever had here. Every fall you leave a basket of apples on our step.", wishItemId: apple?.id, openedAt: T("2026-11-15", "18:02") },
+    { id: "h001", name: "The Lindqvist family", praise: "Your old apple tree by the gate was the first welcome we ever had here. Every fall you leave a basket of apples on our step.", wishItemId: byLabel("the apple by the sleeping place")?.id, openedAt: T("2026-11-15", "18:02") },
     { id: "h002", name: "The Okafor family", praise: "You keep bees, and you taught us to stand still among them. Your honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47") },
     { id: "h003", name: "Grandma Rosa", praise: "You planted the first orchard in this valley with your own hands, and you still know every tree by name.", openedAt: T("2026-11-14", "08:15") },
     { id: "h004", name: "The Hollis family", praise: "You gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30") },
     { id: "h005", name: "Mateo and Ines Duarte", praise: "You carried us through a hard winter with soup and plain good company.", openedAt: T("2026-11-16", "12:10") },
-    { id: "h006", name: "The Nakamura family", praise: "Your garden feeds half the street, and you never take the credit for it.", wishItemId: items.find((i) => i.role === "orchard" && i.label.includes("plum"))?.id },
+    { id: "h006", name: "The Nakamura family", praise: "Your garden feeds half the street, and you never take the credit for it.", wishItemId: items.find((i) => i.role === "orchard" && i.label.includes("plum"))?.id, openedAt: T("2026-11-16", "19:20") },
     { id: "h007", name: "Uncle Tomas", praise: "You built our first bench from a fallen oak, and you never asked for thanks.", wishItemId: byRole("gazebo")[0]?.id, openedAt: T("2026-11-16", "17:25") },
-    { id: "h008", name: "The Bergstrom sisters", praise: "Your laughter over the fence made the first winter shorter. We learned half our songs from you." },
+    { id: "h008", name: "The Bergstrom sisters", praise: "Your laughter over the fence made the first winter shorter. We learned half our songs from you.", openedAt: T("2026-11-16", "20:05") },
     { id: "h009", name: "The Adeyemi family", praise: "Your children taught our dog to swim, and you showed us how to dig straight when the ground is wet.", openedAt: T("2026-11-17", "07:50") },
     { id: "h010", name: "Ivo and Nina Petrov", praise: "Ivo, you read a field better than any map. Nina, you have never let a visitor leave hungry.", openedAt: T("2026-11-14", "20:00") },
     { id: "h011", name: "The Castellanos family", praise: "You come to every work day with a cart, a cousin and a joke.", openedAt: T("2026-11-17", "10:12") },
-    { id: "h012", name: "The Fraser family", praise: "Your goats got into our garden twice, and we have never laughed so hard." },
+    { id: "h012", name: "The Fraser family", praise: "Your goats got into our garden twice, and we have never laughed so hard.", openedAt: T("2026-11-17", "21:15") },
     { id: "h013", name: "The Haugen family", praise: "You sing at every gathering, in tune or not, and the whole table joins in.", openedAt: T("2026-11-18", "21:05") },
     { id: "h014", name: "Aunt Priya", praise: "Your embroidery hangs in half the homes we love.", wishItemId: byLabel("embroidered")?.id },
   ];
@@ -218,7 +281,9 @@ export function demoDocs(): Docs {
   claim(groves[2]?.id, "h011", "Diego Castellanos", 2, "2026-11-18");
   claim(rowA?.id, "h013", "Magnus Haugen", 9, "2026-11-18");
   claim(byRole("goats")[0]?.id, "h012", "Fiona Fraser", 1, "2026-11-18", { pending: true, note: "Two Nubian does that already know each other." });
-  claim(byLabel("embroidered")?.id, "h014", "Priya Raman", 1, "2026-11-18");
+  // Aunt Priya has not opened her invitation yet and brings nothing so far: one house still waits for its visit.
+  // Her place in the count is kept, so the claims after it keep their ids and times.
+  c++;
   claim(pears[1]?.id, "h005", "Mateo Duarte", 1, "2026-11-19");
   claim(items.find((i) => i.role === "companion")?.id, "h008", "Karin Bergstrom", 1, "2026-11-19");
   claim(plums[1]?.id, "h013", "Sigrid Haugen", 1, "2026-11-19");

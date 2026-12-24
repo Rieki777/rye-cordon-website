@@ -25,7 +25,7 @@ import { peopleWhoChose } from "../../client/src/components/wedding/day/ShareShe
 import { guestCards } from "../../client/src/components/wedding/day/logic";
 import { applyStep } from "../../shared/wedding/apply";
 import { leaks, publicCopy, thumbOf } from "../../shared/wedding/commons";
-import { DAY_PAGE, KEEP_FIT, SHARE_LOC, WHERE, dayHolds } from "../../shared/wedding/dayWords";
+import { DAY_PAGE, KEEP_FIT, SHARE_LOC, WHERE, dayHolds, roundGatheringTitle } from "../../shared/wedding/dayWords";
 import { demoDocs } from "../../shared/wedding/demo";
 import { plantPoints } from "../../shared/wedding/geometry";
 import { rowShares, spotNumbers } from "../../shared/wedding/land";
@@ -174,11 +174,81 @@ describe("one person's things: one entry each, the day first, later seasons apar
   });
   it("says a thing with no spot goes to the gate, and keeps one waiting for an answer marked", () => {
     const d = demoDocs();
-    const work = d.plan.items.find((i) => !i.at && i.when === "day")!;
-    const t = myThings(d.plan, d.day, [{ id: "z1", itemId: work.id, qty: 1, createdAt: "2026-11-01T00:00:00.000Z", pending: true }]);
+    const dish = d.plan.items.find((i) => !i.at && i.when === "day" && i.role !== "work")!;
+    const t = myThings(d.plan, d.day, [{ id: "z1", itemId: dish.id, qty: 1, createdAt: "2026-11-01T00:00:00.000Z", pending: true }]);
     expect(t.day[0].title).toMatch(/^At the gate: your /);
     expect(t.day[0].walk).toBe("It has no spot on the land, so bring it to the gate.");
     expect(t.day[0].pending).toBe(true);
+  });
+  it("never asks a day of work to be carried to the gate: it says the day it is done, or that hands are the gift", () => {
+    const d = demoDocs();
+    const pond = d.plan.items.find((i) => i.label === "dig the pond")!;
+    const mine = [{ id: "z1", itemId: pond.id, qty: 2, createdAt: "2026-11-01T00:00:00.000Z" }];
+    const read = () => myThings(d.plan, d.day, mine).day[0];
+    pond.gift.date = "2027-02-20";
+    expect(read().title).toBe("Saturday, February 20: dig the pond");
+    expect(read().walk).toBe("This one is done together on Saturday, February 20.");
+    // the app's own work party, with no date yet
+    delete pond.gift.date;
+    expect(read().title).toBe("A gift of hands: dig the pond");
+    expect(read().walk).toBe("This one is done before the day. Sarah and John will tell you when.");
+    // the same party when its words were added to, or changed altogether: the app's own note still says it comes before the day
+    pond.label = "Dig the pond with the diggers";
+    expect(read().walk).toBe("This one is done before the day. Sarah and John will tell you when.");
+    pond.gift = { open: true };
+    expect(read().walk).toBe("This one is done before the day. Sarah and John will tell you when.");
+    pond.label = "Make the water";
+    pond.gift.note = "A work party before the wedding. Bring a spade and a friend.";
+    expect(read().walk).toBe("This one is done before the day. Sarah and John will tell you when.");
+    // hands for the day itself
+    pond.label = "Our first shelter and table";
+    delete pond.gift.note;
+    expect(read().title).toBe("A gift of hands: our first shelter and table");
+    expect(read().walk).toBe("Come to the gate. Your hands are the gift.");
+    pond.gift.date = d.day.date;
+    expect(read().walk).toBe("Come to the gate. Your hands are the gift.");
+  });
+});
+
+describe("who tells a person when their work party is", () => {
+  const walkOf = (d: Docs) => {
+    const pond = d.plan.items.find((i) => i.label === "dig the pond")!;
+    delete pond.gift.date;
+    return myThings(d.plan, d.day, [{ id: "z1", itemId: pond.id, qty: 2, createdAt: "2026-11-01T00:00:00.000Z" }]).day[0].walk;
+  };
+  const unnamed = (kind: "wedding" | "land") => {
+    const d = demoDocs();
+    d.plan.kind = kind;
+    d.plan.name = kind === "land" ? "Hill Farm" : undefined;
+    for (const s of ["a", "b"] as const) d.plan.couple.seats[s].name = undefined;
+    return d;
+  };
+  it("is the couple by name, or the one name there is", () => {
+    expect(walkOf(demoDocs())).toBe("This one is done before the day. Sarah and John will tell you when.");
+    const one = demoDocs();
+    one.plan.couple.seats.b.name = undefined;
+    expect(walkOf(one)).toBe("This one is done before the day. Sarah will tell you when.");
+  });
+  it("is the people themselves while no name is given, never the design's title", () => {
+    expect(walkOf(unnamed("wedding"))).toBe("This one is done before the day. We will tell you when.");
+    const land = unnamed("land");
+    land.plan.couple.seats.b.joined = true;
+    expect(walkOf(land)).toBe("This one is done before the day. We will tell you when.");
+    land.plan.couple.seats.b.joined = false;
+    expect(walkOf(land)).toBe("This one is done before the day. I will tell you when.");
+  });
+});
+
+describe("a planting day that was called orders a person's own page", () => {
+  it("puts a round called for an earlier day first", () => {
+    const d = demoDocs();
+    const [fall, year] = d.plan.items.filter((i) => ROLE_KIND[i.role] === "plant" && i.at);
+    Object.assign(fall, { when: "later", round: "First fall" });
+    Object.assign(year, { when: "later", round: "First anniversary" });
+    const mine = [fall, year].map((i, n) => ({ id: `z${n}`, itemId: i.id, qty: 1, createdAt: "2026-11-01T00:00:00.000Z" }));
+    const rounds = (gatherings?: { title: string; date: string }[]) => myThings(d.plan, d.day, mine, mine, gatherings).later.map((r) => r.round);
+    expect(rounds()).toEqual(["First fall", "First anniversary"]);
+    expect(rounds([{ title: roundGatheringTitle("First anniversary"), date: "2027-05-01" }])).toEqual(["First anniversary", "First fall"]);
   });
 });
 
@@ -352,9 +422,18 @@ describe("the day page for the people putting it on", () => {
     expect(text).toContain(DAY_PAGE.print);
     expect(text).toContain("The speech is read from paper");
     expect(text).toContain("Everyone plants at once.");
-    expect(text).toContain("Fix the stake numbers");
+    expect(text).toContain("Lock the stake numbers");
+    expect(text).not.toContain("Fix the stake numbers");
     expect(text).toContain(DAY_PAGE.close);
     for (const gone of ["Begin the speech", "Next plant", "Pass to", "I am on my spot", "Your turn", "The screen stays awake"]) expect(text).not.toContain(gone);
+  });
+  it("says the stake numbers follow the order of the speech only while they are not locked", () => {
+    const d = richDay();
+    expect(textOf(drawWith(h(DayStage), PARTNER, d))).toContain("The printed speech and the stake numbers follow this order.");
+    d.day.spots = spotNumbers(d.plan, d.day);
+    const text = textOf(drawWith(h(DayStage), PARTNER, d));
+    expect(text).toContain("The printed speech follows this order. The stake numbers are locked, so they stay as they are.");
+    expect(text).not.toContain("the stake numbers follow this order");
   });
   it("shows a design stored mid-speech, in the words or the planting, as the same page", () => {
     for (const phase of ["speech", "words", "planting"] as const) {

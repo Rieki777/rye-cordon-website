@@ -19,7 +19,7 @@ export const SETTLE_COPY = {
   name: "The settlement's name",
   nameHint: "A name the neighbors will know it by.",
   words: "A few words about it",
-  wordsHint: "Where it is in spirit, who it is for. Leave out addresses and links.",
+  wordsHint: "Your neighbors read this before they join. Say who is inviting them, and where the place is in spirit. Leave out addresses and links.",
   begin: "Begin the settlement",
   begun: "Your settlement is begun",
   linksLead: "Two links. Each one is a key, so keep them as you keep your design's own link.",
@@ -45,7 +45,22 @@ export const SETTLE_COPY = {
 
   /* someone invited */
   invitedEyebrow: "You are invited",
-  invitedLead: "A settlement on Space of Love. Its people would like your domain beside theirs.",
+  invitedLead:
+    "A settlement here is a shared map: a few households, each with a land design of their own, drawn side by side around a common clearing. Once you join, you can see each other's lands, call a gathering and answer one. You can leave any time.",
+  /* someone invited who has no design in this browser */
+  needDesign: "First, a design of your own",
+  needDesignLead: "You join with a land design of your own. It takes a few minutes to begin one, and this invitation will be waiting: come back to it on this page, or from your new design's Settings.",
+  /* the same, for somebody who holds the keepers' link: no invitation is waiting for them */
+  needDesignKeeper: "You join with a land design of your own. It takes a few minutes to begin one. Then come back here with it.",
+  designMine: "Design a piece of land",
+  haveDesign: "I already have a design",
+  /* a neighbor whose copy was taken out */
+  removedTitle: "Your land is no longer on this map",
+  removedLead: "Your copy was taken out of this settlement. Your own design is untouched. If this is a surprise, ask the person who invited you.",
+  /* its page no longer opens at all: the copy may have been taken out, or everything closed */
+  removedOrClosed: "Your copy is not in this settlement any more: it was taken out, or the settlement was closed. Your own design is untouched. If this is a surprise, ask the person who invited you.",
+  openMine: "Open my design",
+  joinAgain: "Join again",
   joinTitle: "Join with this design",
   joinLead: "Joining hands the settlement a copy of your design, made at that moment, apart from the design itself. It never reads your design again until you press Send my latest design.",
   holds: "What the settlement will hold",
@@ -59,11 +74,12 @@ export const SETTLE_COPY = {
   neverList: [
     "The names in your design, your notes, the words you wrote, your kin and emails",
     "Your circle, and who is bringing what",
-    "Where exactly your land is",
+    "Where exactly your land is, unless someone writes it in a gathering",
     "The picture under your map, unless you tick it",
   ],
   goesBy: "The name you go by here",
   goesByHint: "A family name or a first name, your choice. It is typed fresh here and never taken from your design.",
+  goesByCount: (n: number, max: number) => `${n} of ${max} letters.`,
   picture: "Send the picture under my map too",
   pictureHint: "Only the people of this settlement can see it.",
   publicMap: "If the settlement is listed in the shared library, draw my land on its public map",
@@ -82,13 +98,39 @@ export const SETTLE_COPY = {
   sendHint: "Your copy here stays as it was when you last sent it. Press this after you change your design.",
   sent: "Sent. The settlement now holds your latest design.",
   leave: "Leave the settlement",
+  changeName: "Change the name",
+  saveName: "Save the name",
+  nameSaved: "Saved. Your neighbors see the new name.",
+  /* said to every joined domain while the settlement is listed */
+  listedDrawn: "This settlement is in the shared library now, and your land is drawn on its public map, with no name.",
+  listedNotDrawn: "This settlement is in the shared library now. Your land is not drawn there.",
   leaveConfirm: "Leave it? Your copy is taken out at once. Your design is not touched, and you can join again with the invitation link.",
+  /* the gatherings on that land go with it: said only when there are any still to come */
+  leaveGatherings: (n: number) => (n === 1 ? "The gathering for your land goes too, and I do not tell the others." : `The ${n} gatherings for your land go too, and I do not tell the others.`),
   leaveYes: "Yes, leave",
+  leftTitle: "You have left",
   left: "You have left the settlement. Your copy is gone from it.",
 
   /* gatherings */
   gatherTitle: "Gatherings",
   gatherLead: "Work parties, open days and the plain common gatherings of the settlement. Every domain can call one and every domain can answer.",
+  noMessages: "I do not send messages about this settlement. Come back here, or agree on another way to reach each other.",
+  /* what came since this browser last looked */
+  sinceTitle: "Since you were last here",
+  sinceYourLand: "It is on your land.",
+  seeDomains: "See the domains",
+  seeGatherings: "See the gatherings",
+  /* who called it, and whether the people of the land have said yes */
+  calledByYou: "Called by you",
+  calledBy: (name: string) => `Called by ${name}`,
+  calledByGone: "Called by a neighbor who has since left",
+  hostNotYet: (name: string) => `Still waiting for a yes from ${name}, whose land it is on.`,
+  youNotYet: "This is on your land, and you have not said yes to it yet. Say you are coming, or call it off.",
+  /* only the settlement's own people read a gathering */
+  whereHint: "Only the people of this settlement see this. An address is fine here, in words. Web addresses and map links are taken out.",
+  /* what the cleaner takes out of where, the note and what to bring: less than of a name */
+  membersTakenOut: "I take out emails and web addresses, map links too. Write the address in words.",
+  privateWords: (found: string[]) => `I found ${found.map((f) => `"${f}"`).join(", ")} in your words. Everyone here would see it, so I did not send it. Take it out and try again.`,
   gatherNone: "No gatherings yet.",
   callWorkParty: "Call a work party",
   callOpenDay: "Call an open day after it",
@@ -106,12 +148,23 @@ export const SETTLE_COPY = {
   linkedHint: "Tied to the planting day in your own design. Nothing is copied between them: change each one in its own place.",
   linkedOthers: "It is also the planting day on their own land.",
   openMyDay: "Open my planting day",
+  /* one still to come is called off, a past one is taken away */
+  callOff: "Call it off",
+  callOffAsk: "Call this off?",
+  callOffComing: (n: number) => (n === 1 ? "1 person has said they are coming." : `${n} people have said they are coming.`),
+  callOffOpenDay: "The open day after it goes too.",
+  callOffTell: "I do not tell them, so let them know yourself.",
+  callOffYes: "Yes, call it off",
   remove: "Take it away",
+  removeAsk: "Take it away for good?",
+  removeYes: "Yes, take it away",
+  keepIt: "Keep it",
   past: "Past gatherings",
 
   /* keepers */
   keepTitle: "Keepers' tools",
   keepLead: "You hold the keepers' link.",
+  forYouAlone: "For you alone",
   rename: "Save the name and words",
   commonTitle: "The common places",
   commonHint: "What stands in the common clearing.",
@@ -132,11 +185,20 @@ export const SETTLE_COPY = {
   /* lane SEC3: how many gatherings one domain may keep */
   gatherCap: "Each domain can keep up to 12 gatherings here at once. Take away a past one to call another.",
   removeDomain: "Remove this domain",
-  removeConfirm: "Remove it? Its copy is taken out at once. Its design is not touched.",
+  removeConfirm: "Remove it? Its copy is taken out at once, and its design is not touched.",
+  removeRejoin: "They can join again with the invitation link they have, unless you make a new one.",
+  removeGatherings: (n: number) => (n === 1 ? "The gathering for its land goes too, and I do not tell the others." : `The ${n} gatherings for its land go too, and I do not tell the others.`),
+  removeRenew: "Make a new invitation link too, so the old one stops working",
+  removeRenewHint: "It stops for everyone: anyone you invited who has not joined yet will need the new link.",
+  removed: (name: string) => `Removed: ${name}.`,
+  removedRenewed: "Here is the new invitation link. The old one no longer opens anything.",
+  removedNotRenewed: "The invitation link did not change, so the old one still works. Make a new one above.",
+  newInviteLink: "The new invitation link",
   close: "Close the settlement",
   closeHint: "Everything in it goes at once: its map, every copy, every gathering and both links. No design is touched.",
   closeConfirm: "Type close to say you mean it",
   closeYes: "Close it for good",
+  closedTitle: "The settlement is closed",
   closed: "The settlement is closed. Everything in it is gone.",
   joinWithMine: "Join with one of my designs",
 
@@ -152,6 +214,7 @@ export const SETTLE_COPY = {
   cardTitle: "Settlements",
   cardLead: "Join your land with your neighbors' around a common clearing. A settlement holds only a copy of your design, and only when you send it.",
   yourSettlements: "Your settlements",
+  invitation: (name: string) => `Invitation: ${name}`,
   invitesHere: "Invitations in this browser",
   thisDesignIn: "This design is in",
 

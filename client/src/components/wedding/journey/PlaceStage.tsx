@@ -1213,12 +1213,6 @@ export default function PlaceStage() {
           />
         </Card>
       </section>
-
-      <ButtonRow className="mt-8">
-        <Button href={href("design")} size="large">
-          On to the design
-        </Button>
-      </ButtonRow>
     </Page>
   );
 }

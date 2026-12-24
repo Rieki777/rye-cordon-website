@@ -223,8 +223,6 @@ const WEDDING_ONLY: [string, string][] = [
   ["journey/Shell.tsx", "A sample wedding. Nothing here is saved."],
   ["journey/Shell.tsx", "The sample wedding cannot be reported. In a real wedding, th"],
   ["journey/parts.tsx", "This is the sample, so it has no real links. In your own wed"],
-  ["ring/ConditionsStage.tsx", "The sample wedding has no answers of its own. Write whatever"],
-  ["words/WordsStage.tsx", "The sample wedding keeps nothing of its own. Whatever you wr"],
   ["pages/Sample.tsx", "See the sample wedding as"],
   ["pages/Sample.tsx", "The couple"],
   ["pages/Wedding.tsx", "The sample wedding, Space of Love"],

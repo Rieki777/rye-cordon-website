@@ -14,6 +14,7 @@ import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, Page, Te
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { WELCOME_PANEL } from "@shared/wedding/canon";
 import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
+import { dayWords as circleWords } from "@shared/wedding/dayWords";
 import { who, unwed } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
@@ -48,7 +49,7 @@ export default function FestivitiesStage() {
     }, 60);
   };
   return (
-    <Page title={c.title} lead={unwed(view.plan, c.lead)} hand={c.hand}>
+    <Page title={c.title} lead={partner ? unwed(view.plan, c.lead) : circleWords(view.plan).guest.festivities} hand={c.hand}>
       <div className="flex flex-col gap-12">
         <Rhymes partner={partner} land={land} />
         <Songs partner={partner} />
@@ -76,6 +77,15 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
   const first = partner && view.seat ? (who(view.plan, view.seat).name ?? "") : "";
   const [name, setName] = useState(() => readName(planId) || first);
   const [text, setText] = useState("");
+  /** the last rhyme went on the wall, which is above the form and often off the screen: say so under the button */
+  const [said, setSaid] = useState(false);
+  const thanks = useRef<HTMLParagraphElement>(null);
+  // the box is empty now, so the button that was pressed is shut and lost the focus: the thank you takes it. Never the box,
+  // which would open a phone's keyboard over the words; and never away from a field someone is typing in
+  useEffect(() => {
+    const on = document.activeElement;
+    if (said && !(on instanceof HTMLInputElement || on instanceof HTMLTextAreaElement)) thanks.current?.focus({ preventScroll: true });
+  }, [said]);
   const rhymes = [...view.circle.rhymes].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   /** the rhyme whose own button was refused last, so the words show beside it and not under the form far below */
   const [at, setAt] = useState<string | null>(null);
@@ -93,8 +103,12 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
     if (!name.trim() || !text.trim()) return;
     writeName(planId, name.trim());
     setAt(null);
+    setSaid(false);
     const done = await act({ step: "rhyme.add", name: name.trim(), text: text.trim() });
-    if (done) setText("");
+    if (done) {
+      setText("");
+      setSaid(true);
+    }
   }
 
   async function onRhyme(id: string, step: Parameters<typeof act>[0]) {
@@ -197,7 +211,10 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
           value={text}
           rows={4}
           maxLength={LIMITS.rhyme}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setSaid(false);
+          }}
           required
         />
         <ButtonRow>
@@ -205,6 +222,10 @@ function Rhymes({ partner, land }: { partner: boolean; land: boolean }) {
             Add to the wall
           </Button>
         </ButtonRow>
+        {/* always in the page, so a screen reader hears it change */}
+        <p ref={thanks} tabIndex={-1} className="m-0 mt-2" style={{ outline: "none" }} role="status" data-rhyme-said>
+          {said ? "It is on the wall. Thank you." : ""}
+        </p>
         {text.trim() && !name.trim() ? <p className="m-0 mt-2 text-[15px] text-[var(--wr-soft)]">Add your name above, and the button opens.</p> : null}
         {error && !at ? <p className="wr-error mt-2">{TROUBLE[error]}</p> : null}
       </form>
