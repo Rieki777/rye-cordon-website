@@ -175,12 +175,36 @@ describe("a message to Rye", () => {
     files.set(`held/${day}-new/meta.json`, { type: "application/json", body: Buffer.from("{}") });
     mailWorks = true;
     await tidyInbox();
-    expect(mails).toHaveLength(1);
+    expect(mails.map((m) => m.subject)).toEqual([expect.stringContaining("Marisol"), "A message is held in the voice inbox"]);
     expect(JSON.parse(files.get(key)!.body.toString()).emailed).toBe(true);
     expect(files.has("held/2020-01-01-old/meta.json")).toBe(false);
     expect(files.has(`held/${day}-new/meta.json`)).toBe(true);
     await tidyInbox();
+    expect(mails).toHaveLength(2);
+  });
+
+  it("says once that somebody is held, in an email that repeats nothing they wrote, and tries again if it didn't go out", async () => {
+    const sent = await send(words({ openMs: 900 }));
+    expect(sent.status).toBe(200);
+    expect(Array.from(files.keys()).some((k) => k.startsWith("held/"))).toBe(true);
+    expect(mails).toHaveLength(0);
+    const day = 24 * 3_600_000;
+    const tomorrow = Date.now() + day;
+    mailWorks = false;
+    await tidyInbox(tomorrow);
+    mailWorks = true;
+    await tidyInbox(tomorrow);
+    await tidyInbox(tomorrow + 3_600_000);
     expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toBe("A message is held in the voice inbox");
+    for (const theirs of ["Marisol", "marisol@example.com", "Forty hectares"]) expect(JSON.stringify(mails[0])).not.toContain(theirs);
+    expect((await inbox()).held).toHaveLength(1);
+    // another one the same day waits for the next day's note, and is in it
+    await send(words({ openMs: 900, name: "Second" }));
+    await tidyInbox(tomorrow + 2 * 3_600_000);
+    expect(mails).toHaveLength(1);
+    await tidyInbox(tomorrow + day);
+    expect(mails.map((m) => m.subject)).toEqual(["A message is held in the voice inbox", "A message is held in the voice inbox"]);
   });
 
   it("clears a held message after thirty days, and never touches the inbox", () => {
