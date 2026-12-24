@@ -10,7 +10,7 @@ import { useRef, type CSSProperties } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage, Plate, Polaroid } from "@/components/journal/Journal";
-import { PLANTS } from "@/components/living/forest";
+import { PLANT_SHEET, PLANTS } from "@/components/living/forest";
 import Words from "@/components/journal/Words";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT, type Card, type ShelfId } from "@/data/toolkit";
 import { bookSizes, bookSrcSet } from "@/lib/bookImage";
@@ -23,10 +23,7 @@ const specimen = (n: number) => `No. ${String(n).padStart(2, "0")}`;
 const numberOf = (card: Card) => specimen(CARDS.indexOf(card) + 2);
 const on = (shelf: ShelfId) => CARDS.filter((c) => c.shelf === shelf);
 
-/** the size of the food forest's sheet; the site has already loaded it for planting, so a pressed plant costs nothing */
-const SHEET = { w: 1024, h: 1668 };
-
-/** One plant from the food forest, pressed flat onto the paper. The stylesheet can press it smaller with --k. */
+/** One plant from the food forest, pressed flat onto the paper (its sheet is loaded for planting anyway). The stylesheet can press it smaller with --k. */
 function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
   const plant = PLANTS.find((p) => p.id === id);
   if (!plant) return null;
@@ -40,7 +37,7 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
       style={{
         width: px(rw),
         height: px(rh),
-        backgroundSize: `${px(SHEET.w)} ${px(SHEET.h)}`,
+        backgroundSize: `${px(PLANT_SHEET.w)} ${px(PLANT_SHEET.h)}`,
         backgroundPosition: `${px(-x)} ${px(-y)}`,
       }}
     />
@@ -49,9 +46,11 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
 
 function IndexCard({ card, tab }: { card: Card; tab: number }) {
   const shelf = SHELVES.find((s) => s.id === card.shelf);
-  const Icon = card.saveAs ? Download : ArrowUpRight;
+  // a file of ours is saved, under the name the server gives it; everything else is a page on another site
+  const file = card.href.startsWith("/");
+  const Icon = file ? Download : ArrowUpRight;
   return (
-    <li className="tk-card" style={{ ["--c" as string]: shelf?.color, ["--tab" as string]: tab } as CSSProperties}>
+    <li id={card.id} className="tk-card" style={{ ["--c" as string]: shelf?.color, ["--tab" as string]: tab } as CSSProperties}>
       <span className="tk-tab">{card.kind}</span>
       <p className="tk-line">
         <span>{numberOf(card)}</span>
@@ -69,9 +68,9 @@ function IndexCard({ card, tab }: { card: Card; tab: number }) {
           href={card.href}
           target="_blank"
           rel="noopener noreferrer"
-          download={card.saveAs}
+          download={file || undefined}
           className="mpe-btn mpe-btn-ghost"
-          aria-label={`${card.action}: ${card.title}${card.saveAs ? "" : ", opens in a new tab"}`}
+          aria-label={`${card.action}: ${card.title}${file ? "" : ", opens in a new tab"}`}
         >
           {card.action}
           <Icon className="w-4 h-4" aria-hidden="true" />
@@ -163,27 +162,24 @@ export default function Resources() {
           <p className="jr-eyebrow">Start here · {specimen(1)}</p>
           <h2 className="mpe-display jr-h2">{BLUEPRINT.title}</h2>
           <p className="tk-about">{BLUEPRINT.about}</p>
-          <p className="tk-size">{BLUEPRINT.size}</p>
           <div className="tk-do">
-            <a
-              href={`${PDF}/${BLUEPRINT.file}.pdf`}
-              target="_blank"
-              rel="noopener noreferrer"
-              download="our-neighbourgood-blueprint.pdf"
-              className="mpe-btn mpe-btn-gold"
-            >
-              Download the Blueprint
-              <Download className="w-4 h-4" aria-hidden="true" />
-            </a>
-            <Link href="/blog/neighbourgood-blueprint" className="mpe-link mpe-link-solo">
-              Read the short version here
+            {/* the page first: it reads well on a phone, and the PDF is a click away from both */}
+            <Link href="/blog/neighbourgood-blueprint" className="mpe-btn mpe-btn-gold">
+              Read the short version
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
+            <div>
+              <a href={`${PDF}/${BLUEPRINT.file}.pdf`} target="_blank" rel="noopener noreferrer" download className="mpe-link mpe-link-solo">
+                Download the whole Blueprint
+                <Download className="w-4 h-4" aria-hidden="true" />
+              </a>
+              <p className="tk-size">{BLUEPRINT.size}</p>
+            </div>
           </div>
         </div>
       </JournalCard>
 
-      <section id="cabinet" ref={cabinet} className="tk-cabinet scroll-mt-28" aria-labelledby="cabinet-title">
+      <section id="cabinet" ref={cabinet} className="tk-cabinet scroll-mt-4" aria-labelledby="cabinet-title">
         <div className="ex-card tk-top">
           <h2 id="cabinet-title" className="mpe-display jr-h2">
             Open a <em>drawer.</em>

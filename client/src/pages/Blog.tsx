@@ -86,6 +86,7 @@ export default function Blog() {
           <a href={LINKEDIN} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
             Follow on LinkedIn
             <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
           </a>
           <a href="/feed.xml" className="mpe-link mpe-link-solo">
             RSS feed

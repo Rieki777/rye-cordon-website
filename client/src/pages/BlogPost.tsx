@@ -37,6 +37,7 @@ function draw(parts: Inline[]): ReactNode {
     return (
       <a key={i} href={p.href} target="_blank" rel="noopener noreferrer">
         {draw(p.children)}
+        <span className="sr-only"> (opens in a new tab)</span>
       </a>
     );
   });
@@ -65,6 +66,7 @@ function drawPiece(p: Piece, i: number, post: Post): ReactNode {
             {post.note && i === 0 && (
               <a href={post.note.href} target="_blank" rel="noopener noreferrer">
                 {post.note.label}
+                <span className="sr-only"> (opens in a new tab)</span>
               </a>
             )}
           </p>
@@ -192,7 +194,7 @@ function LinkedInPost({ post }: { post: Post }) {
       <div>
         <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
           Read it there
-          <span className="sr-only">, on LinkedIn</span>
+          <span className="sr-only">, on LinkedIn (opens in a new tab)</span>
           <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
         </a>
         {id && (
@@ -214,6 +216,7 @@ const SINCE: Record<string, ReactNode> = {
       The Hypha Handbook is kept as it stood. The app has moved since, so the first address inside it no longer opens. You'll find Hypha at{" "}
       <a href="https://hypha.earth" target="_blank" rel="noopener noreferrer">
         hypha.earth
+        <span className="sr-only"> (opens in a new tab)</span>
       </a>
       .
     </>
@@ -325,6 +328,7 @@ function Writing({ post }: { post: Post }) {
                 My copy stops here.{" "}
                 <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">
                   {post.cut === "members" ? `The rest is on ${original}` : `Read the rest on ${original}`}
+                  <span className="sr-only"> (opens in a new tab)</span>
                 </a>
                 {post.cut === "members" ? ", for its members." : "."}
               </p>
@@ -340,6 +344,7 @@ function Writing({ post }: { post: Post }) {
                 <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
                   Read the original on {original}
                   <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                  <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </p>
             )}

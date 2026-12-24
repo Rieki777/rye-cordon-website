@@ -34,11 +34,12 @@ function Piece({ name, className = "", eager = false }: { name: PieceName; class
 
 type ShotProps = {
   src: string;
-  sm: string;
-  smW: number;
+  /** a phone-sized copy and how wide it is, for a picture worth having twice */
+  sm?: string;
+  smW?: number;
   w: number;
   h: number;
-  sizes: string;
+  sizes?: string;
   alt: string;
   position?: string;
   className?: string;
@@ -46,12 +47,12 @@ type ShotProps = {
   phone?: { src: string; w: number; h: number };
 };
 
-/** A photo in a plain ink frame, with a phone-sized copy. */
+/** A photo in a plain ink frame. */
 function Shot({ src, sm, smW, w, h, sizes, alt, position, className = "", phone }: ShotProps) {
   const img = (
     <img
       src={src}
-      srcSet={`${sm} ${smW}w, ${src} ${w}w`}
+      srcSet={sm && `${sm} ${smW}w, ${src} ${w}w`}
       sizes={sizes}
       alt={alt}
       width={w}
@@ -200,7 +201,7 @@ function Chapter({
       <span className="gm-stand" aria-hidden="true">
         <Piece name={piece} />
       </span>
-      <header className="gm-ch-head">
+      <header>
         <Label>{eyebrow}</Label>
         <div className="gm-ch-title">
           <h2 id={`${id}-title`} className="mpe-display">
@@ -308,7 +309,7 @@ export function AmoraStory() {
           </ol>
         </div>
         <figure>
-          <Shot src="/images/games/amora-onboarding-roles.webp" sm="/images/games/amora-onboarding-roles-sm.webp" smW={800} w={1600} h={900} sizes="(min-width: 960px) 440px, 88vw" alt="The Join the founding team page in the Amora Game, with its count of open and filled roles" position="50% 0" phone={{ src: "/images/games/amora-onboarding-roles-crop.webp", w: 920, h: 504 }} />
+          <Shot src="/images/games/amora-onboarding-roles-crop.webp" w={920} h={504} alt="The Join the founding team page in the Amora Game, with its count of open and filled roles" />
           <figcaption>
             I designed and built how people find their place at Amora: every role written down with its purpose and powers, open
             roles shown live, and a path from curious visitor to founding team.
@@ -380,7 +381,7 @@ export function ShipStory() {
             gardens and structures, and leave a stronger village behind.
           </p>
           <div className="jr-actions">
-            <ExtLink href="https://regencivics.earth/ship" className="mpe-btn mpe-btn-gold">
+            <ExtLink href={g.home} className="mpe-btn mpe-btn-gold">
               Board the ship
             </ExtLink>
             <ExtLink href="https://regencivics.earth/ship/quest" className="mpe-btn mpe-btn-ghost">
@@ -470,7 +471,7 @@ export function EngineStory() {
           <a href={map.href} target="_blank" rel="noopener noreferrer">
             Open the map<span className="sr-only"> (opens in a new tab)</span>
           </a>{" "}
-          (Amora asks your name first).
+          (it asks your name and email first).
         </figcaption>
       </figure>
       <div className="gm-text">
@@ -566,7 +567,7 @@ export function BuildSteps() {
 
 const QUESTS = [
   { year: "2014", title: "The Heart Collaborative", body: "The first campaign. A holistic cooperative where the rules of every later game got their first playtest." },
-  { year: "2017", title: "SEEDS", body: `A regenerative currency played by ${FACTS.seedsCitizens} citizens around the world. Money redesigned to reward healing.` },
+  { year: "2017", title: "SEEDS", body: `A regenerative currency played by ${FACTS.seedsPeople} people around the world. Money redesigned to reward healing.` },
   { year: FACTS.hyphaStart, title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
   { year: "2022", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
   { year: "2026", title: "ReGen Civics and Village OS", body: "Back in the game, building the civic board and the open engine villages run on." },
@@ -612,7 +613,7 @@ export function YourMove() {
             Explore open roles
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
-          <Link href="/work-with-me#village" className="mpe-btn gm-end-btn is-ghost">
+          <Link href="/work-with-me#village-title" className="mpe-btn gm-end-btn is-ghost">
             Design your village's Game with me
           </Link>
           <Link href="/contact" className="gm-end-link">

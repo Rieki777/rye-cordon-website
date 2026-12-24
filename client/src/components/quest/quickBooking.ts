@@ -64,6 +64,9 @@ export const quickNote = (q: QuickBooking) =>
     .filter(Boolean)
     .join("\n");
 
+/** a ticket on /speaking names its kind of session in the note ("Kind of session: Panel."): the form then picks it from the list */
+export const formatInNote = (note: string): string | undefined => FORMATS.find((f) => note.trim() === `Kind of session: ${f}.`);
+
 /** "Book this talk" on /speaking sends the talk's name in the note: here it picks that talk in the list */
 export function talkInNote(note: string, titles: string[]): string | undefined {
   return titles.find((t) => note.trim() === `I'd love your talk "${t}".`);

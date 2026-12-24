@@ -40,7 +40,7 @@ import {
   type Draft,
 } from "@/components/quest/draft";
 import { characterById, isPathId, type Character, type PathId } from "@/components/quest/questData";
-import { talkInNote } from "@/components/quest/quickBooking";
+import { formatInNote, talkInNote } from "@/components/quest/quickBooking";
 import { sendLetter } from "@/components/quest/send";
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
@@ -147,7 +147,8 @@ export default function Quest() {
     if (!note) return;
     if (path === "stage") {
       const talk = talkInNote(note, TALK_TITLES);
-      setQuick(talk ? { talk } : { notes: withNote(getDraft().quick.notes, note) }); // "Tell me by voice" takes it along
+      const format = formatInNote(note);
+      setQuick(talk ? { talk } : format ? { format } : { notes: withNote(getDraft().quick.notes, note) }); // "Tell me by voice" takes it along
     } else setAnswer(path, 0, (a) => ({ ...a, text: withNote(a.text, note) }), role);
     navigate(addressOf(path, step, role), { replace: true, state: window.history.state });
   }, [search, path, step, role]);

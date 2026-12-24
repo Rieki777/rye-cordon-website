@@ -92,8 +92,8 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   },
   "/reel": {
     title: "Media: talks, courses and writings by Rye Cordon",
-    description: "Every video Rye Cordon publishes and everything he has written, in one scroll.",
-    ...card("media", "Talks, courses, every video."),
+    description: "Rye Cordon's talks, courses and latest videos, and everything he has written, in one scroll.",
+    ...card("media", "Talks, courses, latest videos."),
   },
   "/games": {
     title: "Games for regenerative villages, by Rye Cordon",

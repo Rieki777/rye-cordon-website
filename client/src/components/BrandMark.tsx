@@ -33,17 +33,19 @@ export default function BrandMark({ tagline = true, wordless = false }: { taglin
     }
   }, []);
 
-  // the next world waits behind this one, fetched while the page has nothing else to do, so the turn never opens on an empty ring
+  // the next world waits behind this one, fetched once the page has all it needs, so the turn never opens on an empty ring
   useEffect(() => {
     const fetchNext = () => {
       const im = new Image();
       im.src = src(WORLDS[after(i)], window.devicePixelRatio > 1 || wordless ? 192 : 96);
       next.current = im;
     };
-    const idle = window.requestIdleCallback?.(fetchNext, { timeout: 6000 });
-    const later = idle === undefined ? window.setTimeout(fetchNext, 2500) : 0;
+    let later = 0;
+    const soon = () => (later = window.setTimeout(fetchNext, 400));
+    if (document.readyState === "complete") soon();
+    else window.addEventListener("load", soon, { once: true });
     return () => {
-      if (idle !== undefined) window.cancelIdleCallback(idle);
+      window.removeEventListener("load", soon);
       window.clearTimeout(later);
     };
   }, [i, wordless]);

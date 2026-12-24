@@ -1,6 +1,8 @@
 /*
  * Off the map: an address that isn't a page, a writing or a book here. The
- * land around the card is still open to plant on. Rye's voice. No em-dashes.
+ * land around the card is still open to plant on, and on a wide screen there
+ * is enough of it to walk down from the sky to the first meadows.
+ * Rye's voice. No em-dashes.
  */
 
 import type { ReactNode } from "react";
@@ -25,7 +27,7 @@ export default function NotFound({
   way?: { href: string; label: string };
 }) {
   return (
-    <JournalPage className="lost">
+    <JournalPage className="lost md:!min-h-[175svh]">
       <JournalHead
         eyebrow={eyebrow}
         title={title}

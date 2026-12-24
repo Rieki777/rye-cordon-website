@@ -48,6 +48,22 @@ export const PAGE_FILES: Array<[string, string]> = [
   ["/gift1", "Gift"],
 ];
 
+/**
+ * The picture that fills a page's first screen, asked for together with its
+ * code: a browser would otherwise learn of it only once the page is drawn.
+ * Each is the page's own srcSet and sizes (server/pageCode.test.ts compares).
+ */
+export const LEADS: Record<string, { srcset: string; sizes: string }> = {
+  "/speaking": {
+    srcset: "/images/rye-speaking-sm.webp 720w, /images/rye-speaking-1080.webp 1080w, /images/rye-speaking.webp 1440w",
+    sizes: "(min-width: 960px) 480px, 92vw",
+  },
+  "/roles": {
+    srcset: "/images/games/amora-ridge-sm.webp 480w, /images/games/amora-ridge.webp 800w",
+    sizes: "(min-width: 960px) 660px, 94vw",
+  },
+};
+
 const pattern = (path: string) => new RegExp(`^${path.replace(/\/:\w+\?/g, "(?:/[^/]+)?").replace(/:\w+/g, "[^/]+")}/?$`);
 const TABLE = PAGE_FILES.map(([path, file]) => ({ re: pattern(path), file: `src/pages/${file}.tsx` }));
 
@@ -70,7 +86,9 @@ export function pageCodeLinks(pathname: string, manifest: Manifest | null): stri
   const have = new Set(main.flatMap((k) => Array.from(reach(k))));
   const files = Array.from(reach(key)).filter((k) => !have.has(k));
   const css = Array.from(new Set(files.flatMap((k) => manifest[k].css ?? [])));
+  const lead = LEADS[pathname.replace(/\/+$/, "")];
   return [
+    ...(lead ? [`<link rel="preload" as="image" fetchpriority="high" imagesrcset="${lead.srcset}" imagesizes="${lead.sizes}" />`] : []),
     ...css.map((f) => `<link rel="preload" as="style" crossorigin href="/${f}" />`),
     ...files.map((k) => `<link rel="modulepreload" crossorigin href="/${manifest[k].file}" />`),
   ];

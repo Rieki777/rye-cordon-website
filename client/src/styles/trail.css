@@ -12,7 +12,7 @@
   color: #f8f2e3;
   display: grid;
   place-items: center;
-  font: 600 19px 'Newsreader', serif;
+  font: 600 19px var(--serif);
   border: 3px solid #f8f2e3;
   box-shadow: 0 0 0 1.5px var(--ink);
   z-index: 2;
@@ -23,8 +23,8 @@
   .ex-pin-left { left: auto; right: -27px; }
   .ex-pin-center { left: 50%; transform: translateX(-50%); }
 }
-.ex-coord { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; color: #5b5a48; }
-.ex-shot { width: 100%; object-fit: cover; border-radius: 6px; border: 1.5px solid var(--ink); }
+.ex-coord { font: 500 .75rem/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; text-wrap: balance; color: #5b5a48; }
+@media (max-width: 479px) { .ex-coord { letter-spacing: .035em; } }
 .ex-off { border-style: dashed; box-shadow: 6px 8px 0 rgba(201, 184, 143, 0.7); }
 /* the fixed waypoint index on wide screens (1400, so Safari shows it at 1440 with a scrollbar) */
 .ex-index { display: none; }
@@ -33,10 +33,10 @@
   .ex-index.is-on { opacity: 1; visibility: visible; transition: opacity .3s, visibility 0s; }
   .ex-index ol { display: grid; gap: 8px; }
   .ex-index a { position: relative; display: flex; align-items: center; justify-content: flex-end; text-decoration: none; color: var(--ink); }
-  .ex-index-n { min-width: 32px; height: 32px; padding-inline: 5px; border-radius: 16px; display: grid; place-items: center; font: 600 .8rem/1 'Newsreader', serif; background: #f8f2e3; border: 1.5px solid var(--ink); transition: background .25s, color .25s; }
+  .ex-index-n { min-width: 32px; height: 32px; padding-inline: 5px; border-radius: 16px; display: grid; place-items: center; font: 600 .8rem/1 var(--serif); background: #f8f2e3; border: 1.5px solid var(--ink); transition: background .25s, color .25s; }
   .ex-index a.is-walked .ex-index-n { background: #e7efd9; }
   .ex-index a[aria-current] .ex-index-n { background: #7a5230; color: #f8f2e3; border-color: #7a5230; }
-  .ex-index-name { position: absolute; right: calc(100% + 8px); font: 500 .75rem/1.2 'IBM Plex Mono', monospace; letter-spacing: .06em; background: #f8f2e3; border: 1.5px solid var(--ink); border-radius: 4px; padding: 4px 8px; opacity: 0; transform: translateX(6px); transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
+  .ex-index-name { position: absolute; right: calc(100% + 8px); font: 500 .75rem/1.2 var(--mono); letter-spacing: .06em; background: #f8f2e3; border: 1.5px solid var(--ink); border-radius: 4px; padding: 4px 8px; opacity: 0; transform: translateX(6px); transition: opacity .2s, transform .2s; pointer-events: none; white-space: nowrap; }
   .ex-index a:hover .ex-index-name, .ex-index a:focus-visible .ex-index-name { opacity: 1; transform: none; }
 }
 /* with room beside the cards, the stop you're at says its name */
@@ -45,68 +45,83 @@
 .ex-pin::before { content: ""; position: absolute; inset: -17px; z-index: -1; border-radius: 50%;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%237a4a26' stroke-opacity='.6' stroke-width='.9'%3E%3Ccircle cx='50' cy='50' r='48'/%3E%3Ccircle cx='50' cy='50' r='44.5' stroke-dasharray='1.4 3.2'/%3E%3Ccircle cx='50' cy='17' r='15'/%3E%3Ccircle cx='78.6' cy='33.5' r='15'/%3E%3Ccircle cx='78.6' cy='66.5' r='15'/%3E%3Ccircle cx='50' cy='83' r='15'/%3E%3Ccircle cx='21.4' cy='66.5' r='15'/%3E%3Ccircle cx='21.4' cy='33.5' r='15'/%3E%3C/svg%3E") center / contain no-repeat;
   -webkit-mask: radial-gradient(circle, transparent 0 34%, #000 35%); mask: radial-gradient(circle, transparent 0 34%, #000 35%);
-  animation: ex-rosette 60s linear infinite; pointer-events: none; }
+  pointer-events: none; }
 @supports (animation-timeline: view()) {
   .ex-pin::before { animation: ex-rosette-in linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
   .ex-stop { animation: ex-bloom linear both; animation-timeline: view(); animation-range: entry 0% entry 14%; }
   @keyframes ex-rosette-in { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
   @keyframes ex-bloom { from { opacity: 0; } to { opacity: 1; } }
 }
-.ex-tip-glow { transform-box: fill-box; transform-origin: center; animation: ex-tip 1.8s ease-in-out infinite alternate; }
+/* it only brightens and dims: growing it inside the drawing made the browser lay the page out on every frame */
+.ex-tip-glow { animation: ex-tip 1.8s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .ex-pin::before, .ex-stop, .ex-tip-glow { animation: none !important; } }
 /* =====================================================================
  * The film airships: they fly in beside a section carrying a theater screen
  * ===================================================================== */
-.zep { position: relative; z-index: 3; margin: 0 auto 3rem; }
+/* on a phone the caption hangs clear of the next card and its pin */
+.zep { position: relative; z-index: 3; margin: 0 auto 5.25rem; }
 .zep-flight { position: relative; width: min(calc(var(--zep-w, 510px) * 1.05), 104%); margin: 0 auto; opacity: 0; transition: transform 2.8s cubic-bezier(.16,.8,.25,1), opacity .9s ease, translate .9s cubic-bezier(.2,.8,.2,1); }
 .zep-from-left .zep-flight { transform: translateX(-120vw) rotate(-2deg); }
 .zep-from-right .zep-flight { transform: translateX(120vw) rotate(2deg); }
 .zep.is-in .zep-flight { transform: none; opacity: 1; }
 /* a tap on the land behind it: it makes room */
 .zep.is-lifting .zep-flight { translate: 0 -72px; opacity: .28; transition: opacity .35s ease, translate .9s cubic-bezier(.2,.8,.2,1); }
+/* while it lifts out of the way its film can't be opened by the tap that comes next */
+.zep.is-lifting .zep-screen { pointer-events: none; }
 .zep-craft { position: relative; width: 100%; }
 .zep.is-in .zep-craft { animation: zep-bob 7s ease-in-out 2.8s infinite alternate; }
 .zep-caption { opacity: 0; }
 .zep.is-in .zep-caption { opacity: 1; transition: opacity .5s ease 2.5s; }
-.zep.is-away :is(.zep-craft, .zep-play) { animation-play-state: paused; }
+.zep.is-away .zep-craft, .zep.is-away .zep-play::after { animation-play-state: paused; }
 .zep-art { display: block; width: 100%; height: auto; filter: drop-shadow(0 18px 18px rgba(90,68,38,.22)); pointer-events: none; }
 .zep-screen { position: absolute; border: 0; padding: 0; overflow: hidden; background: #1b1c16; cursor: pointer; border-radius: 2px; }
 .zep-screen img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .6s ease; }
-.zep-screen:hover img, .zep-screen:focus-visible img { transform: scale(1.06); }
-.zep-play { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: grid; place-items: center; background: rgba(248,242,227,.95); color: #2f5236; border: 1.5px solid #24261d; box-shadow: 3px 4px 0 rgba(201,184,143,.95); animation: zep-pulse 2.4s ease-in-out infinite; }
+.zep-screen:focus-visible img { transform: scale(1.06); }
+@media (hover: hover) { .zep-screen:hover img { transform: scale(1.06); } }
+.zep-play { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; display: grid; place-items: center; background: rgba(248,242,227,.95); color: #2f5236; border: 1.5px solid #24261d; box-shadow: 3px 4px 0 rgba(201,184,143,.95); }
+/* the first of them asks to be pressed; after it you know what the round button does */
+.zep-at-amora .zep-play::after { content: ""; position: absolute; inset: -1.5px; border: 2.5px solid #e8b04a; border-radius: 50%; animation: zep-pulse 2.4s ease-out infinite; }
 .zep-screen:focus-visible { outline: 3px solid #1f5f5c; outline-offset: 3px; }
-.zep-caption { position: absolute; left: 50%; top: 100%; width: max-content; max-width: min(270px, 62vw); transform: translate(-50%, 6px) rotate(-1.5deg); padding: 3px 11px 6px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; font: 600 1.3rem/1.08 'Caveat', cursive; color: #1f5757; text-align: center; text-wrap: balance; }
+.zep-caption { position: absolute; left: 50%; top: 100%; width: max-content; max-width: min(280px, 68vw); white-space: pre-line; transform: translate(-50%, 6px) rotate(-1.5deg); padding: 3px 11px 6px; border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; font: 600 1.3rem/1.08 var(--hand); color: #1f5757; text-align: center; text-wrap: balance; }
+/* on a wide screen it parks beside its card, over the open land: a little past the page's edge, and no wider than the
+   land beside the card (it may touch the paper's edge, never the words) */
 @media (min-width: 1180px) {
   .zep { height: 0; margin: 0; }
-  .zep-flight { position: absolute; top: 120px; right: max(-44px, calc(min(0px, (77.5rem - 100vw) / 2) - 14px)); width: var(--zep-w, 510px); margin: 0; }
-  .zep-dock-left .zep-flight { right: auto; left: max(-44px, calc(min(0px, (77.5rem - 100vw) / 2) - 14px)); }
+  .zep-flight { --past: max(-44px, calc(min(0px, (77.5rem - 100vw) / 2) - 14px)); position: absolute; top: 120px; right: var(--past); width: min(var(--zep-w, 510px), calc(100% - var(--zep-card, 43.75rem) - var(--past) + 26px)); margin: 0; }
+  .zep-dock-left .zep-flight { right: auto; left: var(--past); }
   .zep-pair .zep { height: auto; }
   .zep-pair .zep-flight { position: relative; top: auto; left: auto; right: auto; width: min(var(--zep-w, 460px), 100%); }
 }
+/* Amora's card is the widest: until there is land enough beside it, its airship flies in above it, as it does on a tablet */
+@media (min-width: 1180px) and (max-width: 1271px) {
+  .zep-at-amora { height: auto; margin: 0 auto 5.25rem; }
+  .zep-at-amora .zep-flight { position: relative; top: auto; left: auto; width: 420px; margin: 0 auto; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .zep-flight { transition: none; opacity: 1; transform: none !important; }
-  .zep.is-in .zep-craft, .zep-play { animation: none; }
+  .zep-flight { transition: none; transform: none !important; }
+  .zep.is-in .zep-craft { animation: none; }
+  .zep .zep-play::after { display: none; }
   .zep-caption, .zep.is-in .zep-caption { opacity: 1; transition: none; }
 }
 .zep-modal { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 28px 16px 16px; overflow-y: auto; background: rgba(30,26,44,.86); }
 html.film-open { overflow: hidden; }
-.zep-modal-box { position: relative; width: min(980px, 100%, calc((100dvh - 170px) * 16 / 9 + 28px)); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 12px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
+.zep-modal-box { position: relative; width: min(980px, 100%, calc((100dvh - 170px) * 16 / 9 + 28px)); background: #f8f2e3; border: 1.5px solid #24261d; border-radius: 10px; box-shadow: 10px 12px 0 rgba(201,184,143,.9); padding: 14px; }
 .zep-film { overflow: hidden; border-radius: 6px; background: #1c1a26 center / cover no-repeat; }
 .zep-film iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; opacity: 0; transition: opacity .3s; }
 .zep-film iframe.is-in { opacity: 1; }
 .zep-close { position: absolute; z-index: 1; top: -20px; right: -12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: #2f5236; color: #f8f2e3; border: 1.5px solid #24261d; cursor: pointer; }
-.zep-modal-title { margin-top: 10px; font: 500 1.15rem/1.25 'Newsreader', serif; color: #24261d; }
+.zep-modal-title { margin-top: 10px; font: 500 1.15rem/1.25 var(--serif); color: #24261d; }
 .zep-soon { display: grid; gap: 18px; align-items: center; }
 @media (min-width: 700px) { .zep-soon { grid-template-columns: 1.2fr 1fr; } }
 .zep-soon img { width: 100%; border-radius: 6px; border: 1.5px solid #24261d; }
-.zep-soon-tag { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap; padding: 3px 7px; border-radius: 999px; background: rgba(248,242,227,.94); color: #2f5236; border: 1px solid #24261d; font: 500 .75rem/1.2 'IBM Plex Mono', monospace; }
+.zep-soon-tag { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap; padding: 3px 7px; border-radius: 999px; background: rgba(248,242,227,.94); color: #2f5236; border: 1px solid #24261d; font: 500 .75rem/1.2 var(--mono); }
 .zep-screen { background: #2f5236; }
 /* an oval screen, the link under a film, and the pair that passes at the rest stop */
 .zep-screen.is-round { border-radius: 50%; }
 .zep-modal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .zep-modal-foot .zep-modal-title { margin: 0; }
 .zep-pair { display: grid; gap: 0 2rem; margin: 0 auto 1rem; max-width: 1120px; }
-.zep-pair .zep { margin: 0 0 3.25rem; }
+.zep-pair .zep { margin: 0 0 4.25rem; }
 .zep-pair .zep:nth-child(1) .zep-flight { margin: 0 auto 0 0; width: min(440px, 86%); }
 .zep-pair .zep:nth-child(2) .zep-flight { margin: 0 0 0 auto; width: min(440px, 86%); }
 @media (min-width: 900px) {
@@ -130,10 +145,11 @@ html.film-open { overflow: hidden; }
 .ba-before { color: #5b5a48; }
 .ba-now { color: #24261d; font-weight: 500; }
 /* on a phone each line says when; from 760 px up the columns' own headings do, and this is for ears only */
-.ba-when { display: block; font: 500 .75rem/1.4 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.ba-when { display: block; font: 500 .75rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .ba-before .ba-when { color: #7a5230; } .ba-now .ba-when { color: #3d5f2c; }
 .ba-icon { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .18rem; }
 .ba-cta { display: flex; flex-wrap: wrap; gap: .75rem; justify-content: center; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(36, 38, 29, .18); }
+@media (max-width: 479px) { .ba-cta .mpe-btn { width: 100%; } }
 @media (min-width: 768px) {
   .ba-when { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ba-head { display: grid; grid-template-columns: 11rem 1fr 1fr; gap: 1.5rem; padding-bottom: .75rem; border-bottom: 1px solid rgba(36, 38, 29, .18); margin-bottom: .25rem; }
@@ -142,7 +158,6 @@ html.film-open { overflow: hidden; }
   .ba-what { margin: 0; font-size: 1.25rem; }
   .ba-cell + .ba-cell { margin-top: 0; }
 }
-@keyframes ex-rosette { to { transform: rotate(360deg); } }
-@keyframes ex-tip { from { opacity: .55; transform: scale(.82); } to { opacity: 1; transform: scale(1.15); } }
+@keyframes ex-tip { from { opacity: .5; } to { opacity: 1; } }
 @keyframes zep-bob { from { transform: translateY(0) rotate(-.6deg); } to { transform: translateY(-10px) rotate(.6deg); } }
-@keyframes zep-pulse { 0%, 100% { box-shadow: 3px 4px 0 rgba(201,184,143,.95), 0 0 0 0 rgba(232,176,74,.55); } 50% { box-shadow: 3px 4px 0 rgba(201,184,143,.95), 0 0 0 10px rgba(232,176,74,0); } }
+@keyframes zep-pulse { 0% { opacity: .9; transform: scale(1); } 65%, 100% { opacity: 0; transform: scale(1.55); } }

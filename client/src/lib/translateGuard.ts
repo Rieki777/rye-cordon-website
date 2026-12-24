@@ -1,10 +1,10 @@
 /*
- * When a browser translates the page (Google Translate, Safari's Translate) it
- * wraps every run of text in elements of its own. React still holds the text
- * nodes it made, and the next time it removes or inserts beside one, the
- * browser throws: the contact form went down to an error screen on its second
- * step for anyone reading it in their own language. These two calls now do the
- * sensible thing when the node has been moved by someone else.
+ * A browser that translates the page (Google Translate, Safari's Translate)
+ * wraps every run of text in elements of its own, while React still holds the
+ * text nodes it made. When React then removes one, or inserts beside one, the
+ * node is no longer where it left it, and the browser throws. With these two
+ * calls a node someone else has moved is left alone, or the new one goes in at
+ * the end, and the page carries on in any language.
  */
 export function guardAgainstTranslation() {
   const { insertBefore, removeChild } = Node.prototype;

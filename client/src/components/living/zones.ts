@@ -30,6 +30,7 @@ export function loadZones(id: string): Promise<void> {
   const p = new Promise<void>((resolve) => {
     const img = new Image();
     img.decoding = "async";
+    img.fetchPriority = "high"; // 3 KB, and nothing can grow until it's here
     img.onload = () => {
       try {
         const c = document.createElement("canvas");
@@ -71,15 +72,18 @@ export function loadZones(id: string): Promise<void> {
  * The nearest point of a zone to (u, v), searching outward ring by ring up
  * to `maxCells` mask cells (a cell is 8 painting pixels). Lands a little
  * inside the zone, so plants moved together don't stack on one spot.
+ * `span` keeps it between two sides of the painting: what a phone shows of it.
  * Null while the mask loads or when nothing is near enough.
  */
-export function nearestOf(id: string, u: number, v: number, want: Zone, maxCells = 140): [number, number] | null {
+export function nearestOf(id: string, u: number, v: number, want: Zone, span: [number, number] = [0, 1], maxCells = 140): [number, number] | null {
   const m = maps.get(id);
   if (!m) return null;
   const k = COLORS.findIndex(([z]) => z === want);
   const cx = Math.min(m.w - 1, Math.max(0, Math.floor(u * m.w)));
   const cy = Math.min(m.h - 1, Math.max(0, Math.floor(v * m.h)));
-  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < m.w && y < m.h && m.z[y * m.w + x] === k;
+  const from = Math.max(0, Math.ceil(span[0] * m.w));
+  const to = Math.min(m.w - 1, Math.floor(span[1] * m.w) - 1);
+  const at = (x: number, y: number) => x >= from && y >= 0 && x <= to && y < m.h && m.z[y * m.w + x] === k;
   let best: [number, number] | null = null;
   let bd = Infinity;
   // a ring is square, so the straight-line nearest can sit a few rings out:

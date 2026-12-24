@@ -70,6 +70,7 @@ export default function Sent({
             {chats.map((x) => (
               <a key={x.name} href={x.url} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-ghost">
                 <MessageCircle className="w-4 h-4" aria-hidden="true" /> Message me on {x.name}
+                <span className="sr-only"> (opens in a new tab)</span>
               </a>
             ))}
           </div>

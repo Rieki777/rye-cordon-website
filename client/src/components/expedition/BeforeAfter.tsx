@@ -77,8 +77,8 @@ export default function BeforeAfter() {
         ))}
       </dl>
       <div className="ba-cta">
-        <Link href="/work-with-me#village" className="mpe-btn mpe-btn-gold">
-          Design your village's Game with me <ArrowRight className="w-4 h-4" />
+        <Link href="/work-with-me#village-title" className="mpe-btn mpe-btn-gold">
+          Design your village's Game with me <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
         <a href="#your-path" className="mpe-btn mpe-btn-ghost">
           Ways to work with me

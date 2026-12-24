@@ -1,5 +1,5 @@
 /*
- * The Expedition Map. A dotted rust trail is drawn through every waypoint pin
+ * The Expedition Map. A dotted trail is drawn through every waypoint pin
  * on the page (anything marked data-pin inside <TrailMap>), behind the paper
  * cards, so it shows in the open ground between them. The stretch you've
  * already walked darkens as you scroll, and a small compass walks the trail
@@ -175,6 +175,7 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
     let current = -1;
     let target = 0;
     let raf = 0;
+    let then = 0;
     const paint = () => {
       const m = mask.current;
       if (m) m.style.strokeDashoffset = `${total - current}`;
@@ -182,14 +183,19 @@ export function TrailMap({ children, className = "" }: { children: ReactNode; cl
       if (c && table) {
         const p = pointAt(table, current);
         c.setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
-        c.style.opacity = current > 4 && current < total - 4 ? "1" : "0";
+        // it sets out once it is clear of the ring where the trail begins
+        c.style.opacity = current > 34 && current < total - 4 ? "1" : "0";
       }
     };
-    const frame = () => {
-      current += (target - current) * 0.12;
+    const frame = (now: number) => {
+      // the same pace on a 60 Hz and a 120 Hz screen
+      const dt = then ? Math.min(50, now - then) : 16.67;
+      then = now;
+      current += (target - current) * (1 - Math.pow(0.88, dt / 16.67));
       if (Math.abs(target - current) < 0.5) current = target;
       paint();
-      raf = current === target ? 0 : requestAnimationFrame(frame);
+      if (current === target) raf = then = 0;
+      else raf = requestAnimationFrame(frame);
     };
     const kick = () => {
       if (!table) return;
@@ -298,7 +304,7 @@ export function Waypoint({
   const open = side === "right" ? "left" : side === "left" ? "right" : "center";
   const style: CSSProperties = { ["--ex-w" as string]: `${width / 16}rem` };
   return (
-    <article id={id} aria-label={label} className={`ex-card ex-stop ex-${side} scroll-mt-28 ${className}`} style={style}>
+    <article id={id} aria-label={label} className={`ex-card ex-stop ex-${side} scroll-mt-10 ${className}`} style={style}>
       <span className={`ex-pin ex-pin-${side}`} style={{ background: color }} data-pin={open} aria-hidden="true">
         {n}
       </span>

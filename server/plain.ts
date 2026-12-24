@@ -6,7 +6,7 @@
  * (client/index.html), and the app takes their place as soon as it starts.
  */
 
-import { BOOKS, STORY_OF_ANASTASIA, TOLD } from "../client/src/data/anastasia";
+import { BOOKS, READ_THEM, STORY_OF_ANASTASIA, TOLD } from "../client/src/data/anastasia";
 import { sourceName } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions, getEdition, readingMinutes } from "../client/src/data/books";
@@ -15,7 +15,8 @@ import { GAMES, ROLES, VOYAGE } from "../client/src/data/roles";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
 import { games } from "../client/src/components/games/gamesData";
 import { characters } from "../client/src/components/quest/questData";
-import { SHORT_BIO, TALKS } from "../client/src/components/speaking/speakerData";
+import { films, PINNED } from "../client/src/components/reel/films";
+import { FORMATS, SHORT_BIO, STAGE_TALK, TALKS } from "../client/src/components/speaking/speakerData";
 import { CHAPTERS, SEEDS_FILMS, STORY, STORY_END, type Paragraph } from "../client/src/data/story";
 import { inline, readPiece, type Inline, type Piece } from "../client/src/lib/blogHeadings";
 import { DOOR, SPACE } from "../shared/wedding/copy";
@@ -37,7 +38,7 @@ const NAV: Array<[string, string]> = [
   ["/journey", "Story"],
   ["/reel", "Media"],
   ["/blog", "Writings"],
-  ["/book", "The free book"],
+  ["/book", "The Book"],
   ["/resources", "Toolkit"],
   ["/work-with-me", "Work with me"],
   ["/roles", "Open roles"],
@@ -160,6 +161,9 @@ const PAGES: Record<string, () => string> = {
     p("I speak about governance, coordination, and how to design infinite Games for whatever beautiful thing you're trying to coordinate humans to do.") +
     h(2, "What I speak about") +
     TALKS.map((t) => h(3, t.title) + p(t.description)).join("") +
+    h(2, "Formats") +
+    ul(FORMATS.map((f) => `${esc(f.name)}, ${esc(f.time)}. ${esc(f.line)}`)) +
+    `<p>${a(`https://www.youtube.com/watch?v=${STAGE_TALK.youtubeId}`, `Watch ${STAGE_TALK.title}, ${STAGE_TALK.place}`)}</p>` +
     `<p>${a("/contact?path=stage", "Book me to speak")}</p>`,
   "/work-with-me": () =>
     h(1, "Five ways to work and play with me") +
@@ -191,7 +195,9 @@ const PAGES: Record<string, () => string> = {
   "/reel": () =>
     h(1, "Media") +
     p("My latest videos, alongside everything I've written.") +
-    `<p>${a("https://www.youtube.com/watch?v=XkWgO7bLJxA", "Co-Creating a Global Renaissance, my talk at The Conscious Society in Ubud, Bali")}</p>` +
+    h(2, "Videos") +
+    ul([PINNED, ...films].map((f) => `${a(f.url, f.title)}, ${f.minutes} minutes, <time datetime="${esc(f.publishedAt.slice(0, 10))}">${day(f.publishedAt)}</time>.${f.caption ? ` ${esc(f.caption)}` : ""}`)) +
+    h(2, "Writings") +
     ul(blogPosts.map((b) => a(`/blog/${b.slug}`, b.title))),
   "/resources": () =>
     h(1, TOOLKIT.title.join(" ")) +
@@ -199,7 +205,7 @@ const PAGES: Record<string, () => string> = {
     p(TOOLKIT.intro) +
     h(2, BLUEPRINT.title) +
     p(BLUEPRINT.about) +
-    `<p>${a(`${PDF}/${BLUEPRINT.file}.pdf`, "Download the Blueprint")}</p>` +
+    `<p>${a("/blog/neighbourgood-blueprint", "Read the short version")}, ${a(`${PDF}/${BLUEPRINT.file}.pdf`, "download the whole Blueprint")}</p>` +
     SHELVES.map(
       (s) =>
         h(2, s.name) +
@@ -209,7 +215,7 @@ const PAGES: Record<string, () => string> = {
           .join(""),
     ).join(""),
   "/anastasia": () =>
-    h(1, TOLD.title.join(" ")) + p(TOLD.lede) + `<p>${inlineHtml(TOLD.intro)}</p>` + readPiece(STORY_OF_ANASTASIA, "").map(pieceHtml).join("") + h(2, "The books, by Vladimir Megré") + `<ol>${BOOKS.map((b) => `<li>${esc(b)}</li>`).join("")}</ol>`,
+    h(1, TOLD.title.join(" ")) + p(TOLD.lede) + `<p>${inlineHtml(TOLD.intro)}</p>` + readPiece(STORY_OF_ANASTASIA, "").map(pieceHtml).join("") + h(2, "The books, by Vladimir Megré") + `<ol>${BOOKS.map((b) => `<li>${esc(b)}</li>`).join("")}</ol>` + READ_THEM.about.map(p).join("") + `<p>${a(READ_THEM.href, READ_THEM.action)}</p>`,
   "/sources": () =>
     h(1, "The numbers, and where they live.") +
     SOURCES.map((s) => h(2, s.claim) + p(s.detail) + (s.href ? `<p>${a(s.href, s.where)}</p>` : p(s.where))).join(""),

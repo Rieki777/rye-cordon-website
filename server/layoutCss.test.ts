@@ -30,6 +30,14 @@ describe("the stylesheets", () => {
     }
   });
 
+  it("the bar, the cards and the footer share one measure: the same width and the same side padding at every size", () => {
+    const sides = (selector: string) => [...blocks(selector).join(" ").matchAll(/padding-(?:inline|left): (\d+px)/g)].map((m) => m[1]);
+    const width = (selector: string) => blocks(selector).join(" ").match(/max-width: ([\d.]+rem)/)?.[1];
+    expect(sides(".container")).toEqual(["14px", "28px"]);
+    expect(sides(".container")).toEqual(sides(".ex-wrap"));
+    expect(width(".container")).toBe(width(".ex-wrap"));
+  });
+
   it("the food forest button is a full tap target, and catches no click while it has stepped away", () => {
     expect(blocks(".lg-chip").join(" ")).toMatch(/width: 48px; height: 48px/);
     expect(blocks(".lg-pin.is-away .lg-chip").join(" ")).toMatch(/pointer-events: none/);

@@ -9,8 +9,9 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_KEY, LIMITS, emailTrouble, isAnswered, parseDraft, storeDraft, withNote, type Draft } from "../client/src/components/quest/draft";
 import { characters } from "../client/src/components/quest/questData";
-import { EMPTY_QUICK, quickAnswers, quickErrors, quickNote, talkInNote } from "../client/src/components/quest/quickBooking";
+import { EMPTY_QUICK, FORMATS, formatInNote, quickAnswers, quickErrors, quickNote, talkInNote } from "../client/src/components/quest/quickBooking";
 import { openFor } from "../client/src/components/quest/send";
+import { FORMATS as TICKETS } from "../client/src/components/speaking/speakerData";
 import { ROLES, VOYAGE, askAbout } from "../client/src/data/roles";
 import { looksAutomatic } from "./questReply";
 import { QUEST_PATHS, questSchema } from "./voiceQuest";
@@ -183,6 +184,10 @@ describe("booking a talk", () => {
     const titles = ["Governance Without Hierarchy"];
     expect(talkInNote(`I'd love your talk "Governance Without Hierarchy".`, titles)).toBe(titles[0]);
     expect(talkInNote("Something else", titles)).toBeUndefined();
+    // the tickets on /speaking send their own names, and the form knows every one of them
+    expect(TICKETS.map((f) => f.name)).toEqual(FORMATS);
+    for (const f of TICKETS) expect(formatInNote(`Kind of session: ${f.name}.`)).toBe(f.name);
+    expect(formatInNote("A keynote, please")).toBeUndefined();
   });
 });
 

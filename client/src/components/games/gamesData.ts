@@ -1,6 +1,7 @@
 /*
- * The games in play. One source for home, the /games page, the footer and the
- * words the server writes into the HTML. Facts here are public ones (amora.cr,
+ * The games in play: what each one is called, its colour, and what you can do
+ * there now. The one source for home, /games, the footer and the words the
+ * server writes into the HTML. Facts here are public ones (amora.cr,
  * regencivics.earth/ship, the Village OS readme). Rye's voice. No em-dashes.
  */
 
@@ -18,10 +19,10 @@ export interface Game {
   statusLabel: string;
   where: string;
   accent: string; // the game's own color
+  /** its own front page: where its name alone should lead anyone, developer or not */
+  home: string;
   links: GameLink[];
-  image?: string;
   imageAlt?: string;
-  imageSm?: string; // a phone-sized copy
 }
 
 export const games: Game[] = [
@@ -35,10 +36,11 @@ export const games: Game[] = [
     statusLabel: "Hiring now",
     where: "Dominicalito, Costa Rica",
     accent: "#44702f",
+    home: "https://amora.cr",
     links: [
       { label: "amora.cr", href: "https://amora.cr" },
-      { label: "The Amora Game", href: "https://amora.regencivics.earth" },
-      { label: "Open roles", href: "https://amora.regencivics.earth/roles" },
+      { label: "The Amora Game (asks your name and email first)", href: "https://amora.regencivics.earth" },
+      { label: "Open roles (asks your name and email first)", href: "https://amora.regencivics.earth/roles" },
       { label: "Come and meet the village", href: "https://amora.cr/events/" },
     ],
   },
@@ -52,6 +54,7 @@ export const games: Game[] = [
     statusLabel: "Booking voyages",
     where: "Cascadia, from Ashland, Oregon",
     accent: "#2c6464",
+    home: "https://regencivics.earth/ship",
     links: [
       { label: "Board the ship", href: "https://regencivics.earth/ship" },
       { label: "The ReGen Ship Quest", href: "https://regencivics.earth/ship/quest" },
@@ -68,8 +71,7 @@ export const games: Game[] = [
     statusLabel: "In play",
     where: "Online, everywhere",
     accent: "#4b6b3a",
-    image: "/images/games/regencivics-board.webp",
-    imageSm: "/images/games/regencivics-board-sm.webp",
+    home: "https://regencivics.earth",
     imageAlt: "Watercolor of neighbors around a long table playing a game on a hand-painted map of their watershed, a solarpunk village on the hills behind",
     links: [
       { label: "regencivics.earth", href: "https://regencivics.earth" },
@@ -87,14 +89,12 @@ export const games: Game[] = [
       "Quests, visible gratitude, proposals and votes, a living map of the land, and a clear record of who holds which power and how to hand it back. Amora runs on it today, and the ReGen Ship's crew is setting up its own village on it. It's AGPL licensed, so any village can run its own.",
     statusLabel: "Open source",
     where: "Self-hosted, anywhere",
-    accent: "#7a5312",
-    image: "/images/games/village-os-living-map.webp",
-    imageSm: "/images/games/village-os-living-map-sm.webp",
-    imageAlt: "The Living Map of Amora in Village OS: the village's districts drawn over satellite imagery of the land in Dominicalito, with Maia the village guide",
+    accent: "#7a5230",
+    home: "https://regencivics.earth/village-os",
     links: [
       { label: "Code on GitHub", href: "https://github.com/ReGen-Civics/village-os" },
       { label: "About Village OS", href: "https://regencivics.earth/village-os" },
-      { label: "Amora's Living Map (asks your name first)", href: "https://amora.regencivics.earth/map" },
+      { label: "Amora's Living Map (asks your name and email first)", href: "https://amora.regencivics.earth/map" },
     ],
   },
 ];

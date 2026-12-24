@@ -12,7 +12,7 @@
  *      at least a few percent of the screen when it goes; a covered one changes none.
  *
  * Pages that carry their own ground instead of a painting (the wedding rite, the
- * land designer, the book reader) are named in NO_PAINTING. A painted page that is
+ * land designer, the printed sheet) are named in NO_PAINTING. A painted page that is
  * not named there fails when its painting is missing, so a page cannot lose its
  * painting quietly, and a new page without one has to be named on purpose.
  *
@@ -27,6 +27,7 @@ const NO_PAINTING = [
   /^\/games\/wedding(\/|$)/, // the wedding rite
   /^\/w(\/|$)/, // the wedding, created or opened
   /^\/space(\/|$)/, // Space of Love: the land designer and its library
+  /^\/speaking\/one-sheet$/, // the printed sheet
 ];
 
 /** the least share of the screen that must change when the painting is hidden */

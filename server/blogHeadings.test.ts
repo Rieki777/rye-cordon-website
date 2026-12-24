@@ -63,6 +63,17 @@ describe("the words inside a post", () => {
     expect(inline("[x](javascript:alert)")).toEqual([{ kind: "text", text: "x" }]);
   });
 
+  it("an underscore inside a word opens nothing, and one after it still does", () => {
+    expect(inline("a snake_case_name stays")).toEqual([{ kind: "text", text: "a snake_case_name stays" }]);
+    expect(inline("snake_case and _a slanted line_")).toEqual([
+      { kind: "text", text: "snake_case and " },
+      { kind: "em", children: [{ kind: "text", text: "a slanted line" }] },
+    ]);
+    expect(inline("see x_y_ and https://a.org/b_c_d")).toEqual([
+      { kind: "text", text: "see x_y_ and " },
+      { kind: "link", href: "https://a.org/b_c_d", children: [{ kind: "text", text: "https://a.org/b_c_d" }] },
+    ]);
+  });
   it("no post shows its markup: no **, no ](, no _around a line_, no # and no lone quote mark on a quotation", () => {
     for (const { post, pieces } of read) {
       const said = pieces.flatMap((p) =>

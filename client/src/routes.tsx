@@ -11,7 +11,8 @@ import { lazy, type ComponentType } from "react";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Load = () => Promise<{ default: ComponentType<any> }>;
-const page = (path: string, load: Load) => ({ path, load, Page: lazy(load) });
+type Entry = { path: string; load: Load; Page: ComponentType<any>; ready?: ComponentType<any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const page = (path: string, load: Load): Entry => ({ path, load, Page: lazy(load) });
 
 const gift: Load = () => import("./pages/Gift");
 const lost: Load = () => import("./pages/NotFound");
@@ -56,10 +57,16 @@ export const NOT_FOUND = page("", lost);
 /** "/w/:sid/:stage?" as a pattern that matches a whole address */
 const pattern = (path: string) =>
   new RegExp(`^${path.replace(/\/:\w+\?/g, "(?:/[^/]+)?").replace(/:\w+/g, "[^/]+")}/?$`);
-const TABLE = PAGES.map((p) => ({ re: pattern(p.path), load: p.load }));
+const TABLE = PAGES.map((p) => ({ re: pattern(p.path), entry: p }));
 
-/** Start a page's code downloading. Safe to call as often as you like: the browser asks once. */
-export function warmPage(pathname: string) {
-  const hit = TABLE.find((p) => p.re.test(pathname));
-  void (hit ? hit.load : lost)().catch(() => {});
+/** Get a page's code, and keep the page itself at hand so it can be drawn in one go. True once it is here. Safe to call as often as you like: the browser asks once. */
+export async function openPage(pathname: string): Promise<boolean> {
+  const entry = TABLE.find((p) => p.re.test(pathname))?.entry ?? NOT_FOUND;
+  try {
+    entry.ready ??= (await entry.load()).default;
+    return true;
+  } catch {
+    return false; // the router asks again when it gets there, and says so if it still can't
+  }
 }
+export const warmPage = (pathname: string) => void openPage(pathname);

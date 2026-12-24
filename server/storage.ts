@@ -15,6 +15,8 @@ function getClient(): S3Client {
     _client = new S3Client({
       region: process.env.AWS_REGION ?? "auto",
       endpoint: process.env.AWS_ENDPOINT_URL,
+      // a bucket that takes a request and never answers is given up on (this counts to its first word, so a slow reader is never cut off)
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 30_000, throwOnRequestTimeout: true },
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",

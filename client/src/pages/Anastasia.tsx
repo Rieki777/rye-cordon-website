@@ -10,7 +10,7 @@ import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage, Polaroid } from "@/components/journal/Journal";
 import Words from "@/components/journal/Words";
-import { BOOKS, STORY_OF_ANASTASIA, TOLD } from "@/data/anastasia";
+import { BOOKS, READ_THEM, STORY_OF_ANASTASIA, TOLD } from "@/data/anastasia";
 import { readPiece } from "@/lib/blogHeadings";
 import "@/styles/toolkit.css";
 
@@ -106,22 +106,14 @@ export default function Anastasia() {
         <div>
           <p className="jr-eyebrow">By Vladimir Megré</p>
           <h2 className="mpe-display jr-h2">The books</h2>
-          <p className="tk-about">
-            Read them in full. Vladimir Megré sells the English editions himself, as ebooks. The paperbacks are nearly
-            all out of print, so look for those secondhand.
-          </p>
-          <p className="tk-about">
-            Two go by other names in his shop: The Space of Love is The Dimension of Love, and The Book of Kin is The
-            Family Book.
-          </p>
+          {READ_THEM.about.map((line) => (
+            <p key={line} className="tk-about">
+              {line}
+            </p>
+          ))}
           <div className="jr-actions">
-            <a
-              href="https://megrellc.com/product-category/vladimir-megres-books/english-ebooks/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mpe-btn mpe-btn-gold"
-            >
-              Get the books
+            <a href={READ_THEM.href} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold">
+              {READ_THEM.action}
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
               <span className="sr-only"> (opens in a new tab)</span>
             </a>

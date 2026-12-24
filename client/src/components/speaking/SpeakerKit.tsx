@@ -23,6 +23,7 @@ export async function copyText(text: string): Promise<boolean> {
     /* fall through to the fallback */
   }
   try {
+    const had = document.activeElement;
     const ta = document.createElement("textarea");
     ta.value = text;
     ta.setAttribute("readonly", "");
@@ -33,6 +34,8 @@ export async function copyText(text: string): Promise<boolean> {
     ta.select();
     const ok = document.execCommand("copy");
     ta.remove();
+    // the keyboard goes back to the button it pressed
+    if (had instanceof HTMLElement) had.focus({ preventScroll: true });
     return ok;
   } catch {
     return false;
@@ -41,25 +44,26 @@ export async function copyText(text: string): Promise<boolean> {
 
 function BioCard({ id, label, text, long = false }: { id: string; label: string; text: string; long?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  // a phone shows the start of the long one, and the rest when asked; Copy always takes all of it
-  const [open, setOpen] = useState(false);
+  // a phone shows the start of the long one, and the rest when asked or when a link leads here; Copy always takes all of it
+  const [open, setOpen] = useState(() => window.location.hash === `#${id}`);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const onCopy = async () => {
     const ok = await copyText(text);
     setState(ok ? "copied" : "failed");
+    if (!ok) setOpen(true); // all of it has to be there to select by hand
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setState("idle"), 2600);
   };
 
   return (
-    <article className={`sk-bio${long ? " is-long" : ""}${open ? " is-open" : ""}`} aria-labelledby={`${id}-label`}>
+    <article id={id} className={`sk-bio${long ? " is-long" : ""}${open ? " is-open" : ""}`} aria-labelledby={`${id}-label`}>
       <div className="sk-bio-head">
         <h3 id={`${id}-label`} className="sk-bio-label">
           {label} <span className="sk-faint">· {words(text)} words</span>
         </h3>
-        <button type="button" onClick={onCopy} className={`sk-btn${state === "copied" ? " is-done" : ""}`} aria-describedby={`${id}-status`}>
+        <button type="button" onClick={onCopy} className={`mpe-btn mpe-btn-ghost${state === "copied" ? " is-done" : ""}`} aria-describedby={`${id}-status`}>
           {state === "copied" ? <Check className="w-4 h-4" aria-hidden="true" /> : <Copy className="w-4 h-4" aria-hidden="true" />}
           {state === "copied" ? "Copied" : "Copy"}
           <span className="sr-only"> the {label.toLowerCase()}</span>
@@ -98,12 +102,12 @@ export default function SpeakerKit() {
     >
       <div className="sk">
         <div className="sk-col">
-          <BioCard id="sk-short" label="Short bio" text={SHORT_BIO} />
+          <BioCard id="short-bio" label="Short bio" text={SHORT_BIO} />
           <ul className="sk-photos" aria-label="Photos">
             {PRESS_PHOTOS.map((p, i) => (
               <li key={p.src}>
                 <Polaroid src={p.src} alt={p.alt} width={p.width} height={p.height} tilt={i ? 1.4 : -1} />
-                <a href={p.file} download className="sk-btn">
+                <a href={p.file} download className="mpe-btn mpe-btn-ghost">
                   <Download className="w-4 h-4" aria-hidden="true" />
                   {p.label}
                 </a>
@@ -118,13 +122,13 @@ export default function SpeakerKit() {
               <h3 className="jr-h3">One-sheet</h3>
               <p>My photo, short bio, signature talks and booking details on one printable page.</p>
             </div>
-            <Link href="/speaking/one-sheet" className="sk-btn">
+            <Link href="/speaking/one-sheet" className="mpe-btn mpe-btn-ghost">
               Print it <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
         <div className="sk-col">
-          <BioCard id="sk-long" label="Long bio" text={LONG_BIO} long />
+          <BioCard id="long-bio" label="Long bio" text={LONG_BIO} long />
         </div>
       </div>
     </JournalCard>

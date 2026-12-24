@@ -42,7 +42,7 @@ export const STORY = {
   /** the second half is the green italic */
   title: ["How the Game", "found me."],
   lede: "I'm Rye Cordon. Some people know me as Rieki Cordon.",
-  intro: `From the Marine Corps to permaculture villages in Guatemala and Bali. From a small holistic cooperative to an economy played by ${FACTS.seedsCitizens} citizens. Here's the whole run, level by level.`,
+  intro: `From the Marine Corps to permaculture villages in Guatemala and Bali. From a small holistic cooperative to an economy played by ${FACTS.seedsPeople} people. Here's the whole run, level by level.`,
 } as const;
 
 export const CHAPTERS: Chapter[] = [
@@ -89,7 +89,7 @@ export const CHAPTERS: Chapter[] = [
     paragraphs: [
       "I co-founded SEEDS, a cryptocurrency for regenerative economies. I named it and wrote its white paper, and it became my most ambitious Game.",
       [
-        `As lead architect I designed the economic model, the governance and the community frameworks, and ${FACTS.seedsCitizens} citizens around the world came to play. We built it so a currency could reward regeneration: `,
+        `As lead architect I designed the economic model, the governance and the community frameworks, and ${FACTS.seedsPeople} people around the world came to play. We built it so a currency could reward regeneration: `,
         { text: "funding for regenerative projects", href: "/blog/financing-regenerative-renaissance" },
         ", and real rewards for people healing their communities and ecosystems. We experimented with universal basic income along the way and learned a lot.",
       ],
@@ -228,7 +228,7 @@ export const SEEDS_ART: ArtPiece[] = [
 
 /**
  * The SEEDS films, under the names the Media page gives them
- * (components/reel/useReel.ts). Seven are from 2020 and 2021, the history is
+ * (components/reel/films.ts). Seven are from 2020 and 2021, the history is
  * from 2025: the line over them says so. `still` is the largest picture
  * YouTube keeps for each: asking for one it lacks is a 404 in every visitor's console.
  */

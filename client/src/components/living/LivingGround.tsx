@@ -19,8 +19,9 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "wouter";
 import { canAvif } from "./avif";
-import { BUILDINGS, LAYERS, PLANTS, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
+import { BUILDINGS, LAYERS, PLANTS, PLANT_SHEET, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
 import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
 import { CLEARED_KEY, FOREST_KEY, bareGardens, clearForest, forestKey, forestSummary, forestTally, loadForest, saveForest } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
@@ -41,14 +42,19 @@ type Live = {
   sway: number;
   swayV: number;
   label: boolean;
+  /** how far open land reaches to the left and right of its name: the land is behind the cards, and so is what is written on it */
+  room?: [number, number];
 };
-type Hut = { key: number; b: Building; u: number; v: number; size: number; born: number; dying: number; label: boolean };
+type Hut = { key: number; b: Building; u: number; v: number; size: number; born: number; dying: number; label: boolean; /** when a light goes on inside */ lit?: number };
 /** x = center, top = top of the sprite, base = the soil point, all on screen */
 export type HutPick = { key: number; b: Building; x: number; top: number; base: number };
 /** land = which of its points lie on meadow or soil: it dips out of sight under water and stone */
 type Hypha = { a: Live; b: Live; pts: Array<[number, number]>; land: boolean[]; born: number; pulses: number[]; path?: Path2D; size?: number };
+/** y is measured down the painting, so a speck stays over its ground while the page scrolls */
 type Mote = { x: number; y: number; vx: number; vy: number; born: number; life: number; kind: 0 | 1; r: number };
 type Ripple = { u: number; v: number; born: number; s: number };
+/** the first of two taps in the soil, waiting for the second */
+type Spore = { u: number; v: number; born: number };
 /** the answer to a tap where nothing grows: rings on water, a warm glow on the rest */
 type Glint = { u: number; v: number; born: number; ring: boolean };
 type Airship = { el: HTMLDivElement; art: HTMLDivElement; tag: HTMLSpanElement; ship: Ship; born: number };
@@ -129,7 +135,25 @@ export type ForestMode = "normal" | "see" | "build";
 /** grown = a network grew between two taps; spore = the first tap waits for its second */
 export type FungusNews = { ids: string[]; latest: Fungus | null; isNew: boolean; /** where the soil was touched */ at?: Spot; did: "spore" | "grown" | "restored" | "cleared" | "same-spot" };
 /** canUndo = something was placed or removed that Undo can still turn back */
-export type VillageNews = { n: number; b: Building | null; canUndo: boolean; /** how many of the ten kinds stand here */ kinds: number; did: "full" | "placed" | "removed" | "restored" | "cleared" | "miss-pick" | "miss-land" | "no-undo" };
+export type VillageNews = { n: number; b: Building | null; canUndo: boolean; /** which of the ten kinds stand here */ kinds: string[]; did: "full" | "placed" | "removed" | "restored" | "cleared" | "miss-pick" | "miss-land" | "no-undo" };
+
+/** the whole list in a new order, to take from the end: what you haven't found yet comes first */
+const mixed = <T extends { id: string }>(list: readonly T[], found: Set<string>): T[] => {
+  const all = list.slice();
+  for (let i = all.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  return [...all.filter((x) => found.has(x.id)), ...all.filter((x) => !found.has(x.id))];
+};
+
+/** every layer alive, or all 27: how long the cards stay away and the news stands */
+const NEWS_MS = 5200;
+/** how long a light stays on in a house, the moment all ten kinds stand */
+const LIT_MS = 1500;
+
+/** once a visit, one of the faint plants says whose it is */
+let metOthers = false;
 
 const backOut = (t: number) => {
   const c = 1.9;
@@ -192,15 +216,15 @@ export default function LivingGround({
     let reduce = calm();
     const onCalm = () => (reduce = calm());
     window.addEventListener("motion:change", onCalm);
-    const fine = window.matchMedia("(pointer: fine)").matches;
 
-    let W = 0;
+    let W = 0; // the screen you see and touch
     let H = 0;
+    let tall = 0; // the canvas: as tall as the screen ever gets
     let dpr = 1;
     let k = 1; // plant scale for this screen
     let raf = 0;
     let seq = 0;
-    let hover = fine;
+    let hover = true; // plant as a mouse or a pen moves; a finger never does (onMove)
     try {
       if (localStorage.getItem("mpe-forest-hover") === "off") hover = false;
     } catch {
@@ -217,7 +241,7 @@ export default function LivingGround({
     const flies: Fly[] = [];
     const found = new Set<string>();
     let bag: Plant[] = [];
-    const ptr = { x: -1e4, y: -1e4, vx: 0, last: 0, over: false, down: false, sx: -1e4, sy: -1e4, st: 0 };
+    const ptr = { x: -1e4, y: -1e4, vx: 0, last: 0, over: false, down: false, sx: -1e4, sy: -1e4, st: 0, stopping: false };
     let lastSpawn = { x: -1e4, y: -1e4, t: 0 };
     let travel = 0;
     // the village: buildings placed on open land, drawn with the plants
@@ -231,7 +255,7 @@ export default function LivingGround({
     // the mycelium you grow by hand: tap the soil twice
     const nets: Net[] = [];
     const fungiFound = new Set<string>();
-    let spore: { u: number; v: number; born: number } | null = null;
+    let spore: Spore | null = null;
     const SPORE_WAIT = 20000;
 
     // sleeping spores in the soil: they only show near the pointer
@@ -279,10 +303,10 @@ export default function LivingGround({
           others = d.recent
             .map((o) => ({ p: PLANTS.find((x) => x.id === o.id)!, u: o.u, v: o.v, flip: Math.random() < 0.5 }))
             .filter((o) => o.p);
-          // a phone's meadow is small: the newest 40, none standing in another
+          // a phone's meadow is small: the newest 40 on it (they come last), none standing in another
           if (W < 760) {
             const kept: typeof others = [];
-            for (const o of others) if (kept.length < 40 && !kept.some((q) => Math.hypot((q.u - o.u) * pw(), (q.v - o.v) * ph()) < 26)) kept.push(o);
+            for (const o of others.reverse()) if (kept.length < 40 && sx(o.u) > 8 && sx(o.u) < W - 8 && !kept.some((q) => Math.hypot((q.u - o.u) * pw(), (q.v - o.v) * ph()) < 26)) kept.push(o);
             others = kept;
           }
           if (others.length) {
@@ -297,6 +321,8 @@ export default function LivingGround({
     let atlasReady = false;
     const loadAtlas = () => {
       if (atlas) return;
+      // the names on the land are written in the site's own hands: a canvas doesn't wait for a font
+      for (const hand of ["600 22px Caveat", '500 12px "IBM Plex Mono"']) void document.fonts?.load(hand).catch(() => {});
       const small = window.innerWidth < 760;
       atlasScale = small ? 5 / 8 : 1;
       atlas = new Image();
@@ -414,8 +440,8 @@ export default function LivingGround({
     // ---------- coordinates ----------
     const ph = () => paint.height || H;
     const pw = () => paint.width || W;
-    const toWorld = (x: number, y: number): [number, number] => [x / pw(), (y + paint.offset) / ph()];
-    const sx = (u: number) => u * pw();
+    const toWorld = (x: number, y: number): [number, number] => [(x + paint.left) / pw(), (y + paint.offset) / ph()];
+    const sx = (u: number) => u * pw() - paint.left;
     const sy = (v: number) => v * ph() - paint.offset;
 
     // what a point on the painting is: its zone mask, or the old lines if the mask never comes
@@ -441,7 +467,7 @@ export default function LivingGround({
       zoneAtWorld,
       would: (x: number, y: number) => {
         const t = document.elementFromPoint(x, y);
-        return isLand(t, x, y) ? "plant" : isSky(t, x, y) && !shipAt(x, y) ? "ship" : "none";
+        return isLand(t, x, y) ? "plant" : isSky(t, x, y) && !greets(x, y) ? "ship" : "none";
       },
       stats: () => ({ plants: plants.length + held.length, ships: launches, nets: nets.filter((n) => !n.dying).length, spore: !!spore, answers }),
       open: (x: number, y: number) => isOpen(document.elementFromPoint(x, y), y),
@@ -450,18 +476,19 @@ export default function LivingGround({
     };
 
     const resize = () => {
-      track?.querySelectorAll<HTMLElement>(".lg-ship").forEach((el) => {
-        const v = Number(el.dataset.v);
-        if (Number.isFinite(v)) el.style.top = `${(v * ph()).toFixed(1)}px`;
-      });
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      W = window.innerWidth;
+      // The drawing takes its size from the canvas's own box (living.css), so the two can't disagree. The box is as
+      // tall as the screen ever gets: a phone's address bar comes and goes over it, and nothing is stretched, cut
+      // off at the bottom or made again.
+      const sharp = Math.min(window.devicePixelRatio || 1, 1.5);
+      const { clientWidth: w, clientHeight: h } = canvas;
+      if (w && h && (w !== W || h !== tall || sharp !== dpr)) {
+        W = w;
+        tall = h;
+        dpr = sharp;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
       H = window.innerHeight;
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
-      // the same size as the drawing: 100vh is taller than the screen while a phone's address bar shows
-      canvas.style.width = `${W}px`;
-      canvas.style.height = `${H}px`;
       paper = new WeakMap(); // a card can lose or gain its paper at another width
       k = Math.max(0.62, Math.min(1, W / 1440));
       kick();
@@ -477,20 +504,35 @@ export default function LivingGround({
       const z = zoneAtWorld(u, v);
       return z === "soil" || z === "water";
     };
+    // Straight up from a spore: where the soil ends, if grass is what grows there. (The map calls a strip along that
+    // edge neither the one nor the other.)
+    const grassOver = ([u, v]: [number, number]): [number, number] | null => {
+      let edge = 0;
+      for (let y = v; y > v - 0.3 && (!edge || y > edge - 0.036); y -= 0.002) {
+        const z = zoneAtWorld(u, y);
+        if (z !== "soil" && z !== "water") edge ||= y;
+        if (z === "meadow") return [u, edge - 0.013];
+        if (z === "sky") break;
+      }
+      return null;
+    };
+    const grow = (f: Fungus, a: [number, number], b: [number, number], seed: number, born: number) => {
+      const net = buildNet(f, a, b, seed, pw(), ph(), soilWorld, born);
+      net.fruit = grassOver(b) ?? grassOver(a);
+      return net;
+    };
     let fungusBag: Fungus[] = [];
-    const nextFungus = () => {
-      // the ones you haven't found come first, so the first three are all different
-      const fresh = FUNGI.filter((f) => !fungiFound.has(f.id));
-      if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];
-      if (!fungusBag.length) fungusBag = FUNGI.slice().sort(() => Math.random() - 0.5);
-      return fungusBag.pop()!;
+    // while a spore waits for its partner, the sign that says how it's done makes room for it
+    const setSpore = (s: Spore | null) => {
+      spore = s;
+      document.documentElement.classList.toggle("lg-spored", !!s);
     };
     const soilTap = (x: number, y: number) => {
       const now = performance.now();
       answers++;
       const [u, v] = toWorld(x, y);
       if (!spore || now - spore.born > SPORE_WAIT) {
-        spore = { u, v, born: now };
+        setSpore({ u, v, born: now });
         fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "spore", at: { x, y } });
         if (e_touch) navigator.vibrate?.(6);
         kick();
@@ -500,13 +542,14 @@ export default function LivingGround({
         fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "same-spot", at: { x, y } });
         return;
       }
-      const f = nextFungus();
+      if (!fungusBag.length) fungusBag = mixed(FUNGI, fungiFound);
+      const f = fungusBag.pop()!;
       const seed = Math.floor(Math.random() * 4294967295);
-      const net = buildNet(f, [spore.u, spore.v], [u, v], seed, pw(), ph(), soilWorld, now);
+      const net = grow(f, [spore.u, spore.v], [u, v], seed, now);
       if (!reduce) net.pulses.push(now + 2200);
       netNotes(f.id);
       nets.push(net);
-      spore = null;
+      setSpore(null);
       const alive = nets.filter((n) => !n.dying);
       if (alive.length > 24) alive.slice(0, alive.length - 24).forEach((n) => (n.dying = now));
       const isNew = !fungiFound.has(f.id);
@@ -531,7 +574,7 @@ export default function LivingGround({
         for (let i = 0; i < 6; i++) {
           motes.push({
             x: x + (Math.random() - 0.5) * 26,
-            y: y - Math.random() * 12,
+            y: y - Math.random() * 12 + paint.offset,
             vx: (Math.random() - 0.5) * 0.5,
             vy: -0.35 - Math.random() * 0.6,
             born: now + Math.random() * 180,
@@ -565,6 +608,11 @@ export default function LivingGround({
         img.src = `/images/plants/airships-2.${ok ? "avif" : "webp"}`;
       });
     };
+    // an airship keeps its place on the painting, whatever size the painting is now (a phone turned on its side)
+    const moor = (el: HTMLElement) => {
+      el.style.left = `${(Number(el.dataset.u) * pw()).toFixed(1)}px`;
+      el.style.top = `${(Number(el.dataset.v) * ph()).toFixed(1)}px`;
+    };
     let launches = 0;
     const launch = (x0: number, y0: number, chosen?: Ship, quiet = false) => {
       if (LITE) return; // light mode: the sky rests
@@ -573,13 +621,7 @@ export default function LivingGround({
       let x = x0;
       let y = y0;
       const now = performance.now();
-      if (!shipBag.length) {
-        shipBag = SHIPS.slice();
-        for (let i = shipBag.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [shipBag[i], shipBag[j]] = [shipBag[j], shipBag[i]];
-        }
-      }
+      if (!shipBag.length) shipBag = mixed(SHIPS, shipsFound);
       let s0: Ship;
       if (chosen) {
         s0 = chosen;
@@ -596,9 +638,9 @@ export default function LivingGround({
       const scale = h / rh;
       const el = document.createElement("div");
       el.className = "lg-ship";
-      el.style.left = `${(u * 100).toFixed(3)}%`;
-      el.style.top = `${(v * ph()).toFixed(1)}px`;
+      el.dataset.u = String(u);
       el.dataset.v = String(v);
+      moor(el);
       el.style.setProperty("--h", `${h.toFixed(1)}px`);
       el.style.setProperty("--drift", `${Math.random() < 0.5 ? -1 : 1}`);
       el.style.setProperty("--dur", `${(34 + Math.random() * 26).toFixed(1)}s`);
@@ -613,7 +655,7 @@ export default function LivingGround({
       tag.className = "lg-ship-tag";
       tag.textContent = s0.name;
       // keep the name on screen near the edges
-      const half = s0.name.length * 5.5 + 8;
+      const half = s0.name.length * 5.5 + 18;
       if (x - half < 8) tag.style.marginLeft = `${(8 - (x - half)).toFixed(0)}px`;
       else if (x + half > W - 8) tag.style.marginLeft = `${(W - 8 - (x + half)).toFixed(0)}px`;
       el.append(art, tag);
@@ -644,9 +686,15 @@ export default function LivingGround({
         // the hull, not the corners of its box
         const dx = (x - (r.left + r.width / 2)) / (r.width / 2 || 1);
         const dy = (y - (r.top + r.height / 2)) / (r.height / 2 || 1);
-        if (dx * dx + dy * dy <= 1) return fleet[i];
+        if (dx * dx + dy * dy <= 0.66) return fleet[i];
       }
       return null;
+    };
+    // The one touched last. Touch it again and the sky sends another, so a phone's small sky never runs out of room
+    let greeted: Airship | null = null;
+    const greets = (x: number, y: number) => {
+      const f = shipAt(x, y);
+      return f === greeted ? null : f;
     };
     // touch an airship and it says its name again, with a dip of the bow
     const greet = (f: Airship) => {
@@ -658,10 +706,10 @@ export default function LivingGround({
       if (!reduce) {
         f.art.animate?.(
           [
-            { translate: "0 0", rotate: "0deg", easing: "ease-out" },
-            { translate: "0 14px", rotate: "5deg", offset: 0.35, easing: "ease-in-out" },
-            { translate: "0 -4px", rotate: "-2deg", offset: 0.72, easing: "ease-in-out" },
-            { translate: "0 0", rotate: "0deg" },
+            { translate: "-50% -50%", rotate: "0deg", easing: "ease-out" },
+            { translate: "-50% calc(-50% + 14px)", rotate: "5deg", offset: 0.35, easing: "ease-in-out" },
+            { translate: "-50% calc(-50% - 4px)", rotate: "-2deg", offset: 0.72, easing: "ease-in-out" },
+            { translate: "-50% -50%", rotate: "0deg" },
           ],
           { duration: 1100 },
         );
@@ -670,36 +718,58 @@ export default function LivingGround({
       greetRef.current(f.ship);
     };
     // an airship that comes on its own arrives where all of it shows, its name too: never half behind a card
-    // (fractions of the screen, the wide sky on the right first)
-    const skySpots = [[0.8, 0.24], [0.2, 0.18], [0.92, 0.42], [0.66, 0.2], [0.92, 0.7], [0.08, 0.34], [0.5, 0.16], [0.92, 0.88], [0.6, 0.94], [0.08, 0.8]];
+    // (fractions of the screen, the wide sky on the right first; 0 = right under the site bar, for a tablet held upright)
+    const skySpots = [[0.8, 0.24], [0.2, 0.18], [0.92, 0.42], [0.66, 0.2], [0.92, 0.7], [0.08, 0.34], [0.5, 0.16], [0.78, 0], [0.22, 0], [0.5, 0], [0.92, 0.88], [0.6, 0.94], [0.08, 0.8]];
     const roomFor = (ship: Ship, [u, v]: number[]): Spot | null => {
       const h = ship.h * k * 1.08;
-      const half = Math.max(((ship.rect[2] / ship.rect[3]) * h) / 2, ship.name.length * 5.5) + 8;
+      const half = Math.max(((ship.rect[2] / ship.rect[3]) * h) / 2, ship.name.length * 5.5 + 10) + 8;
       const x = Math.max(half, Math.min(W - half, W * u));
       const y = Math.max(92 + h / 2, H * v);
-      return isSky(document.elementFromPoint(x, y), x, y) && openBox(sky, x - half, y - h / 2, x + half, y + h / 2 + 30) ? { x, y } : null;
+      return isSky(document.elementFromPoint(x, y), x, y) && openBox(sky, x - half, y - h / 2, x + half, y + h / 2 + 36) ? { x, y } : null;
     };
     const skyTap = (x: number, y: number) => {
-      const f = shipAt(x, y);
+      const f = greets(x, y);
       if (f) greet(f);
       else launch(x, y);
+      greeted = f;
     };
     const placeSky = () => {
-      track.style.transform = `translate3d(0, ${(-paint.offset).toFixed(1)}px, 0)`;
+      track.style.transform = `translate3d(${-paint.left}px, ${(-paint.offset).toFixed(1)}px, 0)`;
       // the fleet rests once the sky has scrolled away
       sky.classList.toggle("is-away", paint.offset > ph() * SKY_END + 60);
     };
 
     // ---------- planting ----------
     const nextPlant = () => {
-      if (!bag.length) {
-        bag = PLANTS.slice();
-        for (let i = bag.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [bag[i], bag[j]] = [bag[j], bag[i]];
-        }
-      }
+      if (!bag.length) bag = mixed(PLANTS, found);
       return bag.pop()!;
+    };
+
+    // the open land to the left and right of a name written at x, y (as far as the longest name needs)
+    const roomAt = (x: number, y: number): [number, number] => {
+      const reach = (dir: number) => {
+        let d = 0;
+        while (d < 150 && isOpen(document.elementFromPoint(x + dir * (d + 10), y), y)) d += 10;
+        return dir * d;
+      };
+      return [reach(-1), reach(1)];
+    };
+
+    // the faint plants are other travelers'. The first time you plant with one in sight, the nearest says so
+    let other: { o: (typeof others)[number]; born: number } | null = null;
+    const meetOther = (mine: Live, now: number) => {
+      const x = sx(mine.u);
+      const y = sy(mine.v);
+      const name = y - mine.p.h * mine.size * mine.p.ground;
+      const near = others
+        .map((o) => ({ o, x: sx(o.u), y: sy(o.v), name: sy(o.v) - o.p.h * k * 0.5 * o.p.ground }))
+        // on screen, with open land where its name will stand, and clear of the name that has just come up
+        .filter((q) => q.name > 130 && q.y < H - 30 && zoneAt(q.x, q.y) === "meadow" && (Math.abs(q.x - x) > 150 || Math.abs(q.name - name) > 50))
+        .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
+        .find((q) => [q.name - 34, q.name - 6, q.y].every((at) => [-72, 0, 72].every((dx) => isOpen(document.elementFromPoint(q.x + dx, at), at))));
+      if (!near) return;
+      metOthers = true;
+      other = { o: near.o, born: now + 1500 };
     };
 
     /** false when most of the way is water or stone: there the thread finds another neighbor */
@@ -745,9 +815,10 @@ export default function LivingGround({
     };
 
     let e_touch = false;
-    const spawn = (x: number, y: number, chosen?: Plant) => {
+    /** meant = planted by a tap, a click or the button, and not by a mouse on its way somewhere */
+    const spawn = (x: number, y: number, meant = true) => {
       const now = performance.now();
-      const p = chosen ?? nextPlant();
+      const p = nextPlant();
       const [u, v] = toWorld(x, y);
       const live: Live = {
         id: ++seq,
@@ -770,6 +841,7 @@ export default function LivingGround({
         // and not where the new name would print over the older one
         if (q.label && (++labels >= 2 || (Math.abs(sx(q.u) - x) < 116 && Math.abs(topOf(q) - topOf(live)) < 42))) q.label = false;
       }
+      live.room = roomAt(x, topOf(live) - 12);
       plants.push(live);
       thread(live, plants, now);
       ripples.push({ u, v, born: now, s: live.size });
@@ -777,12 +849,12 @@ export default function LivingGround({
         for (let i = 0; i < 9; i++) {
           const a = -Math.PI * (0.15 + Math.random() * 0.7);
           const sp = 0.9 + Math.random() * 2.2;
-          motes.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, born: now, life: 700 + Math.random() * 300, kind: 0, r: 1 + Math.random() * 1.6 });
+          motes.push({ x, y: y + paint.offset, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, born: now, life: 700 + Math.random() * 300, kind: 0, r: 1 + Math.random() * 1.6 });
         }
         for (let i = 0; i < 6; i++) {
           motes.push({
             x: x + (Math.random() - 0.5) * 30 * k,
-            y: y - Math.random() * 40 * k,
+            y: y - Math.random() * 40 * k + paint.offset,
             vx: (Math.random() - 0.5) * 0.4,
             vy: -0.3 - Math.random() * 0.6,
             born: now + Math.random() * 300,
@@ -824,12 +896,12 @@ export default function LivingGround({
       if (!sendT) sendT = window.setTimeout(sendTrail, 2500);
       plantNote(p.layer);
       foundRef.current(Array.from(found), p, isNew, false, { x, y });
-      if (full && !toldFull) {
+      // said once, to a hand that planted on purpose, and never over the news of a whole forest
+      if (full && !toldFull && meant && !document.documentElement.classList.contains("lg-lookout")) {
         toldFull = true;
         fullRef.current();
       }
-      // a film airship over this spot can lift out of the way
-      if (e_touch) window.dispatchEvent(new CustomEvent("land:planted", { detail: { x, y } }));
+      if (meant && !metOthers && others.length) meetOther(live, now);
       loadAtlas();
       kick();
     };
@@ -855,22 +927,33 @@ export default function LivingGround({
     };
     // what Undo reverses: the last building placed or removed
     const history: Array<{ did: "place" | "remove"; hut: Hut }> = [];
-    const tellVillage = (did: VillageNews["did"], b: Building | null = null) =>
-      villageRef.current({ n: aliveHuts(), b, did, canUndo: history.length > 0, kinds: new Set(village.filter((h) => !h.dying).map((h) => h.b.id)).size });
+    const kindsHere = () => Array.from(new Set(village.filter((h) => !h.dying).map((h) => h.b.id)));
+    const tellVillage = (did: VillageNews["did"], b: Building | null = null) => villageRef.current({ n: aliveHuts(), b, did, canUndo: history.length > 0, kinds: kindsHere() });
     const place = (x: number, y: number, b: Building) => {
       if (aliveHuts() >= 40) return tellVillage("full", b);
       const now = performance.now();
       const [u, v] = toWorld(x, y);
       for (const h of village) h.label = false;
       const hut: Hut = { key: ++seq, b, u, v, size: k * (0.95 + Math.random() * 0.1), born: now, dying: 0, label: true };
+      const kinds = kindsHere().length;
       village.push(hut);
+      // the tenth of the ten kinds: one after another the whole village lights up
+      if (kinds < BUILDINGS.length && kindsHere().length === BUILDINGS.length) {
+        village
+          .filter((h) => !h.dying)
+          .sort((a, b) => a.u - b.u)
+          .forEach((h, i) => {
+            h.lit = now + 700 + i * 130;
+            ripples.push({ u: h.u, v: h.v, born: h.lit, s: k * 1.7 });
+          });
+      }
       history.push({ did: "place", hut });
       ripples.push({ u, v, born: now, s: k * 1.3 });
       if (!reduce) {
         for (let i = 0; i < 10; i++) {
           const a = -Math.PI * (0.05 + Math.random() * 0.9);
           const sp = 0.8 + Math.random() * 1.8;
-          motes.push({ x: x + (Math.random() - 0.5) * 40 * k, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, born: now, life: 600 + Math.random() * 300, kind: 0, r: 1 + Math.random() * 1.5 });
+          motes.push({ x: x + (Math.random() - 0.5) * 40 * k, y: y + paint.offset, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, born: now, life: 600 + Math.random() * 300, kind: 0, r: 1 + Math.random() * 1.5 });
         }
       }
       if (e_touch) navigator.vibrate?.(10);
@@ -904,11 +987,12 @@ export default function LivingGround({
       hyphae.some((h) => now - h.born < 1300 || h.pulses.length) ||
       nets.some((n) => netBusy(n, now)) ||
       (spore !== null && now - spore.born < SPORE_WAIT) ||
-      village.some((h) => now - h.born < 1000 || h.dying || (h.label && now - h.born < 3600)) ||
+      village.some((h) => now - h.born < 1000 || h.dying || (h.lit && now - h.lit < LIT_MS) || (h.label && now - h.born < 3600)) ||
       motes.length > 0 ||
       ripples.length > 0 ||
       glints.length > 0 ||
       flies.length > 0 ||
+      other !== null ||
       (ptr.over && now - ptr.last < 1100);
 
     const drawSprout = (s: number) => {
@@ -932,7 +1016,7 @@ export default function LivingGround({
       return [sx(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * r), sy(pts[i][1] + (pts[i + 1][1] - pts[i][1]) * r)];
     };
 
-    const nameTag = (age: number, x: number, topY: number, nm: string, tag: string) => {
+    const nameTag = (age: number, x: number, topY: number, nm: string, tag: string, room: [number, number] = [-1e4, 1e4]) => {
       const la = age < 400 ? age / 400 : age > 3000 ? 1 - (age - 3000) / 600 : 1;
       if (la <= 0) return;
       const ty = topY - 14 - (reduce ? 0 : (1 - clamp01(age / 600)) * 8);
@@ -942,16 +1026,20 @@ export default function LivingGround({
       ctx.font = `600 ${Math.round(22 * Math.max(0.85, k))}px Caveat, cursive`;
       ctx.strokeStyle = "rgba(248,242,227,0.95)";
       ctx.lineWidth = 5;
-      // keep the tag on screen near the edges of a phone
-      const half = ctx.measureText(nm).width / 2 + 8;
-      const lx = Math.max(half, Math.min(W - half, x));
+      // it keeps to the screen and to the open land: beside a card it moves over, so no word ends under the paper
+      const fit = (words: string) => {
+        const half = ctx.measureText(words).width / 2 + 6;
+        const from = Math.max(0, x + room[0]) + half;
+        const to = Math.min(W, x + room[1]) - half;
+        return from > to ? (from + to) / 2 : Math.max(from, Math.min(to, x));
+      };
+      const lx = fit(nm);
       ctx.strokeText(nm, lx, ty);
       ctx.fillStyle = "#2c6464";
       ctx.fillText(nm, lx, ty);
       ctx.font = '500 12px "IBM Plex Mono", monospace';
       ctx.lineWidth = 4;
-      const half2 = ctx.measureText(tag).width / 2 + 8;
-      const tx = Math.max(half2, Math.min(W - half2, x));
+      const tx = fit(tag);
       ctx.strokeText(tag, tx, ty + 15);
       ctx.fillStyle = "#6b4a2a";
       ctx.fillText(tag, tx, ty + 15);
@@ -1004,16 +1092,24 @@ export default function LivingGround({
         ctx.fillRect(-1.5, -20 * h.size, 3, 20 * h.size);
       }
       ctx.restore();
+      const t = h.lit ? (now - h.lit) / LIT_MS : 0;
+      if (t > 0 && t < 1) {
+        ctx.save();
+        ctx.globalCompositeOperation = "overlay"; // it warms the walls and the glass, and washes nothing out
+        ctx.globalAlpha = Math.sin(Math.pow(t, 0.6) * Math.PI);
+        for (const R of [Math.max(w, hh) * 0.72, Math.max(w, hh) * 0.43]) ctx.drawImage(goldGlow, x - R, y - hh * h.b.ground * 0.42 - R, R * 2, R * 2);
+        ctx.restore();
+      }
       ctx.globalAlpha = 1;
       if (h.label && !h.dying && now - h.born < 3600) tags.push(() => nameTag(now - h.born, x, y - hh * h.b.ground, h.b.name, "VILLAGE"));
     };
 
     // f = how many 60 Hz frames went by since the last one, so everything keeps its pace on any screen
     const draw = (now: number, f: number) => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
+      ctx.setTransform(canvas.width / W, 0, 0, canvas.height / tall, 0, 0);
+      ctx.clearRect(0, 0, W, tall);
       const top = -260;
-      const bottom = H + 120;
+      const bottom = tall + 120;
 
       // mycelium threads, under everything
       ctx.lineCap = "round";
@@ -1062,7 +1158,12 @@ export default function LivingGround({
             continue;
           }
           const [px, py] = polyAt(h.pts, t);
-          ctx.globalAlpha = Math.sin(t * Math.PI) * fade;
+          // it dims where the thread dips under water or stone, and comes up again on the other side
+          const at = t * (h.pts.length - 1);
+          const i0 = Math.min(h.pts.length - 2, Math.floor(at));
+          const lit = (h.land[i0] ? 1 - (at - i0) : 0) + (h.land[i0 + 1] ? at - i0 : 0);
+          if (!lit) continue;
+          ctx.globalAlpha = Math.sin(t * Math.PI) * fade * lit;
           ctx.drawImage(pulseGlow, px - 16, py - 16);
           ctx.globalAlpha = 1;
         }
@@ -1071,7 +1172,7 @@ export default function LivingGround({
       // the networks you grew, and a spore waiting for its partner
       if (nets.length) drawNets(ctx, nets, now, sx, sy, top, bottom, k, reduce);
       if (spore && now - spore.born < SPORE_WAIT) drawSpore(ctx, sx(spore.u), sy(spore.v), now, spore.born);
-      else spore = null;
+      else if (spore) setSpore(null);
 
       // seed-of-life ripples on the ground
       for (let i = ripples.length - 1; i >= 0; i--) {
@@ -1144,8 +1245,8 @@ export default function LivingGround({
       }
 
       // other travelers' plants: small, faint, still, so yours always lead
+      if (other && now - other.born > 3600) other = null;
       if (atlasReady && atlas && others.length) {
-        ctx.globalAlpha = 0.55;
         for (const o of others) {
           if (zoneAtWorld(o.u, o.v) !== "meadow") continue;
           const x = sx(o.u);
@@ -1157,8 +1258,12 @@ export default function LivingGround({
           ctx.save();
           ctx.translate(x, y);
           if (o.flip) ctx.scale(-1, 1);
+          // the one that says whose it is comes forward while it speaks
+          const age = other?.o === o ? now - other.born : -1;
+          ctx.globalAlpha = 0.55 + (age > 0 ? 0.4 * Math.sin((age / 3600) * Math.PI) : 0);
           ctx.drawImage(atlas, rx * atlasScale, ry * atlasScale, rw * atlasScale, rh * atlasScale, -w / 2, -hh * o.p.ground, w, hh);
           ctx.restore();
+          if (age > 0) tags.push(() => nameTag(age, x, y - hh * o.p.ground, o.p.name, "BY ANOTHER TRAVELER"));
         }
         ctx.globalAlpha = 1;
       }
@@ -1210,7 +1315,7 @@ export default function LivingGround({
         }
         ctx.restore();
         // a little name tag in Rye's handwriting
-        if (q.label && !q.dying && now - q.born < 3600) tags.push(() => nameTag(now - q.born, x, y - hh * q.p.ground, q.p.name, `${LAYERS[q.p.layer - 1].toUpperCase()} LAYER`));
+        if (q.label && !q.dying && now - q.born < 3600) tags.push(() => nameTag(now - q.born, x, y - hh * q.p.ground, q.p.name, `${LAYERS[q.p.layer - 1].toUpperCase()} LAYER`, q.room));
         // the pointer's wind
         if (!reduce && now - ptr.last < 120 && Math.abs(ptr.x - x) < 110 * k && ptr.y < y + 10 && ptr.y > y - hh) {
           q.swayV += ptr.vx * 0.0009 * (1.4 - q.p.h / 230) * f;
@@ -1339,28 +1444,37 @@ export default function LivingGround({
         m.y += m.vy * f;
         if (m.kind === 0) m.vy += 0.12 * f;
         else m.vx += Math.sin(now / 300 + i) * 0.02 * f;
+        const y = m.y - paint.offset;
         if (m.kind === 0) {
           ctx.fillStyle = `rgba(110,74,40,${1 - t})`;
           ctx.beginPath();
-          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.arc(m.x, y, m.r, 0, Math.PI * 2);
           ctx.fill();
         } else {
           ctx.globalAlpha = Math.sin(t * Math.PI);
-          ctx.drawImage(pulseGlow, m.x - 8 * m.r, m.y - 8 * m.r, 16 * m.r, 16 * m.r);
+          ctx.drawImage(pulseGlow, m.x - 8 * m.r, y - 8 * m.r, 16 * m.r, 16 * m.r);
           ctx.globalAlpha = 1;
         }
       }
     };
 
     let then = 0;
-    const frame = (now: number) => {
-      raf = 0;
+    let glided = false; // the painting has moved since the last frame
+    const step = (now: number) => {
       // after a rest the first frame counts as one; a slow phone never leaps more than three
       const f = then ? Math.min(3, Math.max(0.1, (now - then) / 16.67)) : 1;
       then = now;
       draw(now, f);
-      if (busy(now) && !document.hidden) raf = requestAnimationFrame(frame);
+      if (busy(now) && !document.hidden) kick();
       else then = 0;
+    };
+    const frame = (now: number) => {
+      raf = 0;
+      // While the painting glides, the land is drawn as it moves (onPaint below), in the same frame. Drawn here it
+      // would be a frame late, and on a quick scroll every plant would slide over its own ground.
+      if (!glided) return step(now);
+      glided = false;
+      kick();
     };
     function kick() {
       if (!raf) raf = requestAnimationFrame(frame);
@@ -1393,7 +1507,7 @@ export default function LivingGround({
         loadAtlas();
         const gap = ptr.down ? 64 * k : 150 * k;
         const wait = ptr.down ? 70 : 240;
-        if ((hover || ptr.down) && travel > gap && now - lastSpawn.t > wait) spawn(e.clientX, e.clientY);
+        if ((hover || ptr.down) && travel > gap && now - lastSpawn.t > wait) spawn(e.clientX, e.clientY, ptr.down);
       }
     };
     // what a tap on the open painting does (a card, a link or a button keeps its own)
@@ -1406,7 +1520,9 @@ export default function LivingGround({
     const onDown = (e: PointerEvent) => {
       ptr.sx = e.clientX;
       ptr.sy = e.clientY;
-      ptr.st = performance.now();
+      // timed by when the finger came down, not by when a busy phone gets round to it: a late tap is still a tap
+      ptr.st = e.timeStamp;
+      ptr.stopping = e.timeStamp - lastScrollT < 120;
       if (mode === "build") {
         if (e.pointerType === "mouse" && e.button === 0) buildTap(e.target, e.clientX, e.clientY);
         return;
@@ -1430,20 +1546,20 @@ export default function LivingGround({
       // beside a thin strip of land, say). What counts is what's under the
       // finger, unless the tap really went to a link or a button.
       const hit = e.target instanceof Element && e.target.closest(CONTROLS) ? e.target : document.elementFromPoint(e.clientX, e.clientY);
-      // a tap that stops a fling is not a planting
-      if (performance.now() - lastScrollT < 320) return;
+      // a tap that stops a fling is not a planting: the page was still moving when the finger came down, or has since
+      if (ptr.stopping || lastScrollT > ptr.st) return;
       // the tap that brings the cards back is not a planting either
       if (mode === "see" || (mode === "normal" && performance.now() - modeT < 700)) return;
       const moved = Math.hypot(e.clientX - ptr.sx, e.clientY - ptr.sy);
       if (mode === "build") {
-        if (moved < 12 && performance.now() - ptr.st < 600) {
+        if (moved < 12 && e.timeStamp - ptr.st < 600) {
           e_touch = true;
           buildTap(hit, e.clientX, e.clientY);
           e_touch = false;
         }
         return;
       }
-      if (moved < 12 && performance.now() - ptr.st < 500) {
+      if (moved < 12 && e.timeStamp - ptr.st < 500) {
         e_touch = true;
         tapLand(hit, e.clientX, e.clientY);
         e_touch = false;
@@ -1510,9 +1626,15 @@ export default function LivingGround({
     // scrolling is wind: plants lean, and the soil answers with pulses
     let lastOff = paint.offset;
     let lastPulse = 0;
+    let moored = "";
     const offPaint = onPaint((off) => {
       const dv = off - lastOff;
       lastOff = off;
+      const size = `${paint.width} ${paint.height}`;
+      if (size !== moored) {
+        moored = size;
+        track.querySelectorAll<HTMLElement>(".lg-ship").forEach(moor);
+      }
       placeSky();
       nudgeSoon();
       if (restoreWaiting) doRestore();
@@ -1535,7 +1657,8 @@ export default function LivingGround({
           if (nn && nn.pulses.length < 2 && Math.random() < 0.5) nn.pulses.push(now);
         }
       }
-      kick();
+      glided = true;
+      step(performance.now());
     });
     const onVis = () => {
       if (document.hidden) flushSave();
@@ -1558,11 +1681,15 @@ export default function LivingGround({
       // if the painting changed under it (a city or a grove where a meadow was),
       // the nearest meadow. Anything that was in the sky or the roots, which
       // earlier versions allowed on phones, quietly returns to the soil.
+      // (and if the mask never came, everything stays where you left it: a guess would throw good plants away)
+      // On a phone the painting is wider than the screen, so a spot past its edge comes in to the nearest meadow in sight.
+      const inSight: [number, number] = [(paint.left + 12) / pw(), (paint.left + W - 12) / pw()];
       const home = (u: number, v: number): [number, number] | null => {
-        const z = zoneAtWorld(u, v);
-        if (z === "meadow") return [u, v];
+        const z = zoneOf(painting, u, v);
+        if (!z) return [u, v];
         if (z === "sky" || z === "soil") return null;
-        return nearestOf(painting, u, v, "meadow");
+        if (z === "meadow" && u >= inSight[0] && u <= inSight[1]) return [u, v];
+        return nearestOf(painting, u, v, "meadow", inSight);
       };
       for (const sp of s.plants.slice(-drawn)) {
         const at = home(sp.u, sp.v);
@@ -1572,6 +1699,7 @@ export default function LivingGround({
       // the mycelium finds its way back between neighbors, already grown and quiet
       plants.forEach((q, i) => thread(q, plants.slice(0, i), old, true));
       s.found.forEach((id) => found.add(id));
+      bag = []; // the next plants are the ones you haven't met
       for (const sb of s.village) {
         const at = home(sb.u, sb.v);
         const b = BUILDINGS.find((x) => x.id === sb.id);
@@ -1583,7 +1711,7 @@ export default function LivingGround({
       for (const sn of s.nets) {
         const f = FUNGI.find((x) => x.id === sn.k);
         if (f && zoneAtWorld(sn.a[0], sn.a[1]) === "soil" && zoneAtWorld(sn.b[0], sn.b[1]) === "soil") {
-          nets.push(buildNet(f, sn.a, sn.b, sn.s, pw(), ph(), soilWorld, old));
+          nets.push(grow(f, sn.a, sn.b, sn.s, old));
         }
       }
       document.documentElement.classList.toggle("lg-netted", nets.length > 0);
@@ -1615,7 +1743,14 @@ export default function LivingGround({
     };
     // another tab planted in this garden, or cleared the whole forest: take the land as it is now, so the two never write over each other
     const onStorage = (e: StorageEvent) => {
-      if (!restored || (e.key !== null && e.key !== forestKey(garden) && e.key !== CLEARED_KEY)) return;
+      if (e.key === null || e.key === forestKey(garden) || e.key === CLEARED_KEY) reread();
+    };
+    // Back to a page the browser had put to sleep: it slept through what other tabs did
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) reread();
+    };
+    const reread = () => {
+      if (!restored) return;
       clearTimeout(saveT);
       saveT = 0;
       for (const list of [plants, hyphae, village, nets, history]) list.length = 0;
@@ -1624,6 +1759,7 @@ export default function LivingGround({
       restore();
     };
     window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onShow);
     const doRestore = () => {
       restoreWaiting = false;
       if (restored) return;
@@ -1677,6 +1813,7 @@ export default function LivingGround({
       return wide(spotsWhere(ok, wide));
     };
 
+    let endNews = () => {}; // brings the cards back while the news is up
     apiRef.current = {
       skyOpen: () => patch(isSky),
       landOpen: () => patch(isLand),
@@ -1710,7 +1847,7 @@ export default function LivingGround({
         village.forEach((h) => (h.dying = h.dying || now));
         // the networks go back to the soil too; the fungi you found stay in the field guide
         nets.forEach((n) => (n.dying = n.dying || now));
-        spore = null;
+        setSpore(null);
         document.documentElement.classList.remove("lg-netted");
         fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "cleared" });
         if (hutSel) pickHut(null);
@@ -1822,12 +1959,14 @@ export default function LivingGround({
           // the cards come back on their own, or as soon as you move on
           const back = () => {
             clearTimeout(t);
+            endNews = () => {};
             root.classList.remove("lg-lookout", "lg-news-low");
             for (const e of ["wheel", "touchmove", "keydown"]) window.removeEventListener(e, back);
             // the paper is back: the round buttons look again at where they may stand
             window.dispatchEvent(new Event("land:back"));
           };
-          const t = window.setTimeout(back, 5200);
+          endNews = back;
+          const t = window.setTimeout(back, NEWS_MS);
           for (const e of ["wheel", "touchmove", "keydown"]) window.addEventListener(e, back, { passive: true });
         }
         if (!reduce) {
@@ -1840,6 +1979,7 @@ export default function LivingGround({
     };
 
     return () => {
+      endNews(); // the next page keeps its cards
       clearTimeout(nudgeT);
       clearTimeout(othersT);
       trailAbort.abort();
@@ -1855,6 +1995,7 @@ export default function LivingGround({
       else clearTimeout(saveT);
       window.removeEventListener("pagehide", flushSave);
       window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onShow);
       window.removeEventListener("motion:change", onCalm);
       track.replaceChildren();
       cancelAnimationFrame(raf);
@@ -1869,7 +2010,7 @@ export default function LivingGround({
       window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", onVis);
       offPaint();
-      document.documentElement.classList.remove("lg-plantable", "lg-soil", "lg-netted");
+      document.documentElement.classList.remove("lg-plantable", "lg-soil", "lg-netted", "lg-spored");
       apiRef.current = null;
       alive = false;
       delete (window as unknown as { __lg?: object }).__lg;
@@ -1887,8 +2028,8 @@ export default function LivingGround({
 }
 
 /* ---------- the field guide's plates ---------- */
-const PLANT_SHEET = { cls: "lg-art-plants", w: 1024, h: 1668 };
 const SHIP_SHEET = { cls: "lg-art-ships", w: 2776, h: 220 };
+const HUT_SHEET = { cls: "lg-tile-art", w: VILLAGE_SHEET.w, h: VILLAGE_SHEET.h };
 
 /** one painted sprite out of its sheet, fitted into w by h CSS px */
 function Sprite({ sheet, rect, w, h }: { sheet: typeof PLANT_SHEET; rect: readonly [number, number, number, number]; w: number; h: number }) {
@@ -1926,7 +2067,7 @@ function FungusArt({ f }: { f: Fungus }) {
 }
 
 /** a plate in the guide: a silhouette until it's found, then in full colour, named, and pressed for its note */
-function Plate({ name, found, fresh, picked, onPick, children }: { name: string; found: boolean; fresh?: boolean; picked: boolean; onPick: () => void; children: ReactNode }) {
+function Plate({ name, found, fresh, picked, onPick, not = "Not found yet", children }: { name: string; found: boolean; fresh?: boolean; picked: boolean; onPick: () => void; not?: string; children: ReactNode }) {
   return (
     <li>
       {found ? (
@@ -1937,7 +2078,7 @@ function Plate({ name, found, fresh, picked, onPick, children }: { name: string;
       ) : (
         <span className="lg-plate">
           <span className="lg-plate-art">{children}</span>
-          <span className="sr-only">Not found yet</span>
+          <span className="sr-only">{not}</span>
         </span>
       )}
     </li>
@@ -1946,6 +2087,44 @@ function Plate({ name, found, fresh, picked, onPick, children }: { name: string;
 
 /** a plate at the bottom edge opens its note below it: bring the note up (once, as it opens) */
 const showNote = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
+/** up over your forest to the sun: the cards stay out of the way until you arrive */
+const flyToSun = () => {
+  if (calm()) return window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+  const root = document.documentElement;
+  root.classList.add("lg-lookout");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  const from = performance.now();
+  const arrive = () => {
+    if (window.scrollY > 8 && performance.now() - from < 2500) {
+      requestAnimationFrame(arrive);
+      return;
+    }
+    root.classList.remove("lg-lookout", "lg-news-low");
+    window.dispatchEvent(new Event("land:back"));
+  };
+  arrive();
+};
+
+/** the home page's sun has a tick for every plant: once all 27 are lit, this is the way to it */
+function SunWay({ garden, onGo }: { garden: string; onGo: () => void }) {
+  const words = "See the sun, all 27 lit";
+  if (garden !== "home")
+    return (
+      <Link href="/" className="lg-btn lg-btn-ink lg-sunway" onClick={onGo}>
+        {words}
+      </Link>
+    );
+  const up = () => {
+    onGo();
+    flyToSun();
+  };
+  return (
+    <button type="button" className="lg-btn lg-btn-ink lg-sunway" onClick={up}>
+      {words}
+    </button>
+  );
+}
 
 function Switch({ on, set, children }: { on: boolean; set: (on: boolean) => void; children: ReactNode }) {
   return (
@@ -1960,8 +2139,28 @@ function Switch({ on, set, children }: { on: boolean; set: (on: boolean) => void
 const CHIP = 48; // the round buttons, and
 const CHIP_GAP = 12; // the space between them
 const AIR = 6; // and around them
-/** a tap goes through these, but the eye doesn't: film airships, their captions and the signs on the land */
-const SIGNS = ".zep-craft, .zep-caption, .lg-soil-hint, .ex-plant-hint.is-on";
+/** a tap goes through these, but the eye doesn't: the signs on the land, and the film airships */
+const SIGNS = ".lg-soil-hint, .ex-plant-hint.is-on, .zep";
+
+/**
+ * A film airship's berth beside its section, its caption included. It is kept clear from the start, because the ship may
+ * still be on its way; until it has landed it can cross anywhere at that height.
+ */
+function berth(zep: Element) {
+  const z = zep.getBoundingClientRect();
+  const flight = zep.querySelector<HTMLElement>(".zep-flight");
+  const craft = zep.querySelector(".zep-craft")?.getBoundingClientRect();
+  if (!flight || !craft) return z;
+  const left = z.left + flight.offsetLeft;
+  const top = z.top + flight.offsetTop;
+  const landed = Math.abs(craft.left + craft.width / 2 - left - flight.offsetWidth / 2) < 24;
+  return {
+    left: landed ? left : -Infinity,
+    right: landed ? left + flight.offsetWidth : Infinity,
+    top: top - 12, // it bobs
+    bottom: top + flight.offsetHeight + (zep.querySelector<HTMLElement>(".zep-caption")?.offsetHeight ?? 0) + 10,
+  };
+}
 
 /** is there nothing but open painting in this box? (what belongs to the guide itself doesn't count) */
 function openBox(guide: Element, l: number, t: number, r: number, b: number) {
@@ -1974,8 +2173,8 @@ function openBox(guide: Element, l: number, t: number, r: number, b: number) {
       if (!top || top.closest(SKIP) || onPaper(top)) return false;
     }
   return !Array.from(document.querySelectorAll(SIGNS)).some((e) => {
-    const s = e.getBoundingClientRect();
-    return s.width > 0 && s.left < r && s.right > l && s.top < b && s.bottom > t;
+    const s = e.matches(".zep") ? berth(e) : e.getBoundingClientRect();
+    return s.right > s.left && s.left < r && s.right > l && s.top < b && s.bottom > t;
   });
 }
 
@@ -2004,7 +2203,7 @@ const hints = {
 
 const layersOf = (ids: string[]) => new Set(ids.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
 const plural = (k: number, one: string, many: string) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
-const NOTHING = { plants: 0, buildings: 0, networks: 0, gardens: 0 };
+const NOTHING: ReturnType<typeof forestTally> = { plants: 0, buildings: 0, networks: 0, gardens: 0, kinds: [] };
 
 /*
  * The field guide: a round paper button that counts what you've grown, and the
@@ -2035,7 +2234,27 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   }, []);
   // the forest's sound follows the layers you've planted, and you from page to page
   const [sound, setSound] = useState(forestSoundOn);
-  useEffect(keepForestSound, []);
+  // it plays only where its switch can be reached: a page can hide the guide on a phone (Media does, for its films)
+  useEffect(() => {
+    const el = guideRef.current;
+    if (!el) return;
+    let leave: (() => void) | null = null;
+    const look = () => {
+      const here = el.getClientRects().length > 0;
+      if (here) leave ??= keepForestSound();
+      else {
+        leave?.();
+        leave = null;
+      }
+    };
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    look();
+    return () => {
+      ro.disconnect();
+      leave?.();
+    };
+  }, []);
   useEffect(() => {
     setForestLayers(found.map((id) => PLANTS.find((p) => p.id === id)!.layer));
   }, [found]);
@@ -2045,7 +2264,9 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const [open, setOpen] = useState(false);
   // what's growing in this garden, read fresh whenever the guide opens
   useEffect(() => {
-    if (open) setHere(loadForest(garden).plants.length);
+    if (!open) return;
+    setHere(loadForest(garden).plants.length);
+    setSound(forestSoundOn());
   }, [open, garden]);
   // another tab planted somewhere, or cleared it all: the whole forest is counted again
   useEffect(() => {
@@ -2061,6 +2282,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const [view, setView] = useState<ForestMode>("normal");
   const [seeHere, setSeeHere] = useState(0);
   const [village, setVillage] = useState(boot.village);
+  const [kinds, setKinds] = useState(boot.kinds);
   const [canUndo, setCanUndo] = useState(false);
   // the shared trail: how many travelers have planted here, all together
   const [trail, setTrail] = useState<{ plants: number; travelers: number } | null>(null);
@@ -2077,7 +2299,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const [asking, setAsking] = useState(false);
   // found since the guide was last open: those plates arrive when it opens
   const [fresh, setFresh] = useState<string[]>([]);
-  const shown = useRef<Set<string>>(new Set([...boot.ids, ...boot.ships, ...boot.fungi]));
+  const shown = useRef<Set<string>>(new Set([...boot.ids, ...boot.ships, ...boot.fungi, ...boot.kinds]));
   const seeStartBtn = useRef<HTMLButtonElement>(null);
   const seeBar = useRef<HTMLDivElement>(null);
   const tilesRef = useRef<HTMLDivElement>(null);
@@ -2092,8 +2314,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const badgeRef = useRef<HTMLSpanElement>(null);
   const hintRef = useRef<HTMLSpanElement>(null);
   const skyway = useRef<HTMLSpanElement>(null);
-  /** high = it stands under the site bar, because the hand is at work where it usually lies */
-  const [toast, setToast] = useState<{ msg: string; high: boolean } | null>(null);
+  /** high = it stands under the site bar, because the hand is at work where it usually lies; sun = with the way to the sun */
+  const [toast, setToast] = useState<{ msg: string; high: boolean; sun: boolean } | null>(null);
   // what a screen reader hears: emptied for a frame first, so the same words can be said twice
   const [heard, setHeard] = useState("");
   const announce = (msg: string) => {
@@ -2109,10 +2331,12 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   useEffect(() => {
     setTouch(!window.matchMedia("(pointer: fine)").matches);
     // a laptop with a touch screen has both: the words follow the hand you last used
-    // (once the press is over: the guide's switches change with it, and must not move under a finger)
+    // (once the press is over: the guide's switches change with it, and must not move under a finger).
+    // With no mouse or pen on the device it is always a tap, whatever the press calls itself
+    const mouse = window.matchMedia("(any-pointer: fine)");
     let handT = 0;
     const onHand = (e: PointerEvent) => {
-      const byTouch = e.pointerType === "touch";
+      const byTouch = e.pointerType === "touch" || !mouse.matches;
       clearTimeout(handT);
       handT = window.setTimeout(() => setTouch(byTouch), 80);
     };
@@ -2232,6 +2456,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       raf = 0;
       const guide = guideRef.current;
       if (!guide || moving || document.hidden || live.current.view !== "normal") return;
+      // a page is still arriving, or opening out of the emblem (lib/portal.ts), when nothing on it can be touched: look once it stands
+      if (document.querySelector(".page-wait") || document.documentElement.classList.contains("through-portal")) return settle(200);
       // the cards are stepping aside for the news: what looks open now is paper again in a moment
       if (document.documentElement.classList.contains("lg-lookout")) return setSpot({ chip: false, build: false });
       const r = guide.getBoundingClientRect();
@@ -2278,6 +2504,11 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     ro.observe(document.body);
     settle(1300);
     window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+    // a film airship has landed: its height is clear again
+    const onLanding = (e: TransitionEvent) => {
+      if (e.propertyName === "transform" && e.target instanceof Element && e.target.matches(".zep-flight")) onChange();
+    };
+    document.addEventListener("transitionend", onLanding);
     window.addEventListener("resize", onChange);
     window.addEventListener("land:back", onChange);
     document.addEventListener("click", onChange);
@@ -2289,6 +2520,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       clearTimeout(hintT);
       ro.disconnect();
       window.removeEventListener("scroll", onScroll, true);
+      document.removeEventListener("transitionend", onLanding);
       window.removeEventListener("resize", onChange);
       window.removeEventListener("land:back", onChange);
       document.removeEventListener("click", onChange);
@@ -2343,6 +2575,17 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   };
   useEffect(() => () => clearTimeout(countT.current), []);
 
+  // the village's sheet of pictures (130 KB) is fetched when its row comes near, well down the guide
+  const villageRow = useRef<HTMLDivElement>(null);
+  const [nearVillage, setNearVillage] = useState(false);
+  useEffect(() => {
+    const row = villageRow.current;
+    if (!row || nearVillage) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setNearVillage(true), { root: row.parentElement, rootMargin: "400px 0px" });
+    io.observe(row);
+    return () => io.disconnect();
+  }, [open, nearVillage]);
+
   // the panel closes on Escape or a click anywhere else
   useEffect(() => {
     if (!open) {
@@ -2350,7 +2593,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       setAsking(false);
       return;
     }
-    const ids = [...foundRef.current, ...ships, ...fungi].filter((id) => !shown.current.has(id));
+    const ids = [...foundRef.current, ...ships, ...fungi, ...kinds].filter((id) => !shown.current.has(id));
     ids.forEach((id) => shown.current.add(id));
     setFresh(ids);
     const onDown = (e: PointerEvent) => {
@@ -2373,6 +2616,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   // the phone's menu has a row for the guide, for a page where the round button finds no place to rest
   useEffect(() => {
     const on = () => {
+      backToTrail(); // opened from the menu while building: the builder closes first
       setOpen(true);
       // once the menu has closed and let go of the focus
       window.setTimeout(() => chipRef.current?.focus({ preventScroll: true }), 60);
@@ -2383,12 +2627,16 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const closeGuide = () => {
     setOpen(false);
     chipRef.current?.focus({ preventScroll: true });
+    // where a page hides the button on a phone, the guide came from the menu: focus goes back there
+    requestAnimationFrame(() => {
+      if (!chipRef.current?.getClientRects().length) document.querySelector<HTMLElement>(".bar-menu")?.focus({ preventScroll: true });
+    });
   };
 
   /** a note on paper for a moment, and the same words (or fuller ones) for a screen reader */
-  const say = (msg: string, ms = 4200, spoken = msg, high = false) => {
+  const say = (msg: string, ms = 4200, spoken = msg, high = false, sun = false) => {
     announce(spoken);
-    setToast({ msg, high });
+    setToast({ msg, high, sun });
     clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), ms);
   };
@@ -2411,7 +2659,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     }
     const line = `${isNew ? "Planted" : "Planted another"} ${latest.name}, ${LAYERS[latest.layer - 1].toLowerCase()} layer${isNew ? `: ${latest.note}` : ""}. ${ids.length} of 27 found.`;
     if (!isNew) return announce(line);
-    const tell = (msg: string, ms: number) => say(msg, ms, `${line} ${msg}`);
+    // the news stands as long as the cards stay away for it (celebrate)
+    const tell = (msg: string, sun = false) => say(msg, NEWS_MS, `${line} ${msg}`, false, sun);
     // the slip of paper lies in the bottom corner, or up under the bar when the plant grew right there
     const high = under(at, window.innerHeight - 190);
     const low = !!at && at.y < window.innerHeight * 0.55;
@@ -2426,11 +2675,11 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     if (!allDone.current && ids.length === PLANTS.length) {
       allDone.current = true;
       layersDone.current = true;
-      tell("All 27. The whole forest, from the canopy down to the mycelium.", 6000);
+      tell("All 27. The whole forest, from the canopy down to the mycelium.", true);
       api.current?.celebrate(low);
     } else if (!layersDone.current && layers === LAYERS.length) {
       layersDone.current = true;
-      tell("Every layer is alive. That's a food forest, and the land is ready for a village.", 6000);
+      tell("Every layer is alive. That's a food forest, and the land is ready for a village.");
       api.current?.celebrate(low);
     } else if (ids.length === 1) say(`${latest.name}: ${latest.note}.`, 5000, line, high);
     // on a phone the plant can stand behind a card, so its name is said here too
@@ -2484,7 +2733,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     }
     const count = plural(n, "building", "buildings");
     const wasAll = allKinds.current;
-    allKinds.current = kinds === BUILDINGS.length;
+    allKinds.current = kinds.length === BUILDINGS.length;
+    setKinds(kinds);
     if (did === "placed" && allKinds.current && !wasAll) setBuildMsg(`All ten kinds, ${count}. That's a village.`);
     else if (did === "placed" && b) setBuildMsg(`Placed ${b.a} ${b.name.toLowerCase()}. ${count}.`);
     else if (did === "removed" && b) setBuildMsg(`Took away the ${b.name.toLowerCase()}. ${count}.`);
@@ -2565,6 +2815,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     const inBar = (t: EventTarget | null) => t instanceof Node && !!seeBar.current?.contains(t);
     const onDown = (e: PointerEvent) => {
       if (inBar(e.target)) return;
+      // the site bar and the footer were never hidden: a press on one of their links is meant for it
+      if (e.target instanceof Element && e.target.closest("header.bar, footer")) return backToTrail();
       // the cards are back before this tap ends: its click belongs to nothing that was hidden under it
       const eat = (ev: MouseEvent) => {
         ev.preventDefault();
@@ -2614,12 +2866,16 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     setHutPick(null);
     selectBtn.current?.focus({ preventScroll: true });
   };
-  // while the cards are out of the way, so are the site bar and the footer: Tab stays with what you can see
+  // the cards are out of the Tab order while they're hidden (living.css), and the site bar goes on working:
+  // only the arrow back up rests, because the builder's sheet lies over it
   useEffect(() => {
     if (view === "normal") return;
-    const aside = Array.from(document.querySelectorAll<HTMLElement>("header.bar, footer, .to-top, .skip-to-content"));
-    aside.forEach((e) => (e.inert = true));
-    return () => aside.forEach((e) => (e.inert = false));
+    const up = document.querySelector<HTMLElement>(".to-top");
+    if (!up) return;
+    up.inert = true;
+    return () => {
+      up.inert = false;
+    };
   }, [view]);
   // leaving the page never leaves the cards hidden
   useEffect(() => () => document.documentElement.classList.remove("lg-seeing", "lg-building"), []);
@@ -2670,6 +2926,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   const allBuildings = elsewhere.buildings + village;
   const allNets = elsewhere.networks + nets;
   const allGardens = elsewhere.gardens + (here || village || nets ? 1 : 0);
+  const kindsBuilt = new Set([...elsewhere.kinds, ...kinds]);
   const bare = open && n === PLANTS.length ? bareGardens(here || village || nets ? garden : undefined) : 0;
   const nothing = !n && !allPlants && !allBuildings && !allNets;
   // "12 plants, 2 buildings and 1 network", leaving out what there is none of
@@ -2759,13 +3016,14 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
                 : "A food forest grows in nine layers, from tall trees down to the fungi and the wet ground. Each new plant you grow fills its place here."}
             </p>
             <div className="lg-grow" role="group" aria-label="Grow">
+              {n === PLANTS.length && <SunWay garden={garden} onGo={() => setOpen(false)} />}
               <button ref={plantBtn} type="button" className={`lg-btn${n === PLANTS.length ? "" : " lg-btn-ink"}`} onClick={plantForMe}>
                 Plant one for me
               </button>
               <button type="button" className="lg-btn" hidden={LITE} onClick={() => api.current?.launchSomewhere() || say("The airships fly in the sky at the top of the page.")}>
                 Launch an airship
               </button>
-              <button type="button" className={`lg-btn${n === PLANTS.length ? " lg-btn-ink" : ""}`} onClick={() => seeForest()}>
+              <button type="button" className="lg-btn" onClick={() => seeForest()}>
                 See my forest
               </button>
               <button type="button" className="lg-btn" onClick={buildNow}>
@@ -2794,7 +3052,10 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
                     setSound(on);
                   }}
                 >
-                  Forest sound
+                  <span>
+                    Forest sound
+                    <small>each layer you plant adds a voice</small>
+                  </span>
                 </Switch>
               )}
               {deviceCalm ? (
@@ -2864,6 +3125,21 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
                   : `${touch ? "Tap" : "Click"} two spots in the soil at the bottom of the page, and a network grows between them.`}
               </p>
             </div>
+            <div ref={villageRow} className={`lg-row lg-village${nearVillage ? " is-near" : ""}`}>
+              <p className="lg-layer-name">
+                Village
+                <span className={kindsBuilt.size === BUILDINGS.length ? "is-full" : undefined}>{kindsBuilt.size} of 10 kinds built</span>
+              </p>
+              <ul className="lg-plates lg-plates-village">
+                {BUILDINGS.map((b) => (
+                  <Plate key={b.id} name={b.name} found={kindsBuilt.has(b.id)} fresh={fresh.includes(b.id)} picked={note === b.id} onPick={pressed(b.id)} not="Not built yet">
+                    <Sprite sheet={HUT_SHEET} rect={b.rect} w={62} h={46} />
+                  </Plate>
+                ))}
+              </ul>
+              {BUILDINGS.map((b) => noteFor(b.id, `${b.name}: ${b.note}.`))}
+              {!kindsBuilt.size && <p className="lg-small">Press Build a village, pick a building, then {tapWord} open ground.</p>}
+            </div>
             <div className="lg-row">
               <p className="lg-layer-name">
                 Films
@@ -2918,9 +3194,10 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
           </div>
         )}
         {toast && (
-          <p key={toast.msg} className={`lg-toast${toast.high ? " is-high" : ""}`} aria-hidden="true">
-            {toast.msg}
-          </p>
+          <div key={toast.msg} className={`lg-toast${toast.high ? " is-high" : ""}`}>
+            <p aria-hidden="true">{toast.msg}</p>
+            {toast.sun && <SunWay garden={garden} onGo={() => setToast(null)} />}
+          </div>
         )}
         <span ref={skyway} className="lg-skyway" aria-hidden="true" />
         <p className="sr-only" role="status" aria-live="polite">

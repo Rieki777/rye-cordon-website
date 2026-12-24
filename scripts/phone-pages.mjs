@@ -278,7 +278,16 @@ for (const route of TAP_ROUTES) {
       if (!visible(e) || e.closest(".skip-to-content, .lg-panel, .lg-underground, .zep-screen")) continue;
       if (e.tagName === "A" && inSentence(e)) continue;
       const h = e.getBoundingClientRect().height;
-      if (h < 43.5) out.push(`"${(e.getAttribute("aria-label") || e.textContent || e.getAttribute("placeholder") || e.tagName).replace(/\s+/g, " ").trim().slice(0, 40)}" ${Math.round(h)}px`);
+      // a small link can still answer over its whole card: press 21 px above and below its middle, and see who answers
+      const wide = () => {
+        e.scrollIntoView({ block: "center", behavior: "instant" });
+        const r = e.getBoundingClientRect();
+        return [-21, 21].every((d) => {
+          const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + d);
+          return !!at && (at === e || e.contains(at));
+        });
+      };
+      if (h < 43.5 && !wide()) out.push(`"${(e.getAttribute("aria-label") || e.textContent || e.getAttribute("placeholder") || e.tagName).replace(/\s+/g, " ").trim().slice(0, 40)}" ${Math.round(h)}px`);
     }
     return out;
   });

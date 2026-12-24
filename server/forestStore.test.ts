@@ -56,8 +56,8 @@ describe("a garden on every page", () => {
       expect(loadForest().plants.map((p) => p.id)).toEqual(["mango"]);
       expect(loadForest("contact").plants).toEqual([]);
       // the whole forest, and the whole forest but one garden
-      expect(forestTally()).toEqual({ plants: 2, buildings: 1, networks: 0, gardens: 3 });
-      expect(forestTally("roles")).toEqual({ plants: 1, buildings: 1, networks: 0, gardens: 2 });
+      expect(forestTally()).toEqual({ plants: 2, buildings: 1, networks: 0, gardens: 3, kinds: ["greenhouse"] });
+      expect(forestTally("roles")).toEqual({ plants: 1, buildings: 1, networks: 0, gardens: 2, kinds: ["greenhouse"] });
       clearForest();
       // nothing left but the word that it was cleared, for a tab open on another page
       expect(Array.from(mem.keys())).toEqual([CLEARED_KEY]);

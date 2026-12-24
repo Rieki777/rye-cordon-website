@@ -10,6 +10,18 @@ import { Clearing, JournalCard, JournalHead, JournalPage } from "@/components/jo
 import { SOURCES, type Source } from "@/data/facts";
 import "@/styles/toolkit.css";
 
+/** a heading never breaks inside "co-founded" */
+const whole = (s: string) =>
+  s.split(/(\S+-\S+)/).map((w, i) =>
+    i % 2 ? (
+      <span key={i} className="whitespace-nowrap">
+        {w}
+      </span>
+    ) : (
+      w
+    ),
+  );
+
 function Where({ source: s }: { source: Source }) {
   if (!s.href) return null;
   if (!s.href.startsWith("http")) {
@@ -53,7 +65,7 @@ export default function Sources() {
         <ul className="tk-ledger">
           {SOURCES.map((s) => (
             <li key={s.claim}>
-              <h2 className="mpe-display">{s.claim}</h2>
+              <h2 className="mpe-display">{whole(s.claim)}</h2>
               <p>{s.detail}</p>
               <Where source={s} />
             </li>

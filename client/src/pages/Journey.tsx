@@ -36,6 +36,7 @@ function Go({ href, className, children }: { href: string; className?: string; c
   return isOut(href) ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {children}
+      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   ) : (
     <Link href={href} className={className}>

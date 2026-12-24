@@ -5,13 +5,20 @@
  * apart from the roles and is never counted as one.
  */
 
+import { gameById } from "../components/games/gamesData";
+
 export type GameId = "amora" | "ship" | "regencivics" | "villageos";
 
+/** a game's name, colour and status are its own (components/games/gamesData.ts), so /roles and /games can't drift apart */
+const own = (id: string) => {
+  const g = gameById(id);
+  return { name: g.name, color: g.accent, status: g.statusLabel };
+};
 export const GAMES: Record<GameId, { name: string; color: string; status: string }> = {
-  amora: { name: "Amora", color: "#44702f", status: "Hiring now" },
-  ship: { name: "The ReGen Ship", color: "#2c6464", status: "Booking voyages" },
-  regencivics: { name: "ReGen Civics", color: "#4b6b3a", status: "In play" },
-  villageos: { name: "Village OS", color: "#7a5230", status: "Open source" },
+  amora: own("amora"),
+  ship: own("ship"),
+  regencivics: own("regencivics"),
+  villageos: own("village-os"),
 };
 
 /** one line of what to know at a glance, and where to follow it up */

@@ -142,25 +142,30 @@ export function clearForest() {
   }
 }
 
+/** the kinds of building in a village, each once */
+const kindsOf = (village: SavedBuilding[]) => Array.from(new Set(village.map((b) => b.id)));
+
 /**
- * The whole forest, every garden added up: plants growing and buildings
- * standing, and how many gardens have something in them. `except` leaves one
- * garden out, for the page that's counting its own live.
+ * The whole forest, every garden added up: plants growing, buildings standing
+ * and which kinds they are, and how many gardens have something in them.
+ * `except` leaves one garden out, for the page that's counting its own live.
  */
 export function forestTally(except?: string) {
   let plants = 0;
   let buildings = 0;
   let networks = 0;
   let gardens = 0;
+  const kinds = new Set<string>();
   for (const land of LANDS) {
     if (land === except) continue;
     const s = read(land);
     plants += s.plants.length;
     buildings += s.village.length;
     networks += s.nets.length;
+    kindsOf(s.village).forEach((id) => kinds.add(id));
     if (s.plants.length || s.village.length || s.nets.length) gardens++;
   }
-  return { plants, buildings, networks, gardens };
+  return { plants, buildings, networks, gardens, kinds: Array.from(kinds) };
 }
 
 /** how many of the gardens anyone can walk into have nothing growing yet; `tended` is the one that's counting itself */
@@ -176,5 +181,5 @@ export function bareGardens(tended?: string) {
 /** The counts the field guide and the base camp score card show. */
 export function forestSummary(s: ForestSave = loadForest()) {
   const layers = new Set(s.found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
-  return { ids: s.found, n: s.found.length, layers, ships: s.ships, village: s.village.length, fungi: s.fungi, nets: s.nets.length };
+  return { ids: s.found, n: s.found.length, layers, ships: s.ships, village: s.village.length, kinds: kindsOf(s.village), fungi: s.fungi, nets: s.nets.length };
 }
