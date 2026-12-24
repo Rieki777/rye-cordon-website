@@ -354,6 +354,8 @@ export async function person(opts, tag, using = browser) {
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   await keepPausable(page);
+  // E2E_SLOW=4 gives the page a quarter of this computer's speed, as an older phone or a busy CI machine has (Chromium only)
+  if (process.env.E2E_SLOW && using === browser) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
   const errors = [];
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());

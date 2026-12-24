@@ -287,9 +287,21 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     // half a second): what was in sight as focus came can end under the sheet, so the sheet looks again once the page has
     // stood still for three frames (1.5 s at most), while focus is still there (lane 4, CP-F1 on the iPhone 13)
     let settle = 0;
+    // a finger or a mouse gives focus as it presses, a moment before its click. Moving the page then slid the thing from
+    // under the finger, and the click landed beside it: a tab half under the sheet took the tap and did nothing. What is
+    // pressed was in sight to be pressed, so only the focus a key or the page itself moves is brought up.
+    let press = 0;
+    const pressed = () => {
+      window.clearTimeout(press);
+      press = window.setTimeout(() => (press = 0), 1000);
+    };
+    const clicked = () => {
+      window.clearTimeout(press);
+      press = 0;
+    };
     const reveal = (e: FocusEvent) => {
       const t = e.target instanceof Element ? e.target : null;
-      if (!t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
+      if (press || !t || sheet.contains(t) || t === document.body || fixedOver(t)) return;
       bringUp(t);
       if (settle) cancelAnimationFrame(settle);
       let was = window.scrollY;
@@ -306,6 +318,8 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
       settle = requestAnimationFrame(look);
     };
     document.addEventListener("focusin", reveal);
+    document.addEventListener("pointerdown", pressed, true);
+    document.addEventListener("click", clicked, true);
     let frame = 0;
     const mo = new MutationObserver((records) => {
       if (records.every((r) => sheet.contains(r.target))) return;
@@ -318,6 +332,9 @@ export default function DetailSheet({ open, title, height, onHeight, onClose, an
     return () => {
       mo.disconnect();
       document.removeEventListener("focusin", reveal);
+      document.removeEventListener("pointerdown", pressed, true);
+      document.removeEventListener("click", clicked, true);
+      window.clearTimeout(press);
       if (settle) cancelAnimationFrame(settle);
       if (frame) cancelAnimationFrame(frame);
       release();

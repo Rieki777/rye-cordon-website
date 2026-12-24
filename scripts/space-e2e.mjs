@@ -1882,6 +1882,25 @@ async function yard() {
     // the server has them a moment before the page does: go on when the page says so, as a person would
     await pg.getByText(new RegExp(`^Planted ${n} helpers? around `)).first().waitFor({ timeout: 8000 });
   });
+  await check("a tab half under the tree's sheet takes a tap on the half that shows", pg, async () => {
+    // the page moved to show the whole tab as the finger pressed, and the click fell beside it (found on CI, where the
+    // line above the tabs is a line shorter than here)
+    const grow = pg.getByRole("tab", { name: "Grow", exact: true });
+    const where = (scroll) =>
+      grow.evaluate((tab, scroll) => {
+        const tops = Array.from(document.querySelectorAll("[role=region]"), (s) => s.getBoundingClientRect()).filter((r) => r.height > 120 && r.bottom >= window.innerHeight - 1);
+        const top = Math.min(...tops.map((r) => r.top));
+        const r = () => tab.getBoundingClientRect();
+        if (scroll) window.scrollBy({ top: r().top + r().height / 2 - top, behavior: "instant" });
+        return { x: r().x + r().width / 2, y: r().y + r().height / 4, under: Math.round(r().bottom - top) };
+      }, scroll);
+    await where(true);
+    await pg.waitForTimeout(300); // the sheet settles after a scroll
+    const at = await where(false);
+    must(at.under > 10 && at.under < 40, `the tab is not half under the sheet: ${JSON.stringify(at)}`);
+    await pg.touchscreen.tap(at.x, at.y);
+    await until(async () => (await grow.getAttribute("aria-selected")) === "true", 3000, "the Grow tab to open from a tap on its upper half");
+  });
   await check("How whole is it? and Design in this order open on a phone, and a next step works", pg, async () => {
     await unfold(pg, /^How whole is it\?/);
     const whole = pg.locator('section[aria-label="How whole is it?"]');
