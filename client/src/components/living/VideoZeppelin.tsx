@@ -174,6 +174,20 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
     else go();
   };
   const [lifting, setLifting] = useState(false);
+  // while it flies in or comes back down, its screen isn't for tapping yet: it slid under fingers aimed at the meadow
+  const [moving, setMoving] = useState(() => !calm());
+  const flown = useRef(false);
+  useEffect(() => {
+    if (!moving || lifting || !inView || !built) return;
+    const t = window.setTimeout(
+      () => {
+        flown.current = true;
+        setMoving(false);
+      },
+      flown.current ? 900 : 1600,
+    );
+    return () => window.clearTimeout(t);
+  }, [moving, lifting, inView, built]);
   const [open, setOpen] = useState<DOMRect | null>(null);
   const sp = SPRITES[z.sprite];
   const [sx, sy, sw, sh] = sp.screen;
@@ -218,6 +232,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
       const r = el.getBoundingClientRect();
       if (e.clientX < r.left - 24 || e.clientX > r.right + 24 || e.clientY < r.top - 24 || e.clientY > r.bottom + 24) return;
       setLifting(true);
+      setMoving(true);
       window.clearTimeout(t);
       t = window.setTimeout(() => setLifting(false), 2600);
     };
@@ -231,7 +246,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
   return (
     <div
       ref={wrap}
-      className={`zep zep-from-${z.from} zep-dock-${z.dock ?? "right"} zep-at-${z.id}${inView && built ? " is-in" : ""}${away ? " is-away" : ""}${lifting ? " is-lifting" : ""}`}
+      className={`zep zep-from-${z.from} zep-dock-${z.dock ?? "right"} zep-at-${z.id}${inView && built ? " is-in" : ""}${away ? " is-away" : ""}${lifting ? " is-lifting" : ""}${moving ? " is-moving" : ""}`}
       style={{ ["--zep-w" as string]: `${z.width ?? 510}px`, ["--zep-card" as string]: `${(z.card ?? 700) / 16}rem` }}
     >
       <div className="zep-flight">
