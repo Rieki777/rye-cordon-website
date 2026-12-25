@@ -99,7 +99,9 @@ jobs:
       - name: Build
         run: pnpm build
       - name: Install the browsers
-        run: pnpm exec playwright install --with-deps chromium ${{ matrix.browsers }}
+        # these machines come with all that Chrome needs. Safari's and Firefox's engines bring extra packages from Ubuntu's
+        # mirror, which on a slow day takes ten minutes, so only the part that walks in them asks for those
+        run: pnpm exec playwright install ${{ matrix.browsers && '--with-deps' || '' }} chromium ${{ matrix.browsers }}
       - name: Start the site
         # the server refuses to start without a signing secret: this run makes a throwaway one
         run: |
