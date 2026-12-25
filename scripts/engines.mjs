@@ -19,6 +19,8 @@ const [baseArg, only] = process.argv.slice(2);
 const BASE = (baseArg || "http://localhost:3000").replace(/\/$/, "");
 const PAGES = ["/", "/games", "/work-with-me", "/contact", "/roles", "/speaking", "/journey", "/reel", "/blog", "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/anastasia", "/space", "/games/wedding"];
 const failures = [];
+/** the page each engine is on, so one that stops answering can be named */
+const on = {};
 
 async function engine(name, type, options) {
   const phone = !!options.hasTouch;
@@ -28,6 +30,7 @@ async function engine(name, type, options) {
   await ctx.route("**/*", (r) => (r.request().method() === "GET" && r.request().url().startsWith(BASE) ? r.continue() : r.abort()));
   const fail = (m) => failures.push(`${name}: ${m}`);
   const open = async (route) => {
+    on[name] = route;
     const page = await ctx.newPage();
     page.on("pageerror", (e) => fail(`${route} threw: ${String(e.message).slice(0, 200)}`));
     page.on("response", (r) => r.status() >= 400 && r.url().startsWith(BASE) && !/\/api\//.test(r.url()) && fail(`${route} asked for ${r.url().slice(BASE.length)} and got ${r.status()}`));
@@ -117,9 +120,29 @@ const runs = [
   ["webkit", webkit, { ...devices["iPhone 13"] }],
   ["firefox", firefox, { viewport: { width: 1280, height: 800 } }],
 ].filter(([n]) => !only || n === only);
-await Promise.all(runs.map(([n, t, o]) => engine(n, t, o).catch((e) => failures.push(`${n}: ${String(e.message).split("\n")[0]}`))));
+
+/** An engine's walk takes about a minute and a half. One that has not come back in four has stopped answering. */
+const HUNG = 4 * 60_000;
+const walk = (n, t, o) => {
+  let timer;
+  const hung = new Promise((_, no) => (timer = setTimeout(() => no(new Error(`stopped answering on ${on[n]}`)), HUNG)));
+  return Promise.race([engine(n, t, o), hung]).finally(() => clearTimeout(timer));
+};
+await Promise.all(
+  runs.map(([n, t, o]) =>
+    walk(n, t, o)
+      .catch((e) => {
+        if (!/stopped answering/.test(e.message)) throw e;
+        // on a busy machine that happens to a browser; twice in a row, it is the page
+        console.log(`${n} ${e.message}: once more, in a fresh browser`);
+        return walk(n, t, o);
+      })
+      .catch((e) => failures.push(`${n}: ${String(e.message).split("\n")[0]}`)),
+  ),
+);
 if (failures.length) {
   console.error(`\nOther engines: ${failures.length} problems\n` + [...new Set(failures)].join("\n"));
   process.exit(1);
 }
 console.log("\nSafari's and Firefox's engines: every page draws, the menu works, a tap plants, and Back keeps your place.");
+process.exit(0); // a browser that hung may still hold the door open
