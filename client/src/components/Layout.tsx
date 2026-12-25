@@ -105,7 +105,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     const design = designOf(location);
     if (design && design === designOf(last)) return;
     const main = document.getElementById("main-content");
-    if (!main?.contains(document.activeElement)) main?.focus({ preventScroll: true });
+    // (a page of the app may already have put the focus where its work begins)
+    if (!isAppRoute(location) || !main?.contains(document.activeElement)) main?.focus({ preventScroll: true });
     // a writing sets its own title once its code has arrived, so on a slow line the name waits for the page
     let t = 0;
     const say = (after: number) => {
