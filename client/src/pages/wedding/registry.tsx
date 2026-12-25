@@ -35,7 +35,7 @@ const load = Object.fromEntries(Object.entries(LOADERS).map(([id, bring]) => [id
 
 export const STAGE_VIEW = Object.fromEntries((Object.keys(LOADERS) as StageId[]).map((id) => [id, lazy(load[id])])) as Record<StageId, LazyExoticComponent<ComponentType>>;
 
-/** Fetch a stage's code now, quietly. A failure is ignored: the stage loads again when it is opened. */
+/** Fetch a stage's code now, quietly. A failure is ignored: the stage loads again when it is opened (kit/ErrorBoundary.tsx). */
 export function preloadStage(id: StageId): void {
   void load[id]().catch(() => {});
 }

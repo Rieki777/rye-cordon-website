@@ -10,6 +10,8 @@
  *   - /journey: none of the site's own requests fail, it never asks for the full-size picture a video lacks, no console errors
  *   - /contact: the letter reaches its last look while the page is being translated, and no field is under 16 px
  *   - /speaking and /work-with-me, scrolled through so every section has risen in: axe's colour contrast
+ *   - from page to page: a double tap on the bar's button, a picture closed after a link into a section, a link to one film
+ *     on a page zoomed to 400 %, and a page of Space of Love whose stylesheet was lost on the way
  *
  *   node scripts/phone-pages.mjs http://localhost:3000 [shotsDir]
  * It only reads (GET): it makes nothing on the server it is pointed at.
@@ -40,11 +42,12 @@ const notes = [];
 const fail = (m) => failures.push(m);
 const shot = async (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, `${name}.png`) });
 
-async function open(route, extra = {}) {
+async function open(route, extra = {}, before = undefined) {
   const ctx = await browser.newContext({ ...PHONE, bypassCSP: true, ...extra });
   // nothing this script does may write: the trail's plants, the newsletter, anything else
   await ctx.route("**/*", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
   const page = await ctx.newPage();
+  await before?.(page);
   const log = { errors: [], bad: [], requests: [] };
   // a failed load is judged by its response below (the site's own only), so the console's copy of it is left out here
   page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && log.errors.push(m.text().slice(0, 200)));
@@ -429,10 +432,66 @@ for (const route of ["/speaking", "/work-with-me"]) {
   await ctx.close();
 }
 
+// ---------- 9. from page to page ----------
+{
+  const { ctx, page } = await open("/games", { viewport: { width: 390, height: 844 } });
+  // the bar's one button says something else on the next page, in the same spot: two quick taps are one wish
+  for (const gap of [150, 300]) {
+    await page.goto(BASE + "/games", { waitUntil: "load" });
+    await page.waitForTimeout(1200);
+    const b = await page.locator(".bar-door").boundingBox();
+    const spot = [b.x + b.width / 2, b.y + b.height / 2];
+    await page.touchscreen.tap(...spot);
+    await page.waitForTimeout(gap);
+    await page.touchscreen.tap(...spot);
+    await page.waitForTimeout(1800);
+    const at = new URL(page.url()).pathname;
+    if (at !== "/roles") fail(`two taps ${gap} ms apart on "Open roles" end on ${at}`);
+  }
+  // a link into a section of the story, then a picture opened and closed: you are still at the picture
+  await page.goto(BASE + "/sources", { waitUntil: "load" });
+  await page.locator('a[href="/journey#hypha"]').first().click();
+  const print = page.locator(".sy-print").first();
+  await print.waitFor();
+  await page.waitForTimeout(1500);
+  await print.evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.waitForTimeout(400);
+  const before = await page.evaluate(() => window.scrollY);
+  await print.click();
+  await page.locator(".lb-close").click();
+  await page.waitForTimeout(900);
+  const moved = Math.round((await page.evaluate(() => window.scrollY)) - before);
+  if (Math.abs(moved) > 40) fail(`/journey: closing a picture after a link into a section moves the page ${moved}px`);
+  await ctx.close();
+}
+{
+  // a page zoomed to 400 %: Media is laid out down the page, and a link to one film still leads to that film
+  const { ctx, page } = await open("/", { viewport: { width: 320, height: 256 } });
+  const link = page.locator('a[href^="/reel?item="]').first();
+  const piece = (href) => new URL(href, BASE).searchParams.get("item");
+  const asked = piece(await link.getAttribute("href"));
+  await link.evaluate((a) => a.click());
+  await page.locator(".reel-slide h2").first().waitFor();
+  await page.waitForTimeout(1800);
+  // the address follows the piece on the screen
+  if (piece(page.url()) !== asked) fail(`/reel at 400 %: a link to ${asked} shows ${piece(page.url()) ?? "the first piece"}`);
+  await ctx.close();
+}
+{
+  // Space of Love: the stylesheet of the page to print is lost the first time it is asked for; the page opens all the same
+  let asked = 0;
+  const { ctx, page } = await open("/games/wedding/sample/day", {}, (p) => p.route(/PrintStage[^/]*\.css/, (r) => (asked++ ? r.continue() : r.abort())));
+  await page.locator('a[href$="/sample/print"]').first().evaluate((a) => a.click());
+  const came = await page.getByRole("heading", { level: 1, name: "Print" }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  if (!came) fail(`Space of Love: Print does not open once its stylesheet was lost on the way ("${await page.locator("h1:visible").first().innerText().catch(() => "")}")`);
+  if (!asked) fail("Space of Love: the page to print has no stylesheet of its own any more, so this check looks at nothing");
+  await ctx.close();
+}
+
 await browser.close();
 console.log(notes.join("\n"));
 if (failures.length) {
   console.error(`\nPhone pages: ${failures.length} problems\n` + failures.join("\n"));
   process.exit(1);
 }
-console.log(`\nPhone pages: the hint chip, the site bar and menu, tap targets on ${TAP_ROUTES.length} pages, /work-with-me's type, every blog post's headings, /journey's requests and two pages' contrast, all as they should be.`);
+console.log(`\nPhone pages: the hint chip, the site bar and menu, tap targets on ${TAP_ROUTES.length} pages, /work-with-me's type, every blog post's headings, /journey's requests, two pages' contrast and the ways from page to page, all as they should be.`);

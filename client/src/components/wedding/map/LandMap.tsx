@@ -577,8 +577,12 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     if (open.kind === "pin") {
       const pn = (pins ?? []).find((q) => q.id === open.id);
       if (!pn || !pn.label) return null;
-      // a pin is a note: its whole text, not only its first words
-      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines: wrapWords(pn.label, 30, 14), size };
+      // a pin is a note: its whole text, not only its first words. A long one uses the card's whole width, in one weight, and
+      // where the map is low its letters give way, so its beginning is never above the edge
+      const long = pn.label.trim().length > 90;
+      const lines = wrapWords(pn.label, long ? 42 : 30, 16);
+      const fits = Math.max(nameSize * 0.6, Math.min(size, d / (lines.length * 1.2 + 1.4)));
+      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines, heads: long ? 0 : 1, size: fits };
     }
     const it = model.itemById.get(open.id);
     const f = model.byId.get(open.id);
@@ -601,7 +605,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     const single = f.shape === "circle" || f.shape === "ellipse";
     return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, heads, size };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, px, w, zq, plan.kind]);
+  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, px, w, d, zq, plan.kind]);
 
   // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
   // dry country grows golden grass and scattered crowns: a savanna more than a meadow

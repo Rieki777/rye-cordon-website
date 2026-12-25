@@ -18,6 +18,13 @@ const jump = (top: number) => window.scrollTo({ top, left: 0, behavior: "instant
 let traversedAt = -Infinity;
 if (typeof window !== "undefined") window.addEventListener("popstate", () => (traversedAt = performance.now()), true);
 
+/**
+ * A page that opens somewhere of its own (one film on Media, laid out down the page) says so as it goes there. The page is
+ * drawn before the frame around it takes its turn, which would send it back to its top.
+ */
+let placed = "";
+export const openedHere = () => void (placed = window.location.pathname);
+
 function readSpots(): Record<string, number> {
   try {
     const raw = JSON.parse(sessionStorage.getItem(KEY) ?? "{}");
@@ -145,6 +152,8 @@ export function useScrollMemory(location: string) {
       back = returning();
     }
     at.current = location;
+    const itself = placed === location;
+    placed = "";
     const arrived = () => !document.querySelector(".page-wait");
     const y = back ? (spots.current[location] ?? 0) : 0;
     if (y > 0) {
@@ -161,6 +170,7 @@ export function useScrollMemory(location: string) {
         () => landOn(hash),
       );
     }
+    if (itself) return;
     // opened at its top: that is where it is left, until somebody scrolls (an older visit may have ended far down)
     spots.current[location] = 0;
     keepSpots(spots.current);
