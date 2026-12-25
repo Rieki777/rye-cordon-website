@@ -238,7 +238,8 @@ export default function Layout({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => {
                       setMenu(false);
-                      window.dispatchEvent(new Event("guide:open"));
+                      // the garden's code comes last: until it is here to hear this, the wish waits on the page
+                      if (window.dispatchEvent(new Event("guide:open", { cancelable: true }))) document.documentElement.dataset.guide = "wanted";
                     }}
                   >
                     <span className="menu-name">Your food forest</span>

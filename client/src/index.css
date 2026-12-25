@@ -210,6 +210,7 @@ main :is(h1, h2, h3, h4, p, a, li, dt, dd, td, blockquote, figcaption, label, bu
 
 /* a slow breath */
 .mpe-breathe { animation: mpe-breathe 4s ease-in-out infinite; }
+.mpe-breathe.is-away { animation: none; }
 @keyframes mpe-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {

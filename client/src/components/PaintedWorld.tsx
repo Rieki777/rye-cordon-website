@@ -18,7 +18,10 @@ import { gardenFor } from "@shared/gardens";
 import { PAINT_V, publishPaint } from "./living/paint";
 import type { PaintingId, World } from "./living/world";
 
-const FieldGuide = lazy(() => import("./living/LivingGround").then((m) => ({ default: m.FieldGuide })));
+// decoration: if its code doesn't arrive, the page stays as it is, without its garden for this visit
+const FieldGuide = lazy(() =>
+  import("./living/LivingGround").then((m) => ({ default: m.FieldGuide })).catch(() => ({ default: (() => null) as unknown as typeof import("./living/LivingGround").FieldGuide })),
+);
 
 /** one watercolor. It fades in once its picture has arrived, and says so when the fade is over. */
 function Watercolor({ painting, onShown }: { painting: PaintingId; onShown: () => void }) {
