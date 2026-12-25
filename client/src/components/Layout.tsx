@@ -13,6 +13,7 @@ import { useScrollMemory } from "@/hooks/useScrollMemory";
 import BrandMark from "./BrandMark";
 import Footer from "./Footer";
 import PaintedWorld from "./PaintedWorld";
+import { openGuide } from "./living/openGuide";
 import { worldFor } from "./living/world";
 import "@/styles/frame.css";
 
@@ -238,8 +239,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => {
                       setMenu(false);
-                      // the garden's code comes last: until it is here to hear this, the wish waits on the page
-                      if (window.dispatchEvent(new Event("guide:open", { cancelable: true }))) document.documentElement.dataset.guide = "wanted";
+                      openGuide();
                     }}
                   >
                     <span className="menu-name">Your food forest</span>

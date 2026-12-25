@@ -114,14 +114,13 @@
 @media (min-width: 768px) { .fj-prose { font-size: 1.3rem; line-height: 1.64; } }
 
 /* how far you've read (components/journal/ReadingTrail.tsx) */
-.rt { position: fixed; inset: 4rem 0 auto; z-index: 49; height: 5px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.rt { position: fixed; inset: var(--bar) 0 auto; z-index: 49; height: 5px; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .jr > .rt { margin-top: 0; }
 .rt.is-on { opacity: 1; }
 .rt-line { position: absolute; inset: 0 0 auto; height: 4px; background: #7a5230; transform: scaleX(0); transform-origin: left; }
 .rt-walk { position: absolute; inset: 0; }
 .rt-walk i { position: absolute; left: 0; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #f8f2e3; border: 1.5px solid #24261d; box-shadow: inset 0 0 0 2.5px #f8f2e3, inset 0 0 0 7px #7a5230; }
 .rt-left { display: none; }
-@media (min-width: 768px) { .rt { top: 5rem; } }
 @media (min-width: 1100px) { .rt-left { position: absolute; right: 1.25rem; top: 14px; display: block; padding: .28rem .6rem; border: 1.5px solid #24261d; border-radius: 4px; background: #f8f2e3; color: #5a4426; font: 500 .75rem/1.2 var(--mono); letter-spacing: .06em; } }
 
 @media (forced-colors: active) { .jr-tape, .jr-polaroid::before { display: none; } .jr-plate img { mix-blend-mode: normal; } }

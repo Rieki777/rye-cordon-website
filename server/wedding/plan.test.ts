@@ -86,6 +86,7 @@ import {
   paletteFor,
   homeAction,
   choiceName,
+  choiceWords,
   pathMiddle,
   placeItem,
   plantsForLayerHere,
@@ -1202,6 +1203,10 @@ describe("Wild neighbors", () => {
     expect(a.choice).toEqual({ kind: "place", role: "habitat", label: "An owl box" });
     expect(a.group).toBe("wild");
     expect(choiceName(a.choice!)).toBe("An owl box");
+    // inside a sentence: a plant's proper name and a name somebody typed keep their capitals, the rest is small
+    expect(choiceWords(a.choice!)).toBe("an owl box");
+    expect(choiceWords({ kind: "plant", plantId: "siberian-cedar" } as Parameters<typeof choiceWords>[0])).toBe("Siberian cedar");
+    expect(choiceWords({ kind: "custom", custom: { name: "Rosa's apple" } } as Parameters<typeof choiceWords>[0])).toBe("Rosa's apple");
     // the next tap on the map places a habitat item with that label
     const placed = placeItem("habitat", { x: 20, y: 20 }, plan(), (a.choice as { label?: string }).label);
     expect(placed.role).toBe("habitat");
@@ -3070,7 +3075,7 @@ describe("the selection on the editing map", () => {
 describe("the design stage's layout", () => {
   it("pins the map and the tabs on a phone, and lets the panel flow in the page", () => {
     const html = drawFor(h(DesignStage, { layout: "phone" }), landDocs());
-    expect(html).toMatch(/data-design-pinned="" class="sticky top-16/);
+    expect(html).toMatch(/data-design-pinned="" class="sticky top-\[var\(--bar\)\]/);
     // the limits under which a short screen lets the map scroll and pins only the tabs
     expect(PIN_MIN_H).toBe(560);
     expect(PIN_LEFT).toBeGreaterThanOrEqual(0.4);

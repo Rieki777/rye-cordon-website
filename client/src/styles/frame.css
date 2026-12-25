@@ -25,13 +25,18 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 @keyframes wait-word { from { opacity: 0; } }
 
 /* ---------- the site bar ---------- */
+/* how tall it is, for everything that hangs from it: the menu, the reading trail, a page of one screen */
+html { --bar: 4rem; }
+@media (min-width: 768px) { html { --bar: 5rem; } }
+/* a phone on its side: the bar takes less of the little height there is */
+@media (max-height: 480px) and (orientation: landscape) { html { --bar: 3.25rem; } }
 /* at the very top the bar is only light over the sky; once the page moves it is paper */
 .bar { position: fixed; inset: 0 0 auto; z-index: 50; border-bottom: 1.5px solid transparent; transition: background-color .3s ease, border-color .3s ease; }
 .bar::before { content: ""; position: absolute; inset: 0 0 -44px; z-index: -1; pointer-events: none; transition: opacity .3s ease;
   background: linear-gradient(to bottom, rgba(248, 242, 227, .96) 0%, rgba(248, 242, 227, .9) 38%, rgba(248, 242, 227, .58) 66%, rgba(248, 242, 227, .2) 86%, rgba(248, 242, 227, 0) 100%); }
 .bar.is-solid { background-color: #f8f2e3; border-color: #24261d; }
 .bar.is-solid::before { opacity: 0; }
-.bar-in { display: flex; align-items: center; justify-content: space-between; gap: .75rem; height: 4rem; }
+.bar-in { display: flex; align-items: center; justify-content: space-between; gap: .75rem; height: var(--bar); }
 .bar-home { display: flex; align-items: center; min-width: 0; min-height: 44px; text-decoration: none; }
 .bar-wide { display: none; }
 .bar-narrow { display: flex; align-items: center; gap: .5rem; min-width: 0; }
@@ -50,7 +55,6 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 .bar-link:focus-visible .bar-note { opacity: 1; transform: translate(var(--note-x, -50%), 0) rotate(-1.2deg); }
 /* where the bar ends with a link (inside a private design the buttons step aside), its note hangs from the edge they share */
 .bar-link:last-child .bar-note { left: auto; right: 0; --note-x: 0px; }
-@media (min-width: 768px) { .bar-in { height: 5rem; } }
 @media (min-width: 64em) {
   .bar-wide { display: flex; align-items: center; gap: clamp(.8rem, 1.45vw, 1.28rem); }
   .bar-narrow { display: none; }
@@ -66,32 +70,33 @@ html:not(:has(.fj-painting)) .page-wait { background: #fbf6ea; }
 @media (min-width: 2200px) and (min-height: 1100px) { html { font-size: 112.5%; } }
 /* at 400% zoom the bar would be a third of what is left to read: it scrolls away with the page */
 @media (max-height: 320px) { .bar { position: absolute; } .rt { display: none; } }
-/* a phone on its side: the bar takes less of the little height there is */
+/* in the lower bar of a phone on its side, the name stands alone beside a smaller mark */
 @media (max-height: 480px) and (orientation: landscape) {
   html { scroll-padding-top: 4rem; }
-  .bar-in { height: 3.25rem; }
   .brand-tag { display: none; }
   .brand-mark { width: 38px; height: 38px; }
-  .menu { inset: 3.25rem 0 0; }
-  .rt { top: 3.25rem; }
 }
 
 /* ---------- the menu: one paper page ---------- */
 html.menu-open { overflow: hidden; }
-.menu { position: fixed; inset: 4rem 0 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; background: #f8f2e3; border-top: 1.5px solid #24261d; animation: menu-in .24s ease-out both; }
+/* a row the keyboard reaches is scrolled clear of the three buttons that stand at the foot */
+.menu { position: fixed; inset: var(--bar) 0 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: .5rem 9rem; background: #f8f2e3; border-top: 1.5px solid #24261d; animation: menu-in .24s ease-out both; }
 .menu-list { flex: 1 0 auto; list-style: none; padding-block: .35rem 1rem; }
 .menu-list li { border-bottom: 1px dashed rgba(36, 38, 29, .26); animation: menu-row .42s cubic-bezier(.2, .9, .3, 1) both; }
-.menu-list :is(a, button) { display: flex; width: 100%; align-items: baseline; justify-content: space-between; gap: 1rem; min-height: 56px; padding: .8rem .25rem .7rem; color: #24261d; text-decoration: none; }
+.menu-list :is(a, button) { display: flex; flex-wrap: wrap; width: 100%; align-items: baseline; justify-content: space-between; gap: 0 1rem; min-height: 56px; padding: .8rem .25rem .7rem; color: #24261d; text-decoration: none; }
 .menu-list button { text-align: left; cursor: pointer; }
 .menu-list :is(a, button):active { background: rgba(75, 107, 58, .1); }
 .menu-name { flex: none; font: 500 1.55rem/1.15 var(--serif); letter-spacing: -.015em; }
 .menu-list a[aria-current] .menu-name { font-style: italic; color: #3d6429; }
-.menu-note { font: 600 1.16rem/1.05 var(--hand); color: #2c6464; text-align: right; text-wrap: balance; }
+/* beside its name for as long as there is room for a few words, else on a line of its own (a large letter size) */
+.menu-note { flex: 1 1 6.25rem; font: 600 1.16rem/1.05 var(--hand); color: #2c6464; text-align: right; text-wrap: balance; }
 .menu-doors { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; padding: .8rem 14px calc(.8rem + env(safe-area-inset-bottom, 0px)); background: #f8f2e3; border-top: 1.5px solid #24261d; }
 .menu-doors .nav-btn { min-height: 48px; }
 @media (min-width: 640px) { .menu-doors { padding-inline: 28px; } }
 .menu-doors .nav-btn:first-child { grid-column: 1 / -1; }
-@media (min-width: 768px) { .menu { inset: 5rem 0 0; } .menu-list :is(a, button) { min-height: 64px; } .menu-name { font-size: 1.9rem; } .menu-note { font-size: 1.35rem; } }
+/* a low window (a phone on its side, a page at 200%): the rows need all of it, so the buttons wait at the end of them */
+@media (max-height: 34em) { .menu { scroll-padding-bottom: .5rem; } .menu-doors { position: static; } }
+@media (min-width: 768px) { .menu-list :is(a, button) { min-height: 64px; } .menu-name { font-size: 1.9rem; } .menu-note { font-size: 1.35rem; } }
 @media (min-width: 64em) { .menu { display: none; } }
 @keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes menu-row { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

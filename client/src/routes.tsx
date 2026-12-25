@@ -8,11 +8,15 @@
  */
 
 import { lazy, type ComponentType } from "react";
+import { askOnce } from "./lib/chunkReload";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Load = () => Promise<{ default: ComponentType<any> }>;
 type Entry = { path: string; load: Load; Page: ComponentType<any>; ready?: ComponentType<any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
-const page = (path: string, load: Load): Entry => ({ path, load, Page: lazy(load) });
+const page = (path: string, bring: Load): Entry => {
+  const load = askOnce(bring);
+  return { path, load, Page: lazy(load) };
+};
 
 const gift: Load = () => import("./pages/Gift");
 const lost: Load = () => import("./pages/NotFound");
@@ -59,7 +63,7 @@ const pattern = (path: string) =>
   new RegExp(`^${path.replace(/\/:\w+\?/g, "(?:/[^/]+)?").replace(/:\w+/g, "[^/]+")}/?$`);
 const TABLE = PAGES.map((p) => ({ re: pattern(p.path), entry: p }));
 
-/** Get a page's code, and keep the page itself at hand so it can be drawn in one go. True once it is here. Safe to call as often as you like: the browser asks once. */
+/** Get a page's code, and keep the page itself at hand so it can be drawn in one go. True once it is here. Safe to call as often as you like: it is asked for once. */
 export async function openPage(pathname: string): Promise<boolean> {
   const entry = TABLE.find((p) => p.re.test(pathname))?.entry ?? NOT_FOUND;
   try {

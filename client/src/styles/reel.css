@@ -4,10 +4,9 @@
  * --h is the height of one screen of the feed, --words what a film's words
  * need under it, so the film is as large as it can be with its buttons in view.
  * ===================================================================== */
-.reel { --bar: 4rem; --strip: 56px; --words: 236px; --h: calc(100svh - var(--bar) - var(--strip)); padding-top: var(--bar); padding-bottom: 5.5rem; /* open land under the last card, where the footer's soil begins */ }
+.reel { --strip: 56px; --words: 236px; --h: calc(100svh - var(--bar) - var(--strip)); padding-top: var(--bar); padding-bottom: 5.5rem; /* open land under the last card, where the footer's soil begins */ }
 .reel-room { position: relative; height: calc(100svh - var(--bar)); overflow-y: auto; overflow-anchor: none; scroll-snap-type: y mandatory; scroll-padding-top: var(--strip); scrollbar-width: none; }
 .reel-room::-webkit-scrollbar { display: none; }
-@media (min-width: 768px) { .reel { --bar: 5rem; } }
 
 /* ---------- the strip: what this is, and what to show ---------- */
 .reel-top { position: sticky; top: 0; z-index: 3; height: var(--strip); background: #f8f2e3; border-bottom: 1.5px solid #24261d; }
@@ -322,7 +321,6 @@
 @media (orientation: landscape) and (min-width: 560px) and (max-height: 335px) { .reel-ask { display: none; } }
 
 /* the site bar is lower on a phone held sideways (frame.css) */
-@media (max-height: 480px) and (orientation: landscape) { .reel { --bar: 3.25rem; } }
 
 /* ---------- a page at 400%: the cards one after another, nothing pinned over them (the same query as LAID_OUT in Reel.tsx) ---------- */
 @media (max-width: 559px) and (max-height: 519px) {

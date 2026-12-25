@@ -28,6 +28,7 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { dayLine } from "@/components/wedding/circle/helpers";
 import { SeedNote } from "@/components/wedding/circle/ui";
+import { siteBar } from "@/lib/siteBar";
 import { WHERE, dayWords, isCare, seedKind } from "@shared/wedding/dayWords";
 import { spotNumbers } from "@shared/wedding/land";
 
@@ -52,7 +53,7 @@ function usePinnedMap(el: RefObject<HTMLDivElement | null>, active: boolean) {
     if (!active || !node || typeof window === "undefined") return;
     const read = () => {
       const wide = !!window.matchMedia?.("(min-width: 768px)").matches;
-      const bar = wide ? 96 : 64;
+      const bar = siteBar() + (wide ? 16 : 0);
       const block = node.getBoundingClientRect().height;
       const should = wide || shouldPin(window.innerHeight, bar, block, was.current, WHERE_PIN);
       if (should !== was.current) {
@@ -180,7 +181,7 @@ export default function WhereThingsGo() {
         <div
           ref={mapRef}
           data-where-pinned={pin ? "" : undefined}
-          className={`wr-where-map ${pin ? "sticky top-16 z-10 md:top-24" : "relative"} -mx-4 bg-[#FBF6EA] px-4 pb-1 pt-2 md:mx-0 md:px-0`}
+          className={`wr-where-map ${pin ? "sticky top-[var(--bar)] z-10 md:top-[calc(var(--bar)+1rem)]" : "relative"} -mx-4 bg-[#FBF6EA] px-4 pb-1 pt-2 md:mx-0 md:px-0`}
         >
           <div className="overflow-hidden rounded-[18px] border-2 border-[#B8741A] bg-[#FFFDF6]">
             <LandMap

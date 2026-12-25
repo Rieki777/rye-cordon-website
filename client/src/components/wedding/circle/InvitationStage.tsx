@@ -179,6 +179,7 @@ export default function InvitationStage() {
               years={5}
               spots={spots}
               claimed={claimed}
+              calloutAction={(id) => (items.find((i) => i.id === id)?.gift.open ? { label: w.bring.open, run: () => go("circle", id) } : null)}
               label={w.invitation.mapLabel}
             />
           </MapFrame>

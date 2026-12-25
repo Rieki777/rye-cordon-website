@@ -8,6 +8,7 @@
 
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { StageId } from "@shared/wedding/stages";
+import { askOnce } from "@/lib/chunkReload";
 
 type Loader = () => Promise<{ default: ComponentType }>;
 
@@ -30,19 +31,11 @@ const LOADERS: Record<StageId, Loader> = {
 };
 
 /** Each loader runs once; the lazy screen and a preload share the same request. */
-const started = new Map<StageId, ReturnType<Loader>>();
-function load(id: StageId) {
-  let p = started.get(id);
-  if (!p) {
-    p = LOADERS[id]();
-    started.set(id, p);
-  }
-  return p;
-}
+const load = Object.fromEntries(Object.entries(LOADERS).map(([id, bring]) => [id, askOnce(bring)])) as Record<StageId, Loader>;
 
-export const STAGE_VIEW = Object.fromEntries((Object.keys(LOADERS) as StageId[]).map((id) => [id, lazy(() => load(id))])) as Record<StageId, LazyExoticComponent<ComponentType>>;
+export const STAGE_VIEW = Object.fromEntries((Object.keys(LOADERS) as StageId[]).map((id) => [id, lazy(load[id])])) as Record<StageId, LazyExoticComponent<ComponentType>>;
 
 /** Fetch a stage's code now, quietly. A failure is ignored: the stage loads again when it is opened. */
 export function preloadStage(id: StageId): void {
-  void load(id).catch(() => started.delete(id));
+  void load[id]().catch(() => {});
 }

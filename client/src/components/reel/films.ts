@@ -94,7 +94,7 @@ export const PINNED: ReelEntry = entry({
   id: "XkWgO7bLJxA",
   title: "Co-Creating a Global Renaissance",
   publishedAt: "2020-01-26T12:40:48.000Z",
-  minutes: 15,
+  minutes: 14, // 14:32, as /speaking says
   lane: "On stage",
   caption: "My talk at The Conscious Society in Ubud, Bali. A good place to start.",
 });

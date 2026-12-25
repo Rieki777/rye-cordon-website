@@ -552,15 +552,16 @@ export interface CalloutAction {
   onEscape?: () => void;
 }
 
-export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number; y: number; clear: number; lines: string[]; size: number; w: number; d: number; action?: CalloutAction }) {
+/** `heads`: how many of the lines are the thing's name (a long name takes two) */
+export function Callout({ x, y, clear, lines, heads = 1, size, w, d, action }: { x: number; y: number; clear: number; lines: string[]; heads?: number; size: number; w: number; d: number; action?: CalloutAction }) {
   const pad = size * 0.5;
   const step = size * 1.2;
   // the button sits under the words, a filled pill as tall as a fingertip
   const btnH = action ? Math.max(size * 1.9, action.minH) : 0;
   // the same look as the page's own secondary button: mono capitals in an outlined pill
-  const btnFont = Math.min(size * 0.72, btnH * 0.4);
+  const btnFont = Math.min(size * 0.82, btnH * 0.4);
   const btnW = action ? action.label.length * btnFont * 0.74 + btnFont * 2.6 : 0;
-  const wide = Math.min(w - size, Math.max(btnW, ...lines.map((l, i) => l.length * size * (i ? 0.47 : 0.6))) + pad * 2);
+  const wide = Math.min(w - size, Math.max(btnW, ...lines.map((l, i) => l.length * size * (i < heads ? 0.6 : 0.47))) + pad * 2);
   const tall = lines.length * step + pad * 1.4 + (action ? btnH + pad * 0.6 : 0);
   const above = y - clear - tall - size * 0.7 > 0;
   const x0 = Math.max(size * 0.3, Math.min(w - wide - size * 0.3, x - wide / 2));
@@ -579,7 +580,7 @@ export function Callout({ x, y, clear, lines, size, w, d, action }: { x: number;
       <rect x={n2(x0)} y={n2(y0)} width={n2(wide)} height={n2(tall)} rx={n2(size * 0.95)} fill={PAPER} stroke={BARK} strokeOpacity={0.45} strokeWidth={n2(size * 0.045)} />
       <path d={`M${n2(tipX - size * 0.38)} ${n2(tipY)}H${n2(tipX + size * 0.38)}`} stroke={PAPER} strokeWidth={n2(size * 0.12)} />
       {lines.map((line, i) => (
-        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} style={SERIF} fontSize={n2(size * (i ? 0.82 : 0.96))} fontWeight={i ? 400 : 600} fill={SPOT.ink}>
+        <text key={i} x={n2(x0 + pad)} y={n2(y0 + pad * 0.6 + step * (i + 0.78))} style={SERIF} fontSize={n2(size * (i < heads ? 0.96 : 0.82))} fontWeight={i < heads ? 600 : 400} fill={SPOT.ink}>
           {line}
         </text>
       ))}

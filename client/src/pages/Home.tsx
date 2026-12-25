@@ -12,6 +12,7 @@ import { Link } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight, FileText, Play, Sprout } from "lucide-react";
 import { Eyebrow, JournalCard, Plate } from "@/components/journal/Journal";
 import SacredSeed from "@/components/living/SacredSeed";
+import { openGuide } from "@/components/living/openGuide";
 import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
 import { forestSummary, forestTally, loadForest } from "@/components/living/forestStore";
 import { zeppelin } from "@/data/zeppelins";
@@ -718,7 +719,7 @@ function TrailScore() {
     ...(LITE ? [] : [{ k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" }]),
     { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films >= FILM_COUNT ? "every film in the fleet" : films ? "from the airships" : "tap an airship's screen" },
     { k: `${fungi}/3`, v: "networks grown", sub: fungi >= 3 ? "the underground is talking" : fungi ? "the soil is waking" : "link two spots in the soil" },
-    { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : "tap the little plant, bottom left" },
+    { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : <button type="button" onClick={openGuide}>open your field guide</button> },
   ];
   // the first airship of a visit launches by itself: it is met, and nobody played it
   const did = plants.n + Math.max(0, ships - 1) + films + fungi + village;
