@@ -138,8 +138,22 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800], [1440, 900]]
   const bottom = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   const step = Math.round(height * 0.7);
   const count = { rests: 0, shown: 0, hints: 0 };
-  for (let y = 0; y < bottom + step; y += step) {
-    const top = Math.min(y, bottom);
+  const stops = [];
+  for (let y = 0; y < bottom + step; y += step) stops.push(Math.min(y, bottom));
+  // on a phone the button and its hint belong to the open land between two cards. Even steps meet it by luck, so the walk
+  // rests in the middle of each stretch too
+  const lands = !phone ? [] : await page.evaluate(() => {
+    const chip = document.querySelector(".lg-chip:not(.lg-build-chip)").getBoundingClientRect();
+    const cards = [...document.querySelectorAll("main .ex-card")].map((e) => e.getBoundingClientRect()).map((r) => [r.top + scrollY, r.bottom + scrollY]).sort((a, b) => a[0] - b[0]);
+    const open = [];
+    let end = cards[0]?.[1] ?? 0;
+    for (const [top, bottom] of cards) {
+      if (top - end > chip.height + 40) open.push(Math.round((end + top) / 2 - (chip.top + chip.height / 2)));
+      end = Math.max(end, bottom);
+    }
+    return open;
+  });
+  for (const top of [...stops, ...lands].sort((a, b) => a - b)) {
     // a hint is given three times a visit; asking again at every depth is the harder test
     await page.evaluate((y) => {
       sessionStorage.removeItem("mpe-hints");
@@ -150,6 +164,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800], [1440, 900]]
     count.rests++;
     if (chip.op > 0.05) {
       count.shown++;
+      if (lands.includes(top)) count.lands = (count.lands ?? 0) + 1;
       if (chip.under.length) fail(`${at}, scroll ${top}: the food forest button stands on ${chip.under.join(", ")}`);
       if (chip.op < 0.97 || chip.alpha < 0.995) fail(`${at}, scroll ${top}: the food forest button is see-through (opacity ${chip.op})`);
       if (chip.w < 44 || chip.h < 44) fail(`${at}: the food forest button is ${chip.w}x${chip.h}, under 44 px`);
@@ -163,7 +178,7 @@ for (const [width, height] of [[360, 640], [390, 844], [1280, 800], [1440, 900]]
       if (chip.op < 0.97) fail(`${at}, scroll ${top}: the hint shows without its button`);
     }
   }
-  notes.push(`button at ${width}x${height}: ${count.shown} of ${count.rests} resting places, the hint at ${count.hints}`);
+  notes.push(`button at ${width}x${height}: ${count.shown} of ${count.rests} resting places${phone ? ` (${count.lands ?? 0} of the ${lands.length} stretches of open land)` : ""}, the hint at ${count.hints}`);
   if (!count.shown) fail(`${at}: the food forest button never showed on the way down`);
   hinted[phone ? "a phone" : "a desktop"] = (hinted[phone ? "a phone" : "a desktop"] ?? 0) + count.hints;
   await ctx.close();
