@@ -148,11 +148,17 @@ export default function PaintedWorld({ painting, ground, path }: World & { path:
     // capture: a scroll inside a frame doesn't bubble
     window.addEventListener("scroll", kick, { passive: true, capture: true });
     window.addEventListener("resize", kick);
-    // content can grow (lazy sections, images) or change with the page; re-measure when it does
-    const ro = new ResizeObserver(kick);
+    // content can grow (lazy sections, images) or change with the page; re-measure when it does, in a frame of its own:
+    // measuring can change the footer's height, and a watcher must not change what it is watching
+    let own = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(own);
+      own = requestAnimationFrame(kick);
+    });
     ro.observe(document.body);
     return () => {
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(own);
       window.clearTimeout(settle);
       document.documentElement.classList.remove("paint-short");
       mq.removeEventListener?.("change", onMotionPref);
