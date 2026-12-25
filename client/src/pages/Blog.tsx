@@ -54,6 +54,7 @@ function Row({ piece }: { piece: BlogIndexEntry }) {
           <p className="wt-meta">
             <span>{month(piece.date)}</span>
             <span>{piece.minutes} min</span>
+            {piece.by && <span>by {piece.by}</span>}
             <span className="wt-topic">{topics[piece.category].label}</span>
             {piece.source === "linkedin" && <span className="wt-short">Short note</span>}
           </p>

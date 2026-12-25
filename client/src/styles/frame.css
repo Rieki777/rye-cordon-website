@@ -4,7 +4,8 @@
  * ===================================================================== */
 
 /* ---------- the painted world behind every page (components/PaintedWorld.tsx) ---------- */
-.fj-painting { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; background: #efe4cc; }
+/* (ltr: a page read from right to left keeps the same middle of the painting) */
+.fj-painting { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; direction: ltr; background: #efe4cc; }
 .fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239, 228, 204, .08), rgba(239, 228, 204, .18)); }
 /* until a painting has arrived, its own colours stand in its place, so the sky is there from the first frame */
 .fj-track { position: relative; width: 100%; aspect-ratio: 1440 / 5494; will-change: transform; }
@@ -55,8 +56,15 @@ html { --bar: 4rem; }
 .bar-link:focus-visible .bar-note { opacity: 1; transform: translate(var(--note-x, -50%), 0) rotate(-1.2deg); }
 /* where the bar ends with a link (inside a private design the buttons step aside), its note hangs from the edge they share */
 .bar-link:last-child .bar-note { left: auto; right: 0; --note-x: 0px; }
+/* in a browser that translates the page the words are longer: on a phone the button shortens its label and leaves the name
+   whole; on a wide screen the line under the name gives way, then a link takes two lines, and no button leaves the window */
+@media (min-width: 23em) and (max-width: 63.99em) { .bar-home { flex: none; } .bar-narrow .bar-door { display: block; line-height: 41px; text-overflow: ellipsis; } }
 @media (min-width: 64em) {
-  .bar-wide { display: flex; align-items: center; gap: clamp(.8rem, 1.45vw, 1.28rem); }
+  .bar-home { flex: 0 100 auto; min-width: 14rem; }
+  .bar-home .brand-tag { overflow: hidden; text-overflow: ellipsis; }
+  .bar-wide { display: flex; align-items: center; gap: clamp(.8rem, 1.45vw, 1.28rem); min-width: 0; }
+  .bar-wide .bar-link { min-width: min-content; white-space: normal; line-height: 1.15; }
+  .bar-doors { flex: none; }
   .bar-narrow { display: none; }
 }
 /* a tablet on its side has the links and one button, a small laptop both, a wide screen the whole of them.
@@ -90,8 +98,8 @@ html.menu-open { overflow: hidden; }
 .menu-list a[aria-current] .menu-name { font-style: italic; color: #3d6429; }
 /* beside its name for as long as there is room for a few words, else on a line of its own (a large letter size) */
 .menu-note { flex: 1 1 6.25rem; font: 600 1.16rem/1.05 var(--hand); color: #2c6464; text-align: right; text-wrap: balance; }
-.menu-doors { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; padding: .8rem 14px calc(.8rem + env(safe-area-inset-bottom, 0px)); background: #f8f2e3; border-top: 1.5px solid #24261d; }
-.menu-doors .nav-btn { min-height: 48px; }
+.menu-doors { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: .625rem; padding: .8rem 14px calc(.8rem + env(safe-area-inset-bottom, 0px)); background: #f8f2e3; border-top: 1.5px solid #24261d; }
+.menu-doors .nav-btn { min-height: 48px; white-space: normal; }
 @media (min-width: 640px) { .menu-doors { padding-inline: 28px; } }
 .menu-doors .nav-btn:first-child { grid-column: 1 / -1; }
 /* a low window (a phone on its side, a page at 200%): the rows need all of it, so the buttons wait at the end of them */
@@ -242,7 +250,7 @@ html:has(.fj-painting):not(.paint-short) .ft-roots { display: grid; justify-item
 .nav-btn[aria-current="page"] { box-shadow: 0 0 0 3px rgba(79,122,58,.3); }
 /* the brand: a living globe and the wordmark */
 .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-@media (min-width: 64em) { .bar-home { flex: none; margin-right: .5rem; } }
+@media (min-width: 64em) { .bar-home { margin-right: .5rem; } }
 .brand-mark { flex: none; display: block; border-radius: 50%; box-shadow: 0 2px 4px rgba(58,47,107,.3); transition: transform .5s cubic-bezier(.2,1.4,.4,1); }
 a:focus-visible .brand-mark { transform: scale(1.07); }
 @media (hover: hover) { a:hover .brand-mark { transform: scale(1.07); } }

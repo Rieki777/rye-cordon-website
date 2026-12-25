@@ -154,4 +154,8 @@
   .st-ticket:is(:hover, :active), .st-ticket:hover .st-ticket-go { transform: none; }
 }
 /* on paper the whole program is open */
-@media print { .is-folded .st-talk-body p { display: block; } .st .st-unfold { display: none; } }
+@media print {
+  .is-folded .st-talk-body p { display: block; }
+  .sk-bio.is-long:not(.is-open) .sk-bio-text { max-height: none; -webkit-mask-image: none; mask-image: none; }
+  .st .st-unfold, .sk .sk-more { display: none; }
+}

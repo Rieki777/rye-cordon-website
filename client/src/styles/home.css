@@ -329,10 +329,8 @@ svg.hm-ba-pic { display: none; border: 1.5px dashed rgba(122, 82, 48, .55); bord
 @media print {
   html:has(#base-camp) { page: home; }
   html:has(#base-camp), html:has(#base-camp) body { background: #fff !important; }
-  .ex-trail, .ex-index, .ex-pin, .ex-plant-hint, .zep, .zep-pair, .seed, .hm-sun, .hm-me-hi, .hm-start, .hm-start-here, .hm-map, .hm-score, .hm-end, .hm-ba-arrow, .hm-side-hand, .hm-look-hand, .hm-status, .hm-camp > :nth-child(n + 3) { display: none !important; }
-  /* the cards fade in as you scroll: on paper they are simply there */
-  .ex-stop, .ex-stop * { animation: none !important; opacity: 1 !important; }
-  .ex-stop { margin: 0 0 9mm !important; }
+  .ex-plant-hint, .zep, .zep-pair, .seed, .hm-sun, .hm-me-hi, .hm-start, .hm-start-here, .hm-map, .hm-score, .hm-end, .hm-ba-arrow, .hm-side-hand, .hm-look-hand, .hm-status, .hm-camp > :nth-child(n + 3) { display: none !important; }
+  .ex-stop * { animation: none !important; opacity: 1 !important; }
   #amora { break-before: page; }
   html:has(#base-camp) .mpe :is(h1, h2, h3, h4, p, li, dt, dd, a, span, strong, b) { color: #1b1c16 !important; }
   .hm-h1 { font-size: 27pt; }

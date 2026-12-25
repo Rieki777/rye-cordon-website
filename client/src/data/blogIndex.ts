@@ -27,6 +27,8 @@ export interface BlogIndexEntry {
   date: string;
   category: Topic;
   source: Source;
+  /** somebody else wrote it */
+  by?: string;
   image?: string;
   minutes: number;
 }
@@ -134,6 +136,7 @@ export const blogIndex: BlogIndexEntry[] = [
   },
   {
     slug: "pledge-global-regeneration",
+    by: "Franz Josef Allmayer",
     title: "Join the Pledge for Global Regeneration",
     excerpt: "We can redirect humanity’s collective wealth to more worthy causes, such as regenerating our planet, setting up more resilient local food systems and supporting the myriad of organizations building a Regenerative Civilization.",
     date: "2020-02-23",

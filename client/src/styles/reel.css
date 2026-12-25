@@ -75,7 +75,8 @@
 /* on the first card: there is more under it */
 .reel-more { position: absolute; left: 50%; bottom: 18px; display: none; align-items: center; gap: .4rem; min-height: 44px; padding: .2rem 1rem .35rem; transform: translateX(-50%) rotate(-1.2deg); border: 1.5px solid #24261d; border-radius: 6px; background: #f8f2e3; color: #1f5757; box-shadow: 3px 4px 0 #c9b88f; font: 600 1.4rem/1.1 var(--hand); white-space: nowrap; cursor: pointer; }
 .reel-more svg { width: 17px; height: 17px; }
-@media (max-width: 1023px) and (min-height: 740px) { .reel-more { display: inline-flex; } }
+/* where the card leaves it room: a phone, and an upright window or tablet */
+@media (max-width: 480px) and (min-height: 740px), (max-width: 640px) and (min-height: 800px), (max-width: 1023px) and (min-height: 1000px) { .reel-more { display: inline-flex; } }
 
 /* ---------- a writing: a page of its own ---------- */
 .reel-card.is-page { max-width: 760px; height: calc(var(--h) - 36px); max-height: 860px; display: flex; flex-direction: column; padding: 14px 1rem 1rem; }

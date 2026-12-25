@@ -275,6 +275,7 @@ function NextCard({ piece, large = false }: { piece: BlogIndexEntry; large?: boo
         <p className="wt-meta">
           <span>{shortDate(piece.date)}</span>
           <span>{piece.minutes} min</span>
+          {piece.by && <span>by {piece.by}</span>}
         </p>
       </div>
     </Link>
