@@ -44,21 +44,23 @@ const OPEN_CALL = "An open call for anyone working on regenerative land, or curi
  * YouTube keeps his titles as they were posted, some of them shouting and some
  * wearing codes. These are the same films under quieter names, with a line
  * from each one's own description. A new film needs no row here: see tidy().
+ * A live session carries the time it began (its page on YouTube says so), not
+ * the time its recording went up, which is often the next day.
  * The weekly link check reads the ids, so a film he takes down is noticed.
  */
 const FILMS: Film[] = [
-  { id: "O3JGsglDcUg", title: "Open session, November 5", publishedAt: "2026-11-05T07:10:55.000Z", minutes: 41, lane: "ReGen Civics", caption: OPEN_CALL },
-  { id: "IiGZBOB8QlM", title: "ReGen Civics, episode 5: Launching your village", publishedAt: "2026-10-29T05:49:13.000Z", minutes: 32, lane: "ReGen Civics" },
-  { id: "hfvJ3bQrrjY", title: "Open session, October 22", publishedAt: "2026-10-22T06:49:15.000Z", minutes: 93, lane: "ReGen Civics", caption: OPEN_CALL },
-  { id: "a8Fl41t8w1c", title: "New here? Start with this one", publishedAt: "2026-10-12T07:21:32.000Z", minutes: 21, lane: "SEEDS", caption: "A quick overview of what's happening here, and where and how to get involved." },
-  { id: "-y4dZd8nPAo", title: "Helping humans birth healthy organizations", publishedAt: "2026-10-12T06:53:26.000Z", minutes: 35, lane: "ReGen Civics", caption: "A podcast from one of our open sessions." },
-  { id: "23cRivDtorQ", title: "Journey to ReGenerative Civilization: the incubator, live", publishedAt: "2026-10-08T07:04:20.000Z", minutes: 99, lane: "SEEDS", caption: "The whole live session, with more of the background explained." },
+  { id: "O3JGsglDcUg", title: "Open session, November 4", publishedAt: "2026-11-04T18:07:44.000Z", minutes: 41, lane: "ReGen Civics", caption: OPEN_CALL },
+  { id: "IiGZBOB8QlM", title: "ReGen Civics, episode 5: Launching your village", publishedAt: "2026-10-28T17:05:59.000Z", minutes: 32, lane: "ReGen Civics" },
+  { id: "hfvJ3bQrrjY", title: "Open session, October 21", publishedAt: "2026-10-21T17:08:21.000Z", minutes: 93, lane: "ReGen Civics", caption: OPEN_CALL },
+  { id: "a8Fl41t8w1c", title: "New here? Start with this one", publishedAt: "2026-10-11T18:58:20.000Z", minutes: 21, lane: "SEEDS", caption: "A quick overview of what's happening here, and where and how to get involved." },
+  { id: "-y4dZd8nPAo", title: "Helping humans birth healthy organizations", publishedAt: "2026-10-11T18:13:22.000Z", minutes: 35, lane: "ReGen Civics", caption: "A podcast from one of our open sessions." },
+  { id: "23cRivDtorQ", title: "Journey to ReGenerative Civilization: the incubator, live", publishedAt: "2026-10-07T17:16:10.000Z", minutes: 99, lane: "SEEDS", caption: "The whole live session, with more of the background explained." },
   { id: "JS8YoJE1PUI", title: "Journey to ReGenerative Civilization: the incubator, edited", publishedAt: "2026-10-07T20:29:28.000Z", minutes: 72, lane: "SEEDS", caption: "Helping land projects create free and open-source Games for coordinating their village, economy, project and more." },
   { id: "0BglGyCaR0E", title: "SEEDS Equinox Gathering: bioregional tools for a regenerative world", publishedAt: "2026-09-25T17:06:57.000Z", minutes: 95, lane: "SEEDS", caption: "Seasonal Sessions for the ReGenerative Renaissance." },
-  { id: "kZ31qI633qQ", title: "Open session, September 11", publishedAt: "2026-09-11T07:15:28.000Z", minutes: 64, lane: "ReGen Civics", caption: OPEN_CALL },
+  { id: "kZ31qI633qQ", title: "Open session, September 10", publishedAt: "2026-09-10T18:06:04.000Z", minutes: 64, lane: "ReGen Civics", caption: OPEN_CALL },
   { id: "zfzXz1Gokvc", title: "SEEDS Solstice Celebration 2025", publishedAt: "2025-12-29T13:00:30.000Z", minutes: 148, lane: "SEEDS", caption: "SEEDS is an Infinite Game to co-create a growing diversity of ReGenerative Realities." },
   { id: "U5ZTTy0SCaA", title: "Intro: ReGen Civics quests and games", publishedAt: "2025-03-29T13:24:11.000Z", minutes: 6, lane: "ReGen Civics", caption: "How can we go about playfully healing ourselves, our communities, our bioregions and our Earth?", still: "sd" },
-  { id: "FMcxxaX61xA", title: "Many ways to play the Infinite Game", publishedAt: "2025-03-23T05:49:57.000Z", minutes: 155, lane: "SEEDS", caption: "From joining a regenerative village to supporting global coordination, there are many ways to get involved." },
+  { id: "FMcxxaX61xA", title: "Many ways to play the Infinite Game", publishedAt: "2025-03-22T15:03:21.000Z", minutes: 155, lane: "SEEDS", caption: "From joining a regenerative village to supporting global coordination, there are many ways to get involved." },
   { id: "A4wkSnXnNdU", title: "How to do a DHO or DAO: a guide for new paradigm organizations", publishedAt: "2021-12-14T18:54:42.000Z", minutes: 79, lane: "SEEDS", caption: "Thinking of starting a DAO? Organizing in a different way?", still: "sd" },
   { id: "WXWBSffxT88", title: "What is SEEDS?", publishedAt: "2021-06-07T11:51:34.000Z", minutes: 2, lane: "SEEDS", caption: "A movement for movements, in two minutes." },
   { id: "rJolxcG7lj4", title: "Regenerative villages: Journey to Regenerative Civilizations, episode 11", publishedAt: "2021-01-05T15:17:54.000Z", minutes: 39, lane: "SEEDS", caption: "For any group of people wanting to create an ecovillage or an intentional community.", still: "sd" },
@@ -94,7 +96,7 @@ export const PINNED: ReelEntry = entry({
   id: "XkWgO7bLJxA",
   title: "Co-Creating a Global Renaissance",
   publishedAt: "2020-01-26T12:40:48.000Z",
-  minutes: 15,
+  minutes: 14, // 14:32, as /speaking says
   lane: "On stage",
   caption: "My talk at The Conscious Society in Ubud, Bali. A good place to start.",
 });
@@ -141,10 +143,17 @@ const onlyWords = (s: string, pause: string) =>
 
 const LONG_DAY = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 
+const openSession = (raw: string) => /^\s*ReGen Civics:?\s*Open Session\s*$/i.test(raw);
+/** The feed dates a stream by when its recording went up, about 13 hours after it began. Twelve hours earlier is the day it was. */
+const dayOfStream = (publishedAt: string) => {
+  const t = Date.parse(publishedAt);
+  return Number.isNaN(t) ? publishedAt : new Date(t - 12 * 3600_000).toISOString();
+};
+
 /** A title as you'd say it: no episode code, no timestamp, no shouting. */
 function plainTitle(raw: string, publishedAt: string): string {
   const day = new Date(publishedAt);
-  if (/^\s*ReGen Civics:?\s*Open Session\s*$/i.test(raw) && !Number.isNaN(day.getTime())) return `Open session, ${LONG_DAY.format(day)}`;
+  if (openSession(raw) && !Number.isNaN(day.getTime())) return `Open session, ${LONG_DAY.format(day)}`;
   const t = onlyWords(
     raw
       .replace(/^\s*S\d+\s?E\d+(\s+(LIVE|EDIT))?\s*[-:|]\s*/i, "")
@@ -173,6 +182,19 @@ const known = new Map(films.map((f) => [f.youtubeId, f]));
 export function tidy(it: ReelEntry): ReelEntry {
   if (!it.id.startsWith("yt:")) return it;
   const k = known.get(it.youtubeId);
-  if (k) return { ...it, title: k.title, caption: k.caption, lane: k.lane, minutes: k.minutes };
-  return { ...it, title: plainTitle(it.title, it.publishedAt), caption: plainCaption(it.caption), lane: /^SEEDS\b/.test(it.lane ?? "") ? "SEEDS" : it.lane };
+  if (k) return { ...it, title: k.title, caption: k.caption, lane: k.lane, minutes: k.minutes, publishedAt: k.publishedAt };
+  const publishedAt = openSession(it.title) ? dayOfStream(it.publishedAt) : it.publishedAt;
+  return { ...it, publishedAt, title: plainTitle(it.title, publishedAt), caption: plainCaption(it.caption), lane: /^SEEDS\b/.test(it.lane ?? "") ? "SEEDS" : it.lane };
+}
+
+/**
+ * The films written down here that have since been taken down, or hidden, on YouTube. The channel's feed names its films
+ * without a gap: one that is newer than the oldest they share, and that the feed leaves out, is gone from there. (An older
+ * one is only past the end of the feed, and the course lives on another channel.)
+ */
+export function takenDown(said: ReelEntry[]): Set<string> {
+  const seen = new Set(said.map((i) => i.youtubeId).filter(Boolean));
+  const own = films.filter((f) => f.lane !== "DAO course");
+  const oldest = own.filter((f) => seen.has(f.youtubeId)).map((f) => f.publishedAt).sort()[0];
+  return new Set(oldest ? own.filter((f) => f.publishedAt > oldest && !seen.has(f.youtubeId)).map((f) => f.id) : []);
 }

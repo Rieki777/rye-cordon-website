@@ -11,6 +11,7 @@ import BrandMark from "@/components/BrandMark";
 import LetterForm from "@/components/LetterForm";
 import { useAway } from "@/hooks/useAway";
 import { games } from "@/components/games/gamesData";
+import { climb } from "@/lib/climb";
 
 const MAP: Array<{ title: string; links: Array<{ href: string; label: string }> }> = [
   {
@@ -81,10 +82,7 @@ function Roots() {
           you left {plants === 1 ? "a plant" : `${plants} plants`} growing up there. {plants === 1 ? "it'll" : "they'll"} be here when you come back.
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}
-      >
+      <button type="button" onClick={climb}>
         Climb back to the sun
         <ArrowUp className="w-4 h-4" aria-hidden="true" />
       </button>

@@ -18,31 +18,31 @@
 /* a plant pressed onto paper: its white dries into the cream */
 .tk-pressed { mix-blend-mode: multiply; }
 
-/* ---------- the title card: three cards pulled out of the cabinet ---------- */
+/* ---------- the title card: a card from each of the four drawers ---------- */
 /* small under the buttons on a phone, and beside the words where there is room for both */
-.tk-fan { --w: 104px; --h: 132px; --pad: 7px; --k: .4; position: relative; height: 158px; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.tk-fan { --w: 98px; --h: 132px; --pad: 7px; --k: .4; --d: 59px; position: relative; height: 158px; margin: 1.5rem 0 0; padding: 0; list-style: none; }
 .tk-fan li { position: absolute; left: 50%; top: 18px; width: var(--w); margin-left: calc(var(--w) / -2); }
-/* the first drawer stands in front, in the middle */
-.tk-fan li:nth-child(1) { z-index: 1; transform: translateY(-11px) rotate(1deg); }
-.tk-fan li:nth-child(2) { transform: translateX(-82%) rotate(-4deg); }
-.tk-fan li:nth-child(3) { transform: translateX(82%) rotate(5deg); }
-.tk-fan li:is(:hover, :focus-within) { z-index: 2; }
+/* left to right as the drawers go, --d apart. The longest name stands in front */
+.tk-fan li:nth-child(1) { transform: translate(calc(var(--d) * -1.5), 3px) rotate(-6deg); }
+.tk-fan li:nth-child(2) { z-index: 2; transform: translate(calc(var(--d) * -.5), -10px) rotate(-1deg); }
+.tk-fan li:nth-child(3) { z-index: 1; transform: translate(calc(var(--d) * .5), -5px) rotate(3deg); }
+.tk-fan li:nth-child(4) { transform: translate(calc(var(--d) * 1.5), 4px) rotate(8deg); }
+.tk-fan li:is(:hover, :focus-within) { z-index: 3; }
 .tk-fan button { display: flex; flex-direction: column; align-items: center; width: 100%; height: var(--h); padding: 0 var(--pad) calc(var(--pad) + 1px); border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; box-shadow: 4px 5px 0 rgba(201, 184, 143, .95); color: #24261d; cursor: pointer; transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
 .tk-fan-name { display: grid; place-items: center; align-self: stretch; min-height: 2.55rem; margin: 0 calc(var(--pad) * -1) auto; padding: .3rem .4rem; border-bottom: 1.5px solid #24261d; border-radius: 4px 4px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 var(--mono); letter-spacing: .04em; text-align: center; text-transform: uppercase; }
 .tk-fan button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; transform: translateY(-8px); }
 .tk-fan button:active { transform: translateY(-4px); }
-/* the outer names sit in the part of their card that shows */
-@media (max-width: 1099px) { .tk-fan li:nth-child(2) .tk-fan-name { padding-right: 1.35rem; } .tk-fan li:nth-child(3) .tk-fan-name { padding-left: 1.6rem; } }
+/* a name sits in the part of its card that shows */
+.tk-fan li:nth-child(1) .tk-fan-name { padding-right: calc(var(--w) - var(--d)); }
+.tk-fan li:nth-child(n + 3) .tk-fan-name { padding-left: calc(var(--w) - var(--d)); }
+@media (max-width: 359px) { .tk-fan { --w: 90px; --d: 53px; } }
 @media (max-width: 1023px) { .tk-head.has-art { display: block; } }
 /* where the buttons stop filling the card, the fan keeps to their left edge */
 @media (min-width: 480px) and (max-width: 1023px) { .tk-fan { width: 290px; } }
 @media (min-width: 1024px) and (max-width: 1099px) { .tk-head.has-art { grid-template-columns: minmax(0, 1fr) 290px; gap: 1.5rem; } .tk-fan { margin: 0; } }
 @media (min-width: 1100px) {
-  .tk-fan { --w: 178px; --h: 266px; --pad: 12px; --k: 1; height: 318px; margin: 0; }
-  .tk-fan li { top: 26px; }
-  .tk-fan li:nth-child(1) { transform: translateY(-20px) rotate(1deg); }
-  .tk-fan li:nth-child(2) { transform: translateX(-76%) rotate(-7deg); }
-  .tk-fan li:nth-child(3) { transform: translateX(76%) rotate(8deg); }
+  .tk-fan { --w: 164px; --h: 258px; --pad: 12px; --k: .92; --d: 96px; height: 318px; margin: 0; }
+  .tk-fan li { top: 30px; }
   .tk-fan-name { min-height: 0; padding: .62rem .5rem .6rem; letter-spacing: .06em; }
   .tk-fan button:focus-visible { transform: translateY(-14px); }
 }
@@ -60,8 +60,8 @@
 
 /* ---------- the top of the cabinet: which drawer ---------- */
 .tk-top { display: grid; gap: 1.1rem; }
-/* the title and the four drawers share a line once there is room for all of them on it */
-@media (min-width: 1100px) { .tk-top { grid-template-columns: auto 1fr; align-items: center; gap: 1.5rem 2.5rem; padding: 1.6rem 2.1rem 1.7rem; } .tk-filter { justify-content: flex-end; } }
+/* the title and the drawers share a line once there is room for all of them on it */
+@media (min-width: 1220px) { .tk-top { grid-template-columns: auto 1fr; align-items: center; gap: 1.5rem 2.5rem; padding: 1.6rem 2.1rem 1.7rem; } .tk-filter { justify-content: flex-end; } }
 .tk-filter { display: flex; flex-wrap: wrap; gap: .5rem; }
 .tk-filter button { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .85rem; border: 1.5px solid #24261d; border-radius: 999px; background: #fffdf6; color: #24261d; font: 500 1rem/1 var(--sans); cursor: pointer; transition: background-color .18s, transform .12s; }
 .tk-filter i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }

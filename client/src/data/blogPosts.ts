@@ -783,6 +783,8 @@ A premise remains that we can avoid this competition if we focus on funding prop
 2.  don’t require Seeds to be sold to fiat to have a regenerative impact;
 3.  are global and non-competitive;
 4.  are easy to run and manage. A campaign runner can earn a lot in referrals simply by scanning for the right hashtags on social media for their campaign and sending invites - low effort, high upside (all baked into the current design).
+5.  are Regenerative by design (meeting neighbors, planting trees, good deeds, etc) and this is what Citizens are voting for (what’s the most regenerative impact).
+6.  are likely to cause much less frustration if your campaign idea doesn’t pass. As it wasn’t about **you and your project** to begin with.
 
 ### Campaigns for donations`
   },

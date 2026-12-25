@@ -6,7 +6,7 @@
 import { readFileSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { films, PINNED, tidy, type ReelEntry } from "../client/src/components/reel/films";
+import { films, PINNED, takenDown, tidy, type ReelEntry } from "../client/src/components/reel/films";
 import { TOP } from "../client/src/data/highlights";
 
 const all = [PINNED, ...films];
@@ -26,6 +26,20 @@ describe("the films written down", () => {
 
   it("have one name on the whole site", () => {
     for (const t of TOP) expect(t.title, t.id).toBe(films.find((f) => f.id === t.id)?.title);
+  });
+
+  it("leave the page when they are taken down or hidden on YouTube, and only then", () => {
+    const own = films.filter((f) => f.lane !== "DAO course");
+    const feed = own.slice(0, 15); // the 15 newest, as the feed names them
+    const names = (said: ReelEntry[]) => Array.from(takenDown(said));
+    expect(names(feed)).toEqual([]);
+    expect(names(own)).toEqual([]);
+    // one of them hidden: that one goes, whether the feed is short or the kept list is whole
+    expect(names(feed.filter((f) => f !== own[3]))).toEqual([own[3].id]);
+    expect(names(own.filter((f) => f !== own[3]))).toEqual([own[3].id]);
+    // nothing said, or only pieces from elsewhere: nothing goes
+    expect(names([])).toEqual([]);
+    expect(names([{ ...own[0], id: "studio:1", youtubeId: undefined }])).toEqual([]);
   });
 
   it("are all seen by the weekly check for films that were taken down (scripts/links.mjs)", () => {
@@ -50,7 +64,8 @@ describe("a new film, straight from YouTube", () => {
     ])
       expect(arrives(raw).title, raw).toBe(said);
     // his open calls all carry one title on YouTube: here the day tells them apart
-    expect(arrives("ReGen Civics: Open Session").title).toBe("Open session, January 14");
+    // (the day it was: the recording goes up about 13 hours after the session began)
+    expect(arrives("ReGen Civics: Open Session").title).toBe("Open session, January 13");
     // a name that is nothing but marks is better raw than empty
     expect(arrives("#shorts").title).toBe("#shorts");
   });

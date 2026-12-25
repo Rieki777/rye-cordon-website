@@ -159,7 +159,7 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
       {saved ? (
         <div className="mb-3">
           <Notice tone="good" title={false}>
-            {saved.isNew ? `${saved.name} is in your circle. Their link is on their card below.` : `${saved.name} is saved.`}
+            {saved.isNew ? `You added ${saved.name} to your circle. Their link is on their card below.` : `Your words about ${saved.name} are saved.`}
           </Notice>
         </div>
       ) : null}

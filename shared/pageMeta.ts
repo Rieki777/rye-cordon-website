@@ -134,7 +134,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   },
   "/resources": {
     title: "Toolkit for regenerative villages | Rye Cordon",
-    description: "Guides, blueprints and handbooks from a decade of building regenerative economies and communities. Free to take.",
+    description: "Open tools, guides, blueprints and handbooks from a decade of building regenerative economies and communities. Free to take.",
     ...card("toolkit", "Game manuals and blueprints."),
   },
   "/speaking": {

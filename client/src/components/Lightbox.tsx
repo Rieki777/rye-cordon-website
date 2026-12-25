@@ -3,7 +3,7 @@
  * dark soil. It is drawn into the body, over the site bar, and the page behind
  * it is asleep (inert) until it closes, so a screen reader and the Tab key stay
  * inside. Arrow keys, the two big buttons or a swipe turn the pictures; Escape,
- * the cross or a press on the soil closes. Styles: styles/story.css (lb-).
+ * the cross, a press on the soil or Back closes. Styles: styles/story.css (lb-).
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
@@ -55,7 +55,21 @@ export default function Lightbox({ images, initialIndex, onClose, label = "Pictu
     },
     [images.length],
   );
-  const leave = useCallback(() => setLeaving(true), []);
+  const fade = useCallback(() => setLeaving(true), []);
+  // Back closes the picture and stays on the page, as it does for a film (living/VideoZeppelin.tsx): the viewer is a step in
+  // the history, and every way of closing goes back over it
+  const going = useRef(false);
+  const leave = useCallback(() => {
+    if (going.current) return; // a second press of the cross must not go back a page
+    going.current = true;
+    if (history.state?.viewer) history.back();
+    else fade();
+  }, [fade]);
+  useEffect(() => {
+    history.pushState({ ...history.state, viewer: true }, "");
+    window.addEventListener("popstate", fade);
+    return () => window.removeEventListener("popstate", fade);
+  }, [fade]);
 
   // the latest onClose, so a parent that re-renders doesn't restart the fade
   const close = useRef(onClose);

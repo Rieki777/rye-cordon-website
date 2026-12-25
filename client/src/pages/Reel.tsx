@@ -471,8 +471,19 @@ export default function Reel() {
     const root = feed.current;
     if (!box || !root) return;
     let raf = 0;
+    // a tablet that is turned, or a window that takes a new shape: every screen gets a new height, so the old distance points
+    // at another piece. The one you were on is put back before anything is read from it, and a film that is playing plays on.
+    const one = root.children[0] as HTMLElement;
+    let tall = one.offsetHeight;
+    const reshaped = () => {
+      if (laidOut || one.offsetHeight === tall) return false;
+      tall = one.offsetHeight;
+      show(performance.now() < gliding.current ? target.current : at.current.i, "cut");
+      return true;
+    };
     const look = () => {
       raf = 0;
+      if (reshaped()) return;
       const middle = window.innerHeight / 2;
       const i = laidOut
         ? Array.from(root.children).findIndex((el) => el.getBoundingClientRect().bottom > middle)
@@ -487,11 +498,21 @@ export default function Reel() {
     };
     const mover = laidOut ? window : box;
     mover.addEventListener("scroll", kick, { passive: true });
+    const ro = new ResizeObserver(reshaped);
+    ro.observe(one);
     return () => {
       cancelAnimationFrame(raf);
       mover.removeEventListener("scroll", kick);
+      ro.disconnect();
     };
-  }, [list, laidOut]);
+  }, [list, laidOut, show]);
+  // and when a very low window lays the feed out down the page, or takes it back into its room
+  const layout = useRef(laidOut);
+  useEffect(() => {
+    if (layout.current === laidOut) return;
+    layout.current = laidOut;
+    show(at.current.i, "cut");
+  }, [laidOut, show]);
 
   // is the feed itself in view, or has the page moved on to the footer
   useEffect(() => {

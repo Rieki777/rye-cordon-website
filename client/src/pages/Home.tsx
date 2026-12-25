@@ -12,6 +12,7 @@ import { Link } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight, FileText, Play, Sprout } from "lucide-react";
 import { Eyebrow, JournalCard, Plate } from "@/components/journal/Journal";
 import SacredSeed from "@/components/living/SacredSeed";
+import { openGuide } from "@/components/living/openGuide";
 import VideoZeppelin, { FILM_COUNT, filmsSeen } from "@/components/living/VideoZeppelin";
 import { forestSummary, forestTally, loadForest } from "@/components/living/forestStore";
 import { zeppelin } from "@/data/zeppelins";
@@ -350,7 +351,7 @@ function AmoraStop() {
           Come and meet the village
         </Ext>
       </div>
-      <p className="hm-aside">The roles board asks your name first. The land tours and potlucks are free.</p>
+      <p className="hm-aside">The roles board asks your name and email first. The land tours and potlucks are free.</p>
       <div className="hm-foot">
         <p className="mpe-hand">
           that's the work: turning what lives in a few heads into a game anyone can play.{" "}
@@ -501,56 +502,20 @@ function EngineStop() {
   );
 }
 
-/* off the main trail: the land design app */
-function SidePath() {
-  return (
-    <section className="ex-card ex-off ex-stop ex-left hm-side" style={{ ["--ex-w" as string]: "51.25rem" }} aria-labelledby="space-title">
-      <div>
-        <p className="mpe-hand hm-side-hand">a side path: the wedding & land designer</p>
-        <h2 id="space-title" className="mpe-display hm-h2">
-          Space of Love
-        </h2>
-        <p className="mpe-serif-italic hm-stop-line">Design the land you will love for life, and marry it.</p>
-        <div className="hm-text">
-          <p>An app I built from the books I love most. Draw your land tree by tree, on your own or with the person you love.</p>
-        </div>
-        <div className="hm-actions">
-          <Link href="/space" className="mpe-btn mpe-btn-gold">
-            Open Space of Love
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </Link>
-        </div>
-      </div>
-      <Link href="/games/wedding/sample/design" className="hm-land">
-        <img
-          src="/images/space/sample-land.webp"
-          srcSet="/images/space/sample-land-sm.webp 640w, /images/space/sample-land.webp 1280w"
-          sizes="(max-width: 699px) 92vw, 360px"
-          alt="A hectare drawn from above in Space of Love: a pond, orchards, garden beds and a living fence of trees"
-          width={1280}
-          height={1012}
-          loading="lazy"
-          decoding="async"
-        />
-        <span>walk through a sample</span>
-      </Link>
-    </section>
-  );
-}
-
 /* At the lookout: the cards fade away and the view drifts back up the trail,
    so you can see every plant you grew on the way down. */
 function LookoutFlyover() {
-  // how many of the 27 you've found, once something of yours stands on this land (every page is a garden of its own)
-  const [n, setN] = useState(0);
+  // how many of the 27 you've found, once something of yours stands on this land (every page is a garden of its own).
+  // Read from the forest itself: on the way home from another page the land may speak before this card is here to hear it
+  const [n, setN] = useState(() => (loadForest().plants.length ? forestSummary().n : 0));
   const [flying, setFlying] = useState(false);
   const stopRef = useRef<() => void>(() => {});
   const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    let first = -1; // the first word from the land is what earlier visits left, in every garden
+    let first = forestSummary().n; // what earlier visits left, in every garden
     const on = (e: Event) => {
       const found = (e as CustomEvent<{ n: number }>).detail.n;
-      if (first < 0 || !found) first = found;
+      if (!found) first = 0;
       setN(found > first || loadForest().plants.length ? found : 0);
     };
     window.addEventListener("forest:change", on);
@@ -651,7 +616,10 @@ function Lookout() {
 }
 
 function GrownOnTheWay() {
-  const [g, setG] = useState({ n: 0, layers: 0 });
+  const [g, setG] = useState(() => {
+    const { n, layers } = forestSummary();
+    return { n, layers };
+  });
   useEffect(() => {
     const on = (e: Event) => setG((e as CustomEvent<{ n: number; layers: number }>).detail);
     window.addEventListener("forest:change", on);
@@ -755,7 +723,7 @@ function TrailScore() {
     ...(LITE ? [] : [{ k: `${ships}/7`, v: "airships met", sub: ships >= 7 ? "the whole fleet" : ships ? "the sky is filling" : "tap the sky" }]),
     { k: `${films}/${FILM_COUNT}`, v: "films watched", sub: films >= FILM_COUNT ? "every film in the fleet" : films ? "from the airships" : "tap an airship's screen" },
     { k: `${fungi}/3`, v: "networks grown", sub: fungi >= 3 ? "the underground is talking" : fungi ? "the soil is waking" : "link two spots in the soil" },
-    { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : "tap the little plant, bottom left" },
+    { k: `${village}`, v: village === 1 ? "building" : "buildings", sub: village ? "a village is taking root" : <button type="button" onClick={openGuide}>open your field guide</button> },
   ];
   // the first airship of a visit launches by itself: it is met, and nobody played it
   const did = plants.n + Math.max(0, ships - 1) + films + fungi + village;
@@ -1010,7 +978,6 @@ export default function Home() {
           <BoardStop />
           <VideoZeppelin z={zeppelin("village-os")} />
           <EngineStop />
-          <SidePath />
           <Lookout />
           <YourPath />
         </TrailMap>

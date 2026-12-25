@@ -13,6 +13,8 @@ import { useScrollMemory } from "@/hooks/useScrollMemory";
 import BrandMark from "./BrandMark";
 import Footer from "./Footer";
 import PaintedWorld from "./PaintedWorld";
+import { climb } from "@/lib/climb";
+import { openGuide } from "./living/openGuide";
 import { worldFor } from "./living/world";
 import "@/styles/frame.css";
 
@@ -42,7 +44,6 @@ const PART: Array<[RegExp, string]> = [
   [/^\/book\//, "/book"],
 ];
 /** back up to the sky: a glide, or a cut for someone who asked for less motion */
-const climb = () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 /** "page" on the page itself, "true" on a page that belongs to it. The menu lists Writings, so there a piece belongs to them. */
 function current(href: string, location: string, inMenu = false) {
@@ -73,6 +74,9 @@ function pageKey(location: string): string {
   return location;
 }
 
+/** the design an address belongs to (someone's own, or the sample), whichever step of it is open */
+const designOf = (path: string) => /^\/(?:w\/(?!new(?:\/|$))[^/]+|games\/wedding\/sample)(?=\/|$)/.exec(path)?.[0];
+
 export default function Layout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const [menu, setMenu] = useState(false);
@@ -91,19 +95,21 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   useEffect(() => setMenu(false), [location]);
 
-  // a new page: keyboard and screen reader start at its top, not on the link that led here, and the page says its name (the app moves focus itself)
-  const arrived = useRef(false);
+  // a new page: keyboard and screen reader start at its top, not on the link that led here, and the page says its name
+  // (between the steps of one design the app moves the focus itself)
+  const from = useRef<string | null>(null);
   useEffect(() => {
-    if (!arrived.current) {
-      arrived.current = true;
-      return;
-    }
-    if (isAppRoute(location)) return;
-    document.getElementById("main-content")?.focus({ preventScroll: true });
+    const last = from.current;
+    from.current = location;
+    if (last === null || last === location) return;
+    const design = designOf(location);
+    if (design && design === designOf(last)) return;
+    const main = document.getElementById("main-content");
+    if (!main?.contains(document.activeElement)) main?.focus({ preventScroll: true });
     // a writing sets its own title once its code has arrived, so on a slow line the name waits for the page
     let t = 0;
     const say = (after: number) => {
-      t = window.setTimeout(() => (document.querySelector(".page-wait") ? say(250) : setSaid(document.title.replace(/\s*\|\s*multiplayer\.earth$/, ""))), after);
+      t = window.setTimeout(() => (document.querySelector(".page-wait") ? say(250) : setSaid(document.title.replace(/\s*[|·]\s*multiplayer\.earth$/, ""))), after);
     };
     say(400);
     return () => window.clearTimeout(t);
@@ -238,8 +244,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => {
                       setMenu(false);
-                      // the garden's code comes last: until it is here to hear this, the wish waits on the page
-                      if (window.dispatchEvent(new Event("guide:open", { cancelable: true }))) document.documentElement.dataset.guide = "wanted";
+                      openGuide();
                     }}
                   >
                     <span className="menu-name">Your food forest</span>

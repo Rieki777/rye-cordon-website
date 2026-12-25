@@ -20,10 +20,17 @@ export const BLUEPRINT = {
   file: "RkIIOGRbRQxLbRuC",
 } as const;
 
-export type ShelfId = "economies" | "health" | "how-i-work";
+export type ShelfId = "tools" | "economies" | "health" | "how-i-work";
 
 /** the drawers, in order. The id is what the address says: /resources?shelf=health */
 export const SHELVES: Array<{ id: ShelfId; name: string; color: string; plant: string; note: string }> = [
+  {
+    id: "tools",
+    name: "Use today",
+    color: "#a14a31",
+    plant: "mango",
+    note: "Two working tools. Open one and begin.",
+  },
   {
     id: "economies",
     name: "Village economies",
@@ -61,7 +68,7 @@ export type Card = {
   /** in marked words: [a link](/like-this) is drawn as one */
   about: string;
   action: string;
-  /** a page elsewhere, or a file of ours to save (server/storage.ts says what each one is called) */
+  /** a page here or elsewhere, or a file of ours to save (server/storage.ts says what each one is called) */
   href: string;
   /** another way into it, here or on another site */
   also?: { href: string; label: string };
@@ -70,6 +77,30 @@ export type Card = {
 export const PDF = "/storage/multiplayer/legacy";
 
 export const CARDS: Card[] = [
+  {
+    id: "village-os",
+    shelf: "tools",
+    title: "Village OS",
+    kind: "Open source",
+    size: "AGPL",
+    plant: "ginger",
+    about: "Free software for running a village: quests, gratitude, proposals and votes, a living map of the land, and a clear record of who holds which power. Amora runs on it today.",
+    action: "About Village OS",
+    href: "https://regencivics.earth/village-os",
+    also: { href: "https://github.com/ReGen-Civics/village-os", label: "Code on GitHub" },
+  },
+  {
+    id: "space-of-love",
+    shelf: "tools",
+    title: "Space of Love",
+    kind: "Land designer",
+    size: "On this site",
+    plant: "lotus",
+    about: "An app I built from the books I love most. Draw your land tree by tree, on your own or with the person you love. No account needed.",
+    action: "Open Space of Love",
+    href: "/space",
+    also: { href: "/games/wedding/sample", label: "Walk through a sample" },
+  },
   {
     id: "seeds-guide",
     shelf: "economies",

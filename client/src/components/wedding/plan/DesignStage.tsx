@@ -81,6 +81,7 @@ import { WalkControls, useWalk, whereToPut } from "./WalkTool";
 import DetailSheet, { type SheetHeight } from "./DetailSheet";
 import { MovableSpot, useMovable } from "./Movable";
 import WeddingStarters, { STARTER_HELD, useStarterRunHeld } from "@/components/wedding/journey/WeddingStarters";
+import { siteBar } from "@/lib/siteBar";
 import { PHONE_TABS, SIDE_TABS, TabBar, TabPanels, usePhoneTab, useSideTab, type PhoneTab, type SideTab } from "./StageTabs";
 import ToolPicker, { TOOL_NAMES } from "./ToolPicker";
 import ViewControls, { Popover } from "./ViewControls";
@@ -112,6 +113,7 @@ import {
   areaItem,
   childItem,
   choiceName,
+  choiceWords,
   giftItem,
   homeAction,
   isPlantChoice,
@@ -798,21 +800,21 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   useEffect(() => {
     const el = stage.current;
     if (wide || mode !== "map" || !el) return;
-    const bar = () => (window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64);
     const read = () => {
       const h = window.innerHeight;
+      const bar = siteBar();
       // the whole block as it would be pinned: the map and its line, and the tabs (inside it, or on their own)
       const tabs = pinRef.current ? 0 : (tabsOnly.current?.getBoundingClientRect().height ?? 0) + 8;
       const block = el.getBoundingClientRect().height + tabs;
       // a little give either way, so a line under the map that comes and goes never flips it back and forth
-      const should = shouldPin(h, bar(), block, pinRef.current, { minH: PIN_MIN_H, left: PIN_LEFT });
+      const should = shouldPin(h, bar, block, pinRef.current, { minH: PIN_MIN_H, left: PIN_LEFT });
       if (should !== pinRef.current) {
         pinRef.current = should;
         setPin(should);
       }
-      // where the pinned part ends on the screen once it has come to rest under the site's bar (64 px, 80 from md up)
+      // where the pinned part ends on the screen once it has come to rest under the site's bar
       const pinnedH = should ? block : (tabsOnly.current?.getBoundingClientRect().height ?? 52) + 8;
-      setStuck(Math.round(pinnedH + bar()));
+      setStuck(Math.round(pinnedH + bar));
     };
     read();
     window.addEventListener("resize", read);
@@ -824,7 +826,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       ro.disconnect();
       window.removeEventListener("resize", read);
     };
-  }, [wide, mode, pin]);
+  }, [wide, mode, pin, began]);
   /** on a phone: when the panel's top has gone up under the pinned map, bring it back to just under it. The map never moves. */
   const panelToTop = useCallback(() => {
     const el = content.current;
@@ -835,6 +837,26 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const top = el.getBoundingClientRect().top;
     if (top < under - 1) window.scrollBy({ top: top - under, behavior: "auto" });
   }, []);
+  // a design that begins here (bare land, or the books' layout) puts the map where the two cards stood: the view and the
+  // focus go to the map and the first step under it, not to the middle of a page that is gone
+  const beginning = useRef(false);
+  useEffect(() => {
+    if (!began || !beginning.current) return;
+    beginning.current = false;
+    // two frames: by then it is settled whether the map is pinned
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const head = document.getElementById("first-step") ?? document.getElementById("sel-empty") ?? document.querySelector<HTMLElement>("main h1");
+        if (live.current.wide) mapTop.current?.scrollIntoView({ block: "start" });
+        else if (pinRef.current) panelToTop();
+        else {
+          stage.current?.scrollIntoView({ block: "start" });
+          head?.closest("section")?.scrollIntoView({ block: "nearest" });
+        }
+        head?.focus({ preventScroll: true });
+      }),
+    );
+  }, [began, panelToTop]);
 
   // the right rail's tab opens at its own top
   useEffect(() => {
@@ -864,7 +886,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const el = stage.current;
     // full screen holds the map, its line and Done in its own layer, with no site's bar: the page is left where it is
     if (!el || live.current.wide || pinRef.current || fullRef.current) return;
-    const bar = window.matchMedia?.("(min-width: 768px)").matches ? 80 : 64;
+    const bar = siteBar();
     const r = el.getBoundingClientRect();
     if (r.top >= bar && r.bottom <= window.innerHeight) return;
     window.scrollBy({ top: r.top - bar - 4, behavior: "auto" });
@@ -1026,7 +1048,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         const named = c.plantId ? plantById(c.plantId) : undefined;
         const item = named ? { ...layerPlantItem(c.layer, at, named.name), plantId: named.id } : layerPlantItem(c.layer, at);
         const r = await addItem(item);
-        if (r?.id && named) setSaid(`Placed ${named.name.toLowerCase()}. Tap the land again for another, or press Done.`);
+        if (r?.id && named) setSaid(`Placed ${plantWord(named)}. Tap the land again for another, or press Done.`);
         else if (r?.id) {
           // "What is it?" asks once for a run of the same layer; the next ones wait to be named in their details
           if (asked.current !== c.layer) {
@@ -1245,7 +1267,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     else if ((tool === "row" || tool === "area" || tool === "child") && !isPlantChoice(c)) {
       setTool("place");
       // said in the person's terms: what they chose, what happened to the tool they had, and what to do now
-      const what = withThe(choiceName(c, design).toLowerCase());
+      const what = withThe(choiceWords(c, design));
       const why = c.kind === "layer" ? "A food forest layer goes down one plant at a time with Place" : c.kind === "place" ? "You chose a place, and places go down with Place" : "That goes down with Place";
       if (c.kind !== "gift") words = `${why}, so I switched to it. Tap the land to place ${what}. ${PLANT_TOOL[tool]} is under More tools when you want it again.`;
     }
@@ -1784,18 +1806,20 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   if (!began) {
     return (
-      <Starting
-        onBare={() => {
-          writeBare(plan.id, true);
-          setBare(true);
-        }}
-      />
+      <div onClickCapture={() => void (beginning.current = true)}>
+        <Starting
+          onBare={() => {
+            writeBare(plan.id, true);
+            setBare(true);
+          }}
+        />
+      </div>
     );
   }
 
   /* ---------- hints ---------- */
 
-  const what = choice ? choiceName(choice, design).toLowerCase() : null;
+  const what = choice ? choiceWords(choice, design) : null;
   const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "walk";
   // every tool says what to do next in this line, from the moment it opens; the land tools say it beside the map
   const hint =
@@ -1917,7 +1941,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   if (tool === "walk")
     toolControls.push(
       <div key="walk" className="flex flex-col gap-2">
-        <WalkControls walk={walk} land={plan.land} chosen={choice ? choiceName(choice, design).toLowerCase() : null} onPut={putHere} onDone={endTool} />
+        <WalkControls walk={walk} land={plan.land} chosen={what} onPut={putHere} onDone={endTool} />
       </div>,
     );
   if (tool === "area" && areaAt && !wide)
@@ -2122,7 +2146,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     </div>
   ) : (
     <Card as="section" aria-labelledby="sel-empty" className="flex flex-col gap-1">
-      <h2 id="sel-empty" className="m-0 text-lg font-semibold">
+      <h2 id="sel-empty" tabIndex={-1} className="m-0 text-lg font-semibold outline-none">
         {empty ? "Your first planting" : "Nothing chosen yet"}
       </h2>
       <p className="m-0 text-[15px] text-[var(--wr-soft)]">
@@ -2350,7 +2374,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
                     page is scrolled down to a tool's own buttons under the map, so it is always in sight (lane 4). In full
                     screen it lives in the layer instead, and nothing of it is left here */}
                 {inFull ? null : (
-                  <div className="sticky top-20 z-10 -mx-2 bg-[var(--wr-paper)] px-2 print:hidden" data-design-status>
+                  <div className="sticky top-[var(--bar)] z-10 -mx-2 bg-[var(--wr-paper)] px-2 print:hidden" data-design-status>
                     <MovableSpot box={statusBox}>{statusRow}</MovableSpot>
                   </div>
                 )}
@@ -2412,7 +2436,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     <div className="flex flex-col gap-3">
       {empty ? (
         <Card tone="gold" as="section" aria-labelledby="first-step" className="flex flex-col gap-1 !p-3">
-          <h2 id="first-step" className="m-0 text-lg font-semibold">
+          <h2 id="first-step" tabIndex={-1} className="m-0 text-lg font-semibold outline-none">
             Your first planting
           </h2>
           <p className="m-0 text-[15px]">Pick something below, then tap your land where it goes. A great tree is a good first choice.</p>
@@ -2439,7 +2463,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               ref={stage}
               data-design-pinned={pin ? "" : undefined}
               data-design-unpinned={pin ? undefined : ""}
-              className={`${pin ? "sticky top-16 z-20 md:top-20" : "relative"} -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1`}
+              className={`${pin ? "sticky top-[var(--bar)] z-20" : "relative"} -mx-4 flex flex-col gap-2 bg-[var(--wr-paper)] px-4 pb-2 pt-1`}
             >
               {map}
               {inFull ? null : (
@@ -2451,7 +2475,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
               {pin ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" /> : null}
             </div>
             {pin || inFull ? null : (
-              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-16 z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 md:top-20 print:hidden">
+              <div ref={tabsOnly} data-design-tabs-pinned className="sticky top-[var(--bar)] z-20 -mx-4 bg-[var(--wr-paper)] px-4 pb-2 pt-1 print:hidden">
                 <TabBar barRef={tabBar} tabs={PHONE_TABS} value={phoneTab} onChange={setPhoneTab} label="The design" look="bar" idBase="phone" end={more} />
                 <div aria-hidden className="pointer-events-none absolute inset-x-0 top-full h-3 bg-gradient-to-b from-[var(--wr-paper)] to-transparent" />
               </div>

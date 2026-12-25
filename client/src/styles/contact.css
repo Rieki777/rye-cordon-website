@@ -2,6 +2,7 @@
 .voice-btn { position: absolute; left: 8px; bottom: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; min-height: 36px; border-radius: 999px; border: 1.5px solid #24261d; background: rgba(248,242,227,.96); color: #2f5236; font: 600 1.05rem/1 var(--hand); cursor: pointer; box-shadow: 2px 3px 0 rgba(201,184,143,.95); }
 .voice-ring { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(#44702f var(--p, 0deg), #e7efd9 0); color: #24261d; }
 .voice-btn.is-playing .voice-ring { color: #f8f2e3; background: conic-gradient(#2f5236 var(--p, 0deg), #44702f 0); }
+@media (pointer: coarse) { .voice-btn { min-height: 44px; } }
 .voice-btn:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
 .narr { border: 1.5px solid var(--ink, #24261d); border-radius: 10px; padding: 14px; background: #fbf7ec; }
 .narr-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: flex-start; }

@@ -9,6 +9,17 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { cx } from "./cx";
 
+/*
+ * A form sent with something missing goes to it: the first field to mend comes into view, with the cursor in it and its
+ * line read out. One listener for every form made of these pieces, so a long form never seems to do nothing.
+ */
+if (typeof document !== "undefined")
+  document.addEventListener("submit", (e) => {
+    const form = e.target;
+    // two frames: the press has been answered and the answer is on the page
+    if (form instanceof HTMLElement && form.closest(".wr")) requestAnimationFrame(() => requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()));
+  });
+
 interface Shell {
   label: ReactNode;
   hint?: ReactNode;

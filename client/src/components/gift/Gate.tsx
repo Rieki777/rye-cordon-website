@@ -5,14 +5,15 @@
 
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { GuildScene, MeadowScene } from "./art";
+import { askOnce } from "@/lib/chunkReload";
 import { GiftTitle, isLong, Present } from "./GiftHead";
 import { gamesEach, playersOf, playsOf, readSeeds, seedsKey, turnsOf, vault, type GiftConfig, type SeedRecord } from "./giftLink";
 import { capital, MAX_SEEDS, numWord, seedWord, spinWord, type GameId } from "./rules";
 import { stepTitle, useArrive } from "./steps";
 
 // the games (and the plant library one of them reads) arrive after the first screen, while the visitor is choosing
-const loadGuild = () => import("./GuildBuilder");
-const loadBees = () => import("./PollinatorFlight");
+const loadGuild = askOnce(() => import("./GuildBuilder"));
+const loadBees = askOnce(() => import("./PollinatorFlight"));
 const GuildBuilder = lazy(loadGuild);
 const PollinatorFlight = lazy(loadBees);
 

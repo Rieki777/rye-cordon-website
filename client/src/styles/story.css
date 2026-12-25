@@ -259,4 +259,4 @@
   .lb-btn, .sy-end-btn { border: 2px solid ButtonText; }
   .sy-reel button[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
-@media print { .sy-year, .sy-films, .ex-trail, .ex-index, .sy .lg-clearing { display: none; } .sy-end { color: #24261d; background: none; box-shadow: none; } }
+@media print { .sy-year, .sy-films, .sy-start, .sy-end-pin, .sy .lg-clearing { display: none; } .sy-stop { margin-top: 0; } .sy .sy-fatherhood { margin-block: 0; } .sy-end { color: #24261d; background: none; box-shadow: none; } }

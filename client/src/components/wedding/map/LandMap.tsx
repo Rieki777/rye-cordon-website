@@ -572,7 +572,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // the name card: what the thing is called, what it is, its spot and who is bringing it
   const card = useMemo(() => {
     if (!open || !calloutOn) return null;
-    const size = nameSize * 0.95;
+    // its smaller lines are never under 12 px on the glass, however small the map is on the screen
+    const size = Math.max(nameSize * 0.95, 14.8 / ((px / w) * zq));
     if (open.kind === "pin") {
       const pn = (pins ?? []).find((q) => q.id === open.id);
       if (!pn || !pn.label) return null;
@@ -593,13 +594,14 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     else if (claimed && it.gift?.open !== false) more.push("not chosen yet");
     if (planted?.includes(it.id)) more.push("planted");
     const lines = [...wrapWords(title, 26, 2)];
+    const heads = lines.length;
     if (say && say.toLowerCase() !== kind.toLowerCase()) lines.push(...wrapWords(kind, 34, 1));
     if (more.length) lines.push(...wrapWords(more.join(", "), 34, 2));
     const at = isLine(it.role) && it.path && it.path.length >= 2 ? midOfLine(it.path) : { x: f.cx, y: f.cy };
     const single = f.shape === "circle" || f.shape === "ellipse";
-    return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, size };
+    return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, heads, size };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, plan.kind]);
+  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, px, w, zq, plan.kind]);
 
   // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
   // dry country grows golden grass and scattered crowns: a savanna more than a meadow

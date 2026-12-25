@@ -9,8 +9,8 @@
 @font-face { font-family: "gf hold b"; src: local("Times New Roman"), local("Noto Serif"); size-adjust: 154%; ascent-override: 63.4%; descent-override: 24.2%; line-gap-override: 0%; }
 @font-face { font-family: "gf hold c"; src: local("Arial"), local("Roboto"); size-adjust: 144%; ascent-override: 67.8%; descent-override: 25.8%; line-gap-override: 0%; }
 
-.gf { --bar: 4rem; --ribbon: #e8b04a; --edge: 1.5px solid #24261d; padding-top: calc(var(--bar) + 1rem); padding-bottom: 10rem; }
-@media (min-width: 768px) { .gf { --bar: 5rem; padding-bottom: 12rem; } }
+.gf { --ribbon: #e8b04a; --edge: 1.5px solid #24261d; padding-top: calc(var(--bar) + 1rem); padding-bottom: 10rem; }
+@media (min-width: 768px) { .gf { padding-bottom: 12rem; } }
 /* (html already pads its scrolling by 5.5rem for the bar: the margins below only trim that) */
 /* a game gets the whole window: the footer waits below it, and the field can always come to the top */
 .gf:has(.gf-guild, .gf-bees, .gf-harvest) { min-height: calc(100svh + 17rem); }
@@ -286,7 +286,8 @@
 .gf-hand { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
 @media (min-width: 560px) { .gf-hand { grid-template-columns: 1fr 1fr; } }
 @media (min-width: 900px) { .gf-hand { grid-template-columns: repeat(3, 1fr); } }
-.gf-plant { display: flex; gap: .7rem; width: 100%; height: 100%; padding: .6rem .7rem; border: 1.5px solid rgba(36, 38, 29, .4); border-radius: 8px; background: #fffdf6; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s; }
+/* a card the keyboard reaches stands clear of the bar above it */
+.gf-plant { scroll-margin-top: 7.5rem; display: flex; gap: .7rem; width: 100%; height: 100%; padding: .6rem .7rem; border: 1.5px solid rgba(36, 38, 29, .4); border-radius: 8px; background: #fffdf6; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s; }
 .gf-plant-words { display: grid; align-content: start; min-width: 0; }
 .gf-plant-name { font-weight: 600; line-height: 1.25; }
 .gf-plant-facts { display: block; font-size: .8rem; line-height: 1.4; color: #245353; }

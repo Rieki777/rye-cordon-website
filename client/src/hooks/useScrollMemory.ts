@@ -27,6 +27,14 @@ function readSpots(): Record<string, number> {
   }
 }
 
+function keepSpots(spots: Record<string, number>) {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(spots));
+  } catch {
+    /* storage blocked: remembered for this visit only */
+  }
+}
+
 /** true on a reload, or when the browser brings a closed tab back */
 function returning() {
   const nav = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
@@ -61,6 +69,19 @@ function whenReady(ready: () => boolean, go: () => void) {
   return stop;
 }
 
+/** Go to a section of the page, and let the next Tab start there: the browser does both only for a link within one page. */
+function landOn(id: string) {
+  const section = document.getElementById(id);
+  if (!section) return;
+  section.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" });
+  if (section.contains(document.activeElement)) return;
+  if (!section.hasAttribute("tabindex")) {
+    section.tabIndex = -1;
+    section.style.outline = "none"; // it takes the focus only to pass it on
+  }
+  section.focus({ preventScroll: true });
+}
+
 export function useScrollMemory(location: string) {
   const at = useRef(location);
   const spots = useRef<Record<string, number>>({});
@@ -75,11 +96,7 @@ export function useScrollMemory(location: string) {
       if (save) return;
       save = window.setTimeout(() => {
         save = 0;
-        try {
-          sessionStorage.setItem(KEY, JSON.stringify(spots.current));
-        } catch {
-          /* storage blocked: remembered for this visit only */
-        }
+        keepSpots(spots.current);
       }, 250);
     };
     // a link to a place on the same page notes where it was pressed, so Back returns there
@@ -134,9 +151,12 @@ export function useScrollMemory(location: string) {
       // a deep link like /#amora lands on its section once the page has rendered
       return whenReady(
         () => arrived() && !!document.getElementById(hash),
-        () => document.getElementById(hash)?.scrollIntoView({ behavior: "instant" as ScrollBehavior, block: "start" }),
+        () => landOn(hash),
       );
     }
+    // opened at its top: that is where it is left, until somebody scrolls (an older visit may have ended far down)
+    spots.current[location] = 0;
+    keepSpots(spots.current);
     // "instant" so html { scroll-behavior: smooth } can't animate (or get cancelled) on a route change
     jump(0);
   }, [location]);

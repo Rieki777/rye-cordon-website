@@ -22,6 +22,8 @@ const PLAIN = /^\/(?:w|games\/wedding\/sample)(?:\/|$)/;
 
 type Navigate = ReturnType<typeof useBrowserLocation>[1];
 let step = 0;
+// Back or Forward pressed while a link's page is still on its way: that link is let go
+if (typeof window !== "undefined") window.addEventListener("popstate", () => void step++);
 
 const opensPlainly = (to: URL) =>
   LITE ||
@@ -35,11 +37,12 @@ const opensPlainly = (to: URL) =>
 function through(navigate: Navigate): Navigate {
   return ((to: string | URL, options?: { replace?: boolean; state?: unknown }) => {
     const url = new URL(to, window.location.href);
-    if (options?.replace || opensPlainly(url)) return navigate(to, options as never);
+    if (options?.replace) return navigate(to, options as never);
     const mine = ++step;
+    if (opensPlainly(url)) return navigate(to, options as never);
     const soon = new Promise<false>((done) => window.setTimeout(() => done(false), WAIT));
     void Promise.race([openPage(url.pathname), soon]).then((ready) => {
-      if (mine !== step) return; // another link was pressed meanwhile
+      if (mine !== step) return; // another link was pressed meanwhile, or Back
       if (!ready) return navigate(to, options as never);
       const mark = document.querySelector("header .brand-mark")?.getBoundingClientRect();
       const x = Math.round((mark?.left ?? 32) + (mark?.width ?? 0) / 2);
@@ -59,7 +62,16 @@ function through(navigate: Navigate): Navigate {
         flushSync(() => navigate(to, options as never));
         document.body.append(light);
       });
+      // while it opens the browser draws pictures of both pages over everything, so a press on the bar would fall on nothing:
+      // it ends the opening and is handed on. (Only the bar's: the second press of a double click belongs to the old page.)
+      const handOn = (e: MouseEvent) => {
+        if (e.target !== root) return;
+        opening.skipTransition();
+        requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("header a, header button")?.click());
+      };
+      root.addEventListener("click", handOn);
       const over = () => {
+        root.removeEventListener("click", handOn);
         light.remove();
         root.classList.remove("through-portal");
       };

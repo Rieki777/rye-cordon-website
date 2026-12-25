@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { isChunkLoadError, shouldAutoReload } from "../client/src/lib/chunkReload";
+import { describe, expect, it, vi } from "vitest";
+import { askOnce, isChunkLoadError, shouldAutoReload } from "../client/src/lib/chunkReload";
 
 describe("a page's code failing to load", () => {
   it("is recognized in every browser's words", () => {
@@ -14,6 +14,34 @@ describe("a page's code failing to load", () => {
   it("leaves other errors alone", () => {
     expect(isChunkLoadError(new TypeError("x is undefined"))).toBe(false);
     expect(isChunkLoadError(null)).toBe(false);
+  });
+});
+
+describe("a page asked for by a link and again by the router", () => {
+  it("is one request, so the second asker waits for the stylesheet too", async () => {
+    let arrive = (_: string) => {};
+    const load = vi.fn(() => new Promise<string>((done) => (arrive = done)));
+    const ask = askOnce(load);
+    const [hover, press] = [ask(), ask()];
+    arrive("the page");
+    expect(await Promise.all([hover, press])).toEqual(["the page", "the page"]);
+    expect(await ask()).toBe("the page");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+  it("stays lost when its stylesheet was lost: the build's loader would hand it over bare the second time", async () => {
+    const lost = new Error("Unable to preload CSS for /assets/Reel.css");
+    const load = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue("a page without its styles");
+    const ask = askOnce(load);
+    await expect(ask()).rejects.toBe(lost);
+    await expect(ask()).rejects.toBe(lost);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(isChunkLoadError(lost)).toBe(true); // and that is what loads the page fresh
+  });
+  it("is asked for again when only its code was lost", async () => {
+    const load = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch dynamically imported module: /assets/Reel.js")).mockResolvedValue("the page");
+    const ask = askOnce(load);
+    await expect(ask()).rejects.toThrow("Failed to fetch");
+    expect(await ask()).toBe("the page");
   });
 });
 
