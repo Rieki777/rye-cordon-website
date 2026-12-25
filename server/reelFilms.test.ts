@@ -40,6 +40,10 @@ describe("the films written down", () => {
     // nothing said, or only pieces from elsewhere: nothing goes
     expect(names([])).toEqual([]);
     expect(names([{ ...own[0], id: "studio:1", youtubeId: undefined }])).toEqual([]);
+    // a Studio piece about an old film doesn't make the feed look longer than it is
+    const old = { ...own[own.length - 1], id: "studio:2" };
+    expect(names([old])).toEqual([]);
+    expect(names([...feed, old])).toEqual([]);
   });
 
   it("are all seen by the weekly check for films that were taken down (scripts/links.mjs)", () => {

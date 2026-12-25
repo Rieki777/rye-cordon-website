@@ -2604,6 +2604,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     return () => io.disconnect();
   }, [open, nearVillage]);
 
+  /** the button on the page the guide was opened from (base camp has one): closing it gives the focus back there */
+  const cameFrom = useRef<HTMLElement | null>(null);
   // the panel closes on Escape or a click anywhere else
   useEffect(() => {
     if (!open) {
@@ -2615,7 +2617,9 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     ids.forEach((id) => shown.current.add(id));
     setFresh(ids);
     const onDown = (e: PointerEvent) => {
-      if (guideRef.current && !guideRef.current.contains(e.target as Node)) setOpen(false);
+      if (!guideRef.current || guideRef.current.contains(e.target as Node)) return;
+      cameFrom.current = null;
+      setOpen(false);
     };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
@@ -2636,6 +2640,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     const on = (e?: Event) => {
       e?.preventDefault(); // heard: the menu needn't leave word for later
       backToTrail(); // opened from the menu while building: the builder closes first
+      cameFrom.current = document.activeElement?.closest<HTMLElement>("main button") ?? null;
       setOpen(true);
       // once the menu has closed and let go of the focus
       window.setTimeout(() => chipRef.current?.focus({ preventScroll: true }), 60);
@@ -2650,6 +2655,9 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   }, []);
   const closeGuide = () => {
     setOpen(false);
+    const back = cameFrom.current;
+    cameFrom.current = null;
+    if (back?.isConnected) return back.focus({ preventScroll: true });
     chipRef.current?.focus({ preventScroll: true });
     // where a page hides the button on a phone, the guide came from the menu: focus goes back there
     requestAnimationFrame(() => {

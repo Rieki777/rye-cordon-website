@@ -499,7 +499,8 @@ const CUTS = {
   "v1-15-wolf-howl-night": { at: 0.55 },
   "ch4-earthship-build": { at: 0.51, alt: "Neighbors pounding earth into old tires in front of a home they're building, with a hen and a dog looking on" },
   "ch8-walking-home": { at: 0.42 },
-  "ch1-dawn-waking": { at: 0.4 },
+  // all of its right side: the arch with the blue village is what makes it night
+  "ch1-dawn-waking": { at: 1, most: 240 },
 };
 
 function illustrated() {

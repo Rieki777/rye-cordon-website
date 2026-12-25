@@ -511,6 +511,8 @@ export default function Reel() {
   useEffect(() => {
     if (layout.current === laidOut) return;
     layout.current = laidOut;
+    // back in its room, the page around it starts at its top (laid out, it was the page that had been scrolled)
+    if (!laidOut) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     show(at.current.i, "cut");
   }, [laidOut, show]);
 

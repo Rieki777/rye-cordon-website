@@ -107,6 +107,9 @@ export function useScrollMemory(location: string) {
       history.replaceState({ ...history.state, mpeY: Math.round(window.scrollY) }, "");
       lastHash = a.hash;
     };
+    // a link to a section of another page, or a step a film or a picture adds: the router says when a new address is written.
+    // Without it the first Back that only closes something looks like a jump to that section
+    const onWritten = () => void (lastHash = window.location.hash);
     const onPop = (e: PopStateEvent) => {
       const hash = window.location.hash;
       // another page, or a film or a step that closed: only a step between two places on this page moves it here
@@ -119,11 +122,15 @@ export function useScrollMemory(location: string) {
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("popstate", onPop);
+    window.addEventListener("pushState", onWritten);
+    window.addEventListener("replaceState", onWritten);
     document.addEventListener("click", onAnchor);
     return () => {
       window.clearTimeout(save);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pushState", onWritten);
+      window.removeEventListener("replaceState", onWritten);
       document.removeEventListener("click", onAnchor);
     };
   }, []);
