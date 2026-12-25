@@ -195,6 +195,7 @@ export function tidy(it: ReelEntry): ReelEntry {
 export function takenDown(said: ReelEntry[]): Set<string> {
   const seen = new Set(said.map((i) => i.youtubeId).filter(Boolean));
   const own = films.filter((f) => f.lane !== "DAO course");
-  const oldest = own.filter((f) => seen.has(f.youtubeId)).map((f) => f.publishedAt).sort()[0];
+  // only the channel's own rows say how far back the feed reaches: a piece from the Studio may carry the id of any old film
+  const oldest = own.filter((f) => said.some((i) => i.id === f.id)).map((f) => f.publishedAt).sort()[0];
   return new Set(oldest ? own.filter((f) => f.publishedAt > oldest && !seen.has(f.youtubeId)).map((f) => f.id) : []);
 }

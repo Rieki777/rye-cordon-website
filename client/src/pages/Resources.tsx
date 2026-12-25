@@ -12,7 +12,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage, Plate, Polaroid } from "@/components/journal/Journal";
 import { PLANT_SHEET, PLANTS } from "@/components/living/forest";
 import Words from "@/components/journal/Words";
-import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT, type Card, type ShelfId } from "@/data/toolkit";
+import { BLUEPRINT, CARDS, isFile, PDF, SHELVES, TOOLKIT, type Card, type ShelfId } from "@/data/toolkit";
 import { bookSizes, bookSrcSet } from "@/lib/bookImage";
 /* the painted plants on the cards: their sheet is named here, and the planting layer that also brings it arrives later */
 import "@/styles/living.css";
@@ -47,7 +47,7 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
 function IndexCard({ card, tab }: { card: Card; tab: number }) {
   const shelf = SHELVES.find((s) => s.id === card.shelf);
   // a file of ours is saved, under the name the server gives it; anything else is a page, here or on another site
-  const file = card.href.startsWith(PDF);
+  const file = isFile(card.href);
   const here = !file && card.href.startsWith("/");
   const Icon = file ? Download : ArrowUpRight;
   return (

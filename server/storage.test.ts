@@ -7,9 +7,9 @@ import express from "express";
 import { Readable } from "stream";
 import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
-import { PDF_NAMES, registerStorageRoutes, setStorageClientForTests, singleRange, sniffImageType } from "./storage";
+import { MOVED_PDFS, PDF_NAMES, registerStorageRoutes, setStorageClientForTests, singleRange, sniffImageType } from "./storage";
 
 const bytes = (...s: (string | number[])[]) =>
   Uint8Array.from(s.flatMap((p) => (typeof p === "string" ? p.split("").map((c) => c.charCodeAt(0)) : p)));
@@ -122,8 +122,18 @@ describe("GET /storage", () => {
     await jpeg.arrayBuffer();
   });
 
+  it("leads an old address of a book or the guide to the file that took its place, which is there", async () => {
+    for (const [id, to] of Object.entries(MOVED_PDFS)) {
+      const res = await fetch(`${base}/storage/multiplayer/legacy/${id}.pdf`, { redirect: "manual" });
+      expect(res.status, id).toBe(301);
+      expect(res.headers.get("location"), id).toBe(to);
+      expect(existsSync(path.resolve(import.meta.dirname, "../client/public", `.${to}`)), to).toBe(true);
+    }
+  });
+
   it("still answers 404 for a file that is not there, and outside the site's own prefix", async () => {
     expect((await fetch(`${base}/storage/multiplayer/legacy/none.pdf`)).status).toBe(404);
+    expect((await fetch(`${base}/storage/multiplayer/legacy/constructor.pdf`, { redirect: "manual" })).status).toBe(404);
     expect((await fetch(`${base}/storage/other/doc.pdf`)).status).toBe(404);
   });
 });

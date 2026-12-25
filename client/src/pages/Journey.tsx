@@ -283,7 +283,7 @@ export default function Journey() {
           art={
             <figure className="sy-face">
               <span>
-                <img src="/images/rye-portrait.webp" alt="Rye Cordon, with long hair and a short beard, looking straight at you" width={480} height={893} fetchPriority="high" decoding="async" />
+                <img src="/images/rye-portrait.webp" alt="Rye Cordon, with long hair and a short beard, looking straight at you" width={480} height={893} fetchPriority="high" decoding="sync" />
               </span>
               <figcaption className="jr-hand">still playing</figcaption>
             </figure>

@@ -1,13 +1,11 @@
 # Book Manuscript: A Day in the Life of a ReGen NeighborGood
 
-> Single source of truth for the book and the on-site reader.
-> Re-derived from Rye's Google Doc by scripts/derive-manuscript.mjs, which
-> preserves his paragraph breaks and em-dashes. The earlier version was
-> extracted from the Manus PDFs and had lost both, along with three whole
-> chapters (Massage, Walk to Community Center, Workout and Build).
+> Kept for the record: the text as it came from Rye's Google Doc by
+> scripts/derive-manuscript.mjs, with his paragraph breaks and em-dashes.
 >
-> Rye edits here. Re-run scripts/build-book-data.mjs afterwards to update
-> the site reader.
+> Since 2026-11-22 the book is edited in client/src/data/books.ts. The reader
+> on the site shows those words, and scripts/make-pdfs.mjs lays out the PDFs
+> from them.
 
 ---
 
@@ -789,4 +787,4 @@ The Wolves Are Calling! Everyone holds their breath. The dance floor goes comple
 
 ### Kids block 22
 
-Goodnight, NeighbourGood Lying in bed, I think about what a wonderful day it has been. I smile as I remember my son's laughter, Bear splashing in the pond, the taste of that amazing raspberry, and the wolves howling under the full moon. Before I fall asleep, a thought pops into my head: if all the technology in the world disappeared tomorrow... would I even notice? We have everything we need right here - food, friends, family, and love. I go to sleep knowing that I am living in the real world. Not just staring at one of Plato's shadows. This world is not a fantasy. It is being built right now. And you are invited to help create it. Written with love by Rieki Cordon regencivics.com
+Goodnight, NeighbourGood Lying in bed, I think about what a wonderful day it has been. I smile as I remember my son's laughter, Bear splashing in the pond, the taste of that amazing raspberry, and the wolves howling under the full moon. Before I fall asleep, a thought pops into my head: if all the technology in the world disappeared tomorrow... would I even notice? We have everything we need right here - food, friends, family, and love. I go to sleep knowing that I am living in the real world. Not just staring at one of Plato's shadows. This world is not a fantasy. It is being built right now. And you are invited to help create it. Written with love by Rieki Cordon regencivics.earth

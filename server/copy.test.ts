@@ -83,10 +83,10 @@ describe("copy rules", () => {
  * No exclamation marks on the main site. The Space of Love app holds itself to this
  * in server/wedding/copy.test.ts; this holds the site's own pages, components, data
  * and page titles to it. Exempt, by name: Rye's book text (data/books.ts), his
- * archive (data/blogPosts.ts), and the titles of videos that are quoted as they
- * were published.
+ * guide (data/heartGuide.ts), his archive (data/blogPosts.ts), and the titles of
+ * videos that are quoted as they were published.
  */
-const NO_BANG_EXEMPT_FILES = new Set(["client/src/data/books.ts", "client/src/data/blogPosts.ts", "client/src/data/blogIndex.ts"]);
+const NO_BANG_EXEMPT_FILES = new Set(["client/src/data/books.ts", "client/src/data/heartGuide.ts", "client/src/data/blogPosts.ts", "client/src/data/blogIndex.ts"]);
 const QUOTED_TITLES = ["Global Green New Deal!"];
 const isMainSite = (r: string) =>
   (/^client\/src\/(pages|components|data)\//.test(r) || r === "shared/pageMeta.ts") &&

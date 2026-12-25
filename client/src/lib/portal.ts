@@ -63,11 +63,12 @@ function through(navigate: Navigate): Navigate {
         document.body.append(light);
       });
       // while it opens the browser draws pictures of both pages over everything, so a press on the bar would fall on nothing:
-      // it ends the opening and is handed on. (Only the bar's: the second press of a double click belongs to the old page.)
+      // it ends the opening and is handed on. (Only the bar's: the second press of a double click belongs to the old page. And
+      // not the phone's one button, which says something else on the next page, in the same spot.)
       const handOn = (e: MouseEvent) => {
         if (e.target !== root) return;
         opening.skipTransition();
-        requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("header a, header button")?.click());
+        requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("header a:not(.bar-door), header button")?.click());
       };
       root.addEventListener("click", handOn);
       const over = () => {

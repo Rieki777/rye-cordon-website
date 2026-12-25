@@ -152,7 +152,7 @@ function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; h
       width={1280}
       height={720}
       loading={near ? "eager" : "lazy"}
-      decoding="async"
+      decoding={here ? "sync" : "async"}
       fetchPriority={here ? "high" : "auto"}
       onError={nextStill}
       onLoad={(e) => {
@@ -511,6 +511,8 @@ export default function Reel() {
   useEffect(() => {
     if (layout.current === laidOut) return;
     layout.current = laidOut;
+    // back in its room, the page around it starts at its top (laid out, it was the page that had been scrolled)
+    if (!laidOut) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     show(at.current.i, "cut");
   }, [laidOut, show]);
 

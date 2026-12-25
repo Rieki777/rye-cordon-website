@@ -93,7 +93,10 @@ export default function Layout({ children }: { children: ReactNode }) {
     document.title = metaFor(location === "/404" ? "/__not-found__" : location).title;
   }, [location]);
 
-  useEffect(() => setMenu(false), [location]);
+  useEffect(() => {
+    setMenu(false);
+    delete document.documentElement.dataset.guide; // a wish for the field guide belongs to the page it was made on
+  }, [location]);
 
   // a new page: keyboard and screen reader start at its top, not on the link that led here, and the page says its name
   // (between the steps of one design the app moves the focus itself)
