@@ -1218,6 +1218,98 @@ html[data-wr-map-full] [data-wr-over-map] {
   }
 }
 
+/*
+ * The design on a wide screen has its stages as one line (ME-13): who this
+ * is, where you are with a step back and a step on and the whole list, and in
+ * the sample its switch at the far end. The land starts under it. (Written
+ * after the design's own rules above, at the same weight, so these win.)
+ */
+.wr-shell .wr-shell-head[data-stage-line] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  padding-top: 10px;
+  padding-bottom: 4px;
+}
+.wr-shell .wr-shell-head[data-stage-line] > nav {
+  flex-basis: auto;
+}
+.wr-line-who {
+  max-width: 17rem;
+  line-height: 1.35;
+}
+.wr-line-end {
+  margin-left: auto;
+}
+.wr-stageline {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.wr-stageline-here {
+  margin-right: 6px;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.wr-stageline-count {
+  color: var(--wr-soft);
+}
+.wr-stageline .wr-stage-link {
+  gap: 4px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.wr-stageline-all {
+  position: relative;
+}
+.wr-stageline-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 16rem;
+  max-height: calc(100dvh - var(--bar, 80px) - 96px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1.5px solid var(--wr-line-strong);
+  border-radius: 10px;
+  background: var(--wr-card);
+  box-shadow: 0 12px 28px -12px rgba(43, 36, 25, 0.35);
+}
+.wr-stageline-list[hidden] {
+  display: none;
+}
+.wr-stageline-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--wr-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .wr-stageline-list a:hover {
+    background: var(--wr-sage);
+  }
+}
+.wr-stageline-list a[aria-current="page"] {
+  background: var(--wr-forest);
+  color: #fff;
+}
+/* the sample's switch on the line: its name is for a screen reader, its buttons a little narrower */
+.wr-seg-inline .wr-seg-btn {
+  padding: 6px 12px;
+}
+
 /* a slim strip above the shell in the sample wedding */
 .wr-sample-bar {
   box-sizing: border-box;

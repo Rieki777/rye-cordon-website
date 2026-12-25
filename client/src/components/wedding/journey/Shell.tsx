@@ -10,17 +10,22 @@
  * A land design is the map on its own: its frame never says wedding, beloved
  * or God, it offers only the five stages a land design has, and an address
  * for a stage it does not have lands on the design instead of on an error.
+ * On a wide screen the design, whose map needs the height, has its stages as
+ * one line (where you are, back, next, and the whole list), and the sample's
+ * switch sits on that line too, so the land starts high on the screen (ME-13).
  */
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
-import { Button, ButtonRow, Notice, Page, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
+import { Button, ButtonRow, Notice, Page, StageLine, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
 import { CircleClosed, SignInForm } from "@/components/wedding/journey/EnterHelp";
 import { deleteWaitWords } from "@/components/wedding/journey/deleteWait";
 import { FirstLinkCard, RememberHere } from "@/components/wedding/journey/FirstLink";
 import { OnThisDevice } from "@/components/wedding/journey/OnThisDevice";
+import { SampleSwitch } from "@/components/wedding/journey/SampleSwitch";
 import { forgetBySid } from "@/components/wedding/journey/linkMemory";
 import { focusTitle, useStage } from "@/components/wedding/nav";
+import { useMedia } from "@/components/wedding/plan/hooks";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
 import { homeStage, stagesFor, type Stage, type StageId } from "@shared/wedding/stages";
 import type { Role } from "@shared/wedding/types";
@@ -44,6 +49,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const { stage, href } = useStage();
   const quiet = QUIET.has(stage);
   const land = view.plan.kind === "land";
+  const wide = useMedia("(min-width: 1024px)", true);
+  const line = !quiet && wide && stage === "design";
   const stages = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay, designingAlone(view.plan), !!view.plan.couple.together);
   const youAre =
     view.role === "partner"
@@ -65,43 +72,66 @@ export default function Shell({ children }: { children: ReactNode }) {
   if (!stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
 
   return (
-    <div className="wr wr-shell" data-stage={stage}>
-      <header className="wr-shell-head wr-noprint">
-        {quiet ? (
-          <p className="wr-eyebrow m-0 flex flex-wrap items-center justify-between gap-x-4">
-            <span>{sample ? "A sample wedding" : designTitle(view.plan)}</span>
-            <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href(homeStage(view.role))}>
-              All the stages
-            </Link>
-          </p>
-        ) : (
-          <>
-            <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
-            <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
-            <StageNav stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
-          </>
-        )}
-      </header>
-      {error ? (
-        <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
-          <Notice tone="care" title={false}>
-            <p className="m-0">{TROUBLE[error]}</p>
-            <ButtonRow className="mt-2">
-              <Button variant="quiet" onClick={clearError} aria-label="Dismiss this message">
-                Dismiss
-              </Button>
-            </ButtonRow>
-          </Notice>
+    <>
+      {sample && !line ? (
+        <div className="wr wr-sample-bar wr-noprint">
+          <SampleSwitch />
         </div>
       ) : null}
-      {stage !== "settings" ? <DeleteWaiting /> : null}
-      {/* lane TRUST: the private link, once, on the first screen of a new design; and this browser remembers the design */}
-      {!quiet && !sample ? <FirstLinkCard /> : null}
-      {!sample ? <RememberHere /> : null}
-      <div>{children}</div>
-      <NextStage stages={stages} />
-      <Footer quiet={quiet} design={stage === "design"} />
-    </div>
+      <div className="wr wr-shell" data-stage={stage}>
+        <header className="wr-shell-head wr-noprint" data-stage-line={line ? "" : undefined}>
+          {quiet ? (
+            <p className="wr-eyebrow m-0 flex flex-wrap items-center justify-between gap-x-4">
+              <span>{sample ? "A sample wedding" : designTitle(view.plan)}</span>
+              <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href(homeStage(view.role))}>
+                All the stages
+              </Link>
+            </p>
+          ) : line ? (
+            <>
+              {sample ? (
+                <p className="wr-eyebrow wr-line-who m-0">A sample wedding. Nothing here is saved.</p>
+              ) : (
+                <p className="wr-line-who m-0">
+                  <span className="wr-eyebrow">{designTitle(view.plan)}</span> <span className="text-[0.9rem] text-[var(--wr-soft)]">{youAre}</span>
+                </p>
+              )}
+              <StageLine stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} word={land ? "Part" : "Step"} />
+              {sample ? (
+                <div className="wr-line-end">
+                  <SampleSwitch inLine />
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
+              <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
+              <StageNav stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
+            </>
+          )}
+        </header>
+        {error ? (
+          <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
+            <Notice tone="care" title={false}>
+              <p className="m-0">{TROUBLE[error]}</p>
+              <ButtonRow className="mt-2">
+                <Button variant="quiet" onClick={clearError} aria-label="Dismiss this message">
+                  Dismiss
+                </Button>
+              </ButtonRow>
+            </Notice>
+          </div>
+        ) : null}
+        {stage !== "settings" ? <DeleteWaiting /> : null}
+        {/* lane TRUST: the private link, once, on the first screen of a new design; and this browser remembers the design */}
+        {!quiet && !sample ? <FirstLinkCard /> : null}
+        {!sample ? <RememberHere /> : null}
+        <div>{children}</div>
+        <NextStage stages={stages} />
+        <Footer quiet={quiet} design={stage === "design"} />
+      </div>
+    </>
   );
 }
 
