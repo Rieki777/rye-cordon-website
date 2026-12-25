@@ -1,109 +1,105 @@
 /*
- * One list for the reel: videos from /api/reel (YouTube feeds plus whatever
- * the Studio publishes) and the writings already on this site, newest first.
+ * One list for the Media page (and for home's shelf): his films, the course,
+ * and the writings on this site, newest first. The films known today are
+ * written down (films.ts), so they are on the page at once and stay there when
+ * YouTube can't be reached. /api/reel then slips in anything newer, and
+ * whatever the Studio publishes.
  */
 
 import { useEffect, useState } from "react";
-import { blogIndex } from "@/data/blogIndex";
-import { COURSE, ytThumb } from "@/data/course";
+import { blogIndex, sourceName } from "@/data/blogIndex";
+import { films, newestFirst, takenDown, tidy, type ReelEntry } from "./films";
 
-export type ReelEntry = {
-  id: string;
-  kind: "video" | "short" | "post" | "writing";
-  title: string;
-  caption?: string;
-  url: string;
-  youtubeId?: string;
-  videoUrl?: string;
-  thumbnail?: string;
-  lane?: string;
-  platform?: string;
-  publishedAt: string;
-  minutes?: number;
-  views?: number;
-  likes?: number;
-};
+export { bigStill, PINNED, type ReelEntry } from "./films";
+
+/* ---------- the writings ---------- */
 
 const writings: ReelEntry[] = blogIndex.map((p) => ({
   id: `w:${p.slug}`,
   kind: "writing",
   title: p.title,
-  caption: p.excerpt,
+  caption: p.by ? `By ${p.by}. ${p.excerpt}` : p.excerpt,
   url: `/blog/${p.slug}`,
   thumbnail: p.image,
-  lane: p.source === "linkedin" ? "LinkedIn" : "Writings",
+  lane: p.source === "here" ? undefined : `First on ${sourceName[p.source]}`,
   platform: p.source,
   publishedAt: new Date(p.date).toISOString(),
   minutes: p.minutes,
 }));
 
-/* the DAO course lives on DAO Universe's channel, so the YouTube feed never brings it */
-const course: ReelEntry[] = COURSE.map((c) => ({
-  id: `yt:${c.youtubeId}`,
-  kind: "video",
-  title: c.title,
-  caption: `${c.part}, from my intro course on DAO design and tokenomics with DAO Universe.`,
-  url: `https://www.youtube.com/watch?v=${c.youtubeId}`,
-  youtubeId: c.youtubeId,
-  thumbnail: ytThumb(c.youtubeId),
-  lane: "DAO course",
-  platform: "youtube",
-  publishedAt: c.publishedAt,
-  minutes: c.minutes,
-}));
+/** everything the site itself knows, before the server has said a word */
+const local = [...films, ...writings].sort(newestFirst);
 
-/** everything the site itself adds to the reel: the course and the writings, newest first */
-const local = [...course, ...writings].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+/** the server's list over the site's own: a film in both is one piece, with the server's counts */
+function together(fromServer: ReelEntry[]): ReelEntry[] {
+  const good = fromServer.filter((i) => i && [i.id, i.title, i.url, i.publishedAt].every((v) => typeof v === "string")).map(tidy);
+  const seen = new Set(good.map((i) => i.youtubeId).filter(Boolean));
+  const down = takenDown(good);
+  return [...good, ...local.filter((l) => !down.has(l.id) && (!l.youtubeId || !seen.has(l.youtubeId)))].sort(newestFirst);
+}
 
-/* The reel opens on a stage talk. Swap this when there's a newer stage film. */
-export const PINNED: ReelEntry = {
-  id: "yt:XkWgO7bLJxA",
-  kind: "video",
-  title: "Co-Creating a Global Renaissance",
-  caption: "A talk from the stage.",
-  url: "https://www.youtube.com/watch?v=XkWgO7bLJxA",
-  youtubeId: "XkWgO7bLJxA",
-  thumbnail: "https://i.ytimg.com/vi/XkWgO7bLJxA/hqdefault.jpg",
-  lane: "On stage",
-  platform: "youtube",
-  publishedAt: "2020-01-26T12:40:48.000Z",
-};
+/* ---------- the list ---------- */
 
 let cache: ReelEntry[] | null = null;
+let asking: Promise<ReelEntry[]> | null = null;
 
+/** how long the page waits for news before it settles for what it has */
+const PATIENCE = 8000;
+
+/** Asks once for everyone. An answer that failed or came back empty (YouTube on a bad day) is not kept, so the next page that wants the list asks again. */
+function ask(): Promise<ReelEntry[]> {
+  if (asking) return asking;
+  const stop = new AbortController();
+  const timer = window.setTimeout(() => stop.abort(), PATIENCE);
+  asking = fetch("/api/reel", { signal: stop.signal })
+    .then(async (r) => {
+      if (!r.ok) throw new Error(String(r.status));
+      const said = ((await r.json()) as { items?: ReelEntry[] } | null)?.items;
+      const items = Array.isArray(said) ? said : [];
+      const all = together(items);
+      if (items.length) cache = all;
+      else asking = null;
+      return all;
+    })
+    .catch((e) => {
+      asking = null;
+      throw e;
+    })
+    .finally(() => window.clearTimeout(timer));
+  return asking;
+}
+
+/** `loading` until the server has answered (or can't): `items` is worth showing from the first moment. */
 export function useReel() {
   const [items, setItems] = useState<ReelEntry[]>(cache ?? local);
   const [loading, setLoading] = useState(!cache);
   useEffect(() => {
-    if (cache) return;
+    if (!loading) return;
     let alive = true;
-    fetch("/api/reel")
-      .then((r) => (r.ok ? r.json() : { items: [] }))
-      .catch(() => ({ items: [] }))
-      .then((d: { items: ReelEntry[] }) => {
+    ask().then(
+      (all) => {
         if (!alive) return;
-        const fromServer = d.items ?? [];
-        const seen = new Set(fromServer.map((i) => i.youtubeId).filter(Boolean));
-        const all = [...fromServer, ...local.filter((l) => !l.youtubeId || !seen.has(l.youtubeId))].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-        cache = all;
         setItems(all);
         setLoading(false);
-      });
+      },
+      () => alive && setLoading(false),
+    );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [loading]);
   return { items, loading };
 }
 
-/** full-size local images that have a small copy beside them (1100w instead of 2816w) */
-const SMALL: Record<string, string> = {
-  "/images/book/ch6-assembly-decision.webp": "/images/book/ch6-assembly-decision-sm.webp",
-};
+/* ---------- small helpers ---------- */
 
 /** a small thumbnail for strips and lists */
 export const smallThumb = (t?: string) =>
-  t && (SMALL[t] ?? t.replace("hqdefault", "mqdefault").replace(/-960\.webp$/, "-480.webp"));
+  t &&
+  t
+    .replace("hqdefault", "mqdefault")
+    .replace(/-960\.webp$/, "-480.webp")
+    .replace(/^(\/images\/book\/.+?)(-w\d+)?\.webp$/, "$1-w640.webp");
 
 export const isVideo = (e: ReelEntry) => e.kind === "video" || e.kind === "short" || !!e.videoUrl || !!e.youtubeId;
 

@@ -1,0 +1,141 @@
+/* =====================================================================
+ * The field journal's page kit (components/journal/Journal.tsx): title
+ * cards, cards, taped photos, painted plates, films, lists of rows.
+ * A page's own drawings live in its own stylesheet; what two pages share
+ * lives here.
+ * ===================================================================== */
+
+/* the page: cards with open land between them, to plant in */
+.jr { padding-top: 6.25rem; padding-bottom: 4rem; display: flow-root; }
+.jr > * + * { margin-top: clamp(4.5rem, 11vw, 8rem); }
+.jr > .lg-clearing, .jr > .lg-clearing + * { margin-top: 0; }
+@media (min-width: 860px) { .jr > .lg-clearing + * { margin-top: clamp(4.5rem, 11vw, 8rem); } }
+@media (min-width: 768px) { .jr { padding-top: 8rem; padding-bottom: 6rem; } }
+
+/* ---------- words ---------- */
+.jr-eyebrow { margin: 0 0 1rem; font: 500 .75rem/1.45 var(--mono); letter-spacing: .11em; text-transform: uppercase; color: var(--teal); text-wrap: balance; }
+.jr-h1 { margin: 0; font-size: clamp(2.7rem, 8.6vw, 5rem); line-height: .97; overflow-wrap: normal; }
+.jr-h2 { margin: 0; font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.02; }
+.jr-h3 { margin: 0; font: 500 clamp(1.3rem, 2.4vw, 1.55rem)/1.18 var(--serif); letter-spacing: -.012em; color: var(--ink); text-wrap: balance; }
+.jr-lede { margin: 1.15rem 0 0; max-width: 34em; font-size: clamp(1.35rem, 3vw, 1.75rem); line-height: 1.3; color: var(--ink); }
+.jr-body { max-width: 64ch; font-size: 1.0625rem; line-height: 1.68; color: var(--ink-soft); }
+.jr-body > * { margin: 0; text-wrap: pretty; }
+.jr-body > * + * { margin-top: .95em; }
+.jr-head .jr-body { margin-top: 1.15rem; font-size: clamp(1.0625rem, 1.5vw, 1.1875rem); }
+.jr-card-head { margin-bottom: clamp(1.5rem, 3vw, 2.25rem); }
+.jr-card-head .jr-body { margin-top: .9rem; }
+.jr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.75rem; }
+.jr-hand { font: 600 1.4rem/1.15 var(--hand); color: #2c6464; }
+@media (max-width: 479px) { .jr-actions > .mpe-btn { width: 100%; } }
+
+/* ---------- the title card ---------- */
+.jr-head { padding: 2.5rem 1.25rem 2.1rem; }
+.jr-tape { position: absolute; left: 2.25rem; top: -13px; width: 108px; height: 26px; transform: rotate(-3deg); background: rgba(232, 214, 160, .9); box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.jr-tape::before, .jr-tape::after { content: ""; position: absolute; top: 0; bottom: 0; width: 5px; background: linear-gradient(135deg, transparent 50%, rgba(232, 214, 160, .9) 50%) 0 0 / 5px 5px, linear-gradient(45deg, rgba(232, 214, 160, .9) 50%, transparent 50%) 0 0 / 5px 5px; }
+.jr-tape::before { right: 100%; }
+.jr-tape::after { left: 100%; transform: scaleX(-1); }
+.jr-head.has-art { display: grid; gap: 1.75rem; }
+.jr-head-art { order: -1; min-width: 0; }
+@media (min-width: 640px) { .jr-head { padding: 3rem 2.5rem 2.75rem; } }
+@media (min-width: 960px) {
+  .jr-head { padding: 3.6rem 3.5rem 3.4rem; }
+  .jr-head.has-art { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 3.25rem; align-items: center; }
+  .jr-head-art { order: 0; }
+}
+
+/* a phone held sideways has little height and plenty of width: the words and the picture stand side by side, and the headline is always on the first screen */
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 560px) {
+  .jr { padding-top: 4.75rem; }
+  .jr .jr-head { padding: 1.7rem 1.8rem 1.6rem; }
+  .jr .jr-head .jr-h1 { font-size: clamp(2.1rem, 5.4vw, 3.1rem); }
+  .jr .jr-head.has-art { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  .jr .jr-head .jr-head-art { order: 0; }
+  .jr .jr-head .jr-lede { margin-top: .75rem; font-size: 1.2rem; }
+  .jr .jr-head .jr-body { margin-top: .75rem; }
+}
+
+/* ---------- cards ---------- */
+@media (min-width: 860px) {
+  .jr-card { width: min(var(--ex-w, 980px), 100%); }
+  .jr-card.ex-left { margin-right: auto; }
+  .jr-card.ex-right { margin-left: auto; }
+  .jr-card.ex-center { margin-left: auto; margin-right: auto; }
+  .jr-card { padding: 3rem 3.1rem 3rem; }
+}
+
+/* ---------- pictures ---------- */
+.jr-polaroid { position: relative; margin: 0; padding: 9px 9px 0; background: #fffdf6; border: 1.5px solid #24261d; box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); transform: rotate(var(--tilt, -2deg)); }
+.jr-polaroid::before { content: ""; position: absolute; z-index: 1; left: 50%; top: -12px; width: 86px; height: 22px; margin-left: -43px; transform: rotate(-3deg); background: rgba(232, 214, 160, .9); box-shadow: 0 1px 2px rgba(0, 0, 0, .1); }
+.jr-polaroid img { display: block; width: 100%; height: auto; background: #e9dcbf; }
+.jr-polaroid figcaption { padding: .5rem .35rem .6rem; font: 600 1.4rem/1.1 var(--hand); color: #2c6464; text-align: center; text-wrap: balance; }
+.jr-polaroid:not(:has(figcaption)) { padding-bottom: 9px; }
+
+.jr-plate { position: relative; margin: 0; overflow: hidden; border-radius: 8px; background: #f8f2e3; isolation: isolate; }
+.jr-plate img { display: block; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: multiply; transform: scale(1.025); }
+
+/* ---------- films ---------- */
+.jr-film { margin: 0; }
+.jr-film-screen { aspect-ratio: 16 / 9; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; background: #24261d; box-shadow: 5px 7px 0 rgba(201, 184, 143, .95); }
+.jr-film figcaption { display: grid; gap: .2rem; padding: .85rem .15rem 0; }
+.jr-film-title { margin: 0; font: 500 1.2rem/1.25 var(--serif); letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.jr-film-note { font: 500 .75rem/1.45 var(--mono); letter-spacing: .06em; color: #5b5a48; }
+
+/* ---------- lists ---------- */
+.jr-ticks { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.jr-ticks li { display: grid; grid-template-columns: 18px 1fr; gap: .7rem; align-items: start; line-height: 1.5; color: var(--ink-soft); }
+.jr-ticks svg { margin-top: .2em; }
+
+/* ---------- reading: essays and chapters ---------- */
+.fj-prose { max-width: 60ch; margin-inline: auto; color: #24261d; font: 400 1.17rem/1.62 var(--serif); }
+.fj-prose > * { margin: 0; }
+.fj-prose > * + * { margin-top: 1.05em; }
+.fj-prose p { line-height: inherit; text-wrap: pretty; hanging-punctuation: first; }
+.fj-prose :is(h2, h3) { font-family: var(--serif); font-weight: 500; letter-spacing: -.015em; line-height: 1.14; text-wrap: balance; scroll-margin-top: 1.25rem; }
+.fj-prose h2 { margin-top: 1.7em; font-size: 1.55em; }
+.fj-prose h3 { margin-top: 1.6em; font-size: 1.2em; }
+.fj-prose :is(h2, h3) + * { margin-top: .6em; }
+.fj-prose strong { font-weight: 600; }
+.fj-prose a { color: #1f5757; text-decoration: underline; text-decoration-thickness: 1.5px; text-decoration-color: rgba(44, 100, 100, .45); text-underline-offset: 4px; }
+@media (hover: hover) { .fj-prose a:hover { text-decoration-color: currentColor; } }
+.fj-prose blockquote { margin-top: 1.5em; padding: .1em 0 .1em 1.2em; border-left: 3px solid #8fa86a; font-size: 1.14em; line-height: 1.42; font-style: italic; color: #2f5236; }
+.fj-prose blockquote + * { margin-top: 1.5em; }
+.fj-prose :is(ul, ol) { padding-left: 1.35em; }
+.fj-prose ul { list-style: disc; }
+.fj-prose ol { list-style: decimal; }
+.fj-prose li + li { margin-top: .4em; }
+.fj-prose li::marker { color: #7a5230; }
+.fj-prose figure { margin-block: 1.8em; }
+.fj-prose table { width: 100%; border-collapse: collapse; font: 400 .82em/1.45 var(--sans); }
+.fj-prose :is(td, th) { padding: .55em .7em; border-bottom: 1px dashed rgba(36, 38, 29, .34); text-align: left; vertical-align: top; }
+/* a chapter's first letter, three lines tall */
+.fj-prose > p.has-cap::first-letter { float: left; margin: .107em .08em -.055em -.02em; font-size: 3.37em; line-height: .9; font-weight: 500; color: #2f5236; }
+/* a break between sections: a small painted sprig */
+.fj-sprig { height: 26px; margin-block: 2.2em !important; border: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 26'%3E%3Cpath d='M6 14c22 2 32 1 54-1s34-3 54 0' fill='none' stroke='%237a5230' stroke-width='1.6' stroke-linecap='round'/%3E%3Cg fill='%234f7a3a'%3E%3Cpath d='M28 14c1-7 7-10 13-10-1 7-6 10-13 10Z'/%3E%3Cpath d='M60 13c-1-7 3-11 9-13 1 7-3 12-9 13Z'/%3E%3Cpath d='M92 12c1-6 6-9 11-9 0 6-5 9-11 9Z'/%3E%3C/g%3E%3Cg fill='%238fa86a'%3E%3Cpath d='M42 14c6 0 10 4 11 9-6 1-10-3-11-9Z'/%3E%3Cpath d='M76 12c7 0 10 5 11 10-7 0-11-4-11-10Z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+@media (min-width: 768px) { .fj-prose { font-size: 1.3rem; line-height: 1.64; } }
+
+/* how far you've read (components/journal/ReadingTrail.tsx) */
+.rt { position: fixed; inset: var(--bar) 0 auto; z-index: 49; height: 5px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.jr > .rt { margin-top: 0; }
+.rt.is-on { opacity: 1; }
+.rt-line { position: absolute; inset: 0 0 auto; height: 4px; background: #7a5230; transform: scaleX(0); transform-origin: left; }
+.rt-walk { position: absolute; inset: 0; }
+.rt-walk i { position: absolute; left: 0; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: #f8f2e3; border: 1.5px solid #24261d; box-shadow: inset 0 0 0 2.5px #f8f2e3, inset 0 0 0 7px #7a5230; }
+.rt-left { display: none; }
+@media (min-width: 1100px) { .rt-left { position: absolute; right: 1.25rem; top: 14px; display: block; padding: .28rem .6rem; border: 1.5px solid #24261d; border-radius: 4px; background: #f8f2e3; color: #5a4426; font: 500 .75rem/1.2 var(--mono); letter-spacing: .06em; } }
+
+@media (forced-colors: active) { .jr-tape, .jr-polaroid::before { display: none; } .jr-plate img { mix-blend-mode: normal; } }
+
+/* off the map: one card, with a whole field around it */
+.lost { min-height: 92svh; }
+@media (min-width: 860px) { .lost > .jr-head { width: min(820px, 100%); } }
+
+@media print {
+  /* a piece on paper: the words, their headings and their pictures */
+  .rt, .jr-tape, .fj-painting, .lg-canvas, .lg-sky, .lg-guide, .lg-underground { display: none !important; }
+  .ex-card, .jr-card { border: 0 !important; box-shadow: none !important; background: none !important; padding: 0 !important; width: auto !important; max-width: none !important; }
+  .jr { padding: 0 !important; }
+  .fj-prose { max-width: none; font-size: 11.5pt; line-height: 1.5; }
+  .fj-prose :is(h2, h3) { break-after: avoid; }
+  .fj-prose :is(figure, blockquote, img, tr) { break-inside: avoid; }
+  .fj-prose a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .8em; word-break: break-all; }
+}

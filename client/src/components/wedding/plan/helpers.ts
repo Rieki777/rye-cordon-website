@@ -608,6 +608,13 @@ export function choiceName(c: Choice, kind?: DesignKind): string {
   return roleLabel(c.role, kind);
 }
 
+/** What the palette holds, as it reads inside a sentence: "birch", "Siberian cedar", "the pond". A name somebody typed stays as they typed it. */
+export function choiceWords(c: Choice, kind?: DesignKind): string {
+  const plant = (c.kind === "plant" || c.kind === "layer") && c.plantId ? plantById(c.plantId) : undefined;
+  if (plant) return plantWord(plant);
+  return c.kind === "custom" ? c.custom.name : choiceName(c, kind).toLowerCase();
+}
+
 export const isPlantChoice = (c: Choice | null): c is Extract<Choice, { kind: "plant" | "custom" }> => !!c && (c.kind === "plant" || c.kind === "custom");
 
 /* ---------------- building items ---------------- */

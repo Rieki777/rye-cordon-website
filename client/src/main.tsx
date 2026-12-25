@@ -3,13 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink } from "@trpc/client";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
-import App from "./App";
 import "./index.css";
+import App from "./App";
 import "./lib/lite";
 import { guardAgainstTranslation } from "./lib/translateGuard";
 
-// before the first render: a page read in another language must keep working
 guardAgainstTranslation();
+// a picture that failed shows its description instead of an empty space (index.css hides it only while a picture is on its way)
+document.addEventListener("error", (e) => e.target instanceof HTMLImageElement && (e.target.dataset.failed = ""), true);
 
 const queryClient = new QueryClient();
 

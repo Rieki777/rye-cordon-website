@@ -11,14 +11,19 @@ import { registerTrailRoutes } from "../trail";
 import { registerWeddingRoutes, type WeddingHandle } from "../wedding";
 import compression from "compression";
 import { registerReelRoutes } from "../reel";
+import { registerFeeds } from "../feeds";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { healthAnswer, ownsItsBody, securityHeaders, TRUST_PROXY_HOPS, wwwRedirect } from "./http";
 
+// a development server is for this computer (HOST=0.0.0.0 opens it to a phone on the same network)
+const HOST = process.env.HOST || (process.env.NODE_ENV === "development" ? "127.0.0.1" : undefined);
+
+// asked on the same address the site will listen on: Windows lets one port be taken on 127.0.0.1 and free elsewhere
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
     const server = net.createServer();
-    server.listen(port, () => {
+    server.listen(port, HOST, () => {
       server.close(() => resolve(true));
     });
     server.on("error", () => resolve(false));
@@ -76,6 +81,8 @@ async function startServer() {
   // The wedding rite: private weddings under /api/w.
   wedding = registerWeddingRoutes(app);
   registerReelRoutes(app);
+  // the sitemap and the writings' feed, drawn from the same data as the pages
+  registerFeeds(app);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -98,7 +105,7 @@ async function startServer() {
     console.log(`Port ${preferredPort} is busy, using port ${port} instead`);
   }
 
-  server.listen(port, () => {
+  server.listen(port, HOST, () => {
     console.log(`Server running on http://localhost:${port}/`);
   });
 }

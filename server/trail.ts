@@ -18,6 +18,7 @@
 import type { Express, Request, Response } from "express";
 import { z } from "zod";
 import { GARDENS } from "@shared/gardens";
+import { readSaved } from "./savedState";
 import { getText, put } from "./voiceQuest";
 
 const KEY = "trail/state.json";
@@ -67,25 +68,37 @@ export function cleanTrail(raw: unknown): TrailState {
   return { plants: n(r.plants), travelers: n(r.travelers), recent: list(r.recent), lands };
 }
 
-let state: TrailState = { plants: 0, travelers: 0, recent: [], lands: {} };
+const EMPTY: TrailState = { plants: 0, travelers: 0, recent: [], lands: {} };
+let state: TrailState = EMPTY;
 let loaded = false;
+let loading: Promise<void> | null = null;
+// plantings that arrived while the saved forest couldn't be read: they join it as soon as it can
+let waiting: Array<[TrailPlant[], boolean, string]> = [];
 let dirty = false;
 let saveT: NodeJS.Timeout | null = null;
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
-  if (!process.env.AWS_BUCKET_NAME) return;
-  try {
-    state = cleanTrail(JSON.parse(await getText(KEY)));
-  } catch {
-    /* nothing saved yet */
-  }
+/** Read the saved forest, once, however many visitors ask at the same time. If it can't be read, the next visit tries again. */
+function load(): Promise<void> {
+  if (loaded || !process.env.AWS_BUCKET_NAME) return Promise.resolve();
+  loading ??= readSaved(() => getText(KEY), cleanTrail, EMPTY)
+    .then((saved) => {
+      state = waiting.reduce((s, [plants, first, land]) => addPlantings(s, plants, first, land), saved);
+      waiting = [];
+      loaded = true;
+      // what was planted while it couldn't be read is saved now, whether or not anyone plants again
+      if (dirty) scheduleSave();
+    })
+    .catch((e) => console.warn("[Trail] couldn't read the saved forest, trying again on the next visit:", e))
+    .finally(() => {
+      loading = null;
+    });
+  return loading;
 }
 
 function scheduleSave() {
   dirty = true;
-  if (saveT || !process.env.AWS_BUCKET_NAME) return;
+  // never save over a forest that hasn't been read
+  if (saveT || !loaded || !process.env.AWS_BUCKET_NAME) return;
   saveT = setTimeout(async () => {
     saveT = null;
     if (!dirty) return;
@@ -134,7 +147,9 @@ export function registerTrailRoutes(app: Express) {
       return;
     }
     await load();
-    state = addPlantings(state, parsed.data.plants, !!parsed.data.first, parsed.data.p ?? "home");
+    const planting: [TrailPlant[], boolean, string] = [parsed.data.plants, !!parsed.data.first, parsed.data.p ?? "home"];
+    if (!loaded && process.env.AWS_BUCKET_NAME) waiting = [...waiting, planting].slice(-500);
+    state = addPlantings(state, ...planting);
     scheduleSave();
     res.json({ ok: true, plants: state.plants, travelers: state.travelers });
   });

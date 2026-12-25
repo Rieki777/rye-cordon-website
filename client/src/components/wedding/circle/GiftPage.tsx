@@ -11,13 +11,13 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { WHERE, isCare, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
+import { WHERE, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
 import { SpotDisc } from "./GuestCircle";
 import { FirstNightLine, RoundDate } from "./BooksGifts";
-import { bringWords, cap, careLine, dateWords, leftWords, partnerSentence, stretchWords } from "./helpers";
+import { bringTo, bringWords, cap, careLine, dateWords, laterPlanting, leftWords, partnerSentence, stretchWords } from "./helpers";
 import { SeedNote } from "./ui";
 import { AskFirst, FindIt, Plain, Stepper, useRememberedName, useTry } from "./ui";
 import { namingKind } from "@shared/wedding/terms";
@@ -30,6 +30,18 @@ export default function GiftPage({ id }: { id: string }) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
+  // a press here swaps one card for another: the view and the focus go to the one it brought (the thank you, or the form again)
+  const [arrive, setArrive] = useState<{ at: "held-h" | "claim-h" } | null>(null);
+  useEffect(() => {
+    const head = arrive && document.getElementById(arrive.at);
+    if (!head) return;
+    head.focus({ preventScroll: true });
+    // all of the card where it fits, and always its first line
+    head.closest("section")?.scrollIntoView({ block: "nearest" });
+    head.scrollIntoView({ block: "nearest" });
+  }, [arrive]);
+  const onMine = () => setArrive({ at: "held-h" });
+  const onGone = () => setArrive({ at: "claim-h" });
 
   if (!item || !item.gift.open) {
     return (
@@ -73,7 +85,7 @@ export default function GiftPage({ id }: { id: string }) {
 
       <dl className="m-0 mt-4">
         <Fact term="Bring">
-          {bringWords(item, namingKind(view.plan))}
+          {item.role === "work" ? "Your hands" : bringWords(item, namingKind(view.plan))}
           {item.qty > 1 ? `. ${leftWords(item, claims)}.` : left === 0 && held.length === 0 ? ". Someone is bringing this one." : "."}
         </Fact>
         {pair ? <Fact term="Which">{pair}</Fact> : null}
@@ -118,13 +130,13 @@ export default function GiftPage({ id }: { id: string }) {
       {held.length > 0 ? (
         <section aria-labelledby="held-h" className="mt-6">
           <Card tone="selected">
-            <h2 id="held-h" className="m-0 text-xl font-semibold">
+            <h2 id="held-h" tabIndex={-1} className="m-0 text-xl font-semibold outline-none">
               {held.every((c) => c.pending) ? "You have asked to bring this" : "You are bringing this"}
             </h2>
             <ul className="m-0 mt-2 flex list-none flex-col gap-4 p-0">
               {held.map((c) => (
                 <li key={c.id}>
-                  <MyClaim claim={c} item={item} />
+                  <MyClaim claim={c} item={item} onGone={onGone} />
                 </li>
               ))}
             </ul>
@@ -140,7 +152,7 @@ export default function GiftPage({ id }: { id: string }) {
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {others.map((c) => (
               <li key={c.id}>
-                <OtherClaim claim={c} item={item} />
+                <OtherClaim claim={c} item={item} onMine={onMine} />
               </li>
             ))}
           </ul>
@@ -163,7 +175,7 @@ export default function GiftPage({ id }: { id: string }) {
       ) : null}
 
       {left > 0 ? (
-        <ClaimForm item={item} left={left} heldQty={held.reduce((n, c) => n + c.qty, 0)} />
+        <ClaimForm item={item} left={left} heldQty={held.reduce((n, c) => n + c.qty, 0)} onMine={onMine} />
       ) : held.length === 0 ? (
         <div className="mt-6">
           <Notice tone="good" title={false}>
@@ -219,10 +231,7 @@ function SmallRow({ item }: { item: Item }) {
 
 /* ---------------- a claim that is mine ---------------- */
 
-/** A plant kept for a later round (the fence's second planting, a guild's helpers): it has no place in the first morning. */
-export const laterPlanting = (item: Pick<Item, "when" | "round" | "role" | "gift">): boolean => item.when === "later" && !isCare(item) && !item.gift.date && ROLE_KIND[item.role] === "plant";
-
-function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
+function MyClaim({ claim, item, onGone }: { claim: ClaimView; item: Item; onGone: () => void }) {
   const { view, claims, spots, w } = useCircleData();
   const { href } = useStage();
   const { run, busy, why } = useTry();
@@ -230,7 +239,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
   const share = rowShares(item, claims).find((s) => s.claimId === claim.id);
   return (
     <div>
-      {item.qty > 1 || item.row ? <p className="m-0 font-semibold">{stretchWords(item, share, claim.qty)}</p> : null}
+      {item.qty > 1 || item.row ? <p className="m-0 font-semibold">{item.role === "work" ? cap(stretchWords(item, share, claim.qty)) : stretchWords(item, share, claim.qty)}</p> : null}
       {claim.pending ? (
         <p className="m-0 mt-1">
           {w.bring.asked}
@@ -238,7 +247,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
         </p>
       ) : laterPlanting(item) ? (
         <>
-          <p className="m-0 mt-1">This one waits for a later planting day ({roundName(item)}), so it is not for the first morning.</p>
+          <p className="m-0 mt-1">{bringTo(item, view.day, w)}</p>
           <RoundDate round={roundName(item)} />
         </>
       ) : (
@@ -247,7 +256,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
             ? item.row && share
               ? `${cap(w.dawn)} you will stand along your own stretch of row ${spot}, the plants written above, holding them.`
               : `${cap(w.dawn)} you will stand on spot ${spot}, holding it.`
-            : `${cap(w.dawn)}, bring it to the gate.`}
+            : bringTo(item, view.day, w)}
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}
@@ -278,7 +287,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
           question={`Let this one go? It goes back to open, and someone else can choose it.`}
           disabled={busy}
           onYes={async () => {
-            await run({ step: "claim.release", id: claim.id });
+            if (await run({ step: "claim.release", id: claim.id })) onGone();
           }}
         />
       </div>
@@ -288,7 +297,7 @@ function MyClaim({ claim, item }: { claim: ClaimView; item: Item }) {
 
 /* ---------------- a claim that is someone else's ---------------- */
 
-function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
+function OtherClaim({ claim, item, onMine }: { claim: ClaimView; item: Item; onMine: () => void }) {
   const { w } = useCircleData();
   const { run, busy, why } = useTry();
   const [asking, setAsking] = useState(false);
@@ -319,7 +328,9 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
               return;
             }
             void run({ step: "claim.mine", id: claim.id, name: name.trim(), ...(email.trim() ? { email: email.trim() } : {}) }).then((r) => {
-              if (r) setAsking(false);
+              if (!r) return;
+              setAsking(false);
+              onMine();
             });
           }}
         >
@@ -346,7 +357,7 @@ function OtherClaim({ claim, item }: { claim: ClaimView; item: Item }) {
 
 /* ---------------- the claim form ---------------- */
 
-function ClaimForm({ item, left, heldQty }: { item: Item; left: number; heldQty: number }) {
+function ClaimForm({ item, left, heldQty, onMine }: { item: Item; left: number; heldQty: number; onMine: () => void }) {
   const { w } = useCircleData();
   const { run, busy, why } = useTry();
   const [name, setName] = useRememberedName();
@@ -377,6 +388,7 @@ function ClaimForm({ item, left, heldQty }: { item: Item; left: number; heldQty:
       setNote("");
       setEmail("");
       setQty(1);
+      onMine();
     }
   };
 
@@ -398,7 +410,7 @@ function ClaimForm({ item, left, heldQty }: { item: Item; left: number; heldQty:
 
   return (
     <Card as="section" aria-labelledby="claim-h" className="mt-6">
-      <h2 id="claim-h" className="m-0 text-xl font-semibold">
+      <h2 id="claim-h" tabIndex={-1} className="m-0 text-xl font-semibold outline-none">
         {item.gift.talkFirst ? w.bring.askTitle : share ? "Choose how many you will bring" : "I will bring this"}
       </h2>
       <form

@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { Button, ButtonRow } from "@/components/wedding/kit";
+import { Button, ButtonRow, NewTab } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { READING } from "@shared/wedding/love/copy";
 import { messageMark, nameOf, readingInput, readingMessage } from "@shared/wedding/love/reading";
@@ -124,6 +124,7 @@ export function ReadingView({ solo, me, charts }: { solo: boolean; me: Seat; cha
                   {i ? " and " : ""}
                   <a href={l.url} target="_blank" rel="noopener noreferrer">
                     {l.label}
+                    <NewTab />
                   </a>
                 </span>
               ))}

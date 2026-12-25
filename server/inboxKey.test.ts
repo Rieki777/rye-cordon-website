@@ -87,6 +87,14 @@ describe("signing in to the inbox", () => {
     expect(may("a", hour + 11)).toBe(false); // the day's share is spent
     expect(may("a", 24 * hour + 31)).toBe(true);
   });
+  it("a link that never went out doesn't count", () => {
+    const may = signInLimit(1, 2);
+    expect(may("a", 0)).toBe(true);
+    may.giveBack("b"); // never asked
+    expect(may("a", 1)).toBe(false);
+    may.giveBack("a");
+    expect([may("a", 2), may("b", 3), may("c", 4)]).toEqual([true, true, false]);
+  });
 });
 
 describe("the inbox's addresses", () => {

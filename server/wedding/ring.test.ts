@@ -145,10 +145,53 @@ describe("conditions stage", () => {
     }
   });
 
-  it("renders in the sample, with the line about its empty answers", () => {
+  it("renders in the sample, and says whose answers these are and that nothing is kept", () => {
     const s = renderSample(stages.conditions, "partner");
-    expect(s).toContain("The sample wedding has no answers of its own");
+    expect(s).toContain("Sarah and John wrote these. Change anything you like: it is gone when you reload.");
     expect(s).toContain("What lets love stay");
+  });
+});
+
+describe("the living map, the evening after", () => {
+  const first = (html: string) => html.indexOf('id="mark-planted-h"') < html.indexOf('id="live-map"');
+
+  it("puts what went in the ground first while the day is done and nothing is marked, once, and in its usual place otherwise", () => {
+    const evening = render(stages.living, "partner", (d) => {
+      d.day.phase = "done";
+      d.day.planted = [];
+    });
+    expect(evening.match(/id="mark-planted-h"/g)).toHaveLength(1);
+    expect(first(evening)).toBe(true);
+    expect(evening.indexOf("data-mark-planted")).toBeLessThan(evening.indexOf("One thing to consider today"));
+    for (const [phase, planted] of [["before", []], ["done", [demoDocs().plan.items.find((i) => i.role === "orchard")!.id]]] as const) {
+      const html = render(stages.living, "partner", (d) => {
+        d.day.phase = phase;
+        d.day.planted = [...planted];
+      });
+      expect(html.match(/id="mark-planted-h"/g), phase).toHaveLength(1);
+      expect(first(html), phase).toBe(false);
+    }
+    // a household marks nothing
+    expect(render(stages.living, "household", (d) => {
+      d.day.phase = "done";
+    })).not.toContain("mark-planted-h");
+  });
+
+  it("keeps the later plantings folded behind their count", () => {
+    const html = render(stages.living, "partner");
+    const fold = html.slice(html.indexOf("data-later"), html.indexOf("</summary>", html.indexOf("data-later")));
+    expect(html).toMatch(/<details class="wr-fold[^"]*" data-later="[^"]*">/);
+    expect(fold).toMatch(/Plantings still to come: \d+ plantings/);
+    // the rounds in the order they come, as the gift lists have them
+    const at = ["First fall", "First spring", "First anniversary"].map((r) => html.indexOf(`>${r}<`, html.indexOf("data-later")));
+    expect(Math.min(...at)).toBeGreaterThan(-1);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // nothing later: a plain card that says so
+    const none = render(stages.living, "partner", (d) => {
+      d.plan.items = d.plan.items.filter((i) => i.when !== "later");
+    });
+    expect(none).toContain("Nothing is waiting for a later season.");
+    expect(none).not.toContain("data-later");
   });
 });
 
@@ -156,6 +199,8 @@ describe("festivities stage", () => {
   it("gives a household the rhyme form and no hide buttons", () => {
     const html = renderSample(stages.festivities, "household");
     expect(html).toContain("Add to the wall");
+    // under the button, a line that is always there and still empty, so its change is read aloud: "It is on the wall. Thank you."
+    expect(html).toMatch(/Add to the wall<\/button><\/div><p [^>]*role="status"[^>]*><\/p>/);
     expect(html).not.toContain("Hide");
     expect(html).not.toContain("Add the song");
     expect(html).not.toContain("Add a gathering");
@@ -219,18 +264,28 @@ describe("eve stage", () => {
     expect(html).toContain('role="progressbar"');
     expect(html).toContain("Saturday, March 13");
     expect(html).toContain("go into the ground on the morning");
-    expect(html).toContain("The stake numbers are not fixed yet.");
+    expect(html).toContain("The stake numbers can still change.");
     expect(html).toContain("/w/test/print");
-    expect(html).toContain("/w/test/day");
+    // it locks here, with a button of its own, and never sends anyone to look for one on another page
+    expect(html).toMatch(/<button[^>]*data-lock-numbers[^>]*>Lock the numbers<\/button>/);
+    expect(html).not.toContain("/w/test/day");
   });
 
-  it("links to the day stage when there is no date, and says when the numbers are fixed", () => {
+  it("has nothing to lock while nothing stands on the land", () => {
+    const html = render(stages.eve, "partner", (d) => void (d.plan.items = []));
+    expect(html).not.toContain("data-lock-numbers");
+    expect(html).not.toContain("The stake numbers");
+  });
+
+  it("links to the day stage when there is no date, and says when the numbers are locked", () => {
     const html = render(stages.eve, "partner", (d) => {
       delete d.day.date;
       d.day.spots = { a: 1 };
     });
     expect(html).toContain("Set the date");
-    expect(html).toContain("The stake numbers are fixed");
+    expect(html).toContain("/w/test/day");
+    expect(html).toContain("The stake numbers are locked");
+    expect(html).not.toContain("data-lock-numbers");
   });
 
   it("is for the couple only", () => {
@@ -809,6 +864,11 @@ describe("later plantings by round", () => {
       ["First spring", 1, 1],
       ["A later season", 1, 0],
     ]);
+  });
+
+  it("puts the rounds in the order they come when the day is known", () => {
+    const list = [item("a", {}), item("b", { round: "First anniversary" }), item("c", { round: "First spring" }), item("d", { round: "First fall" })];
+    expect(groupLater(list, { date: "2027-03-13", hemisphere: "N" }).map((g) => g.round)).toEqual(["First fall", "First spring", "First anniversary", "A later season"]);
   });
 });
 

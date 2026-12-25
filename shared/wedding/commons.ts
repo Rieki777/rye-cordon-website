@@ -18,7 +18,7 @@ import { isNamesNote, readNames } from "./grove";
 import { outlineAllowed } from "./outline";
 import { INVISIBLE, stripHidden } from "./text";
 import { areaWords, inPoly, landArea } from "./geometry";
-import { defaultGate, layerOf } from "./land";
+import { defaultGate, layerOf, layersGrowing } from "./land";
 import { PLANTS } from "./plants";
 import { BUILDING_LOOKS, GARDEN_STYLES, LIMITS, ROLE_KIND, type BuildingLook, type PlantSize, type Circle, type Climate, type Compass, type Docs, type GardenStyle, type Growing, type Item, type ItemRole, type Land, type Layer, type Plan, type Point, type Private, type Shared, type After } from "./types";
 
@@ -127,7 +127,9 @@ export interface Source {
 
 const EMAIL = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/g;
 /** a bare domain, with or without a path: evil.example, evil.example/x */
-const DOMAIN = new RegExp(String.raw`(?<![\p{L}\p{N}@._-])(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?:[/:?#][^\s]*)?(?![\p{L}\p{N}])`, "giu");
+// (its first group is what stands before it: an iPhone before iOS 16.4 can't read a pattern that looks behind itself, and then
+// no page of the app opens. server/oldPhones.test.ts keeps such patterns out.)
+const DOMAIN = new RegExp(String.raw`(^|[^\p{L}\p{N}@._-])(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?:[/:?#][^\s]*)?(?![\p{L}\p{N}])`, "giu");
 /** a pair of coordinates in decimal degrees: 46.0312, 8.0187 or 46.03N 8.01E */
 const COORDS = /[-+]?\d{1,3}[.,]\d{2,}\s*°?\s*[NSns]?\s*[,;/ ]\s*[-+]?\d{1,3}[.,]\d{2,}\s*°?\s*[EWew]?/g;
 /** a coordinate in degrees and minutes: 46°02'13"N */
@@ -151,7 +153,7 @@ export function cleanText(text: unknown, max: number): string {
   const visible = stripHidden(text);
   return stripUrls(visible)
     .replace(EMAIL, " ")
-    .replace(DOMAIN, " ")
+    .replace(DOMAIN, "$1 ")
     .replace(COORDS, " ")
     .replace(DMS, " ")
     .replace(STREET, " ")
@@ -163,6 +165,30 @@ export function cleanText(text: unknown, max: number): string {
     .slice(0, max)
     .trim();
 }
+
+/**
+ * The same cleaning for words only the people of one settlement read (where a gathering meets, its note, what to
+ * bring): links, emails and hidden characters go, and a street address or a pair of coordinates stays, since a
+ * neighbor has to find the gate. Never for anything public: that is cleanText.
+ */
+export function cleanForMembers(text: unknown, max: number): string {
+  if (typeof text !== "string") return "";
+  return stripUrls(stripHidden(text))
+    .replace(EMAIL, " ")
+    .replace(DOMAIN, "$1 ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([,.;:!?])/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .slice(0, max)
+    .trim();
+}
+
+/** Said beside a form whose words cleanText goes over, before they are sent. */
+export const TAKEN_OUT = "I take out emails, web addresses, street addresses and map coordinates before anyone else sees this.";
+const unspaced = (s: string) => s.replace(/\s+/g, "");
+/** `cleaned` when the cleaner takes a word out of `typed`, else null: it tidies the spaces too, and that is nothing to tell anyone. */
+export const whatStays = (typed: string, cleaned: string): string | null => (unspaced(cleaned) === unspaced(stripHidden(typed)) ? null : cleaned);
 
 /** A title must hold letters a person can see: one made of invisible characters, marks or digits alone is refused. */
 export const titleOk = (title: string): boolean => title.length >= COMMONS_LIMITS.titleMin && LETTER.test(title);
@@ -198,7 +224,7 @@ export function blurChild(label: string, names: string[]): string {
   let out = label;
   for (const raw of names) {
     const n = raw.trim();
-    if (n.length >= 2) out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc(n)}(?![\\p{L}\\p{N}])`, "giu"), "a child");
+    if (n.length >= 2) out = out.replace(new RegExp(`(^|[^\\p{L}\\p{N}])${esc(n)}(?![\\p{L}\\p{N}])`, "giu"), "$1a child");
   }
   return out;
 }
@@ -277,13 +303,12 @@ export function publicCopy(docs: Source, shared: Shared): PublicDesign {
     pl.image = { pxW: Math.round(num(im.pxW)), pxH: Math.round(num(im.pxH)), at: pt(im.at), mPerPx: num(im.mPerPx) || 0.01, fade: num(im.fade) || 1 };
   }
 
-  const layers = new Set<Layer>();
+  // the plants blended into a garden bed count as layers, as the maker's own gauge counts them
+  const layers = layersGrowing(plan.items);
   let plants = 0;
   for (const it of plan.items) {
     if (ROLE_KIND[it.role] !== "plant" || !it.at) continue;
     plants += Math.max(1, Math.round(it.qty));
-    const layer = layerOf(it);
-    if (layer) layers.add(layer);
   }
 
   const out: PublicDesign = {
@@ -446,15 +471,15 @@ const norm = (s: string) =>
     .trim();
 
 /** Letters written one by one with spaces or dots between ("J o h n", "j.o.h.n") joined up again, for comparing. */
-const SPACED = new RegExp(String.raw`(?<![\p{L}\p{N}])\p{L}(?:[\s.·*_-]+\p{L}(?![\p{L}\p{N}]))+`, "gu");
+const SPACED = new RegExp(String.raw`(^|[^\p{L}\p{N}])(\p{L}(?:[\s.·*_-]+\p{L}(?![\p{L}\p{N}]))+)`, "gu");
 function squash(s: string): string {
-  return s.replace(SPACED, (run) => run.replace(/[\s.·*_-]+/g, ""));
+  return s.replace(SPACED, (_all, before: string, run: string) => before + run.replace(/[\s.·*_-]+/g, ""));
 }
 
 /** Does `needle` stand as its own word or phrase inside `hay` (both already normalized)? */
 function stands(hay: string, needle: string): boolean {
   if (!needle) return false;
-  return new RegExp(`(?<![\\p{L}\\p{N}])${esc(needle)}(?![\\p{L}\\p{N}])`, "u").test(hay);
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc(needle)}(?![\\p{L}\\p{N}])`, "u").test(hay);
 }
 
 /**
@@ -742,7 +767,7 @@ export function leaks(pub: PublicDesign, docs: Source, extra: string[] = []): st
   }
   for (const m of texts.join("\n").match(EMAIL) ?? []) found.push(m);
   // a run of letters and digits as long as a link key, with a digit in it
-  for (const m of texts.join("\n").match(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{22,}(?![A-Za-z0-9_-])/g) ?? []) {
+  for (const m of texts.join("\n").match(/[A-Za-z0-9_-]{22,}/g) ?? []) {
     if (/\d/.test(m) && m !== pub.id) found.push(m);
   }
   for (const k of keys) found.push(`field: ${k}`);

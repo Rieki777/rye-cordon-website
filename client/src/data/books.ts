@@ -633,7 +633,7 @@ export const editions: BookEdition[] = [
     "description": "How a free people decide together: a petition from thirty families whose coast has drowned, a watershed at its honest limit, and a village that has just grown its first true surplus.",
     "cover": "/images/book/cover-long-table.webp",
     "status": "withheld",
-    "withheldNote": "Submitted to the Protopian Fiction Prize. If it does not win, it will be published here. If it does, the anthology holds first rights.",
+    "withheldNote": "This one isn't on the shelf yet, and it'll be free to read right here when it is.",
     "spreads": [],
     "wordCount": 0
   }

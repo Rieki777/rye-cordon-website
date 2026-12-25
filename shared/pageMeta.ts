@@ -7,7 +7,7 @@
 
 export const SITE = "https://multiplayer.earth";
 
-/** Paths the app actually serves. Anything else is a 404 (served in the night style). */
+/** Paths the app actually serves. Anything else is a 404. */
 export const KNOWN_ROUTES =
   /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources|anastasia|gift1?)?\/?$/;
 
@@ -38,27 +38,8 @@ export const isWeddingDoor = (pathname: string) => pathname === "/games/wedding"
 export const isAppRoute = (pathname: string) =>
   pathname.startsWith("/w/") || pathname === "/space" || pathname.startsWith("/space/") || isWeddingDoor(pathname);
 
-/** Pages drawn in the night world: home, /games, and the 404. */
-export const isNightRoute = (pathname: string) =>
-  pathname === "/" ||
-  pathname === "/games" ||
-  isSpaceHome(pathname) ||
-  isLibraryPage(pathname) ||
-  isSharedDesignPage(pathname) ||
-  LISTED_SETTLEMENT.test(pathname) ||
-  isWeddingDoor(pathname) ||
-  isWeddingPage(pathname) ||
-  pathname === "/contact" ||
-  pathname === "/inbox" ||
-  pathname === "/reel" ||
-  pathname === "/roles" ||
-  pathname === "/sources" ||
-  pathname === "/anastasia" ||
-  pathname === "/gift" ||
-  pathname === "/gift1" ||
-  pathname === "/work-with-me" ||
-  !KNOWN_ROUTES.test(pathname);
-export const OG_IMAGE = `${SITE}/images/og-village.jpg?v=2`;
+/** a page without a card of its own shows the home page's */
+export const OG_IMAGE = `${SITE}/images/og/page-home.jpg?v=1`;
 
 export interface PageMeta {
   title: string;
@@ -66,102 +47,125 @@ export interface PageMeta {
   canonical: string;
   image?: string; // a page's own link-preview image (1200x630), else the site cover
   imageAlt?: string;
+  /** what a link preview calls it (og:type): a website unless it is a piece of writing or a book */
+  type?: "article" | "book";
+  /** the day a piece of writing was published, as YYYY-MM-DD */
+  published?: string;
+  /** who wrote it, when that isn't Rye */
+  by?: string;
+  /** an address with no page behind it */
+  notFound?: true;
 }
 
 const HOME_DESC =
   "Better & Infinite Games for village economies and the people who co-create them.";
 
+/** a page's own link-preview card (scripts/og-cards.mjs draws them; raise the number when one is redrawn) */
+const card = (name: string, words: string) => ({ image: `${SITE}/images/og/page-${name}.jpg?v=1`, imageAlt: `A paper card over a painted sky: "${words}"` });
+
 const ROUTES: Record<string, { title: string; description: string; image?: string; imageAlt?: string }> = {
-  "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC },
+  "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC, ...card("home", "Earth is a multiplayer game.") },
   "/roles": {
-    title: "Explore open roles across the games | multiplayer.earth",
-    description: "Open roles across every game Rye is building: Amora, the ReGen Ship, ReGen Civics and Village OS. Characters fill roles. Find yours.",
+    title: "Open roles across the games | multiplayer.earth",
+    description: "Open roles in the games Rye Cordon is building: Amora, ReGen Civics and Village OS, and a voyage to sail on the ReGen Ship. Find the role that's yours.",
+    ...card("roles", "Find the role that's yours."),
   },
   "/gift": {
     title: "A gift for you | multiplayer.earth",
-    description: "Someone made you a gift wheel. One spin. Make it count.",
+    description: "Someone made you a gift. Play a little game, earn your spins, and see what the wheel has for you.",
+    ...card("gift", "Someone made you a gift."),
   },
   "/gift1": {
     title: "A gift for you | multiplayer.earth",
-    description: "Someone made you a gift wheel. One spin. Make it count.",
+    description: "Someone made you a gift. Play a little game, earn your spins, and see what the wheel has for you.",
+    ...card("gift", "Someone made you a gift."),
   },
   "/anastasia": {
     title: "Anastasia and the story behind the games | multiplayer.earth",
-    description: "How Anastasia's story, from Vladimir Megré's Ringing Cedars books, changed Rye Cordon's life purpose: a civilization organized around love, family and living land.",
+    description: "How Anastasia's story, from Vladimir Megré's Ringing Cedars books, changed Rye Cordon's life purpose: a civilization organized around love and living land.",
+    ...card("anastasia", "The story that changed what I thought was possible."),
   },
   "/sources": {
-    title: "Sources | multiplayer.earth",
+    title: "Sources for the numbers | Rye Cordon",
     description: "Where the numbers on Rye Cordon's site come from: SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.",
+    ...card("sources", "The numbers, and where they live."),
   },
   "/reel": {
-    title: "Media | multiplayer.earth",
-    description: "Every video Rye Cordon publishes and everything he has written, in one scroll.",
+    title: "Media: talks, courses and writings by Rye Cordon",
+    description: "Rye Cordon's talks, courses and latest videos, and everything he has written, in one scroll.",
+    ...card("media", "Talks, courses, latest videos."),
   },
   "/games": {
-    title: "The games in play | multiplayer.earth",
+    title: "Games for regenerative villages, by Rye Cordon",
     description:
-      "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, how he builds them, and a demo you can play.",
+      "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, and a 60-second one you can play.",
+    ...card("games", "Games that grow real villages."),
   },
   "/space": {
-    title: "Space of Love · multiplayer.earth",
-    description:
-      "Design the land you will love for life, and marry it. Plan a wedding, marry a land with the person you already love, or design a piece of land on your own. Private by default.",
+    title: "Space of Love: wedding and land designer · multiplayer.earth",
+    description: "Design the land you will love for life, and marry it. Plan a wedding, or design a piece of land together or on your own. Private by default.",
+    ...card("space", "Design the land you'll love for life."),
   },
   "/space/library": {
     title: "The shared library · Space of Love",
-    description:
-      "Designs people chose to share, plants for every climate, plant guilds, and the wild neighbors who might live beside you. One library, so we can all learn from each other.",
+    description: "Designs people chose to share, plants for every climate, plant guilds and the wild neighbors who might live beside you. One library to learn from.",
+    ...card("library", "The shared library."),
   },
   "/games/wedding": {
     title: "The wedding rite · Space of Love",
-    description:
-      "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. The wedding rite in Space of Love, drawn from The Ringing Cedars of Russia.",
+    description: "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. Drawn from The Ringing Cedars of Russia.",
+    ...card("wedding", "The wedding rite."),
   },
   "/journey": {
-    title: "Rye's story | multiplayer.earth",
+    title: "Rye (Rieki) Cordon's story: SEEDS, Hypha, Amora",
     description:
-      "From The Heart Collaborative to SEEDS, Hypha, a fatherhood sabbatical, and back to ReGen Civics, Amora and the ReGen Ship. Twelve years of games for Earth.",
+      "How the Game found Rye Cordon: from the Marine Corps to SEEDS and Hypha, four years with his children, and back to ReGen Civics, Amora and the ReGen Ship.",
+    ...card("story", "How the Game found me."),
   },
   "/blog": {
-    title: "Writings | multiplayer.earth",
+    title: "Writings by Rye Cordon on village economies",
     description: "Writings from Rye Cordon on village economies, governance that works, regenerative money and health.",
+    ...card("writings", "A decade of thinking in public."),
   },
   "/book": {
-    title: "The free book | multiplayer.earth",
-    description:
-      "A Day in the Life of a ReGen NeighborGood: an illustrated day inside a neighborhood designed for life. Free to read.",
+    title: "A free book: a day in a village that works | Rye Cordon",
+    description: "A Day in the Life of a ReGen NeighborGood: an illustrated day inside a neighborhood designed for life. Free to read.",
+    ...card("book", "A day in a village that works."),
   },
   "/resources": {
-    title: "Toolkit | multiplayer.earth",
-    description: "Tools, playbooks and resources from a decade of building regenerative economies and communities.",
+    title: "Toolkit for regenerative villages | Rye Cordon",
+    description: "Open tools, guides, blueprints and handbooks from a decade of building regenerative economies and communities. Free to take.",
+    ...card("toolkit", "Game manuals and blueprints."),
   },
   "/speaking": {
     title: "Book Rye Cordon to speak | multiplayer.earth",
     description: "Book Rye Cordon to speak on infinite games, regenerative economies and governance without hierarchy.",
-    image: `${SITE}/images/og-speaking.jpg`,
-    imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
+    ...card("speaking", "Bring me to your stage."),
   },
   "/speaking/one-sheet": {
     title: "Rye Cordon speaker one-sheet | multiplayer.earth",
     description:
       "A printable one-page sheet for organizers: Rye Cordon's photo, short bio, three signature talks and how to book him.",
-    image: `${SITE}/images/og-speaking.jpg`,
-    imageAlt: "Rye Cordon on stage with a microphone, a slide about meeting human needs behind him",
+    ...card("speaking", "Bring me to your stage."),
   },
   "/work-with-me": {
-    title: "Play with me | multiplayer.earth",
-    description: "Ways to work with Rye Cordon: designing your village's infinite game, its economy and its governance.",
+    title: "Work with Rye Cordon: village economy and game design",
+    description: "Ways to work with Rye Cordon: a talk on your stage, your village's game designed in three months, a year of coaching, or a role in one of his games.",
+    ...card("work", "Five ways to work and play with me."),
   },
   "/contact": {
-    title: "Choose the character you want Rye to be | multiplayer.earth",
-    description:
-      "Pick the version of Rye you want to co-create with: a storyteller for your stage, your village's game designer, a guide, a crewmate, or someone new.",
+    title: "Write to me, or talk | multiplayer.earth",
+    description: "Write to Rye or record a voice note: bring him to your stage, design your village's game, start a life reset, join his crew, or bring a wild idea.",
+    ...card("contact", "Write to me, or talk."),
   },
   "/inbox": {
     title: "Voice inbox | multiplayer.earth",
     description: "Rye's private voice inbox.",
   },
 };
+
+/** the pages a search engine may list, by address (writings and books are listed from their own data) */
+export const publicPages = () => Object.keys(ROUTES).filter((p) => !["/inbox", "/gift", "/gift1"].includes(p));
 
 const TITLE_SUFFIX = " | multiplayer.earth";
 
@@ -183,7 +187,7 @@ export function longTitle(title: string): string {
 export const cardDescription = (text: string) => atWord(text, 160);
 
 export interface MetaLookups {
-  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string } | undefined;
+  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; imageAlt?: string; date?: string; by?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
   /** a shared design's public title and words, by its public id */
   sharedDesign?: (id: string) => { title: string; about?: string } | undefined;
@@ -203,6 +207,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
       title: "A private Space of Love · multiplayer.earth",
       description: "A private Space of Love on multiplayer.earth. Only people who were sent the link can see it.",
       canonical: `${SITE}/space`,
+      ...card("space", "Design the land you'll love for life."),
     };
   }
 
@@ -212,18 +217,23 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
       title: "A settlement · Space of Love",
       description: "A settlement of family domains around a common clearing, listed by its keepers in the shared library of Space of Love on multiplayer.earth.",
       canonical,
+      ...card("library", "The shared library."),
     };
   }
 
   const sharedDesign = path.match(SHARED_DESIGN);
   if (sharedDesign) {
     const d = lookups.sharedDesign?.(sharedDesign[1]);
+    // their own words often have no full stop, and the next sentence follows straight on
+    const said = d?.about ? atWord(d.about.trim(), 150) : "";
+    const stop = /[.?\u2026!]$/.test(said) ? "" : ".";
     return {
       title: `${d?.title ?? "A shared design"} · Space of Love`,
-      description: d?.about
-        ? `${atWord(d.about, 150)} A land design shared in Space of Love on multiplayer.earth.`
+      description: said
+        ? `${said}${stop} A land design shared in Space of Love on multiplayer.earth.`
         : "A land design someone chose to share in Space of Love on multiplayer.earth. Look at the map, the plants and the climate, and start your own from it.",
       canonical,
+      ...card("library", "The shared library."),
     };
   }
 
@@ -235,8 +245,12 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         title: longTitle(post.title),
         description: cardDescription(post.excerpt ?? ROUTES["/blog"].description),
         canonical,
+        type: "article",
+        ...(post.date ? { published: post.date } : {}),
+        ...(post.by ? { by: post.by } : {}),
         // its own link-preview picture (1200x630, made from its cover), else the site's
-        ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg`, imageAlt: post.title } : {}),
+        // (?v=2: two were painted over in December 2026, and chat apps keep an old one for as long as its address stays)
+        ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg?v=2`, imageAlt: post.imageAlt ?? post.title } : {}),
       };
     }
     return { ...ROUTES["/blog"], canonical };
@@ -250,6 +264,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         title: longTitle(`${ed.title}${ed.subtitle ? `, ${ed.subtitle.toLowerCase()}` : ""}`),
         description: cardDescription(ed.description ?? ed.subtitle ?? ROUTES["/book"].description),
         canonical,
+        type: "book",
         image: `${SITE}/images/og/book-${book[1]}.jpg`,
         imageAlt: `The cover of ${ed.title}`,
       };
@@ -257,38 +272,45 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
     return { ...ROUTES["/book"], canonical };
   }
 
-  return { title: "Page not found | multiplayer.earth", description: HOME_DESC, canonical: `${SITE}/` };
+  return { title: "Page not found | multiplayer.earth", description: "That page isn't here. The trail is back the other way.", canonical: `${SITE}/`, notFound: true };
 }
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/** Rewrite the head of the built index.html for one route. */
-export function injectMeta(html: string, meta: PageMeta): string {
+/**
+ * Write one page into the built index.html: its head, and (when the server
+ * gives them) its words, what it is in schema.org's terms, and its own code. The words go
+ * where client/index.html leaves room for them, under the painted first frame.
+ */
+export function injectMeta(html: string, meta: PageMeta, page: { words?: string; jsonLd?: string | null; code?: string[] } = {}): string {
   const t = esc(meta.title);
   const d = esc(meta.description);
-  // without JavaScript (and for link previews that read the page), every page
-  // says what it is, not the home page's introduction
-  if (meta.canonical !== `${SITE}/`) {
-    const name = esc(meta.title.replace(/\s*[|·]\s*(multiplayer\.earth|Space of Love)\s*$/, ""));
-    html = html.replace(
-      /(<noscript>\s*<main[^>]*>\s*)<h1>[^<]*<\/h1>\s*<p>[\s\S]*?<\/p>/,
-      `$1<h1>${name}</h1>
-        <p>${d}</p>
-        <p>From <a href="/">multiplayer.earth</a>, Rye Cordon's field journal: Earth is a multiplayer game.</p>`,
-    );
-  }
   const img = meta.image ?? OG_IMAGE;
-  const alt = esc(meta.imageAlt ?? "ReGenerating Earth is a multiplayer game: a village of families picking fruit together, by Rye Cordon");
+  const alt = esc(meta.imageAlt ?? ROUTES["/"].imageAlt ?? "multiplayer.earth");
+  const head = [
+    `<title>${t}</title>`,
+    `<link rel="canonical" href="${meta.canonical}" />`,
+    ...(meta.type === "article" && meta.published
+      ? [`<meta property="article:published_time" content="${esc(meta.published)}" />`, ...(meta.by ? [] : [`<meta property="article:author" content="${SITE}/journey" />`])]
+      : []),
+    ...(page.code ?? []),
+    ...(page.jsonLd ? [`<script type="application/ld+json">${page.jsonLd}</script>`] : []),
+  ].join("\n    ");
+  // every replacement is a function: a "$" in a title or a post is only a dollar sign
   return html
-    .replace(/(<meta property="og:image" content=")[^"]*(")/, `$1${img}$2`)
-    .replace(/(<meta name="twitter:image" content=")[^"]*(")/, `$1${img}$2`)
-    .replace(/(<meta property="og:image:alt" content=")[^"]*(")/, `$1${alt}$2`)
-    .replace(/<title>[^<]*<\/title>/, `<title>${t}</title>\n    <link rel="canonical" href="${meta.canonical}" />`)
-    .replace(/(<meta name="description" content=")[^"]*(")/, `$1${d}$2`)
-    .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${meta.canonical}$2`)
-    .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${t}$2`)
-    .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${d}$2`)
-    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${t}$2`)
-    .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${d}$2`);
+    // whoever wrote the piece: one of the writings is a friend's
+    .replace(/(<meta name="author" content=")[^"]*(")/, (_m, a: string, b: string) => `${a}${esc(meta.by ?? "Rye Cordon")}${b}`)
+    .replace(/<!--words-->/, () => page.words ?? "")
+    .replace(/(<meta property="og:type" content=")[^"]*(")/, (_m, a, b) => `${a}${meta.type ?? "website"}${b}`)
+    .replace(/(<meta property="og:image" content=")[^"]*(")/, (_m, a, b) => `${a}${img}${b}`)
+    .replace(/(<meta name="twitter:image" content=")[^"]*(")/, (_m, a, b) => `${a}${img}${b}`)
+    .replace(/(<meta property="og:image:alt" content=")[^"]*(")/, (_m, a, b) => `${a}${alt}${b}`)
+    .replace(/<title>[^<]*<\/title>/, () => head)
+    .replace(/(<meta name="description" content=")[^"]*(")/, (_m, a, b) => `${a}${d}${b}`)
+    .replace(/(<meta property="og:url" content=")[^"]*(")/, (_m, a, b) => `${a}${meta.canonical}${b}`)
+    .replace(/(<meta property="og:title" content=")[^"]*(")/, (_m, a, b) => `${a}${t}${b}`)
+    .replace(/(<meta property="og:description" content=")[^"]*(")/, (_m, a, b) => `${a}${d}${b}`)
+    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, (_m, a, b) => `${a}${t}${b}`)
+    .replace(/(<meta name="twitter:description" content=")[^"]*(")/, (_m, a, b) => `${a}${d}${b}`);
 }

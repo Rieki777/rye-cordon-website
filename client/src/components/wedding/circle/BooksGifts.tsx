@@ -12,11 +12,12 @@
 
 import { useState } from "react";
 import { Button, Card, Check, Eyebrow, Field, Notice } from "@/components/wedding/kit";
+import { num } from "@/components/wedding/kit/num";
 import { useStage } from "@/components/wedding/nav";
 import { CARE, FIRST_NIGHT, ROUNDS, careItems, firstNightFor, firstNightItem, isFirstNight, laterRounds, roundGatheringTitle } from "@shared/wedding/dayWords";
 import { LIMITS } from "@shared/wedding/types";
 import { useCircleData } from "./data";
-import { roundGathering, roundWhen } from "./helpers";
+import { roundClock, roundGathering, roundWhen } from "./helpers";
 import { useTry } from "./ui";
 
 /** "Planting day: Saturday, April 10" under a later round's heading, when its day has been called. */
@@ -177,7 +178,7 @@ function CareOffer() {
 
 export function RoundsCard() {
   const { view, items } = useCircleData();
-  const rounds = laterRounds(items);
+  const rounds = laterRounds(items, roundClock(view));
   if (!rounds.length) return null;
   return (
     <Card as="section" className="mt-8" aria-labelledby="rounds-h" data-rounds>
@@ -215,7 +216,7 @@ function RoundCall({ name, count, gatherings }: { name: string; count: number; g
     <div>
       <h3 className="m-0 text-lg font-semibold">
         {name}
-        <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · ${count} ${count === 1 ? "plant" : "plants"}`}</span>
+        <span style={{ color: "var(--wr-soft)", fontWeight: 400 }}>{` · ${num(count)} ${count === 1 ? "plant" : "plants"}`}</span>
       </h3>
       <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
         {when || ROUNDS.noDate}

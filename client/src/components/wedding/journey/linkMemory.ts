@@ -185,8 +185,17 @@ export function touchDesign(id: string, seat: "a" | "b", patch: Partial<Omit<Dev
   return true;
 }
 
+/** Where "You have begun" is kept for this tab, so a reload finds it (pages/wedding/New.tsx): both names, the first words and the page's short name. */
+export const JUST_MADE = "wr-just-made";
+
 /** Forget a design in this browser (every seat of it, or one). The design itself is not touched. */
 export function forgetDesign(id: string, seat?: "a" | "b", store: Store | null = storage()) {
+  // "You have begun" is kept for a reload (pages/wedding/New.tsx), with the names and the first words: Back must not show it again
+  try {
+    window.sessionStorage.removeItem(JUST_MADE);
+  } catch {
+    /* no browser, or storage is blocked */
+  }
   writeAll(readAll(store).filter((d) => !(d.id === id && (!seat || d.seat === seat))), store);
 }
 

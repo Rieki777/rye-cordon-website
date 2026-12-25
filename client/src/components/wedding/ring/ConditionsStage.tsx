@@ -12,7 +12,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button, ButtonRow, Card, Chip, Hand, Page, TextArea } from "@/components/wedding/kit";
-import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { ADDONS, CONDITIONS, KIN_WORDS, PRIVACY_NOTE, REMEMBRANCE, STAGE_COPY } from "@shared/wedding/copy";
 import { other, unwed, who } from "@shared/wedding/terms";
@@ -36,7 +35,6 @@ function Conditions({ seat }: { seat: Seat }) {
   const { view, act, busy, error, sample } = useWedding();
   // a couple already together marries a land, so what they keep is kept with their Space of Love
   const keepLabel = unwed(view.plan, "Keep this with your wedding");
-  const { href } = useStage();
   const c = STAGE_COPY.conditions;
   const plan = view.plan;
   const me = who(plan, seat);
@@ -97,7 +95,7 @@ function Conditions({ seat }: { seat: Seat }) {
       <p className="m-0 mb-4">{PRIVACY_NOTE[1]}</p>
       {sample ? (
         <p className="m-0 mb-4 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
-          The sample wedding has no answers of its own. Write whatever you like here: nothing is saved, and it is gone when you reload.
+          {cap(who(plan, "a").call)} and {who(plan, "b").call} wrote these. Change anything you like: it is gone when you reload.
         </p>
       ) : null}
 
@@ -258,12 +256,6 @@ function Conditions({ seat }: { seat: Seat }) {
           })}
         </ul>
       </section>
-
-      <ButtonRow className="mt-8">
-        <Button href={href("place")} size="large">
-          On to finding the place
-        </Button>
-      </ButtonRow>
     </Page>
   );
 }

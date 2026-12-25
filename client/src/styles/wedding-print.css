@@ -15,7 +15,7 @@
   gap: 24px;
   margin-top: 8px;
   color: #1e1a14;
-  font-family: var(--wr-serif, "Newsreader", Georgia, serif);
+  font-family: var(--wr-serif, var(--serif));
   font-size: 12pt;
   line-height: 1.3;
 }
@@ -37,7 +37,7 @@
   margin: 0;
 }
 .wp-eyebrow {
-  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-family: var(--wr-mono, var(--mono));
   font-size: 10pt;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -53,7 +53,7 @@
 }
 .wp-h2 {
   margin: 6mm 0 2mm;
-  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-family: var(--wr-mono, var(--mono));
   font-size: 10pt;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -130,6 +130,17 @@
   padding: 0;
   vertical-align: top;
 }
+/* a margin is dropped at the top of a page and a padding is kept: a heading that begins one stays clear of the head above it */
+.wp-rh > tbody .wp-h2 {
+  margin-top: 0;
+  padding-top: 6mm;
+}
+.wp-rh > tbody .wp-plantgroup {
+  margin-top: 0;
+}
+.wp-rh > tbody .wp-words {
+  margin-top: 2mm;
+}
 .wp-rh-head {
   padding: 0 0 4mm;
   text-align: left;
@@ -167,7 +178,7 @@
   font-size: 12pt;
 }
 
-/* guest cards: eight to a page, two across */
+/* guest cards: two across, cut into pages by their own heights (PrintPack), up to eight to a page */
 .wp-sheet-cards,
 .wp-sheet-stakes {
   display: flex;
@@ -188,6 +199,7 @@
   grid-template-columns: 15mm 1fr;
   grid-template-areas: "num top" "body body";
   gap: 1.5mm 3mm;
+  align-content: start; /* a card stretched to its taller neighbor keeps its words together at the top */
   padding: 3mm;
   border: 1.5pt dashed #000;
   border-radius: 2mm;
@@ -236,10 +248,14 @@
   font-size: 12pt;
   line-height: 1.2;
 }
+/* (said again on the paragraphs: the site's own p rule sets them far looser) */
+.wp-card-body p:not(.wp-card-seed) {
+  line-height: 1.2;
+}
 .wp-card-strong {
   font-weight: 600;
 }
-/* the books' seed line on a card for a seed or a bare root plant: smaller, so eight cards still fit a page */
+/* the books' seed line on a card for a seed or a bare root plant: smaller, so the card stays short */
 .wp-card-seed {
   font-size: 9.5pt;
   line-height: 1.15;
@@ -281,19 +297,24 @@
   font-size: 12pt;
   font-weight: 400;
 }
+/* no one brings this one yet: room to write a name by hand, on the row's own line */
+.wp-speech-room {
+  display: block;
+  height: 7mm;
+}
 .wp-words {
   margin-top: 8mm;
   break-inside: avoid;
 }
-.wp-words-line {
-  margin-top: 3mm;
+.wp-pack .wp-words-line {
+  margin-top: 4mm;
   font-size: 20pt;
   font-weight: 600;
   line-height: 1.2;
 }
 .wp-words-line small {
   display: block;
-  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-family: var(--wr-mono, var(--mono));
   font-size: 10pt;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -304,7 +325,7 @@
   border-top: 2px solid #000;
 }
 
-/* stake labels: 24 to a page, four across */
+/* stake labels: 20 to a page, four across and five down, the numbers large enough to find at first light */
 .wp-stakepage {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -319,7 +340,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 34mm;
+  min-height: 46mm;
   padding: 2mm;
   border: 1.5pt solid #000;
   border-radius: 2mm;
@@ -332,7 +353,7 @@
 }
 .wp-stake b {
   display: block;
-  font-size: 36pt;
+  font-size: 60pt;
   font-weight: 700;
   line-height: 1;
 }
@@ -433,7 +454,7 @@
   break-inside: avoid;
 }
 .wp-ourwords-label {
-  font-family: var(--wr-mono, "IBM Plex Mono", monospace);
+  font-family: var(--wr-mono, var(--mono));
   font-size: 10pt;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -466,6 +487,40 @@
   .wp-when {
     text-align: left;
   }
+  /* each part of the pack is folded to its first screenful, and its button opens it (ShowAll in PrintPack) */
+  .wp-folds > .wp-part {
+    scroll-margin-top: 6rem;
+  }
+  .wp-folds > .wp-part:not([data-open]) {
+    position: relative; /* holds the words set aside for screen readers, which would make the page longer from outside the fold */
+    max-height: 26rem;
+    overflow: hidden;
+  }
+  .wp-folds > .wp-part:not(.wp-sheet):not([data-open]):has(+ .wp-more:not([hidden])) {
+    border-bottom: 1.5px solid #b9a77f;
+  }
+  .wp-more:not([hidden]) {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    box-sizing: border-box;
+    width: calc(100% - 3px);
+    height: 8rem;
+    margin-top: calc(-8rem - 24px - 1px);
+    padding: 4.2rem 0 0;
+    background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 55%);
+  }
+  .wp-more[data-more="open"] {
+    height: auto;
+    margin-top: -8px;
+    padding: 0;
+    background: none;
+  }
+}
+/* wider screens show every part whole */
+.wp-more {
+  display: none;
 }
 
 /* ---------------- on paper: only the pack ---------------- */
@@ -516,11 +571,15 @@
     width: auto;
   }
   /* the reading parts share pages: a part begins under the last one, so no page is left with a few rows on it */
-  html.wr-on .wp-part + .wp-part {
+  html.wr-on .wp-part ~ .wp-part {
     break-before: auto;
     margin-top: 12mm;
   }
-  /* the parts to cut (the cards and the stake labels) come last, each starting on a page of its own */
+  /* these go to different hands, so each starts a page of its own: the speech is held up at the mound, our words
+     are read by the two of them, the eve checklist is carried round the land, and the cards and the stake labels are cut */
+  html.wr-on .wp-part[aria-labelledby="wp-speech-h"],
+  html.wr-on .wp-part[aria-labelledby="wp-ourwords-h"],
+  html.wr-on .wp-part[aria-labelledby="wp-eve-h"],
   html.wr-on .wp-part[aria-labelledby="wp-cards-h"],
   html.wr-on .wp-part[aria-labelledby="wp-stakes-h"] {
     break-before: page;
@@ -530,8 +589,17 @@
   html.wr-on .wp-h1,
   html.wr-on .wp-h2,
   html.wr-on .wp-eyebrow,
+  html.wr-on .wp-plants-sum,
   html.wr-on .wp-head {
     break-after: avoid;
+  }
+  /* a short part (the eve checklist) goes to the next page whole rather than split, and the line that ends who stands
+     where stays with it rather than heading a page of its own (lane 4, CP-F11) */
+  html.wr-on .wp-keep {
+    break-inside: avoid;
+  }
+  html.wr-on .wp-foot {
+    break-before: avoid;
   }
   html.wr-on .wp-sheet {
     max-width: none;
@@ -572,6 +640,14 @@
   line-height: 1.1;
   color: #000;
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* under the names on the cover: "Space of Love design" */
+.wk-title-rest {
+  display: block;
+  margin-top: 3mm;
+  font-size: 16pt;
+  font-weight: 500;
 }
 .wk-title.wk-small {
   font-size: 24pt;
@@ -691,15 +767,16 @@
     margin-top: 10mm;
   }
   html.wr-on .wk-book .wk-cover + .wp-part,
-  html.wr-on .wk-book [data-keepsake-part="map"],
-  html.wr-on .wk-book [data-keepsake-part="photos"],
-  html.wr-on .wk-book [data-keepsake-part="words"],
-  html.wr-on .wk-book [data-keepsake-part="closing"] {
+  html.wr-on .wk-book .wp-part[data-keepsake-part="map"],
+  html.wr-on .wk-book .wp-part[data-keepsake-part="photos"],
+  html.wr-on .wk-book .wp-part[data-keepsake-part="words"],
+  html.wr-on .wk-book .wp-part[data-keepsake-part="closing"] {
     break-before: page;
     margin-top: 0;
   }
   html.wr-on .wk-book .wp-h1,
-  html.wr-on .wk-book .wp-eyebrow {
+  html.wr-on .wk-book .wp-eyebrow,
+  html.wr-on .wk-book [data-keepsake-part="met"] .wp-mapcap {
     break-after: avoid;
   }
   /* guest cards flow from page to page, a card is never cut, and no page is left with a few */

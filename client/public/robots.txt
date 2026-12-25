@@ -1,7 +1,9 @@
 User-agent: *
 Allow: /
+# the Media page and the shared library draw from these two public feeds
+Allow: /api/reel
+Allow: /api/space/
 Disallow: /inbox
-Disallow: /gift
 Disallow: /api/
 Disallow: /w/
 Disallow: /w$

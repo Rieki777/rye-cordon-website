@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { laterPlanting } from "../../client/src/components/wedding/circle/GiftPage";
+import { laterPlanting } from "../../client/src/components/wedding/circle/helpers";
 import { firstPlantingClosed, openFirstWords } from "../../client/src/components/wedding/circle/Registry";
 import { stakeName } from "../../client/src/components/wedding/day/logic";
 import { placeHolds, removeWords } from "../../client/src/components/wedding/journey/PlaceStage";

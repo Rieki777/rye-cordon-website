@@ -1,22 +1,23 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The visiting: the couple builds their circle one household at a time.
- * Three numbers at the top, the households with what each is doing, and an
- * editor for one household: its name, the praise that opens its invitation,
- * a quiet wish, and its own private link. The open guest link for a group
- * chat sits at the foot. Partners only.
+ * Three numbers at the top, then the households, each with its praise and
+ * what it is doing. One household opens on a page of its own: its name, the
+ * praise that opens its invitation, a quiet wish, and its own private link.
+ * The open guest link for a group chat sits at the foot of the list.
+ * Partners only.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ButtonRow, Card, Chip, Check, Empty, Field, Hand, Notice, Page, Select, Stat, TextArea } from "@/components/wedding/kit";
-import { useStage } from "@/components/wedding/nav";
+import { focusTitle, useStage } from "@/components/wedding/nav";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { dayWords, visitingNotice } from "@shared/wedding/dayWords";
 import { landNoon } from "@shared/wedding/year";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
 
 import { LIMITS, type Household } from "@shared/wedding/types";
-import { giftLists, householdStatus, visitingCounts, wishable } from "./helpers";
+import { giftLists, householdStatus, roundClock, visitingCounts, wishable } from "./helpers";
 import { AskFirst, LinkActions, Plain, useTry } from "./ui";
 import { WhatTheyWillSee } from "./WhatTheyWillSee";
 
@@ -41,51 +42,88 @@ export default function VisitingStage() {
     );
   }
 
+  if (editing) {
+    const household = editing === "new" ? undefined : editing;
+    // the look ahead and the blank form share one address, so each is a page of its own here: going on opens the form at its top, with the focus on its name
+    const seeFirst = !household && firstDoor;
+    return (
+      <OneHousehold key={household?.id ?? (seeFirst ? "see" : "new")} title={household?.name ?? "Add a household"} eyebrow={c.title} onClose={() => go("visiting")}>
+        {seeFirst ? (
+          <WhatTheyWillSee
+            goLabel="Go on to the first household"
+            go={() => {
+              setReviewed(true);
+              window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+            }}
+            back={() => go("visiting")}
+          />
+        ) : (
+          <HouseholdEditor
+            household={household}
+            onSaved={(hid, name, isNew) => {
+              // back to the list, with the household that was just saved lit and its link beside it
+              setSaved({ id: hid, name, isNew });
+              go("visiting");
+            }}
+            onClose={() => go("visiting")}
+            onNext={() => {
+              setSaved(null);
+              go("visiting", "new");
+            }}
+          />
+        )}
+      </OneHousehold>
+    );
+  }
+
   return (
     <Page title={c.title} lead={c.lead} hand={c.hand} eyebrow={w.host}>
       <section aria-label="How the visiting is going" className="grid grid-cols-3 gap-2">
-        <Card className="!p-3">
+        <Card className="!px-2 !py-3 sm:!px-3">
           <Stat label="Households" value={counts.households} />
         </Card>
-        <Card className="!p-3">
+        <Card className="!px-2 !py-3 sm:!px-3">
           <Stat label="Opened" value={counts.opened} hint="their invitation" />
         </Card>
-        <Card className="!p-3">
+        <Card className="!px-2 !py-3 sm:!px-3">
           <Stat label="Bringing" value={counts.bringing} hint={w.land ? "something" : "a gift"} />
         </Card>
       </section>
 
-      {editing === "new" && firstDoor ? (
-        <WhatTheyWillSee goLabel="Go on to the first household" go={() => setReviewed(true)} back={() => go("visiting")} />
-      ) : editing ? (
-        <HouseholdEditor
-          key={editing === "new" ? "new" : editing.id}
-          household={editing === "new" ? undefined : editing}
-          onSaved={(hid, name, isNew) => {
-            // back to the list, with the household that was just saved lit and its link beside it
-            setSaved({ id: hid, name, isNew });
-            go("visiting");
-          }}
-          onClose={() => go("visiting")}
-          onNext={() => {
-            setSaved(null);
-            go("visiting", "new");
-          }}
-        />
-      ) : (
-        <>
-          {id && id !== "new" ? (
-            <div className="mt-6">
-              <Notice tone="ask" title={false}>
-                We could not find that household. They may have been removed.
-              </Notice>
-            </div>
-          ) : null}
-          <HouseholdList saved={saved} onAdd={() => { setSaved(null); go("visiting", "new"); }} onOpen={(hid) => { setSaved(null); go("visiting", hid); }} />
-        </>
-      )}
+      {id ? (
+        <div className="mt-6">
+          <Notice tone="ask" title={false}>
+            We could not find that household. They may have been removed.
+          </Notice>
+        </div>
+      ) : null}
+      <HouseholdList saved={saved} onAdd={() => { setSaved(null); go("visiting", "new"); }} onOpen={(hid) => { setSaved(null); go("visiting", hid); }} />
 
       <GuestLinkBox />
+    </Page>
+  );
+}
+
+/**
+ * One household, on a page of its own: the way back, then the form, with
+ * nothing of the list above it. Arriving puts the focus on its name, so the
+ * tap that opened it never looks like the list loading again. The page is
+ * already at its top by then, so the focus moves nothing.
+ */
+function OneHousehold({ title, eyebrow, onClose, children }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode }) {
+  const back = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h1 = back.current?.closest(".wr-page")?.querySelector<HTMLElement>("h1");
+    if (h1) focusTitle(h1);
+  }, []);
+  return (
+    <Page title={title} eyebrow={eyebrow}>
+      <div ref={back} className="-ml-2.5 mb-4">
+        <Button variant="quiet" onClick={onClose}>
+          Back to all households
+        </Button>
+      </div>
+      {children}
     </Page>
   );
 }
@@ -100,6 +138,8 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
   // lane TRUST: counted on the land's own clock
   const now = landNoon(view.clock);
   const notice = (h: Household) => visitingNotice(view.plan, view.day.date, !!h.openedAt, now);
+  // the weeks are the same for every house, so they are said once, over the list
+  const weeks = visitingNotice(view.plan, view.day.date, true, now)?.weeks;
   return (
     <section className="mt-8" aria-labelledby="hh-list">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -111,10 +151,15 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
       <p className="wr-hint" style={{ margin: "6px 0 14px" }}>
         Best of all, knock on each door and show them in person. The link is for after.
       </p>
+      {weeks && households.length > 0 ? (
+        <p className="m-0 mb-3 font-semibold" data-weeks>
+          {weeks}
+        </p>
+      ) : null}
       {saved ? (
         <div className="mb-3">
           <Notice tone="good" title={false}>
-            {saved.isNew ? `${saved.name} is in your circle. Their link is on their card below.` : `${saved.name} is saved.`}
+            {saved.isNew ? `You added ${saved.name} to your circle. Their link is on their card below.` : `Your words about ${saved.name} are saved.`}
           </Notice>
         </div>
       ) : null}
@@ -125,6 +170,8 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
           {households.map((h) => {
             const st = householdStatus(h, claims, items);
             const wish = h.wishItemId ? items.find((i) => i.id === h.wishItemId) : undefined;
+            // a wish this house is already bringing is no longer a hope
+            const wishKept = !!wish && claims.some((cl) => cl.householdId === h.id && cl.itemId === wish.id && !cl.pending);
             return (
               <li key={h.id}>
                 <Card as="article" tone={st.tone === "bringing" ? "selected" : "plain"} aria-labelledby={`h-${h.id}`}>
@@ -134,18 +181,20 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
                     </h3>
                     <Chip tone={st.tone === "bringing" ? "forest" : st.tone === "open" ? "river" : "plain"}>{st.tone === "bringing" ? "Bringing" : st.tone === "open" ? "Opened" : "Not yet opened"}</Chip>
                   </div>
+                  <p className="wr-hand line-clamp-2" style={{ margin: "4px 0 0", fontSize: "1.25rem" }} data-praise>
+                    <Plain>{h.praise}</Plain>
+                  </p>
                   {st.tone === "bringing" ? (
                     <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
                       {st.words}
                     </p>
                   ) : null}
-                  {notice(h) ? (
-                    <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }} data-weeks>
-                      <b style={{ color: "var(--wr-ink)", fontWeight: 600 }}>{notice(h)?.weeks}</b>
-                      {notice(h)?.note ? <span className="block text-[0.95rem]">{notice(h)?.note}</span> : null}
+                  {notice(h)?.note ? (
+                    <p className="m-0 mt-1 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
+                      {notice(h)?.note}
                     </p>
                   ) : null}
-                  {wish ? (
+                  {wish && !wishKept ? (
                     <p className="m-0 mt-1 text-[0.95rem]" style={{ color: "var(--wr-soft)" }}>
                       Quietly hoping for {wish.label}.
                     </p>
@@ -189,7 +238,7 @@ function HouseholdEditor({
   const spots = spotNumbers(view.plan, view.day);
   const claims = view.circle.claims;
   // a wish is a single tree or a gift made by hand, never a row of a fence and never a building: a few to choose from, in groups
-  const groups = giftLists(view.plan.items.filter((i) => (wishable(i) && leftToClaim(i, claims) > 0) || i.id === household?.wishItemId), dayWords(view.plan))
+  const groups = giftLists(view.plan.items.filter((i) => (wishable(i) && leftToClaim(i, claims) > 0) || i.id === household?.wishItemId), w, roundClock(view))
     .map((g) => ({ ...g, items: g.items.slice(0, 14) }))
     .filter((g) => g.items.length > 0);
 
@@ -209,18 +258,9 @@ function HouseholdEditor({
   };
 
   return (
-    <section className="mt-8" aria-labelledby="hh-edit">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="hh-edit" className="m-0 text-2xl font-medium">
-          {household ? household.name : "Add a household"}
-        </h2>
-        <Button variant="quiet" onClick={onClose}>
-          Back to all households
-        </Button>
-      </div>
-
+    <>
       <form
-        className="mt-4 flex flex-col gap-4"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
@@ -295,7 +335,7 @@ function HouseholdEditor({
           </div>
         </>
       ) : null}
-    </section>
+    </>
   );
 }
 

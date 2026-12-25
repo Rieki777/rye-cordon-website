@@ -748,7 +748,7 @@ export const ORCHARD_FIRST: Record<Climate, string[]> = {
 };
 
 /** Words that stay capitalized at the front of a name in the middle of a sentence. */
-const PROPER = /^(Siberian|European|Japanese|Italian|Asian|American|English)\b/;
+const PROPER = /^(Siberian|European|Japanese|Italian|Asian|American|English|Roman|Jerusalem|Lagos|Malabar)\b/;
 
 /** A name as it reads inside a sentence: "birch", "Siberian cedar", "cedar of Lebanon". */
 export function plantWord(plant: Pick<Plant, "name">): string {

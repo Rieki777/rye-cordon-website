@@ -1,312 +1,211 @@
 /*
- * The bookshelf. Every edition of the day-in-the-life series: what you can
- * read now, and what is held back. Reading is free. The email gate lives on
- * the PDF downloads only.
+ * The free book: one day in a village that works, and two ways to read it.
+ * The book itself, the village to wander, the volume that's held back, and the
+ * PDFs. Reading is free; an email is only asked for the files to keep.
+ * Rye's voice. No em-dashes.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { motion } from "framer-motion";
-import {
-  BookOpen,
-  BookMarked,
-  Download,
-  Mail,
-  Sparkles,
-  CheckCircle,
-  Lock,
-  ArrowRight,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
+import { ArrowRight, Download } from "lucide-react";
+import { Clearing, JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
+import LetterForm from "@/components/LetterForm";
 import NeighborGoodMap from "@/components/NeighborGoodMap";
-import { editions, readingMinutes } from "@/data/books";
-import { trpc } from "@/lib/trpc";
-import { bookSrcSet } from "@/lib/bookImage";
+import { editions, getEdition, readingMinutes } from "@/data/books";
+import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, wordsIn } from "@/lib/bookImage";
+import "@/styles/shelf.css";
 
-const ASSETS = "/storage/multiplayer/legacy";
-const BG = "/images/bg/book.webp";
-const VILLAGE = `${ASSETS}/pCByqDVmfpRgbzjE.png`;
-const BOOK_CHILDRENS = `${ASSETS}/QFfHxSeZHaGRfLsE.pdf`;
-const BOOK_FULL = `${ASSETS}/SYbsbMzlBalxPPVw.pdf`;
+const PDFS = [
+  // this file is missing two chapters and part of a third, so it isn't called complete
+  { name: "The day as a PDF", about: "46 pages, 24 MB", file: "SYbsbMzlBalxPPVw", as: "a-day-in-the-life" },
+  { name: "The illustrated edition", about: "44 pages, 21 MB", file: "QFfHxSeZHaGRfLsE", as: "a-day-in-the-life-illustrated" },
+];
 
-function DownloadGate() {
-  const [email, setEmail] = useState("");
-  const [unlocked, setUnlocked] = useState(false);
-  const subscribe = trpc.newsletter.subscribe.useMutation({
-    onSuccess: () => setUnlocked(true),
-  });
+const COVER = "/images/book/v1-cover-neighborgood.webp";
 
-  if (unlocked) {
-    return (
-      <div>
-        <div className="flex items-center justify-center gap-2 text-emerald-deep mb-5">
-          <CheckCircle className="w-5 h-5 text-gold-warm" />
-          <p className="font-medium">
-            You are on the list. The PDFs are right here to keep.
-          </p>
-        </div>
-        <div className="space-y-4">
-          <a href={BOOK_CHILDRENS} target="_blank" rel="noopener noreferrer" className="block group">
-            <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-gold-warm hover:bg-gold-ink/5 transition-all">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-full bg-gold-warm/15 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-6 h-6 text-gold-warm" />
-                </div>
-                <div>
-                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
-                    Illustrated edition
-                  </h4>
-                  <p className="text-gold-ink text-xs font-medium mt-2 flex items-center gap-1">
-                    <Download className="w-3.5 h-3.5" /> 44 pages, illustrated PDF
-                  </p>
-                </div>
-              </div>
-            </div>
-          </a>
-          <a href={BOOK_FULL} target="_blank" rel="noopener noreferrer" className="block group">
-            <div className="border-2 border-sage-light/60 rounded-xl p-5 hover:border-emerald-deep hover:bg-emerald-deep/5 transition-all">
-              <div className="flex items-start gap-4">
-                <div className="w-12 h-12 rounded-full bg-emerald-deep/15 flex items-center justify-center shrink-0">
-                  <BookMarked className="w-6 h-6 text-emerald-deep" />
-                </div>
-                <div>
-                  <h4 className="text-lg font-semibold text-emerald-deep group-hover:text-gold-ink transition-colors">
-                    Complete edition
-                  </h4>
-                  <p className="text-emerald-deep text-xs font-medium mt-2 flex items-center gap-1">
-                    <Download className="w-3.5 h-3.5" /> 46 pages, full text + illustrations PDF
-                  </p>
-                </div>
-              </div>
-            </div>
-          </a>
-        </div>
-      </div>
-    );
+/** the way into one edition: from its cover, or from the chapter you were in */
+function wayInto(slug: string) {
+  const edition = getEdition(slug);
+  const spreads = edition?.spreads ?? [];
+  const place = readPlace(slug, spreads.map((s) => s.id));
+  const at = spreads.findIndex((s) => s.id === place.at);
+  if (at > 0) {
+    const left = minutesFor(spreads.slice(at).reduce((n, s) => n + wordsIn(s.paragraphs), 0));
+    return { href: `/book/${slug}?p=${at + 1}`, back: chapterOf(spreads[at].title).name, time: `${left} min left` };
   }
+  return { href: `/book/${slug}`, back: null, time: `${edition ? readingMinutes(edition) : 1} min` };
+}
+
+/**
+ * The button into one edition. A chapter's name is a title, too long and too
+ * good to shout in small capitals, so it gets a line of its own.
+ */
+function Way({ to, look, say, again, arrow }: { to: ReturnType<typeof wayInto>; look: "gold" | "ghost"; say: string; again: string; arrow?: boolean }) {
+  return (
+    <Link href={to.href} className={`mpe-btn mpe-btn-${look} bk-way${to.back ? " is-back" : ""}`}>
+      <span>
+        {/* the dot stays with the words before it, so no line starts with one */}
+        <small>{to.back ? again : say} ·</small> <small>{to.time}</small>
+        {to.back && <b>{to.back}</b>}
+      </span>
+      {(arrow || to.back) && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+    </Link>
+  );
+}
+
+/** The book as a thing: cloth spine, painted cover, the edges of its pages. */
+function TheBook({ href }: { href: string }) {
+  return (
+    // the buttons beside it say the same thing in words, so this one is for hands and eyes only
+    <Link href={href} className="bk-stage" tabIndex={-1} aria-hidden="true">
+      <span className="bk-book">
+        <span className="bk-shadow" />
+        <span className="bk-back" />
+        <span className="bk-pages" />
+        <span className="bk-spine">
+          <span>A Day in the Life</span>
+          <i>Cordon</i>
+        </span>
+        <span className="bk-cover">
+          <img
+            src={COVER}
+            srcSet={bookSrcSet(COVER)}
+            sizes={bookSizes(800)}
+            width={2816}
+            height={1536}
+            alt=""
+            decoding="async"
+            fetchPriority="high"
+          />
+          <span className="bk-cover-title">
+            A Day in the Life of a ReGen <b>NeighborGood</b>
+          </span>
+          <span className="bk-cover-by">Rieki Cordon</span>
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+/** The PDFs. The email is a fair trade, and the files never hang on it working. */
+function Pdfs() {
+  const [open, setOpen] = useState<"joined" | "failed" | null>(null);
+  const line = useRef<HTMLParagraphElement>(null);
+  // the form gives way to the files, so the keyboard goes with them
+  useEffect(() => {
+    if (open === "joined") line.current?.focus();
+  }, [open]);
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (email.trim()) subscribe.mutate({ email: email.trim() });
-      }}
-      className="max-w-md mx-auto"
-    >
-      <h3
-        className="text-2xl text-emerald-deep mb-2 text-center"
-        style={{ fontFamily: "'DM Serif Display', serif" }}
-      >
-        Want the PDFs to keep?
-      </h3>
-      <p className="text-foreground/70 text-center mb-5">
-        The whole book is free to read right here, no email needed. If you want
-        the PDFs to keep or print, drop your address and they are yours, and you join
-        my infrequent letters.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <div className="relative flex-1">
-          <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-foreground/40" />
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            required
-            aria-label="Email address"
-            className="w-full pl-9 pr-3 py-3 bg-white/80 border border-emerald-deep/20 rounded-lg text-foreground placeholder:text-foreground/40 focus:outline-none focus:border-gold-warm focus:ring-1 focus:ring-gold-warm/40 transition-all"
-          />
+    <JournalCard id="pdfs" side="right" width={760} eyebrow="To keep or print" title="Want the PDFs?" className="bk-pdfs">
+      {open !== "joined" && (
+        <div className="jr-body">
+          <p>
+            The whole book is free to read right here, no email needed. If you'd like the files to keep, leave your address
+            and they open below. You'll join my letters too, which come now and then.
+          </p>
         </div>
-        <Button
-          type="submit"
-          disabled={subscribe.isPending}
-          className="bg-[#7a5230] hover:bg-[#62421f] text-cream font-semibold px-6 h-auto"
-        >
-          {subscribe.isPending ? "Sending" : "Send the PDFs"}
-        </Button>
-      </div>
-      {subscribe.isError && (
-        <p className="text-red-700 text-sm mt-2 text-center">
-          That did not go through. The whole book is still free to read right here.
-        </p>
       )}
-    </form>
+      <LetterForm button="Get the PDFs" onJoined={() => setOpen("joined")} onFailed={() => setOpen((o) => o ?? "failed")} joined={<></>} />
+      {open && (
+        <div className="bk-files">
+          <p ref={line} tabIndex={-1} role="status" className="jr-hand">
+            {open === "joined" ? "Here they are. Read them to someone you love." : "The book is yours either way. Here it is."}
+          </p>
+          <ul>
+            {PDFS.map((p) => (
+              <li key={p.file}>
+                <a href={`/storage/multiplayer/legacy/${p.file}.pdf`} download={`${p.as}.pdf`} target="_blank" rel="noopener noreferrer">
+                  <Download className="w-5 h-5" aria-hidden="true" />
+                  <span>
+                    <b>{p.name}</b>
+                    <small>{p.about}</small>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="bk-files-note">The longest version, with every chapter, is the one you read here.</p>
+        </div>
+      )}
+    </JournalCard>
   );
 }
 
 export default function Book() {
+  // read once, when the page opens: the bookmark only moves inside the reader
+  const [whole] = useState(() => wayInto("neighborgood"));
+  const [aloud] = useState(() => wayInto("neighborgood-illustrated"));
+  const held = editions.filter((e) => e.status === "withheld");
+
   return (
-    <ParallaxPage bgImage={BG} speed={0.3} overlay="rgba(0,0,0,0.1)" bottomColor="#2a1a0e">
-      {/* Hero */}
-      <section className="pt-28 pb-12 md:pt-36 md:pb-16">
-        <div className="container max-w-3xl text-center">
-          <GlassCard variant="heavy" className="p-8 md:p-12">
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
-            >
-              The Books
-            </motion.p>
-            <motion.h1
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35 }}
-              className="text-3xl md:text-5xl text-emerald-deep mb-4"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              A Day in the Life
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="text-foreground/80 max-w-xl mx-auto leading-relaxed"
-              style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: "1.3rem" }}
-            >
-              A growing series of days inside a world that works. Each one enters
-              through a different door. All of them free to read right here.
-            </motion.p>
-          </GlassCard>
-        </div>
-      </section>
+    <JournalPage className="bk">
+      <JournalHead
+        className="bk-head"
+        eyebrow="The free book"
+        title={
+          <>
+            A day in a village that <span className="mpe-gold-text">works.</span>
+          </>
+        }
+        lede="One full day, sunrise to fire. It's the clearest picture I can paint of the world these games build."
+        art={<TheBook href={whole.href} />}
+        actions={
+          <>
+            <Way to={whole} look="gold" say="Read it now" again="Keep reading" arrow />
+            <Way to={aloud} look="ghost" say="Read it aloud to a child" again="Keep reading aloud" />
+            {whole.back && (
+              <p className="bk-afresh">
+                <Link href="/book/neighborgood" className="mpe-link mpe-link-solo">
+                  Start at the beginning
+                </Link>
+              </p>
+            )}
+          </>
+        }
+      >
+        <p>
+          One book, two ways to read it, both with the watercolors. The complete edition has every chapter. The illustrated
+          one tells the same day simply, for reading aloud.
+        </p>
+      </JournalHead>
 
-      {/* The shelf */}
-      <section className="pb-12">
-        <div className="container max-w-5xl">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {editions.map((edition, i) => {
-              const readable = edition.status === "published";
-              const card = (
-                <GlassCard
-                  variant="heavy"
-                  className={`h-full overflow-hidden flex flex-col transition-all duration-300 ${
-                    readable ? "hover:shadow-2xl hover:-translate-y-1" : ""
-                  }`}
-                >
-                  <div className="relative">
-                    <img
-                      src={edition.cover}
-                      srcSet={bookSrcSet(edition.cover)}
-                      sizes="(max-width: 767px) 92vw, 420px"
-                      alt={edition.title}
-                      className={`w-full h-48 md:h-56 object-cover ${
-                        readable ? "" : "grayscale-[35%] opacity-80"
-                      }`}
-                      loading="lazy"
-                    />
-                    <div className="absolute top-3 left-3">
-                      <span className="bg-emerald-deep/90 text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
-                        {edition.volume}
-                      </span>
-                    </div>
-                    {!readable && (
-                      <div className="absolute top-3 right-3">
-                        <span className="bg-[#7a5230] text-cream text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider flex items-center gap-1">
-                          <Lock className="w-3 h-3" />
-                          Held back
-                        </span>
-                      </div>
-                    )}
-                  </div>
+      <JournalCard
+        id="village"
+        width={1000}
+        className="bk-village"
+        eyebrow="Step in"
+        title="This is Ember Glen."
+        intro={<p>130 families live here, and countless other beings. Have a wander before you read.</p>}
+      >
+        <NeighborGoodMap />
+      </JournalCard>
 
-                  <div className="p-6 flex flex-col flex-1">
-                    <h2
-                      className="text-xl md:text-2xl text-emerald-deep mb-1"
-                      style={{ fontFamily: "'DM Serif Display', serif" }}
-                    >
-                      {edition.title}
-                    </h2>
-                    <p
-                      className="text-earth mb-3"
-                      style={{
-                        fontFamily: "'Cormorant Garamond', serif",
-                        fontStyle: "italic",
-                      }}
-                    >
-                      {edition.subtitle}
-                    </p>
-                    <p className="text-foreground/75 leading-relaxed flex-1">
-                      {edition.description}
-                    </p>
+      <Clearing />
 
-                    {readable ? (
-                      <div className="mt-5 flex items-center justify-between gap-3">
-                        <span className="text-foreground/75 text-sm">
-                          {edition.spreads.length} chapters · {readingMinutes(edition)} min
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-emerald-deep font-semibold group-hover:text-gold-ink">
-                          Read it
-                          <ArrowRight className="w-4 h-4" />
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="mt-5 bg-gold-warm/10 border border-gold-warm/30 rounded-xl p-4">
-                        <p className="text-foreground/80 text-sm leading-relaxed">
-                          {edition.withheldNote}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </GlassCard>
-              );
-
-              return (
-                <motion.div
-                  key={edition.slug}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: "-60px" }}
-                  transition={{ delay: i * 0.08, duration: 0.5 }}
-                  className="group"
-                >
-                  {readable ? (
-                    <Link href={`/book/${edition.slug}`} className="block h-full">
-                      {card}
-                    </Link>
-                  ) : (
-                    card
-                  )}
-                </motion.div>
-              );
-            })}
+      {held.map((e) => (
+        <section key={e.slug} id={e.slug} className="ex-card jr-card ex-left bk-held" aria-labelledby={`${e.slug}-title`}>
+          <figure>
+            <img src={e.cover} srcSet={bookSrcSet(e.cover)} sizes={bookSizes(560)} width={2816} height={1536} loading="lazy" decoding="async" alt="Watercolor of a village sharing supper at one long table under lanterns, with animals resting by the fire" />
+          </figure>
+          <div>
+            <p className="jr-eyebrow">{e.volume} · Held back for now</p>
+            <h2 id={`${e.slug}-title`} className="mpe-display jr-h2">
+              {e.title}
+            </h2>
+            <p className="bk-held-about">{e.description}</p>
+            <p className="bk-held-note">{e.withheldNote}</p>
           </div>
+          <p className="jr-hand bk-more">
+            <span>More days are being written. Want to write one?</span>
+            <Link href="/contact" className="mpe-link mpe-link-solo">
+              Write to me
+            </Link>
+          </p>
+        </section>
+      ))}
 
-          <p className="text-center mt-8 text-sm"><span className="inline-block px-4 py-1.5 rounded-full bg-[#24261d]/75 text-cream">
-            More days are being written. Want to write one?{" "}
-            <Link href="/contact" className="underline underline-offset-2 hover:text-gold-warm">Write to me</Link>.
-          </span></p>
-        </div>
-      </section>
-
-      {/* Explorable village */}
-      <section className="py-12">
-        <div className="container max-w-4xl">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.7 }}
-          >
-            <NeighborGoodMap
-              src={VILLAGE}
-              alt="Illustration of a ReGen NeighborGood: treehouses, food forest, waterfall, and rewilding animals"
-            />
-          </motion.div>
-        </div>
-      </section>
-
-      {/* PDF gate */}
-      <section className="py-12 pb-32">
-        <div className="container max-w-3xl">
-          <GlassCard variant="heavy" className="p-8 md:p-12">
-            <DownloadGate />
-          </GlassCard>
-        </div>
-      </section>
-    </ParallaxPage>
+      <Pdfs />
+    </JournalPage>
   );
 }

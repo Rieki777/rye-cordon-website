@@ -283,7 +283,9 @@ export async function noClippedLabels(page, where) {
       if (!label) continue;
       // a label cut short with an ellipsis on purpose (a long name in a chip) is the app saying so
       if (cs.textOverflow === "ellipsis") continue;
-      const over = el.scrollWidth - el.clientWidth;
+      // the site bar's links carry a paper tag that hangs under them on hover: it widens scrollWidth and is no part of the
+      // label, so there the label's own words are measured against the box (`spill`, below) and nothing else
+      const over = el.querySelector(":scope > .bar-note") ? 0 : el.scrollWidth - el.clientWidth;
       // the box the words take: only words that are drawn (text for a screen reader is 1px and does not count)
       let left = Infinity, right = -Infinity;
       const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -332,6 +334,12 @@ export async function axeScan(page, label, width) {
 /* ------------------------------------------------------------ the browser */
 
 export const browser = await chromium.launch();
+let webkitBrowser = null;
+/** WebKit, the engine under every browser on an iPhone, launched the first time a check asks for it (and closed by finish). */
+export async function webkit() {
+  if (!webkitBrowser) webkitBrowser = await require("playwright").webkit.launch();
+  return webkitBrowser;
+}
 export const DESK = { bypassCSP: true, viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" };
 export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: "reduce" };
 
@@ -339,13 +347,15 @@ export const PHONE = { ...devices["iPhone 13"], bypassCSP: true, reducedMotion: 
 export const ACT_MS = 10000;
 
 export const opened = [];
-export async function person(opts, tag) {
-  const ctx = await browser.newContext({ ...opts, bypassCSP: true });
+export async function person(opts, tag, using = browser) {
+  const ctx = await using.newContext({ ...opts, bypassCSP: true });
   ctx.setDefaultTimeout(ACT_MS);
   // a page load on a busy CI machine, with several people's browsers open at once, can take longer than a click should
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   await keepPausable(page);
+  // E2E_SLOW=4 gives the page a quarter of this computer's speed, as an older phone or a busy CI machine has (Chromium only)
+  if (process.env.E2E_SLOW && using === browser) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
   const errors = [];
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
@@ -464,6 +474,9 @@ export async function openTab(page, name) {
 
 export const LINK_RE = /https?:\/\/[^\s]+\/w#[A-Za-z0-9_-]+/;
 
+/** What holds the focus, as its tag and its words: "H1 The place". */
+export const focusedText = (page) => page.evaluate(() => `${document.activeElement?.tagName ?? "nothing"} ${(document.activeElement === document.body ? "" : (document.activeElement?.textContent ?? "")).trim().slice(0, 80)}`.trim());
+
 /** Visiting stage: add one household with praise, and read the private link it shows. */
 export async function addHousehold(page, name, praise, first) {
   // after a save the list shows, with the new household and its link: "Add a household" opens the blank form
@@ -474,7 +487,14 @@ export async function addHousehold(page, name, praise, first) {
   // a wedding's first household is asked in after "What your people will see": go on from it
   const goOn = page.getByRole("button", { name: "Go on to the first household", exact: true });
   await field.or(goOn).first().waitFor();
-  if (await goOn.count()) await press(page, goOn);
+  if (await goOn.count()) {
+    await press(page, goOn);
+    // the form takes the place of what they just read, at the same address: it has to open at its top, with the focus on its name
+    await field.waitFor();
+    must((await focusedText(page)) === "H1 Add a household", `after "Go on to the first household" the focus is on ${await focusedText(page)}`);
+    const box = await field.boundingBox();
+    must(box && box.y > 0 && box.y + box.height <= page.viewportSize().height, `the Household field is not on the screen: ${JSON.stringify(box)}, scrolled ${await page.evaluate(() => window.scrollY)}`);
+  }
   await page.getByLabel("Household", { exact: true }).fill(name);
   await page.getByLabel(/^What (we|I) admire in what you grow, make or tend$/).fill(praise);
   await press(page, page.getByRole("button", { name: "Save this household" }));
@@ -533,9 +553,27 @@ export function fromMapFit(fit, m) {
 export const KNOWN_FIT = { v: 1, lat0: 38.7, lon0: -9.1, mx: 10, my: 90, k: 1, theta: 0, sepM: 60, accM: 4 };
 
 /**
+ * The whole list of gifts on a household's circle: it opens on "Still open", with the fence and the later seasons folded
+ * when there are many, and a link inside a closed fold is not there for anyone to press.
+ */
+export async function showAllGifts(page) {
+  const all = page.getByRole("button", { name: /^All · \d+/ });
+  await all.waitFor({ timeout: 15000 });
+  if ((await all.getAttribute("aria-pressed")) !== "true") await press(page, all);
+  await openGiftFolds(page);
+}
+
+/** Open the folds of a household's gift list, whichever of them are there. */
+export async function openGiftFolds(page) {
+  const shut = page.locator("details[data-gift-fold]:not([open]) > summary");
+  while (await shut.count()) await press(page, shut.first());
+}
+
+/**
  * Open a gift from the circle: read its link and load it in full, like goStage.
  */
 export async function openGift(page, pattern) {
+  await showAllGifts(page);
   const href = await page.getByRole("link", { name: pattern }).first().getAttribute("href");
   const u = new URL(page.url());
   await page.goto(`${u.origin}${href}${u.hash}`);
@@ -999,6 +1037,7 @@ export async function fullScreenRoundTrip(page) {
 export async function finish(title) {
   for (const c of opened) await c.close().catch(() => {});
   await browser.close();
+  await webkitBrowser?.close().catch(() => {});
   const secs = ((Date.now() - t0) / 1000).toFixed(0);
   if (notBuilt.length) {
     console.log(`${notBuilt.length} ${notBuilt.length === 1 ? "check" : "checks"} could not build ${notBuilt.length === 1 ? "its" : "their"} case on the layout given, and tested nothing there:`);

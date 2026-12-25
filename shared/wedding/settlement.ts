@@ -14,14 +14,16 @@
  *   copy when the design's people press "Send my latest design".
  * - Keepers rename it, set the common places, remove a domain, list it in the
  *   shared library and close it. Each joined domain adds gatherings, answers
- *   them, refreshes or withdraws its own copy. Nobody else reads anything.
+ *   them, takes away the ones it called and the ones for its own land, changes
+ *   the name it goes by, refreshes or withdraws its own copy. Nobody else
+ *   reads anything.
  *
  * Everything in this file is pure: the record, its steps and reducer, and
  * what each reader receives. The server is server/wedding/settlement.ts.
  */
 
-import { z } from "zod";
-import { cleanText } from "./commons";
+import { z } from "./zod";
+import { cleanForMembers, cleanText } from "./commons";
 import type { Thumb } from "./commons";
 import type { Gathering } from "./types";
 
@@ -168,6 +170,8 @@ export const isMember = (w: SettleWho) => w.keeper || !!w.domainId;
 export const clean = (t: unknown, max: number) => cleanText(typeof t === "string" ? t.replace(/[\r\n]+/g, " ") : t, max);
 /** Several lines allowed. */
 export const cleanLong = (t: unknown, max: number) => cleanText(t, max);
+/** One line that only joined domains and keepers read: a street address stays, so people can find the gate. */
+export const cleanWhere = (t: unknown, max: number) => cleanForMembers(typeof t === "string" ? t.replace(/[\r\n]+/g, " ") : t, max);
 const LETTER = new RegExp(String.raw`\p{L}`, "u");
 /** a name a person can see: letters, long enough */
 export const nameOk = (s: string, min: number) => s.length >= min && LETTER.test(s);
@@ -204,6 +208,7 @@ export const settleStepSchema = z.discriminatedUnion("step", [
   z.object({ step: z.literal("gathering.answer"), id: z.string().regex(GATHERING_ID), count: z.number().int().min(0).max(SETTLE_LIMITS.coming) }),
   z.object({ step: z.literal("gathering.link"), id: z.string().regex(GATHERING_ID), on: z.boolean() }),
   z.object({ step: z.literal("publicMap.set"), on: z.boolean() }),
+  z.object({ step: z.literal("goesBy.set"), goesBy: str(SETTLE_LIMITS.goesBy) }),
   z.object({ step: z.literal("leave") }),
 ]);
 
@@ -219,7 +224,7 @@ export class SettleError extends Error {
 /** Steps only a keeper may take. */
 export const KEEPER_STEPS = new Set<SettleStep["step"]>(["rename", "common.set", "listed.set", "invite.renew", "domain.remove", "keeper.renew"]);
 /** Steps only a joined domain may take. */
-export const DOMAIN_STEPS = new Set<SettleStep["step"]>(["gathering.add", "gathering.answer", "gathering.link", "publicMap.set", "leave"]);
+export const DOMAIN_STEPS = new Set<SettleStep["step"]>(["gathering.add", "gathering.answer", "gathering.link", "publicMap.set", "goesBy.set", "leave"]);
 
 export interface SettleApplied {
   doc: Settlement;
@@ -231,16 +236,29 @@ export interface SettleApplied {
   listing?: "on" | "off";
 }
 
-/** Take a domain out, and everything that was its own: its answers, the work parties for its land and the open days after them. */
+/** Whose land people would come to: a work party's own domain, and for an open day the domain of the work party it follows. */
+export const hostOf = (g: Pick<SettleGathering, "forDomain" | "after">, all: SettleGathering[]): string | undefined => g.forDomain ?? (g.after ? all.find((x) => x.id === g.after)?.forDomain : undefined);
+
+/** The gatherings on one domain's land. They go when it leaves or is removed, so the question before that counts them. */
+export const gatheringsOn = (all: SettleGathering[], did: string): SettleGathering[] => all.filter((g) => hostOf(g, all) === did);
+
+/** Who may take a gathering away: a keeper, the domain that called it, and the domain whose land it is on. */
+export const mayTakeAway = (g: SettleGathering, all: SettleGathering[], who: SettleWho): boolean => who.keeper || (!!who.domainId && (g.by === who.domainId || hostOf(g, all) === who.domainId));
+
+/**
+ * Take a domain out, and everything that was its own: its answers, the work parties for its land and the open days after
+ * them. A gathering it called somewhere else keeps its day and its name for the others; what the domain wrote in it (where,
+ * which may be its own street address, the note, what to bring) goes with it.
+ */
 function withoutDomain(doc: Settlement, did: string): Settlement {
-  const forIt = new Set(doc.gatherings.filter((g) => g.forDomain === did).map((g) => g.id));
+  const forIt = new Set(gatheringsOn(doc.gatherings, did).map((g) => g.id));
   const gatherings = doc.gatherings
-    .filter((g) => !forIt.has(g.id) && !(g.after && forIt.has(g.after)))
+    .filter((g) => !forIt.has(g.id))
     .map((g) => {
       const coming = { ...g.coming };
       delete coming[did];
       const out: SettleGathering = { ...g, coming };
-      if (out.by === did) delete out.by;
+      if (out.by === did) for (const k of ["by", "where", "note", "bring"] as const) delete out[k];
       return out;
     });
   return { ...doc, domains: doc.domains.filter((d) => d.id !== did), gatherings };
@@ -302,15 +320,22 @@ export function applySettleStep(doc: Settlement, step: SettleStep, who: SettleWh
       return { doc: bump(withoutDomain(doc, me!.id)), gone: me };
     case "publicMap.set":
       return { doc: bump({ ...doc, domains: doc.domains.map((d) => (d.id === me!.id ? { ...d, onPublicMap: step.on } : d)) }) };
+    case "goesBy.set": {
+      // the same rule as joining; the server looks for private words first, as it does there
+      const goesBy = clean(step.goesBy, SETTLE_LIMITS.goesBy);
+      if (!nameOk(goesBy, SETTLE_LIMITS.goesByMin)) throw new SettleError("bad");
+      return { doc: bump({ ...doc, domains: doc.domains.map((d) => (d.id === me!.id ? { ...d, goesBy } : d)) }) };
+    }
     case "gathering.add": {
       if (doc.gatherings.length >= SETTLE_LIMITS.gatherings) throw new SettleError("full");
       if (doc.gatherings.filter((x) => x.by === me!.id).length >= SETTLE_LIMITS.gatheringsPerDomain) throw new SettleError("full");
       const g: SettleGathering = { id: ctx.id(), kind: step.kind, date: step.date, title: "", coming: {}, by: me!.id, createdAt: ctx.now };
       if (step.time) g.time = step.time;
       const title = clean(step.title, SETTLE_LIMITS.title);
-      const where = clean(step.where, SETTLE_LIMITS.where);
-      const note = cleanLong(step.note, SETTLE_LIMITS.note);
-      const bring = cleanLong(step.bring, SETTLE_LIMITS.bring);
+      // only the settlement's own people read these three, so an address in them stays; a title is cleaned as strictly as a name
+      const where = cleanWhere(step.where, SETTLE_LIMITS.where);
+      const note = cleanForMembers(step.note, SETTLE_LIMITS.note);
+      const bring = cleanForMembers(step.bring, SETTLE_LIMITS.bring);
       if (where) g.where = where;
       if (note) g.note = note;
       if (bring) g.bring = bring;
@@ -338,8 +363,7 @@ export function applySettleStep(doc: Settlement, step: SettleStep, who: SettleWh
     case "gathering.remove": {
       const g = doc.gatherings.find((x) => x.id === step.id);
       if (!g) throw new SettleError("not-found");
-      // the domain that called it, or a keeper
-      if (!who.keeper && !(who.domainId && g.by === who.domainId)) throw new SettleError("not-allowed");
+      if (!mayTakeAway(g, doc.gatherings, who)) throw new SettleError("not-allowed");
       // an open day that followed it goes with it
       return { doc: bump({ ...doc, gatherings: doc.gatherings.filter((x) => x.id !== g.id && x.after !== g.id) }) };
     }
@@ -479,8 +503,42 @@ export interface SettleIndexEntry {
 
 /* ---------------- words a domain's own voice uses ---------------- */
 
-/** "We are coming", or "I am coming" for a domain of one person. */
-export const comingWords = (alone: boolean) => (alone ? "I am coming" : "We are coming");
+/** "We are coming", or "I am coming" for one person. */
+export const comingWords = (one: boolean) => (one ? "I am coming" : "We are coming");
+
+/** How many of the gatherings on a domain's land are still to come on `today` (YYYY-MM-DD). */
+export const stillToCome = (all: SettleGathering[], did: string, today: string): number => gatheringsOn(all, did).filter((g) => g.date >= today).length;
+
+/** The host of a gathering somebody else called, until it says yes: it answers, or ties the day to its own planting day. */
+export function hostNotYet(g: SettleGathering, all: SettleGathering[]): string | undefined {
+  const host = hostOf(g, all);
+  return host && g.by !== host && !g.coming[host] && !g.linked ? host : undefined;
+}
+
+/** The newest thing a member's view holds, by the server's own clock: kept in the browser as "seen up to here". "0" when nothing has happened yet. */
+export const newestIn = (view: Pick<SettleView, "domains" | "gatherings">): string =>
+  [...(view.domains ?? []).map((d) => d.joinedAt), ...(view.gatherings ?? []).map((g) => g.createdAt)].reduce((a, b) => (b > a ? b : a), "0");
+
+/** What came after `since`: who joined and what was called, leaving out the reader's own. */
+export function newsSince(view: Pick<SettleView, "domains" | "gatherings" | "who">, since: string): { joined: DomainLine[]; called: SettleGathering[] } {
+  const me = view.who.domainId;
+  return {
+    joined: (view.domains ?? []).filter((d) => d.joinedAt > since && d.id !== me),
+    called: (view.gatherings ?? []).filter((g) => g.createdAt > since && !(me && g.by === me)),
+  };
+}
+
+/**
+ * How many other people have said yes to what goes when `g` is called off: to it, or to an open day after it. The
+ * reader's own answer is left out, and a household that answered both days is counted once, at its larger number.
+ */
+export function othersComing(g: SettleGathering, all: SettleGathering[], me?: string): number {
+  const most = new Map<string, number>();
+  for (const x of [g, ...all.filter((y) => y.after === g.id)]) {
+    for (const [id, n] of Object.entries(x.coming)) if (id !== me) most.set(id, Math.max(n, most.get(id) ?? 0));
+  }
+  return [...most.values()].reduce((a, b) => a + b, 0);
+}
 
 /** What a gathering is called. */
 export function gatheringTitle(g: Pick<SettleGathering, "kind" | "title" | "forDomain">, domains: Pick<DomainLine, "id" | "goesBy">[]): string {

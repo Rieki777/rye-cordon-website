@@ -7,7 +7,9 @@ import express from "express";
 import { Readable } from "stream";
 import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { registerStorageRoutes, setStorageClientForTests, singleRange, sniffImageType } from "./storage";
+import { readdirSync, readFileSync, statSync } from "fs";
+import path from "path";
+import { PDF_NAMES, registerStorageRoutes, setStorageClientForTests, singleRange, sniffImageType } from "./storage";
 
 const bytes = (...s: (string | number[])[]) =>
   Uint8Array.from(s.flatMap((p) => (typeof p === "string" ? p.split("").map((c) => c.charCodeAt(0)) : p)));
@@ -123,5 +125,16 @@ describe("GET /storage", () => {
   it("still answers 404 for a file that is not there, and outside the site's own prefix", async () => {
     expect((await fetch(`${base}/storage/multiplayer/legacy/none.pdf`)).status).toBe(404);
     expect((await fetch(`${base}/storage/other/doc.pdf`)).status).toBe(404);
+  });
+});
+
+describe("the PDFs' names", () => {
+  it("covers every PDF the site links to, so none is saved under random letters", () => {
+    const src = path.resolve(import.meta.dirname, "../client/src");
+    const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(path.join(dir, f)).isDirectory() ? walk(path.join(dir, f)) : /\.tsx?$/.test(f) ? [path.join(dir, f)] : []));
+    const all = walk(src).map((f) => readFileSync(f, "utf8")).join("\n");
+    const linked = Array.from(all.matchAll(/([A-Za-z]{16})\.pdf|file: "([A-Za-z]{16})"/g), (m) => m[1] ?? m[2]);
+    expect(linked.length).toBeGreaterThan(5);
+    for (const id of linked) expect(PDF_NAMES[id], id).toMatch(/^[a-z0-9.-]+$/);
   });
 });

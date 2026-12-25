@@ -1,32 +1,40 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * /space/library: the shared library of Space of Love, in four tabs. It is
+ * /space/library: the shared library of Space of Love, in five tabs. It is
  * public and indexable, and needs no design and no sign in. Designs: what
  * people chose to share, each drawn small from its public copy. Plants: our
  * own library by layer and climate. Guilds: the helpers my own rules suggest
- * for a dozen well-known trees. Wild neighbors: who can live beside you, by climate and part of the world. The tab lives in the
- * address (?tab=plants) so a link goes straight to it.
+ * for a dozen well-known trees. Wild neighbors: who can live beside you, by
+ * climate and part of the world. Settlements: the ones their keepers listed.
+ *
+ * The shelf at the top always holds something: the sample land, and a place
+ * kept open for yours. The tab and every filter live in the address
+ * (?tab=plants&climate=cold&q=apple), so a link goes straight to what it
+ * shows and Back finds it again. With no tab in the address the page opens on
+ * the designs, or on the plants while nobody has shared a design.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronDown, Search } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
 import { deviceDesigns } from "@/components/wedding/journey/linkMemory";
 import { libraryTakeLabel } from "@/components/wedding/journey/newBody";
 import { TAKE_ANCHOR } from "@/components/wedding/journey/TakeIntoWedding";
-import { Link, useLocation, useSearch } from "wouter";
-import { Button, ButtonRow, Card, Chip, Eyebrow, Field, Select } from "@/components/wedding/kit";
-import { LAYER_LEAF } from "@/components/wedding/map/palette";
+import { Button, ButtonRow, Chip, Field, Select } from "@/components/wedding/kit";
+import { CrownIcon, MapThumb } from "@/components/wedding/map";
+import { RulingChip, RulingFilter, useRulingTagsInLibrary } from "@/components/wedding/plan/ruling";
+import { SettlementsTab } from "@/components/wedding/settlement/LibraryTab";
 import type { IndexEntry, Thumb } from "@shared/wedding/commons";
+import { SPACE } from "@shared/wedding/copy";
 import { areaWords } from "@shared/wedding/geometry";
-import { guildFor, STRENGTH_NOTE } from "@shared/wedding/guilds";
+import { guildFor, STRENGTH_NOTE, type GuildSlot } from "@shared/wedding/guilds";
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
 import { NEIGHBOR_LICENSE, NEIGHBORS, REALM_WORDS, REALMS, type Neighbor, type NeighborGroup, type Realm } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, type Plant, type PlantJob, type RulingId } from "@shared/wedding/plants";
-import { RulingChip, RulingFilter, useRulingTagsInLibrary } from "@/components/wedding/plan/ruling";
 import { RULING_TAG } from "@shared/wedding/ruling";
-import { CrownIcon, MapThumb } from "@/components/wedding/map";
-import { LAYERS, type Climate, type Item, type Land, type Layer } from "@shared/wedding/types";
-import { listDesigns, type DesignList } from "./commonsApi";
-import { SettlementsTab } from "@/components/wedding/settlement/LibraryTab";
+import { LAYERS, type Climate, type Item, type Land } from "@shared/wedding/types";
+import { listDesigns, type Asked, type DesignList } from "./commonsApi";
+import "@/styles/journal.css";
 import "@/styles/wedding.css";
 
 type Tab = "designs" | "plants" | "guilds" | "wild" | "settlements";
@@ -47,57 +55,146 @@ const CLIMATES: { value: Climate; label: string }[] = [
   { value: "tropical", label: "Tropical" },
   { value: "arid", label: "Dry" },
 ];
+/** the climate as the menu says it, so a card and the menu use one word */
+const CLIMATE_WORD = Object.fromEntries(CLIMATES.map((c) => [c.value, c.label])) as Record<Climate, string>;
+const ANY_CLIMATE = [{ value: "", label: "Any climate" }, ...CLIMATES];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const MARKS = new RegExp("\\p{M}", "gu");
+/** letters of their own that carry no mark to take off, as a phone types them */
+const PLAIN: Record<string, string> = { "\u00f8": "o", "\u0142": "l", "\u0111": "d", "\u00df": "ss", "\u00e6": "ae", "\u0153": "oe" };
+/** Letters as a phone types them: no accents, all small. The designs are searched on the server, with the same fold (server/wedding/commons.ts). */
+const fold = (s: string) => s.normalize("NFD").replace(MARKS, "").toLowerCase().replace(/[\u00f8\u0142\u0111\u00df\u00e6\u0153]/g, (c) => PLAIN[c]);
 
-/* ---------------- a card's small map ---------------- */
+/* ---------------- what the address holds ---------------- */
 
-const WATER = "#5c9aab";
-const BUILT = "#8a6b43";
-const AREA = "#b9a77f";
-
-/** A closed line drawn as one soft curve through the midpoints of its sides. */
-function softLoop(pts: [number, number][]): string {
-  const n = pts.length;
-  if (n < 3) return "";
-  const mid = (a: [number, number], b: [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const start = mid(pts[n - 1], pts[0]);
-  let d = `M${start[0]},${start[1]}`;
-  for (let i = 0; i < n; i++) {
-    const m = mid(pts[i], pts[(i + 1) % n]);
-    d += `Q${pts[i][0]},${pts[i][1]} ${m[0]},${m[1]}`;
-  }
-  return d + "Z";
+interface Filters {
+  get: (name: string) => string;
+  /** change some of them; an empty value leaves the address */
+  set: (patch: Record<string, string>) => void;
 }
 
-export function Thumbnail({ thumb }: { thumb: Thumb | null }) {
-  if (!thumb) return <div aria-hidden className="h-full w-full bg-[var(--wr-sage)]" />;
-  // the design painted small by the map itself: the same hand as the shared page it opens
+/** One of `known`, or nothing: an address can be typed by hand. */
+const oneOf = <T extends string>(v: string, known: readonly T[]): T | "" => ((known as readonly string[]).includes(v) ? (v as T) : "");
+const climateOf = (f: Filters) => oneOf(f.get("climate"), CLIMATES.map((c) => c.value));
+
+/**
+ * What a person types, at once on the page and a moment later in the address
+ * (a browser refuses an address that changes with every letter).
+ */
+function useTyped(f: Filters): [string, (v: string) => void] {
+  const kept = f.get("q");
+  const [typed, setTyped] = useState(kept);
+  const sent = useRef(kept);
+  useEffect(() => {
+    if (kept !== sent.current) {
+      sent.current = kept;
+      setTyped(kept);
+    }
+  }, [kept]);
+  const set = f.set;
+  useEffect(() => {
+    if (typed.trim() === sent.current) return;
+    const t = window.setTimeout(() => {
+      sent.current = typed.trim();
+      set({ q: sent.current });
+    }, 350);
+    return () => window.clearTimeout(t);
+  }, [typed, set]);
+  return [typed, setTyped];
+}
+
+/* ---------------- a long list, a dozen at a time ---------------- */
+
+const DOZEN = 12;
+
+/**
+ * Twelve cards (or `first` of them), and a button for twelve more that hands
+ * the focus to the first new one. `whole` keeps the rest in the page, folded
+ * away, for a list short enough to be there from the start. Give it a new key
+ * when the list changes.
+ */
+function Dozens<T extends { id: string }>({ items, card, label, more, whole, first = DOZEN }: { items: T[]; card: (item: T) => ReactNode; label: string; more: string; whole?: boolean; first?: number }) {
+  const [shown, setShown] = useState(first);
+  const [fresh, setFresh] = useState(-1);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (fresh >= 0) (list.current?.children[fresh] as HTMLElement | undefined)?.focus();
+  }, [fresh]);
+  const left = items.length - shown;
   return (
-    <div aria-hidden className="pointer-events-none flex h-full w-full items-center justify-center overflow-hidden" style={{ background: "#e6edcc" }}>
-      <MapThumb thumb={thumb} />
-    </div>
+    <>
+      <ul ref={list} className="sd-cards" aria-label={label}>
+        {(whole ? items : items.slice(0, shown)).map((item, i) => (
+          <li key={item.id} className="sd-card" hidden={i >= shown} tabIndex={i === fresh ? -1 : undefined}>
+            {card(item)}
+          </li>
+        ))}
+      </ul>
+      {left > 0 ? (
+        <ButtonRow className="sd-more">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setFresh(shown);
+              setShown(shown + DOZEN);
+            }}
+          >
+            Show {Math.min(DOZEN, left)} more
+          </Button>
+          <span className="wr-hint">
+            {shown} of {items.length} {more}
+          </span>
+        </ButtonRow>
+      ) : null}
+    </>
+  );
+}
+
+/** A drawer of the library: a name, what is in it, how many, and a chevron. Its cards are drawn only while it is open, unless `whole`. */
+function Drawer({ icon, title, hint, count, startOpen, whole, children }: { icon?: ReactNode; title: string; hint?: string; count: number; startOpen: boolean; whole?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <details className="sd-drawer" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        {icon}
+        <span className="sd-drawer-words">
+          <h3 className="jr-h3">{title}</h3>
+          {hint ? <span>{hint}</span> : null}
+        </span>
+        <span className="sd-count">{count}</span>
+        <ChevronDown aria-hidden="true" />
+      </summary>
+      {open || whole ? <div className="sd-drawer-in">{children}</div> : null}
+    </details>
   );
 }
 
 /* ---------------- tab one: designs ---------------- */
 
+/** The design painted small by the map itself: the same hand as the shared page it opens. */
+function Thumbnail({ thumb }: { thumb: Thumb | null }) {
+  return (
+    <div aria-hidden className="sd-thumb">
+      {thumb ? <MapThumb thumb={thumb} /> : null}
+    </div>
+  );
+}
+
 function DesignCard({ d, take }: { d: IndexEntry & { thumb: Thumb | null }; take?: string | null }) {
   return (
     <li className="flex flex-col gap-1">
-      <Link href={`/space/d/${d.id}`} className="block min-h-[44px] overflow-hidden rounded-2xl border-[1.5px] border-[var(--wr-line-strong)] bg-[var(--wr-card)] text-[var(--wr-ink)] no-underline hover:border-[var(--wr-forest)]">
-        <div className="aspect-[4/3] w-full border-b border-[var(--wr-line)]">
-          <Thumbnail thumb={d.thumb} />
-        </div>
-        <div className="p-4">
-          <h3 className="m-0 text-[1.15rem] font-semibold leading-snug">{d.title}</h3>
-          {d.by ? <p className="wr-hint mt-1">Signed by {d.by}</p> : null}
-          <p className="mt-2 text-[0.98rem] text-[var(--wr-soft)]">
-            {areaWords(d.counts.areaM2)}, {d.climate}
+      <Link href={`/space/d/${d.id}`} className="sd-design">
+        <Thumbnail thumb={d.thumb} />
+        <div className="sd-design-words">
+          <h3 className="jr-h3">{d.title}</h3>
+          {d.by ? <p>Signed by {d.by}</p> : null}
+          <p>
+            {areaWords(d.counts.areaM2)}, {CLIMATE_WORD[d.climate].toLowerCase()}
             {d.zone !== undefined ? `, zone ${d.zone}` : ""}
           </p>
-          {d.ecoregion ? <p className="m-0 text-[0.98rem] text-[var(--wr-soft)]">{d.ecoregion}</p> : null}
-          <p className="mt-2 text-[0.95rem]">
-            {d.counts.plants.toLocaleString("en-US")} {d.counts.plants === 1 ? "plant" : "plants"} in {d.counts.layers} of 9 layers
+          {d.ecoregion ? <p>{d.ecoregion}</p> : null}
+          <p className="sd-ink">
+            {d.counts.plants.toLocaleString("en-US")} {d.counts.plants === 1 ? "plant" : "plants"}, {d.counts.layers} of 9 layers
             {d.kind === "wedding" ? ", from a wedding's land" : ""}
           </p>
         </div>
@@ -112,109 +209,142 @@ function DesignCard({ d, take }: { d: IndexEntry & { thumb: Thumb | null }; take
   );
 }
 
-function Designs() {
-  const [climate, setClimate] = useState<Climate | "">("");
-  const [kind, setKind] = useState<"" | "land" | "wedding">("");
-  const [typed, setTyped] = useState("");
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(1);
-  const [got, setGot] = useState<{ state: "loading" } | { state: "offline" } | { state: "ok"; list: DesignList }>({ state: "loading" });
+type Shelf = { state: "loading" } | { state: "offline" } | { state: "ok"; list: DesignList };
+const shelfOf = (r: Asked<DesignList> | null): Shelf => (!r ? { state: "loading" } : r.ok ? { state: "ok", list: r.data } : { state: "offline" });
+
+/** `first` is the whole shelf's first page, which the page above has already asked for. */
+function Designs({ f, first, onPlants }: { f: Filters; first: Asked<DesignList> | null; onPlants: () => void }) {
+  const climate = climateOf(f);
+  const kind = oneOf(f.get("kind"), ["land", "wedding"] as const);
+  const q = f.get("q");
+  const page = Math.max(1, Math.floor(Number(f.get("page"))) || 1);
+  const asking = !!(climate || kind || q);
+  const [typed, setTyped] = useState(q);
+  useEffect(() => setTyped(q), [q]);
+  const [got, setGot] = useState<Shelf>({ state: "loading" });
   const top = useRef<HTMLHeadingElement>(null);
   // R-13: read after the first paint, as the designs on this device always are
   const [take, setTake] = useState<string | null>(null);
   useEffect(() => setTake(libraryTakeLabel(deviceDesigns())), []);
 
+  const plain = !asking && page === 1;
   useEffect(() => {
+    if (plain) return;
     let alive = true;
     setGot({ state: "loading" });
     void listDesigns({ climate, kind, q, page }).then((r) => {
-      if (!alive) return;
-      setGot(r.ok ? { state: "ok", list: r.data } : { state: "offline" });
+      if (alive) setGot(shelfOf(r));
     });
     return () => {
       alive = false;
     };
-  }, [climate, kind, q, page]);
+  }, [plain, climate, kind, q, page]);
+  const now = plain ? shelfOf(first) : got;
 
   const move = (n: number) => {
-    setPage(n);
+    f.set({ page: n > 1 ? String(n) : "" });
     top.current?.focus();
   };
+  const bare = plain && now.state === "ok" && now.list.total === 0;
 
   return (
     <div>
-      <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
-        Designs that their people chose to share with everyone. Each one is a copy made on the day it was shared, with no names of the people, no circle and no notes. You can look, learn, and start your own from any of them.
+      <p className="sd-intro">
+        Designs that their people chose to share with everyone. Each one is a copy made on the day it was shared. It carries no names unless its people signed it, and none of their notes or their circle. You can look, learn, and start your own from any of them.
       </p>
-      <form
-        className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]"
-        role="search"
-        aria-label="Search the shared designs"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setPage(1);
-          setQ(typed);
-        }}
-      >
-        <Field label="Search by title or ecoregion" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />
-        <div className="flex items-end">
-          <Button type="submit" variant="outline" className="w-full sm:w-auto">
-            Search
-          </Button>
-        </div>
-      </form>
-      <div className="mt-3 grid grid-cols-2 gap-3">
-        <Select
-          label="Climate"
-          value={climate}
-          onChange={(e) => {
-            setPage(1);
-            setClimate(e.target.value as Climate | "");
-          }}
-          options={[{ value: "", label: "Any climate" }, ...CLIMATES]}
-        />
-        <Select
-          label="Kind"
-          value={kind}
-          onChange={(e) => {
-            setPage(1);
-            setKind(e.target.value as "" | "land" | "wedding");
-          }}
-          options={[
-            { value: "", label: "Any kind" },
-            { value: "land", label: "Land designs" },
-            { value: "wedding", label: "From a wedding" },
-          ]}
-        />
-      </div>
+      {/* a search box over an empty shelf only says that nobody is here */}
+      {bare ? null : (
+        <>
+          <form
+            className="sd-search"
+            role="search"
+            aria-label="Search the shared designs"
+            onSubmit={(e) => {
+              e.preventDefault();
+              f.set({ q: typed.trim(), page: "" });
+            }}
+          >
+            <Field label="Search by title, signature or ecoregion" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} />
+            <Button type="submit" variant="outline">
+              Search
+            </Button>
+          </form>
+          <div className="sd-filters">
+            <Select label="Climate" value={climate} onChange={(e) => f.set({ climate: e.target.value, page: "" })} options={ANY_CLIMATE} />
+            <Select
+              label="Kind"
+              value={kind}
+              onChange={(e) => f.set({ kind: e.target.value, page: "" })}
+              options={[
+                { value: "", label: "Any kind" },
+                { value: "land", label: "Land designs" },
+                { value: "wedding", label: "From a wedding" },
+              ]}
+            />
+          </div>
+        </>
+      )}
 
-      <h2 ref={top} tabIndex={-1} className="mt-6 text-[1.2rem] font-medium outline-none" aria-live="polite">
-        {got.state === "ok" ? (got.list.total === 0 ? "No designs here yet" : `${got.list.total} shared ${got.list.total === 1 ? "design" : "designs"}`) : got.state === "loading" ? "Looking" : "The library is out of reach"}
+      <h2 ref={top} tabIndex={-1} className="sd-tally" aria-live="polite">
+        {now.state === "loading"
+          ? "Looking"
+          : now.state === "offline"
+            ? "The library is out of reach"
+            : now.list.total > 0
+              ? `${now.list.total} shared ${now.list.total === 1 ? "design" : "designs"}`
+              : asking
+                ? "Nothing matches that"
+                : "No designs here yet"}
       </h2>
-      {got.state === "offline" ? <p className="wr-hint">Check your connection and try again in a moment.</p> : null}
-      {got.state === "ok" && got.list.total === 0 ? (
-        <p className="mt-2 text-[1.02rem]">
-          {climate || kind || q ? "Nothing matches that. Try a wider search." : "Nobody has shared one yet. When you design your own, you can be the first: every design is private until you choose to share it."}
-        </p>
+      {now.state === "offline" ? <p className="wr-hint">Check your connection and try again in a moment. The plants, the guilds and the wild neighbors are here either way.</p> : null}
+      {now.state === "ok" && now.list.total === 0 ? (
+        asking ? (
+          <>
+            <p className="mt-2">Try a wider search.</p>
+            <ButtonRow>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  f.set({ climate: "", kind: "", q: "", page: "" });
+                  // this button goes with the empty shelf: the count keeps the reader's place
+                  top.current?.focus();
+                }}
+              >
+                Show every design
+              </Button>
+            </ButtonRow>
+          </>
+        ) : (
+          <>
+            <p className="sd-intro">Nobody has shared one yet, so the first place on the shelf is yours. Every design is private until you choose to share it.</p>
+            <ButtonRow>
+              <Button href="/w/new?way=land">Design a piece of land</Button>
+              <Button variant="outline" onClick={onPlants}>
+                Browse {PLANTS.length} plants
+              </Button>
+            </ButtonRow>
+          </>
+        )
       ) : null}
-      {got.state === "ok" && got.list.designs.length ? (
-        <ul className="mt-3 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2">
-          {got.list.designs.map((d) => (
+      {now.state === "ok" && now.list.designs.length ? (
+        <ul className="sd-designs">
+          {now.list.designs.map((d) => (
             <DesignCard key={d.id} d={d} take={take} />
           ))}
         </ul>
       ) : null}
-      {got.state === "ok" && got.list.pages > 1 ? (
+      {/* the shelf is kept newest first */}
+      {now.state === "ok" && now.list.pages > 1 ? (
         <nav aria-label="Pages of shared designs" className="mt-5">
           <ButtonRow>
             <Button variant="outline" disabled={page <= 1} onClick={() => move(page - 1)}>
-              Earlier designs
+              Newer designs
             </Button>
             <span className="wr-hint self-center">
-              Page {got.list.page} of {got.list.pages}
+              Page {now.list.page} of {now.list.pages}
             </span>
-            <Button variant="outline" disabled={page >= got.list.pages} onClick={() => move(page + 1)}>
-              Newer designs
+            <Button variant="outline" disabled={page >= now.list.pages} onClick={() => move(page + 1)}>
+              Older designs
             </Button>
           </ButtonRow>
         </nav>
@@ -240,75 +370,114 @@ const JOB_WORD: Record<PlantJob, string> = {
 };
 /** The seasons as the page says them: fall, never autumn. */
 const SEASON_WORD: Record<string, string> = { autumn: "fall" };
+const BODIES: readonly RulingId[] = ["sun", "moon", "venus", "mars", "mercury"];
+/** a plant's names as the search box reads them */
+const PLANT_WORDS = new Map(PLANTS.map((p) => [p.id, fold(`${p.name} ${p.latin ?? ""}`)]));
 
-function PlantRow({ p, tags }: { p: Plant; tags: boolean }) {
-  const layer = LAYERS.find((l) => l.id === p.layer);
+function PlantCard({ p, tags, layer }: { p: Plant; tags: boolean; layer?: string }) {
   return (
-    <li className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <CrownIcon plantId={p.id} size={36} />
-          <div>
-            {/* a list item, not a heading: 230 plants are one list under one heading, read one by one */}
-            <p className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(p.name)}</p>
-            {p.latin ? <p className="m-0 text-[0.95rem] italic text-[var(--wr-soft)]">{p.latin}</p> : null}
-          </div>
+    <>
+      <div className="sd-plant">
+        <CrownIcon plantId={p.id} size={44} />
+        <div>
+          {/* a list item, not a heading: the plants are one list under one heading, read one by one */}
+          <p className="sd-name">{cap(p.name)}</p>
+          {p.latin ? <p className="sd-latin">{p.latin}</p> : null}
         </div>
-        <span className="flex-none text-[0.8rem] text-[var(--wr-label)]" style={{ fontFamily: "var(--wr-mono)" }}>
-          {layer?.name}
-        </span>
+        {layer ? <span className="sd-tag">{layer}</span> : null}
       </div>
-      <p className="mt-2 text-[0.98rem] text-[var(--wr-soft)]">
-        {p.climates.map(cap).join(", ")}, zones {p.zones[0]} to {p.zones[1]}. {p.heightM} m tall, {p.crownM} m across when grown.
+      <p>
+        {p.climates.map((c) => CLIMATE_WORD[c]).join(", ")}, zones {p.zones[0]} to {p.zones[1]}. {p.heightM} m tall, {p.crownM} m across when grown.
       </p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {p.jobs.map((j) => (
-          <Chip key={j} tone="river">
-            {JOB_WORD[j]}
-          </Chip>
-        ))}
-        {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.map((s) => SEASON_WORD[s] ?? s).join(", ")}`}</Chip> : null}
-        {p.keeps ? <Chip tone="forest">Keeps through winter</Chip> : null}
-        {tags && p.ruling ? <RulingChip id={p.ruling} /> : null}
-      </div>
-    </li>
+      {p.jobs.length ? <p className="sd-ink">{cap(p.jobs.map((j) => JOB_WORD[j]).join(", "))}.</p> : null}
+      {p.harvest.length || p.keeps || (tags && p.ruling) ? (
+        <div className="sd-chips">
+          {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.map((s) => SEASON_WORD[s] ?? s).join(", ")}`}</Chip> : null}
+          {p.keeps ? <Chip>Keeps through winter</Chip> : null}
+          {tags && p.ruling ? <RulingChip id={p.ruling} /> : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 
-function Plants() {
-  const [layer, setLayer] = useState<"" | `${Layer}`>("");
-  const [climate, setClimate] = useState<Climate | "">("");
-  const [body, setBody] = useState<RulingId | null>(null);
+function Plants({ f }: { f: Filters }) {
+  const [typed, setTyped] = useTyped(f);
+  const layer = oneOf(f.get("layer"), LAYERS.map((l) => String(l.id)));
+  const climate = climateOf(f);
+  const body = oneOf(f.get("body"), BODIES) || null;
+  // the fold is the reader's own: letting go of a choice inside it never shuts it on them
+  const [bodyOpen, setBodyOpen] = useState(!!body);
+  const tally = useRef<HTMLHeadingElement>(null);
   const tags = useRulingTagsInLibrary();
-  const list = useMemo(
-    () => PLANTS.filter((p) => (!layer || p.layer === Number(layer)) && (!climate || p.climates.includes(climate)) && (!body || p.ruling === body)).sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name)),
-    [layer, climate, body],
-  );
+  const list = useMemo(() => {
+    const words = fold(typed).split(/\s+/).filter(Boolean);
+    return PLANTS.filter(
+      (p) =>
+        (!layer || p.layer === Number(layer)) &&
+        (!climate || p.climates.includes(climate)) &&
+        (!body || p.ruling === body) &&
+        words.every((w) => PLANT_WORDS.get(p.id)?.includes(w)),
+    ).sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name));
+  }, [typed, layer, climate, body]);
+  // looking for something in particular shows one list; looking around shows the forest's own layers, as drawers
+  const flat = !!(typed.trim() || layer || body);
+  // a drawer already says which layer it holds
+  const card = (p: Plant) => <PlantCard p={p} tags={tags} layer={flat ? LAYERS.find((l) => l.id === p.layer)?.name : undefined} />;
+  const clear = () => {
+    setTyped("");
+    f.set({ q: "", layer: "", climate: "", body: "" });
+    // the button that was pressed leaves the page: the count keeps the reader's place
+    tally.current?.focus();
+  };
   return (
     <div>
-      <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
-        My own library: every layer of a food forest, in every climate. Each plant says what work it does on the land, when it gives food, and whether that food keeps through a winter.
-      </p>
-      <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">
-        Thousands more plants come from Permapeople.org when you search inside a design. {LIBRARY_CREDIT}.
-      </p>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <Select label="Layer" value={layer} onChange={(e) => setLayer(e.target.value as "" | `${Layer}`)} options={[{ value: "", label: "Every layer" }, ...LAYERS.map((l) => ({ value: String(l.id), label: l.name }))]} />
-        <Select label="Climate" value={climate} onChange={(e) => setClimate(e.target.value as Climate | "")} options={[{ value: "", label: "Any climate" }, ...CLIMATES]} />
+      <p className="sd-intro">My own library: every layer of a food forest, in every climate. Each plant says what work it does on the land, when it gives food, and whether that food keeps through a winter.</p>
+      <div className="sd-find">
+        <form className="sd-search is-plants" role="search" aria-label="Search the plants" onSubmit={(e) => e.preventDefault()}>
+          <Search aria-hidden="true" />
+          <Field label="Find a plant" hint="By its common name or its Latin one." type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={60} autoComplete="off" enterKeyHint="search" />
+        </form>
+        <div className="sd-filters">
+          <Select label="Layer" value={layer} onChange={(e) => f.set({ layer: e.target.value })} options={[{ value: "", label: "Every layer" }, ...LAYERS.map((l) => ({ value: String(l.id), label: l.name }))]} />
+          <Select label="Climate" value={climate} onChange={(e) => f.set({ climate: e.target.value })} options={ANY_CLIMATE} />
+        </div>
       </div>
-      <div className="mt-4 flex flex-col gap-2">
-        <p className="wr-label m-0">{RULING_TAG.filter}</p>
-        <p className="m-0 text-[0.95rem] text-[var(--wr-soft)]">{RULING_TAG.filterHint}</p>
-        <RulingFilter value={body} onChange={setBody} />
-      </div>
-      <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
+      <details className="wr-fold" open={bodyOpen} onToggle={(e) => setBodyOpen(e.currentTarget.open)}>
+        <summary>
+          {RULING_TAG.filter}
+          <ChevronDown aria-hidden="true" />
+        </summary>
+        <p>{RULING_TAG.filterHint}</p>
+        <RulingFilter value={body} onChange={(v) => f.set({ body: v ?? "" })} className="mb-4" />
+      </details>
+      <h2 ref={tally} tabIndex={-1} className="sd-tally" aria-live="polite">
         {list.length} {list.length === 1 ? "plant" : "plants"}
       </h2>
-      <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2" aria-label="Plants in the library">
-        {list.map((p) => (
-          <PlantRow key={p.id} p={p} tags={tags} />
-        ))}
-      </ul>
+      {list.length === 0 ? <p className="sd-intro">None of mine go by that here. Try fewer letters, or any climate.</p> : null}
+      {typed || layer || climate || body ? (
+        <ButtonRow className="sd-clear">
+          <Button variant="quiet" onClick={clear}>
+            Show every plant
+          </Button>
+        </ButtonRow>
+      ) : null}
+      {flat ? (
+        <Dozens key={`${fold(typed)}|${layer}|${climate}|${body}`} items={list} card={card} label="Plants in the library" more="plants" />
+      ) : (
+        <div className="sd-drawers">
+          {LAYERS.map((l, i) => {
+            const items = list.filter((p) => p.layer === l.id);
+            return items.length ? (
+              <Drawer key={l.id} icon={<CrownIcon layer={l.id} size={44} />} title={l.name} hint={l.hint} count={items.length} startOpen={i === 0}>
+                {/* the drawer stays as it was when the climate changes; only its cards start over. The first one opens short, so the layers under it are soon in sight */}
+                <Dozens key={climate} first={i === 0 ? 6 : DOZEN} items={items} card={card} label={`Plants in the library: ${l.name.toLowerCase()}`} more="plants" />
+              </Drawer>
+            ) : null;
+          })}
+        </div>
+      )}
+      <p className="wr-hint mt-6">Thousands more plants come from Permapeople.org when you search inside a design. {LIBRARY_CREDIT}.</p>
     </div>
   );
 }
@@ -326,68 +495,117 @@ const GUILD_TREES = ["apple", "pear", "sweet-cherry", "walnut", "olive", "fig", 
 function landOf(climate: Climate, zone: number): Land {
   return { mode: "dream", widthM: 100, depthM: 100, hemisphere: "N", climate, zone, upIs: "N", gate: { x: 0, y: 0 }, places: [] };
 }
+const plantName = (id: string) => plantById(id)?.name ?? id;
 
-function Guilds() {
-  const [climate, setClimate] = useState<Climate>("temperate");
-  const spec = GUILD_CLIMATES.find((c) => c.value === climate) ?? GUILD_CLIMATES[0];
+/** What the three strength words mean, said once above the cards that use them. */
+function Strengths() {
+  return (
+    <ul className="sd-strengths" aria-label="What the strength words mean">
+      {(Object.keys(STRENGTH_NOTE) as (keyof typeof STRENGTH_NOTE)[]).map((s) => (
+        <li key={s}>
+          <strong>{cap(s)}.</strong> {STRENGTH_NOTE[s]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The tree from above, with one helper of each job around its foot. */
+function GuildRing({ center, helpers }: { center: string; helpers: string[] }) {
+  return (
+    <div className="sd-ring" aria-hidden="true">
+      <CrownIcon plantId={center} size={92} />
+      {helpers.map((id, i) => {
+        const a = (i / helpers.length) * Math.PI * 2 - Math.PI / 2;
+        return (
+          <span key={id} style={{ left: `${50 + Math.cos(a) * 40}%`, top: `${50 + Math.sin(a) * 40}%` }}>
+            <CrownIcon plantId={id} size={34} />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function Guilds({ f }: { f: Filters }) {
+  const spec = GUILD_CLIMATES.find((c) => c.value === f.get("climate")) ?? GUILD_CLIMATES[0];
   const guilds = useMemo(() => {
     const land = landOf(spec.value, spec.zone);
-    const out: { plant: Plant; guild: NonNullable<ReturnType<typeof guildFor>> }[] = [];
+    const out: { plant: Plant; radiusM: number; name: string; note?: string; slots: GuildSlot[] }[] = [];
     for (const id of GUILD_TREES) {
       const plant = plantById(id);
       if (!plant || !plant.climates.includes(spec.value)) continue;
       const center: Item = { id: `g-${id}`, role: "layer-plant", layer: plant.layer, plantId: plant.id, label: plant.name, at: { x: 50, y: 50 }, qty: 1, when: "day", gift: { open: false }, touchedBy: "a", touchedAt: "" };
       const guild = guildFor(center, land);
-      if (guild) out.push({ plant, guild });
+      if (guild) out.push({ plant, radiusM: guild.radiusM, name: guild.centerName, note: guild.note, slots: guild.slots.filter((s) => s.candidates.length) });
     }
     return out;
   }, [spec]);
+  // each job is explained once, above the trees, instead of again on every card
+  const jobs = useMemo(() => {
+    const seen = new Map<string, GuildSlot>();
+    for (const g of guilds) for (const s of g.slots) if (!seen.has(s.job)) seen.set(s.job, s);
+    return Array.from(seen.values());
+  }, [guilds]);
+  // trees that ask for the very same helpers stand on one card, with the helpers said once beside them
+  const groups = useMemo(() => {
+    const by = new Map<string, typeof guilds>();
+    for (const g of guilds) {
+      const helpers = g.slots.map((s) => `${s.job}:${s.candidates.slice(0, 3).join(",")}`).join("|");
+      by.set(helpers, [...(by.get(helpers) ?? []), g]);
+    }
+    return Array.from(by.values());
+  }, [guilds]);
 
   return (
     <div>
-      <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
+      <p className="sd-intro">
         A guild is a tree with a ring of helpers at its foot, each with one job. These are the guilds I suggest, built from what each plant does. They are a place to begin, never a promise of a harvest.
       </p>
-      <div className="mt-4">
-        <Select label="For a land that is" value={climate} onChange={(e) => setClimate(e.target.value as Climate)} options={GUILD_CLIMATES.map((c) => ({ value: c.value, label: c.label }))} />
+      <div className="sd-filters is-one">
+        <Select label="For a land that is" value={spec.value} onChange={(e) => f.set({ climate: e.target.value })} options={GUILD_CLIMATES.map((c) => ({ value: c.value, label: c.label }))} />
       </div>
-      <ul className="mt-4 flex list-none flex-wrap gap-2 p-0" aria-label="What the strength words mean">
-        {(Object.keys(STRENGTH_NOTE) as (keyof typeof STRENGTH_NOTE)[]).map((s) => (
-          <li key={s} className="text-[0.92rem] text-[var(--wr-soft)]">
-            <strong className="font-semibold text-[var(--wr-ink)]">{cap(s)}.</strong> {STRENGTH_NOTE[s]}
-          </li>
-        ))}
-      </ul>
-      <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
+      <details className="wr-fold">
+        <summary>
+          What each helper does, and how sure growers are
+          <ChevronDown aria-hidden="true" />
+        </summary>
+        <dl className="sd-jobs">
+          {jobs.map((s) => (
+            <div key={s.job}>
+              <dt>
+                {s.title} <span className="sd-tag">{cap(s.strength)}</span>
+              </dt>
+              <dd>{s.why}</dd>
+            </div>
+          ))}
+        </dl>
+        <Strengths />
+      </details>
+      <h2 className="sd-tally" aria-live="polite">
         {guilds.length} {guilds.length === 1 ? "guild" : "guilds"} for a {spec.label.toLowerCase()} land
       </h2>
-      <ul className="mt-3 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2">
-        {guilds.map(({ plant, guild }) => (
-          <li key={plant.id} className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-            <h3 className="m-0 flex items-center gap-3 text-[1.2rem] font-semibold leading-tight">
-              <CrownIcon plantId={plant.id} size={40} />
-              <span>The {guild.centerName} guild</span>
-            </h3>
-            <p className="mt-1 text-[0.95rem] text-[var(--wr-soft)]">
-              Helpers within about {Math.round(guild.radiusM * 10) / 10} m of the trunk.
-            </p>
-            <ul className="mb-0 mt-3 list-none space-y-3 p-0">
-              {guild.slots
-                .filter((s) => s.candidates.length)
-                .map((s) => (
-                  <li key={s.job}>
-                    <p className="m-0 text-[1rem] font-semibold">
-                      {s.title} <Chip tone={s.strength === "well shown" ? "forest" : s.strength === "widely practiced" ? "river" : "gold"}>{cap(s.strength)}</Chip>
-                    </p>
-                    <p className="m-0 text-[0.95rem] text-[var(--wr-soft)]">{s.why}</p>
-                    <p className="m-0 text-[0.95rem]">
-                      Try {s.candidates.slice(0, 3).map((id) => plantById(id)?.name ?? id).join(", ")}
-                      {s.optional ? " (if you like)" : ""}.
-                    </p>
-                  </li>
-                ))}
+      <ul className="sd-guilds">
+        {groups.map((trees) => (
+          <li key={trees[0].plant.id} className="sd-guild">
+            <div className="sd-guild-trees">
+              {trees.map((g) => (
+                <div key={g.plant.id}>
+                  <GuildRing center={g.plant.id} helpers={Array.from(new Set(g.slots.map((s) => s.candidates[0]))).slice(0, 9)} />
+                  <h3 className="jr-h3">The {g.name} guild</h3>
+                  <p>Helpers within about {Math.round(g.radiusM * 10) / 10} m of the trunk.</p>
+                  {g.note ? <p>{g.note}</p> : null}
+                </div>
+              ))}
+            </div>
+            <ul className="sd-helpers">
+              {trees[0].slots.map((s) => (
+                <li key={s.job}>
+                  <strong>{s.title}:</strong> {s.candidates.slice(0, 3).map(plantName).join(", ")}
+                  {s.optional ? " (if\u00a0you\u00a0like)" : ""}
+                </li>
+              ))}
             </ul>
-            {guild.note ? <p className="wr-hint mt-3">{guild.note}</p> : null}
           </li>
         ))}
       </ul>
@@ -398,13 +616,13 @@ function Guilds() {
 /* ---------------- tab four: wild neighbors ---------------- */
 
 const REALM_OPTIONS = [{ value: "", label: "Anywhere in the world" }, ...REALMS.map((r) => ({ value: r, label: cap(REALM_WORDS[r]) }))];
-const WILD_GROUP: Record<NeighborGroup, string> = {
-  bird: "Bird",
-  mammal: "Mammal",
-  amphibian: "Amphibian",
-  reptile: "Reptile",
-  insect: "Insect",
-  other: "Other small life",
+const WILD_GROUP: Record<NeighborGroup, { one: string; many: string }> = {
+  bird: { one: "Bird", many: "Birds" },
+  mammal: { one: "Mammal", many: "Mammals" },
+  amphibian: { one: "Amphibian", many: "Amphibians" },
+  reptile: { one: "Reptile", many: "Reptiles" },
+  insect: { one: "Insect", many: "Insects" },
+  other: { one: "Other small life", many: "Other small life" },
 };
 
 /** The wild neighbors that live in a climate and a part of the world. Empty choices keep everyone. */
@@ -414,59 +632,49 @@ export function wildList(climate: Climate | "", realm: Realm | ""): Neighbor[] {
 
 function NeighborCard({ n }: { n: Neighbor }) {
   return (
-    <li className="rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-card)] p-4">
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="m-0 text-[1.1rem] font-semibold leading-tight">{cap(n.name)}</h3>
-        <span className="flex-none text-[0.8rem] text-[var(--wr-label)]" style={{ fontFamily: "var(--wr-mono)" }}>
-          {WILD_GROUP[n.group]}
-        </span>
+    <>
+      <div className="sd-plant">
+        <h4 className="sd-name">{cap(n.name)}</h4>
+        <span className="sd-tag">{cap(n.strength)}</span>
       </div>
-      <p className="mt-2 text-[0.98rem]">
-        {n.job} <Chip tone={n.strength === "well shown" ? "forest" : n.strength === "widely practiced" ? "river" : "gold"}>{cap(n.strength)}</Chip>
+      <p className="sd-ink">{n.job}</p>
+      <p>
+        <strong>The home it needs.</strong> {n.home}
       </p>
-      <p className="mt-2 text-[0.98rem] text-[var(--wr-soft)]">
-        <strong className="font-semibold text-[var(--wr-ink)]">The home it needs.</strong> {n.home}
+      <p>
+        <strong>A caution.</strong> {n.care}
       </p>
-      <p className="mt-2 text-[0.95rem] text-[var(--wr-soft)]">
-        <strong className="font-semibold text-[var(--wr-ink)]">A caution.</strong> {n.care}
-      </p>
-    </li>
+    </>
   );
 }
 
-function Wild() {
-  const [climate, setClimate] = useState<Climate | "">("");
-  const [realm, setRealm] = useState<Realm | "">("");
+function Wild({ f }: { f: Filters }) {
+  const climate = climateOf(f);
+  const realm = oneOf(f.get("realm"), REALMS);
   const list = useMemo(() => wildList(climate, realm), [climate, realm]);
+  const groups = (Object.keys(WILD_GROUP) as NeighborGroup[]).map((g) => ({ g, items: list.filter((n) => n.group === g) })).filter((x) => x.items.length);
   return (
     <div>
-      <p className="mt-3 text-[1.02rem] text-[var(--wr-soft)]">
+      <p className="sd-intro">
         Who can live beside you, how each one lives, and the home each one needs. They come and go as they please. Nothing here is about keeping or handling an animal, and nothing is a promise of a result.
       </p>
-      <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">These are written from ordinary natural history, and shared under {NEIGHBOR_LICENSE}.</p>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Select label="Climate" value={climate} onChange={(e) => setClimate(e.target.value as Climate | "")} options={[{ value: "", label: "Any climate" }, ...CLIMATES]} />
-        <Select label="Part of the world" value={realm} onChange={(e) => setRealm(e.target.value as Realm | "")} options={REALM_OPTIONS} />
+      <div className="sd-filters">
+        <Select label="Climate" value={climate} onChange={(e) => f.set({ climate: e.target.value })} options={ANY_CLIMATE} />
+        <Select label="Part of the world" value={realm} onChange={(e) => f.set({ realm: e.target.value })} options={REALM_OPTIONS} />
       </div>
-      <ul className="mt-4 flex list-none flex-wrap gap-2 p-0" aria-label="What the strength words mean">
-        {(Object.keys(STRENGTH_NOTE) as (keyof typeof STRENGTH_NOTE)[]).map((s) => (
-          <li key={s} className="text-[0.92rem] text-[var(--wr-soft)]">
-            <strong className="font-semibold text-[var(--wr-ink)]">{cap(s)}.</strong> {STRENGTH_NOTE[s]}
-          </li>
-        ))}
-      </ul>
-      <h2 className="mt-6 text-[1.2rem] font-medium" aria-live="polite">
+      <Strengths />
+      <h2 className="sd-tally" aria-live="polite">
         {list.length} {list.length === 1 ? "neighbor" : "neighbors"}
       </h2>
-      {list.length === 0 ? (
-        <p className="mt-2 text-[1.02rem] text-[var(--wr-soft)]">None of ours are written for that mix yet. Try any climate, or any part of the world.</p>
-      ) : (
-        <ul className="mt-3 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2">
-          {list.map((n) => (
-            <NeighborCard key={n.id} n={n} />
-          ))}
-        </ul>
-      )}
+      {list.length === 0 ? <p className="sd-intro">None of ours are written for that mix yet. Try any climate, or any part of the world.</p> : null}
+      <div className="sd-drawers">
+        {groups.map(({ g, items }, i) => (
+          <Drawer key={g} title={WILD_GROUP[g].many} count={items.length} startOpen={i === 0} whole>
+            <Dozens key={`${climate}|${realm}`} items={items} card={(n) => <NeighborCard n={n} />} label={WILD_GROUP[g].many} more="neighbors" whole />
+          </Drawer>
+        ))}
+      </div>
+      <p className="wr-hint mt-6">These are written from ordinary natural history, and shared under {NEIGHBOR_LICENSE}.</p>
     </div>
   );
 }
@@ -476,11 +684,46 @@ function Wild() {
 export default function Library() {
   const search = useSearch();
   const [location, navigate] = useLocation();
-  const tab = useMemo<Tab>(() => {
-    const v = new URLSearchParams(search).get("tab");
-    return TABS.some((t) => t.id === v) ? (v as Tab) : "designs";
-  }, [search]);
-  const pick = useCallback((t: Tab) => navigate(`${location}${t === "designs" ? "" : `?tab=${t}`}`, { replace: true }), [location, navigate]);
+  // the whole shelf's first page, asked for once: it also says which tab to open on when the address names none
+  const [first, setFirst] = useState<Asked<DesignList> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void listDesigns({}).then((r) => alive && setFirst(r));
+    // a shelf that takes this long to answer does not keep the plants waiting; if it answers later, it is shown
+    const slow = window.setTimeout(() => setFirst((f) => f ?? { ok: false, status: 0 }), 5000);
+    return () => {
+      alive = false;
+      window.clearTimeout(slow);
+    };
+  }, []);
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  const named = TABS.find((t) => t.id === params.get("tab"))?.id;
+  const waiting = !named && !first;
+  const tab: Tab = named ?? (!first || (first.ok && first.data.total > 0) ? "designs" : "plants");
+
+  const filters = useMemo<Filters>(
+    () => ({
+      get: (name) => params.get(name) ?? "",
+      set: (patch) => {
+        const p = new URLSearchParams(window.location.search);
+        p.set("tab", tab);
+        for (const [k, v] of Object.entries(patch)) {
+          if (v) p.set(k, v);
+          else p.delete(k);
+        }
+        navigate(`${location}?${p.toString()}`, { replace: true });
+      },
+    }),
+    [params, tab, location, navigate],
+  );
+  // the climate you live in goes with you from tab to tab; what you were looking for in one stays behind
+  const pick = useCallback(
+    (t: Tab) => {
+      const climate = params.get("climate");
+      navigate(`${location}?tab=${t}${climate ? `&climate=${encodeURIComponent(climate)}` : ""}`, { replace: true });
+    },
+    [location, navigate, params],
+  );
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   // on a phone the tabs scroll sideways: the chosen one is always brought fully into view, and a soft fade marks
   // an edge with more tabs past it, so no tab is ever cut off mid-word with nothing to say so
@@ -523,46 +766,88 @@ export default function Library() {
   };
 
   return (
-    <div className="wr min-h-screen pt-24 md:pt-28">
-      <div className="mx-auto w-full max-w-[52rem] px-4 pb-16">
-        <header>
-          <Link href="/space" className="wr-btn wr-btn-quiet mb-2 -ml-3">
-            Part of Space of Love
-          </Link>
-          <Eyebrow>So we can all learn from each other</Eyebrow>
-          <h1 className="wr-title">The shared library</h1>
-          <p className="wr-lead">
-            One library across every design. See what others have shared, which plants work in which climates, and which helpers a tree likes to have at its foot. Everything you design stays private until you choose to share it.
-          </p>
+    <div className="mpe wr wr-door sd sd-lib">
+      <div className="sd-dawn" aria-hidden="true">
+        <picture>
+          <source media="(min-width: 768px)" srcSet="/images/paintings/golden-full.avif" type="image/avif" />
+          <source media="(min-width: 768px)" srcSet="/images/paintings/golden-full.webp" type="image/webp" />
+          <source srcSet="/images/paintings/golden-mobile.avif" type="image/avif" />
+          <img src="/images/paintings/golden-mobile.webp" alt="" width={720} height={2747} decoding="async" />
+        </picture>
+      </div>
+      <div className="ex-wrap sd-page">
+        <header className="ex-card sd-title sd-lib-head">
+          <span className="jr-tape" aria-hidden="true" />
+          <div>
+            <p className="jr-eyebrow">
+              <Link href="/space" className="sd-up">
+                Part of Space of Love
+              </Link>
+            </p>
+            <h1 className="mpe-display sd-h1">
+              The shared <span className="mpe-gold-text">library</span>
+            </h1>
+            <p className="sd-text">One library across every design, so we can all learn from each other: what others have shared, which plants work in which climates, and which helpers a tree likes to have at its foot.</p>
+          </div>
+          <div className="sd-shelf">
+            <Link href="/games/wedding/sample/design" className="sd-book">
+              <img src="/images/space/sample-land-sm.webp" width={640} height={506} alt={SPACE.landAlt} decoding="async" />
+              <span>a sample, to walk through</span>
+            </Link>
+            <div className="sd-place">
+              <p>Your land could stand here.</p>
+              <Link href="/space#ways" className="mpe-link mpe-link-solo">
+                Begin a design
+              </Link>
+            </div>
+          </div>
         </header>
 
-        <div className="relative mt-6">
-        <div ref={row} onScroll={readEdges} role="tablist" aria-label="The shared library" className="relative flex gap-1 overflow-x-auto border-b border-[var(--wr-line-strong)] pb-0 [scrollbar-width:none]">
-          {TABS.map((t, i) => (
-            <button
-              key={t.id}
-              ref={(el) => {
-                refs.current[t.id] = el;
-              }}
-              role="tab"
-              type="button"
-              id={`lib-tab-${t.id}`}
-              aria-selected={tab === t.id}
-              aria-controls={`lib-panel-${t.id}`}
-              tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => pick(t.id)}
-              onKeyDown={(e) => onKey(e, i)}
-              className={`min-h-[44px] flex-none whitespace-nowrap rounded-t-xl border-[1.5px] border-b-0 px-3 text-[0.98rem] ${tab === t.id ? "border-[var(--wr-line-strong)] bg-[var(--wr-card)] font-semibold text-[var(--wr-ink)]" : "border-transparent bg-transparent text-[var(--wr-soft)]"}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        {edges.left ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] left-0 top-0 w-12 bg-gradient-to-r from-[var(--wr-paper)] from-40% to-transparent" /> : null}
-        {edges.right ? <div aria-hidden className="pointer-events-none absolute bottom-[1.5px] right-0 top-0 w-8 bg-gradient-to-l from-[var(--wr-paper)] to-transparent" /> : null}
-        </div>
-        <div role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`} tabIndex={0} className="outline-none">
-          {tab === "designs" ? <Designs /> : tab === "plants" ? <Plants /> : tab === "guilds" ? <Guilds /> : tab === "settlements" ? <SettlementsTab /> : <Wild />}
+        <div className="sd-cabinet" data-waiting={waiting || undefined}>
+          <div className="sd-tabs">
+            <div ref={row} onScroll={readEdges} role="tablist" aria-label="The shared library">
+              {TABS.map((t, i) => (
+                <button
+                  key={t.id}
+                  ref={(el) => {
+                    refs.current[t.id] = el;
+                  }}
+                  role="tab"
+                  type="button"
+                  id={`lib-tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`lib-panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onClick={() => pick(t.id)}
+                  onKeyDown={(e) => onKey(e, i)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {edges.left ? <div aria-hidden className="sd-edge is-left" /> : null}
+            {edges.right ? <div aria-hidden className="sd-edge is-right" /> : null}
+          </div>
+          <div role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`} tabIndex={0} className="sd-panel">
+            {tab === "designs" ? (
+              <Designs f={filters} first={first} onPlants={() => pick("plants")} />
+            ) : tab === "plants" ? (
+              <Plants f={filters} />
+            ) : tab === "guilds" ? (
+              <Guilds f={filters} />
+            ) : tab === "settlements" ? (
+              <>
+                <SettlementsTab />
+                <ButtonRow className="mt-6">
+                  <Button href="/space/settlement/new" variant="outline">
+                    Begin a settlement
+                  </Button>
+                </ButtonRow>
+              </>
+            ) : (
+              <Wild f={filters} />
+            )}
+          </div>
         </div>
       </div>
     </div>

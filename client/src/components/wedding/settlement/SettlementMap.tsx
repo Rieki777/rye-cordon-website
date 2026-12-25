@@ -18,7 +18,7 @@ import type { Thumb } from "@shared/wedding/commons";
 import type { CommonPlaces } from "@shared/wedding/settlement";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import { blobPath } from "@/components/wedding/map/palette";
-import { frameLayout, layoutSettlement, seatNames, type NameAsk, type SettlementLayout } from "@shared/wedding/settlementLayout";
+import { frameLayout, layoutSettlement, seatNames, type LayoutInput, type NameAsk, type SettlementLayout } from "@shared/wedding/settlementLayout";
 import type { Climate, Plan } from "@shared/wedding/types";
 
 export interface MapDomain {
@@ -216,16 +216,23 @@ function Names({ L, domains, common, boxW }: { L: SettlementLayout; domains: Map
 
 /** On a wide screen the frame keeps one shape, so the map is as wide with twelve lands as with three. */
 const WIDE_FRAME = 3 / 2;
-function useWideScreen(): boolean {
+const WIDE = "(min-width: 768px)";
+/**
+ * On a phone two lands side by side leave a strip with the common house under a name: there one stands above the
+ * clearing and one below it, in a frame a little taller than wide, and each is half as large again.
+ */
+const PHONE = "(max-width: 639px)";
+export const twoOnPhone = (items: LayoutInput[]): SettlementLayout => frameLayout(layoutSettlement(items, -Math.PI / 2), { min: 0.8, grow: 1.7 });
+function useScreen(query: string): boolean {
   const [wide, setWide] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 768px)");
+    const mq = window.matchMedia(query);
     const read = () => setWide(mq.matches);
     read();
     mq.addEventListener("change", read);
     return () => mq.removeEventListener("change", read);
-  }, []);
+  }, [query]);
   return wide;
 }
 
@@ -241,14 +248,17 @@ export interface SettlementMapProps {
 }
 
 export function SettlementMap({ domains, common, onOpen, still, label }: SettlementMapProps) {
-  const wideScreen = useWideScreen();
+  const wideScreen = useScreen(WIDE);
+  const phone = useScreen(PHONE);
   const L = useMemo(() => {
-    const base = layoutSettlement(domains.map((d) => ({ id: d.id, w: d.thumb.w, d: d.thumb.d, areaM2: d.areaM2 })));
+    const items = domains.map((d) => ({ id: d.id, w: d.thumb.w, d: d.thumb.d, areaM2: d.areaM2 }));
+    if (phone && !still && items.length === 2) return twoOnPhone(items);
+    const base = layoutSettlement(items);
     // a card's picture fills its card; a page's frame keeps one width on a wide screen
     // a few lands grow to fill the picture: the meadow between them is never most of it
     const grow = domains.length <= 5 ? 1.7 : 1.2;
     return frameLayout(base, still ? { exact: 4 / 3, grow } : wideScreen ? { min: WIDE_FRAME, grow } : { grow });
-  }, [domains, still, wideScreen]);
+  }, [domains, still, wideScreen, phone]);
   const plan = useMemo(() => commonPlan(L, common, commonClimate(domains)), [L, common, domains]);
   const inner = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(0);

@@ -22,6 +22,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { createHash } from "crypto";
 import type { Express, Request, Response } from "express";
 import { nanoid } from "nanoid";
 import { pipeline, type Readable } from "stream";
@@ -41,7 +42,7 @@ export const QUEST_PATHS = {
   stage: { label: "The Storyteller: bring Rye to your stage", inquiryType: "speaking" },
   village: { label: "The Village Game Designer: design your village's infinite game", inquiryType: "village-consulting" },
   seeker: { label: "The Guide: a full life reset", inquiryType: "one-on-one-coaching" },
-  crew: { label: "The Crewmate: join Amora or the ReGen Ship", inquiryType: "other" },
+  crew: { label: "The Crewmate: join Rye's crew", inquiryType: "other" },
   wildcard: { label: "The Wildcard: something else", inquiryType: "other" },
 } as const;
 
@@ -65,8 +66,9 @@ const answerSchema = z.object({
 /**
  * Fix-S (QA2-09, S4): the link becomes an href in Rye's email and in his inbox,
  * so only http and https are kept. A bare address ("mysite.org") gets https://.
- * Anything else ("IG: @name", javascript:, data:) is left out and the message
- * still goes: a recording is never refused for its link.
+ * Anything else ("IG: @name", javascript:, data:) is never a link (linkWords
+ * keeps it as words) and the message still goes: a recording is never refused
+ * for its link.
  */
 export function questLink(raw: string | undefined): string | undefined {
   const t = raw?.trim();
@@ -82,6 +84,9 @@ export function questLink(raw: string | undefined): string | undefined {
   if (!u.hostname.includes(".")) return undefined;
   return u.href;
 }
+
+/** what stands in the link field when it isn't a web address ("@ada on Instagram"): plain words for me to read, nothing to press */
+export const linkWords = (raw: unknown): string | undefined => (typeof raw === "string" && raw.trim() && !questLink(raw) ? raw.trim().slice(0, 500) : undefined);
 
 export const questSchema = z.object({
   path: z.enum(Object.keys(QUEST_PATHS) as [PathId, ...PathId[]]),
@@ -116,12 +121,16 @@ export interface StoredMessage {
   email: string;
   place?: string;
   link?: string;
+  /** the link field's words, when they aren't a web address */
+  linkWords?: string;
   answers: Array<{ prompt: string; text?: string; transcript?: string; clip?: number }>;
   clips: StoredClip[];
   heard?: boolean;
   emailed?: boolean;
   /** kept apart for thirty days because it looks like a robot's */
   held?: boolean;
+  /** an email has said that it is waiting there */
+  told?: boolean;
 }
 
 /* ---------------- storage ---------------- */
@@ -132,6 +141,8 @@ export function s3() {
     _s3 = new S3Client({
       region: process.env.AWS_REGION ?? "auto",
       endpoint: process.env.AWS_ENDPOINT_URL,
+      // a bucket that takes a request and never answers is given up on (this counts to its first word, with time for a long recording to go up)
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 90_000, throwOnRequestTimeout: true },
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",
@@ -249,12 +260,12 @@ async function mailRye(mail: Mail): Promise<boolean> {
       ...(mail.attachments?.length ? { attachments: mail.attachments.map((a) => ({ filename: a.filename, content: a.base64 })) } : {}),
     }),
   });
-  // 409: an email under this name has gone out already
-  if (!res.ok && !(mail.once && res.status === 409)) {
-    console.warn("[Quest] Resend rejected the email:", res.status, await res.text().catch(() => ""));
-    return false;
-  }
-  return true;
+  if (res.ok) return true;
+  const said = await res.text().catch(() => "");
+  // an email under this name has gone out already (the other 409 means that a first try is still on its way: not sent yet)
+  if (mail.once && res.status === 409 && said.includes("invalid_idempotent_request")) return true;
+  console.warn("[Quest] Resend rejected the email:", res.status, said);
+  return false;
 }
 
 /**
@@ -287,7 +298,7 @@ export function questMail(msg: StoredMessage, attached: boolean, held = 0): Mail
     <p style="margin:0 0 18px;font:15px/1.6 Arial,sans-serif;color:#444">
       <a href="mailto:${esc(msg.email)}">${esc(msg.email)}</a>
       ${msg.place ? ` · ${esc(msg.place)}` : ""}
-      ${msg.link ? ` · <a href="${esc(msg.link)}">${esc(msg.link)}</a>` : ""}
+      ${msg.link ? ` · <a href="${esc(msg.link)}">${esc(msg.link)}</a>` : msg.linkWords ? ` · ${esc(msg.linkWords)}` : ""}
       ${msg.clips.length ? ` · ${msg.clips.length} voice note${msg.clips.length === 1 ? "" : "s"}, ${fmtSecs(totalSecs)}` : ""}
     </p>
     <p style="margin:0 0 22px"><a href="${listen}" style="display:inline-block;background:#3e5c33;color:#fbf6ea;text-decoration:none;font:700 15px Arial,sans-serif;padding:12px 20px;border-radius:999px">Listen in your inbox</a></p>
@@ -299,7 +310,7 @@ export function questMail(msg: StoredMessage, attached: boolean, held = 0): Mail
     `${msg.name} chose: ${msg.pathLabel}`,
     `Email: ${msg.email}`,
     msg.place ? `From: ${msg.place}` : null,
-    msg.link ? `Link: ${msg.link}` : null,
+    msg.link || msg.linkWords ? `Link: ${msg.link ?? msg.linkWords}` : null,
     `Listen: ${listen}`,
     "",
     ...msg.answers.map(
@@ -331,6 +342,26 @@ export function signInMail(key: string): Mail {
   };
 }
 
+/** The email that says somebody may be waiting in the held folder. It repeats nothing they wrote. Exported for its test. */
+export function heldMail(count: number): Mail {
+  const what = count === 1 ? "One message looks" : `${count} messages look`;
+  const text = `${what} like a robot's, so ${count === 1 ? "it was" : "they were"} kept apart at the end of your inbox. If ${count === 1 ? "it's" : "one is"} from a person, that's where to find it. Held messages are kept for ${HELD_DAYS} days.`;
+  return {
+    subject: count === 1 ? "A message is held in the voice inbox" : `${count} messages are held in the voice inbox`,
+    text: `${text}\n\n${SITE}/inbox`,
+    html: `<div style="max-width:560px;margin:0 auto;padding:24px;background:#f8f2e3"><p style="margin:0 0 20px;font:16px/1.6 Arial,sans-serif;color:#24261d">${text}</p><p style="margin:0"><a href="${SITE}/inbox" style="display:inline-block;background:#2f5236;color:#f8f2e3;text-decoration:none;font:700 15px Arial,sans-serif;padding:13px 20px;border-radius:6px">Open the inbox</a></p></div>`,
+  };
+}
+
+/**
+ * How many of a day's emails may be about messages. The mail service takes a set number a day, and the link that opens the
+ * inbox goes out through it too, so a flood of messages has to leave room. A stored message over the number waits for the
+ * hourly round, which mails it once there is room again.
+ */
+const MESSAGE_MAILS_A_DAY = 60;
+let mailed: number[] = [];
+const roomToMail = () => (mailed = mailed.filter((at) => Date.now() - at < 86_400_000)).length < MESSAGE_MAILS_A_DAY;
+
 /** Tell Rye about a message, with its recordings when they are small enough, and once more without them if that fails. */
 async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; base64: string }>): Promise<{ sent: boolean; withAudio: boolean }> {
   const bytes = msg.clips.reduce((n, c) => n + c.bytes, 0);
@@ -340,9 +371,14 @@ async function emailRye(msg: StoredMessage, audio: Array<{ filename: string; bas
       console.warn("[Quest] email with the recordings failed, trying without:", e);
       return false;
     });
-    if (sent) return { sent, withAudio: true };
+    if (sent) {
+      mailed.push(Date.now());
+      return { sent, withAudio: true };
+    }
   }
-  return { sent: await mailRye(questMail(msg, false, held)), withAudio: !audio.length };
+  const sent = await mailRye(questMail(msg, false, held));
+  if (sent) mailed.push(Date.now());
+  return { sent, withAudio: !audio.length };
 }
 
 /** how many messages wait in the held folder; none when the bucket won't say */
@@ -353,18 +389,20 @@ async function heldCount(): Promise<number> {
 
 const RESEND_DAYS = 7;
 /** Every hour: send the email of any message of the last week that hasn't had one, and clear what was held for more than thirty days. */
-export async function tidyInbox() {
+export async function tidyInbox(now = Date.now()) {
   if (!bucket()) return;
   for (let d = 0; d < RESEND_DAYS && ENV.resendApiKey; d++) {
     const day = new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
     for (const key of await keysUnder(`inbox/${day}-`)) {
       if (!key.endsWith("/meta.json")) continue;
+      if (!roomToMail()) break;
       // one message that can't be read or sent never holds up the others
       try {
         const msg = JSON.parse(await getText(key)) as StoredMessage;
         // one just written may still be on its way through the first try
         if (msg.emailed || msg.heard || Date.now() - Date.parse(msg.createdAt) < 10 * 60_000) continue;
         if (!(await mailRye(questMail(msg, false)))) continue;
+        mailed.push(Date.now());
         // read again: it may have been marked as heard meanwhile
         await put(key, JSON.stringify({ ...(JSON.parse(await getText(key)) as StoredMessage), emailed: true }, null, 2), "application/json");
       } catch (e) {
@@ -372,7 +410,27 @@ export async function tidyInbox() {
       }
     }
   }
-  for (const key of await keysUnder("held/")) if (heldTooLong(key)) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+  const heldKeys = await keysUnder("held/");
+  for (const key of heldKeys) if (heldTooLong(key)) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+  await tellOfHeld(heldKeys.filter((k) => k.endsWith("/meta.json") && !heldTooLong(k)), now);
+}
+
+/** Once a day at most, one email for the held messages no email has mentioned yet: a person's words never wait out their thirty days unseen. */
+let toldAt = 0;
+async function tellOfHeld(keys: string[], now: number) {
+  if (!ENV.resendApiKey || now - toldAt < 20 * 3_600_000) return;
+  const waiting: Array<{ key: string; msg: StoredMessage }> = [];
+  for (const key of keys) {
+    try {
+      const msg = JSON.parse(await getText(key)) as StoredMessage;
+      if (!msg.told) waiting.push({ key, msg });
+    } catch (e) {
+      console.warn(`[Inbox] ${key} skipped this hour:`, e);
+    }
+  }
+  if (!waiting.length || !(await mailRye(heldMail(waiting.length)))) return;
+  toldAt = now;
+  for (const { key, msg } of waiting) await put(key, JSON.stringify({ ...msg, told: true }, null, 2), "application/json").catch(() => {});
 }
 
 /* ---------------- abuse limits ---------------- */
@@ -399,6 +457,15 @@ export function questGate(req: Request, res: Response, next: () => void) {
   next();
 }
 
+/**
+ * The same letter twice: a phone lost its line before my answer came back, so the page could only say "I can't tell if that
+ * reached me", and they sent it again. What came in the last day is known by a fingerprint of the whole letter (in memory,
+ * never its words), and the second one gets the first one's answer. One changed word makes it a new letter.
+ */
+const LETTERS_KNOWN = 500;
+const known = new Map<string, { at: number; id: Promise<string | null> }>();
+const fingerprint = (i: QuestInput, words: string | undefined) => createHash("sha256").update(JSON.stringify([i.path, i.name, i.email, i.place, i.link, words, i.answers])).digest("base64");
+
 /* ---------------- routes ---------------- */
 
 export function registerVoiceQuestRoutes(app: Express) {
@@ -414,6 +481,19 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.status(400).json(questErrorBody("Answer at least one question, out loud or in writing."));
       return;
     }
+    const words = linkWords(req.body?.link);
+
+    const print = fingerprint(input, words);
+    const first = known.get(print);
+    const same = first && Date.now() - first.at < 86_400_000 ? await first.id : null;
+    if (same) {
+      res.json(questSuccessBody(same));
+      return;
+    }
+    let settle: (id: string | null) => void = () => {};
+    known.set(print, { at: Date.now(), id: new Promise((done) => (settle = done)) });
+    if (known.size > LETTERS_KNOWN) known.delete(known.keys().next().value as string);
+    let arrived: string | null = null;
 
     const now = new Date();
     const id = `${now.toISOString().slice(0, 10)}-${nanoid(10)}`;
@@ -465,6 +545,7 @@ export function registerVoiceQuestRoutes(app: Express) {
         email: input.email,
         place: input.place || undefined,
         link: input.link || undefined,
+        linkWords: words,
         answers,
         clips,
         ...(held ? { held } : {}),
@@ -481,10 +562,13 @@ export function registerVoiceQuestRoutes(app: Express) {
       }
 
       const [mail] = await Promise.all([
-        emailRye(msg, attach).catch((e) => {
-          console.error("[Quest] email failed:", e);
-          return { sent: false, withAudio: false };
-        }),
+        // (a message the bucket doesn't hold is always mailed: the email is then its only copy)
+        stored && !roomToMail()
+          ? { sent: false, withAudio: false }
+          : emailRye(msg, attach).catch((e) => {
+              console.error("[Quest] email failed:", e);
+              return { sent: false, withAudio: false };
+            }),
         createContactSubmission({
           name: msg.name,
           email: msg.email,
@@ -493,22 +577,27 @@ export function registerVoiceQuestRoutes(app: Express) {
           budget: null,
           message: [
             `[Voice quest · ${msg.pathLabel}]`,
+            ...(words ? [`Link: ${words}`] : []),
             ...answers.map((a) => `${a.prompt}\n${a.transcript ?? ""}${a.text ? `\n${a.text}` : ""}${a.clip ? "\n(voice note)" : ""}`),
           ]
             .join("\n\n")
             .slice(0, 5000),
           goals: msg.place ?? null,
-        }).catch((e) => console.error("[Quest] db mirror failed:", e)),
+        }).catch((e: { code?: string; name?: string; cause?: { code?: string } }) => console.error("[Quest] db mirror failed:", e.cause?.code ?? e.code ?? e.name)), // its code alone: the error itself repeats what the visitor wrote
       ]);
       if (!stored && !(mail.sent && mail.withAudio)) throw new Error("neither the bucket nor the email holds the whole message");
       if (stored && mail.sent) {
         msg.emailed = true;
         await put(metaKey(id), JSON.stringify(msg, null, 2), "application/json").catch(() => {});
       }
+      arrived = id;
       res.json(questSuccessBody(id)); // a real, stored message: the only reply that carries WhatsApp and Signal
     } catch (e) {
       console.error("[Quest] store failed:", e);
       res.status(500).json(questErrorBody("Something broke on my side and I couldn't save your message. Every word is still here. Try again, or email me at rieki@pm.me."));
+    } finally {
+      settle(arrived);
+      if (!arrived) known.delete(print); // what didn't arrive may be sent again
     }
   });
 
@@ -519,12 +608,11 @@ export function registerVoiceQuestRoutes(app: Express) {
     // only the inbox page itself may ask: another site's page can't have a visitor's browser press the button
     const from = req.headers["sec-fetch-site"];
     if (from && from !== "same-origin") return;
-    if (!maySend(req.ip || "?")) return void console.warn("[Inbox] a sign-in link was asked for again: enough have gone out, and the last ones still work");
-    try {
-      await mailRye(signInMail(await makeSignInKey()));
-    } catch (e) {
-      console.error("[Inbox] sign-in link not sent:", e);
-    }
+    const asker = req.ip || "?";
+    if (!maySend(asker)) return void console.warn("[Inbox] a sign-in link was asked for again: enough have gone out, and the last ones still work");
+    const sent = await mailRye(signInMail(await makeSignInKey())).catch((e) => void console.error("[Inbox] sign-in link not sent:", e));
+    // a try that sent nothing doesn't count: while the mail service is down nobody uses up their tries
+    if (!sent) maySend.giveBack(asker);
   });
 
   /** The page hands in the key from a sign-in link, once, and gets the cookie. */
@@ -584,6 +672,7 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.set("Accept-Ranges", "bytes");
       if (out.ContentLength !== undefined) res.set("Content-Length", String(out.ContentLength));
       if (out.ContentRange) res.set("Content-Range", out.ContentRange);
+      if (res.destroyed) return void (out.Body as Readable).destroy(); // the listener left before it came
       pipeline(out.Body as Readable, res, () => {}); // closes the bucket's side too when the listener leaves
     } catch (e) {
       console.error("[Inbox] clip failed:", e);

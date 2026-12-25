@@ -22,13 +22,12 @@
  */
 
 import { useEffect, useState } from "react";
-import { Button, ButtonRow, Card, Notice, Page, Segmented } from "@/components/wedding/kit";
+import { Card, Notice, Page, Segmented } from "@/components/wedding/kit";
 import { KeptField, KeptTextArea } from "@/components/wedding/kit/Kept";
 import { LinkBox, SAMPLE_LINKS_NOTE } from "@/components/wedding/journey/parts";
 import { welcomeKey } from "@/components/wedding/journey/welcome";
 import { LazyCharts } from "@/components/wedding/love/LazyCharts";
 import { LoveStory } from "@/components/wedding/love/LoveStory";
-import { useStage } from "@/components/wedding/nav";
 import { WhoIHopeToMeetBody } from "@/components/wedding/ring/WhoIHopeToMeet";
 import { linkFor, useWedding } from "@/components/wedding/store";
 import { NEW_WAY, STAGE_COPY, TOGETHER_STORY, WHO_MEET } from "@shared/wedding/copy";
@@ -108,7 +107,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function StoryStage() {
   const { view, act, sample, links } = useWedding();
-  const { href } = useStage();
   const plan = view.plan;
   const together = !!plan.couple.together;
   const copy = together ? TOGETHER_STORY : STAGE_COPY.story;
@@ -285,12 +283,6 @@ export default function StoryStage() {
           <LazyCharts />
         </>
       )}
-
-      <ButtonRow className="mt-8">
-        <Button href={href("place")} size="large">
-          On to finding the place
-        </Button>
-      </ButtonRow>
     </Page>
   );
 }

@@ -1,0 +1,173 @@
+/* =====================================================================
+ * The toolkit (/resources), and the two quiet pages beside it, the sources
+ * (/sources) and the story behind the games (/anastasia).
+ * Prefix tk-. One idea: a naturalist's cabinet, a drawer per shelf and an
+ * index card per guide with a plant pressed onto it.
+ * ===================================================================== */
+
+.tk-about { margin: .8rem 0 0; max-width: 58ch; font-size: 1.0625rem; line-height: 1.6; color: var(--ink-soft); text-wrap: pretty; }
+.tk-inline { color: #1f5757; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1.5px; text-decoration-color: rgba(44, 100, 100, .45); text-underline-offset: 4px; white-space: nowrap; }
+@media (hover: hover) { .tk-inline:hover { text-decoration-color: currentColor; } }
+.tk-inline:active { color: #24261d; }
+.tk-do { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem 1.35rem; margin-top: 1.35rem; }
+@media (max-width: 479px) { .tk-do > .mpe-btn { width: 100%; } }
+.tk .jr-h2 em { font-style: italic; color: var(--teal); }
+/* a short line under a title breaks in the middle, never before its last word */
+:is(.tk-head .jr-body p, .tk-an .jr-lede) { text-wrap: balance; }
+
+/* a plant pressed onto paper: its white dries into the cream */
+.tk-pressed { mix-blend-mode: multiply; }
+
+/* ---------- the title card: a card from each of the four drawers ---------- */
+/* small under the buttons on a phone, and beside the words where there is room for both */
+.tk-fan { --w: 98px; --h: 132px; --pad: 7px; --k: .4; --d: 59px; position: relative; height: 158px; margin: 1.5rem 0 0; padding: 0; list-style: none; }
+.tk-fan li { position: absolute; left: 50%; top: 18px; width: var(--w); margin-left: calc(var(--w) / -2); }
+/* left to right as the drawers go, --d apart. The longest name stands in front */
+.tk-fan li:nth-child(1) { transform: translate(calc(var(--d) * -1.5), 3px) rotate(-6deg); }
+.tk-fan li:nth-child(2) { z-index: 2; transform: translate(calc(var(--d) * -.5), -10px) rotate(-1deg); }
+.tk-fan li:nth-child(3) { z-index: 1; transform: translate(calc(var(--d) * .5), -5px) rotate(3deg); }
+.tk-fan li:nth-child(4) { transform: translate(calc(var(--d) * 1.5), 4px) rotate(8deg); }
+.tk-fan li:is(:hover, :focus-within) { z-index: 3; }
+.tk-fan button { display: flex; flex-direction: column; align-items: center; width: 100%; height: var(--h); padding: 0 var(--pad) calc(var(--pad) + 1px); border: 1.5px solid #24261d; border-radius: 6px; background: #fffdf6; box-shadow: 4px 5px 0 rgba(201, 184, 143, .95); color: #24261d; cursor: pointer; transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
+.tk-fan-name { display: grid; place-items: center; align-self: stretch; min-height: 2.55rem; margin: 0 calc(var(--pad) * -1) auto; padding: .3rem .4rem; border-bottom: 1.5px solid #24261d; border-radius: 4px 4px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 var(--mono); letter-spacing: .04em; text-align: center; text-transform: uppercase; }
+.tk-fan button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; transform: translateY(-8px); }
+.tk-fan button:active { transform: translateY(-4px); }
+/* a name sits in the part of its card that shows */
+.tk-fan li:nth-child(1) .tk-fan-name { padding-right: calc(var(--w) - var(--d)); }
+.tk-fan li:nth-child(n + 3) .tk-fan-name { padding-left: calc(var(--w) - var(--d)); }
+@media (max-width: 359px) { .tk-fan { --w: 90px; --d: 53px; } }
+@media (max-width: 1023px) { .tk-head.has-art { display: block; } }
+/* where the buttons stop filling the card, the fan keeps to their left edge */
+@media (min-width: 480px) and (max-width: 1023px) { .tk-fan { width: 290px; } }
+@media (min-width: 1024px) and (max-width: 1099px) { .tk-head.has-art { grid-template-columns: minmax(0, 1fr) 290px; gap: 1.5rem; } .tk-fan { margin: 0; } }
+@media (min-width: 1100px) {
+  .tk-fan { --w: 164px; --h: 258px; --pad: 12px; --k: .92; --d: 96px; height: 318px; margin: 0; }
+  .tk-fan li { top: 30px; }
+  .tk-fan-name { min-height: 0; padding: .62rem .5rem .6rem; letter-spacing: .06em; }
+  .tk-fan button:focus-visible { transform: translateY(-14px); }
+}
+@media (min-width: 1100px) and (hover: hover) { .tk-fan button:hover { transform: translateY(-18px); } .tk-fan button:active { transform: translateY(-4px); } }
+
+/* ---------- start here ---------- */
+.tk-size { margin: .55rem 0 0; font: 500 .75rem/1.45 var(--mono); letter-spacing: .06em; color: #5b5a48; }
+@media (max-width: 767px) { .tk-size { margin-top: .1rem; } }
+.tk-start { display: grid; gap: 1.9rem; }
+@media (min-width: 860px) {
+  .tk-start { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 3rem; align-items: center; }
+  /* "Our NeighbourGood:" stays on one line beside the picture */
+  .tk-start .jr-h2 { font-size: clamp(2.1rem, 4.1vw, 3.1rem); }
+}
+
+/* ---------- the top of the cabinet: which drawer ---------- */
+.tk-top { display: grid; gap: 1.1rem; }
+/* the title and the drawers share a line once there is room for all of them on it */
+@media (min-width: 1220px) { .tk-top { grid-template-columns: auto 1fr; align-items: center; gap: 1.5rem 2.5rem; padding: 1.6rem 2.1rem 1.7rem; } .tk-filter { justify-content: flex-end; } }
+.tk-filter { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tk-filter button { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; padding: 0 .85rem; border: 1.5px solid #24261d; border-radius: 999px; background: #fffdf6; color: #24261d; font: 500 1rem/1 var(--sans); cursor: pointer; transition: background-color .18s, transform .12s; }
+.tk-filter i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.tk-filter span { font: 500 .82rem/1 var(--mono); color: #7a5230; }
+.tk-filter button:active { transform: translate(1px, 2px); }
+.tk-filter button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+.tk-filter button[aria-pressed="true"] { background: #2f5236; border-color: #2f5236; color: #f8f2e3; }
+.tk-filter button[aria-pressed="true"] span { color: #f0bf66; }
+.tk-filter button[aria-pressed="true"] i { background: #f0bf66; }
+@media (hover: hover) { .tk-filter button[aria-pressed="false"]:hover { background: #e7efd9; } }
+
+/* ---------- a drawer, and the cards standing in it ---------- */
+.tk-shelf { display: grid; gap: 1.1rem; margin-top: 2.5rem; animation: tk-pull .4s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes tk-pull { from { opacity: 0; transform: translateY(12px); } }
+/* the drawer's wooden front: a paper label in its holder, and the pull */
+.tk-drawer { position: relative; padding: .8rem .8rem 2.5rem; border: 1.5px solid #24261d; border-radius: 8px; background: repeating-linear-gradient(94deg, rgba(36, 38, 29, .1) 0 1px, transparent 1px 9px, rgba(255, 253, 246, .05) 9px 11px, transparent 11px 23px), linear-gradient(#8a6039, #7a5230 60%, #6c4727); box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); }
+.tk-label { padding: .95rem 1.05rem 1.05rem; border: 1.5px solid #24261d; border-radius: 4px; background: #f8f2e3; }
+/* the fan above hands focus to this heading: a keyboard sees where it landed */
+.tk-label h3:focus { outline: none; }
+.tk-label h3:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 4px; border-radius: 3px; }
+.tk-label h3 { margin: 0; scroll-margin-top: 4rem; font-size: 1.6rem; line-height: 1.08; }
+.tk-label p { margin: .45rem 0 0; font-size: 1rem; line-height: 1.5; color: var(--ink-soft); text-wrap: pretty; }
+.tk-pull { position: absolute; left: 50%; bottom: .75rem; width: 74px; height: 20px; margin-left: -37px; border: 1.5px solid #24261d; border-radius: 4px 4px 22px 22px; background: linear-gradient(#f3cd84, #e8b04a 45%, #b9822c); }
+
+.tk-cards { display: grid; gap: .9rem 1.6rem; margin: 0; padding: 0; list-style: none; }
+.tk-card { position: relative; display: flex; flex-direction: column; margin-top: 31px; scroll-margin-top: calc(31px + 1rem); padding: 0 1.15rem 1.35rem; background: #fffdf6; border: 1.5px solid #24261d; border-radius: 6px; box-shadow: 6px 8px 0 rgba(201, 184, 143, .95); }
+/* the tab says what kind of thing it is, in its drawer's colour. The tabs step along the drawer, like cards in a real one */
+.tk-tab { position: absolute; bottom: 100%; left: calc(.9rem + var(--tab) * 14%); padding: .5rem .8rem .42rem; border: 1.5px solid #24261d; border-bottom: 0; border-radius: 7px 7px 0 0; background: var(--c); color: #f8f2e3; font: 500 .75rem/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.tk-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; margin: 0 -1.15rem; padding: .75rem 1.15rem .6rem; border-bottom: 1.5px solid var(--c); font: 500 .75rem/1.45 var(--mono); letter-spacing: .05em; color: #5b5a48; }
+.tk-line span:first-child { color: var(--c); }
+.tk-face { flex: 1; padding-top: 1rem; }
+.tk-face .jr-h3 { font-size: clamp(1.45rem, 2.2vw, 1.65rem); }
+/* the words run around the plant */
+.tk-card .tk-pressed { float: right; margin: -.1rem 0 .5rem .9rem; transform: rotate(4deg); transform-origin: 50% 90%; transition: transform .35s cubic-bezier(.2, .8, .3, 1); }
+.tk-card .tk-about { margin-top: .6rem; }
+/* only the button does something, so the card stays put and just its plant stirs */
+@media (hover: hover) { .tk-card:hover .tk-pressed { transform: rotate(-3deg); } }
+@media (min-width: 700px) { .tk-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) {
+  .tk-shelf { grid-template-columns: 286px minmax(0, 1fr); gap: 1.9rem; align-items: start; margin-top: 3.25rem; }
+  .tk-drawer { margin-top: 31px; }
+  .tk-cards { gap: 1.1rem 1.75rem; }
+  .tk-card { padding-inline: 1.4rem; }
+  .tk-line { margin-inline: -1.4rem; padding-inline: 1.4rem; }
+}
+
+/* ---------- the way to the book ---------- */
+.tk-book { display: grid; gap: 1.75rem; }
+@media (max-width: 859px) { .tk-book .jr-plate { order: -1; } }
+@media (min-width: 860px) { .tk-book { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2.75rem; align-items: center; } }
+
+/* =====================================================================
+ * /sources: a calm ledger, each claim with a dotted line to where it lives
+ * ===================================================================== */
+@media (min-width: 860px) { .tk-src > .jr-head { width: min(900px, 100%); } }
+/* ch is the width of a zero, wider than most letters: 54ch holds about 66 of them */
+.tk-src .jr-body { max-width: 54ch; }
+.tk-ledger { margin: 0; padding: 0; list-style: none; }
+.tk-ledger li { padding: 1.6rem 0 1.45rem; }
+.tk-ledger li + li { border-top: 1px dashed rgba(36, 38, 29, .34); }
+.tk-ledger li:first-child { padding-top: 0; }
+.tk-ledger li:last-child { padding-bottom: 0; }
+.tk-ledger h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 1.85rem); line-height: 1.12; }
+.tk-ledger li > p { margin: .5rem 0 0; max-width: 54ch; font-size: 1.0625rem; line-height: 1.6; color: var(--ink-soft); text-wrap: pretty; }
+.tk-ledger .mpe-link { margin-top: .35rem; }
+@media (min-width: 768px) {
+  .tk-ledger li { display: grid; grid-template-columns: auto minmax(2rem, 1fr) auto; align-items: baseline; column-gap: .8rem; }
+  .tk-ledger li::before { content: ""; grid-area: 1 / 2; border-bottom: 2px dotted rgba(122, 82, 48, .55); transform: translateY(-.28em); }
+  .tk-ledger h2 { grid-area: 1 / 1; max-width: 21em; }
+  .tk-ledger .mpe-link { grid-area: 1 / 3; margin: 0; }
+  .tk-ledger li > p { grid-column: 1 / -1; }
+}
+
+/* =====================================================================
+ * /anastasia: a long read, and nine books in a pile
+ * ===================================================================== */
+/* one column for the words and the ways on under them, 66 to 68 letters a line */
+.tk-an-read { max-width: 34.5rem; margin-inline: auto; }
+@media (min-width: 768px) { .tk-an-read { max-width: 38rem; } }
+.tk-an-read .fj-prose { max-width: none; }
+.tk-an .fj-prose > h2:first-child { margin-top: 0; }
+@media (min-width: 960px) { .tk-an .jr-h1 { font-size: 4.25rem; } }
+.tk-cite { font: 400 .75rem/1.4 var(--mono); letter-spacing: .02em; color: #5b5a48; white-space: nowrap; }
+.tk-an-next { margin-top: 0; padding-top: 1.75rem; }
+/* a label that needs two lines on a phone breaks in the middle */
+.tk-an .mpe-btn { text-wrap: balance; }
+/* the pile: each spine is a line of the list */
+.tk-pile { margin: 0; padding: 0; list-style: none; counter-reset: book; }
+.tk-pile li { counter-increment: book; display: flex; align-items: center; gap: .85rem; min-height: 43px; width: calc(100% - var(--in, 0%)); margin-left: var(--at, 0%); padding: .4rem 1rem .4rem 1.15rem; border: 1.5px solid #24261d; border-radius: 4px 2px 2px 4px; background: linear-gradient(rgba(255, 253, 246, .16), transparent 32%, rgba(36, 38, 29, .16)), var(--c); color: #f8f2e3; font: 500 1.1rem/1.15 var(--serif); }
+@media (max-width: 479px) { .tk-pile li { gap: .6rem; padding-inline: .3rem .7rem; font-size: 1.02rem; } }
+@media (max-width: 379px) { .tk-pile li { font-size: .97rem; } }
+.tk-pile li + li { margin-top: -1.5px; }
+.tk-pile li::before { content: counter(book); flex: none; width: 2.3rem; padding-right: .6rem; white-space: nowrap; border-right: 1.5px solid rgba(248, 242, 227, .6); text-align: right; font: 500 .8rem/1.7 var(--mono); }
+/* the last two are one volume in two parts, numbered as the page cites them (Book 8 part 2) */
+.tk-pile li:nth-child(8)::before { content: "8.1"; }
+.tk-pile li:nth-child(9)::before { content: "8.2"; }
+.tk-pile li::after { content: ""; flex: none; align-self: stretch; width: 3px; margin: -.4rem 0 -.4rem auto; border-inline: 1.5px solid rgba(248, 242, 227, .5); }
+.tk-pile-board { height: 12px; margin: -1.5px -.6rem 0; border: 1.5px solid #24261d; border-radius: 2px; background: #7a5230; box-shadow: 4px 6px 0 rgba(201, 184, 143, .95); }
+.tk-books { display: grid; gap: 2rem; }
+.tk-books .jr-actions { margin-top: 1.5rem; }
+@media (min-width: 860px) { .tk-books { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3.25rem; align-items: center; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-shelf { animation: none; }
+  .tk-pressed, .tk-fan button, .tk-filter button { transition: none; }
+  .tk-card:hover .tk-pressed { transform: rotate(4deg); }
+}
+@media (forced-colors: active) { .tk-pressed { mix-blend-mode: normal; } .tk-filter button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: 2px; } }
+@media print { .tk-an-read { max-width: none; } .tk-fan, .tk-filter, .tk-pull, .tk .lg-clearing { display: none; } .tk-card, .tk-drawer { box-shadow: none; break-inside: avoid; } .tk-pile li { color: #24261d; background: none; } }

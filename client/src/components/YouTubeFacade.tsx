@@ -1,27 +1,37 @@
 /*
  * A YouTube video that loads nothing from YouTube until you press play:
- * just a thumbnail and a play button, then the privacy-enhanced embed.
+ * just a still and a play button, then the privacy-enhanced embed.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
+
+/** which of YouTube's own stills to ask for: hq is 480 wide and letterboxed, sd 640, max the full 16:9 picture */
+type Still = "hq" | "sd" | "max";
+const FILE: Record<Still, { name: string; w: number; h: number }> = {
+  hq: { name: "hqdefault", w: 480, h: 360 },
+  sd: { name: "sddefault", w: 640, h: 480 },
+  max: { name: "maxresdefault", w: 1280, h: 720 },
+};
 
 export default function YouTubeFacade({
   id,
   title,
   className = "",
   hd = false,
+  still = hd ? "max" : "hq",
 }: {
   id: string;
   title: string;
   className?: string;
-  /** use the full-size 16:9 thumbnail instead of the small letterboxed one */
+  /** use the full-size 16:9 still instead of the small letterboxed one */
   hd?: boolean;
+  still?: Still;
 }) {
   const [playing, setPlaying] = useState(false);
-  // not every video has the full-size picture: fall back to the small one
-  const [noHd, setNoHd] = useState(false);
-  const big = hd && !noHd;
+  // not every video has the larger pictures: fall back to the small one
+  const [small, setSmall] = useState(false);
+  const pic = FILE[small ? "hq" : still];
   const player = useRef<HTMLIFrameElement>(null);
   // the play button is gone once pressed: keyboard focus moves to the player that replaced it, once
   useEffect(() => {
@@ -31,34 +41,31 @@ export default function YouTubeFacade({
     return (
       <iframe
         ref={player}
-        src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`}
+        src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`}
         title={title}
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+        allowFullScreen
         className={`w-full h-full ${className}`}
       />
     );
   }
   return (
-    <button
-      type="button"
-      onClick={() => setPlaying(true)}
-      aria-label={`Play video: ${title}`}
-      className={`group relative block w-full h-full bg-[#24261d] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-[-3px] focus-visible:outline-[#2f5236] ${className}`}
-    >
+    <button type="button" onClick={() => setPlaying(true)} aria-label={`Play video: ${title}`} className={`yt ${className}`}>
       <img
-        src={`https://i.ytimg.com/vi/${id}/${big ? "maxresdefault" : "hqdefault"}.jpg`}
+        src={`https://i.ytimg.com/vi/${id}/${pic.name}.jpg`}
         alt=""
         loading="lazy"
         decoding="async"
-        width={big ? 1280 : 480}
-        height={big ? 720 : 360}
-        onError={() => setNoHd(true)}
-        // a video without the full-size picture answers with a 120 px grey stand-in, which still loads
-        onLoad={(e) => { if (e.currentTarget.naturalWidth <= 120) setNoHd(true); }}
-        className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+        width={pic.w}
+        height={pic.h}
+        onError={() => setSmall(true)}
+        // a video without the larger picture answers with a 120 px grey stand-in, which still loads
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth <= 120) setSmall(true);
+        }}
       />
-      <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-14 h-14 md:w-16 md:h-16 rounded-full bg-[#2f5236] text-[#f8f2e3] border-[1.5px] border-[#f8f2e3] shadow-lg group-hover:scale-105 transition-transform">
-        <Play className="w-6 h-6 ml-1" fill="currentColor" aria-hidden="true" />
+      <span className="yt-play">
+        <Play fill="currentColor" aria-hidden="true" />
       </span>
     </button>
   );

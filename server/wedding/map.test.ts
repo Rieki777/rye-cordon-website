@@ -13,7 +13,7 @@ import { thumbOf } from "../../shared/wedding/commons";
 import { organicBoundary, plantPoints } from "../../shared/wedding/geometry";
 import { layerOf } from "../../shared/wedding/land";
 import { BUILDING_LOOKS, ROLE_KIND, SEASONS, YEARS, type Item } from "../../shared/wedding/types";
-import { footOf, grownPoint, hedgeRuns, keyFacts, lookOf, minCrown, pickAt, placeLabels, planSpots, potLand, scaleBar, scaleNote, stepFocus } from "../../client/src/components/wedding/map/model";
+import { footOf, grownPoint, hedgeRuns, keyFacts, lookOf, minCrown, pickAt, placeLabels, planSpots, potLand, scaleBar, scaleNote, stepFocus, footInWindow } from "../../client/src/components/wedding/map/model";
 import { STARTERS } from "../../shared/wedding/starters";
 import { Callout, PinsLayer, SPOT, wrapWords } from "../../client/src/components/wedding/map/overlays";
 import { WALK_BARK, WALK_CASING, WhereOverlay } from "../../client/src/components/wedding/map/where";
@@ -1645,5 +1645,64 @@ describe("art round 8: the family grove, the printed names, quiet marks", () => 
     expect(count(html, 'stroke="#fffaf0"')).toBeGreaterThanOrEqual(3);
     const ink = renderToStaticMarkup(h("svg", null, h(WhereOverlay, { unit: 1, gate: { x: 50, y: 99 }, spots: [{ id: "a", n: 4, at: { x: 30, y: 40 } }], ringed: "a", ink: true } as never)));
     expect(ink).not.toContain("#fffaf0");
+  });
+});
+
+describe("a map drawn as a window on the land keeps the keyboard to what it shows (lane 4, CP-F2)", () => {
+  const win = { x: 40, y: 40, w: 30, h: 20 };
+  const foot = (o: Partial<Parameters<typeof footInWindow>[0]>) => ({ id: "a", shape: "box" as const, cx: 0, cy: 0, rx: 2, ry: 1, angle: 0, first: { x: 0, y: 0 }, crown: 0, kind: "place" as const, ...o });
+  it("a thing wholly outside the window is out, one with any part inside is in", () => {
+    expect(footInWindow(foot({ cx: 10, cy: 10 }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 55, cy: 50 }), win)).toBe(true);
+    // its box reaches over the left edge by a meter
+    expect(footInWindow(foot({ cx: 39, cy: 50, rx: 2 }), win)).toBe(true);
+    expect(footInWindow(foot({ cx: 37, cy: 50, rx: 2 }), win)).toBe(false);
+  });
+  it("a box turned a quarter swaps its sides, and one turned at a slant is read by its half diagonal", () => {
+    // 10 by 1, its middle 4 m left of the window: in when it lies along x, out when turned upright
+    expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5 }), win)).toBe(true);
+    expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5, angle: 90 }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 36, cy: 50, rx: 5, ry: 0.5, angle: 30 }), win)).toBe(true);
+    // a long thin thing at a slant reaches as far as it does, no further: a 30 m swale at 45 degrees whose half diagonal
+    // (15 m) would reach 3 m into the window, while its turned box stops 0.7 m short of it (the read of PR 101)
+    expect(footInWindow(foot({ cx: 28, cy: 50, rx: 15, ry: 1, angle: 45 }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 30, cy: 50, rx: 15, ry: 1, angle: 45 }), win)).toBe(true);
+  });
+  it("a shape of its own is read by its ring, not its box", () => {
+    const ring = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }];
+    expect(footInWindow(foot({ cx: 50, cy: 50, rx: 30, ry: 30, ring }), win)).toBe(false);
+    expect(footInWindow(foot({ cx: 10, cy: 10, ring: ring.map((p) => ({ x: p.x + 30, y: p.y + 30 })) }), win)).toBe(true);
+  });
+});
+
+import { gateNameBoxes } from "../../client/src/components/wedding/map/where";
+describe("on paper the numbers keep clear of the gate and its name (lane 4, CP-F12)", () => {
+  const gate = { x: 50, y: 90 };
+  const keep = gateNameBoxes(gate, 1);
+  const clear = (p: { x: number; y: number }, r: number) => keep.every((b) => Math.hypot(Math.max(b.x0 - p.x, 0, p.x - b.x1), Math.max(b.y0 - p.y, 0, p.y - b.y1)) >= r);
+  it("a stake on the gate, and one under its name, are moved off them on a leader line", () => {
+    const wishes = [
+      { id: "on", x: 50, y: 90 },
+      { id: "name", x: 52, y: 86 },
+      { id: "far", x: 20, y: 20 },
+    ];
+    const m = planSpots(wishes, 1.8, "print", { w: 100, d: 100 }, keep);
+    for (const id of ["on", "name"]) {
+      const p = m.get(id)!;
+      expect(clear(p, 1.8)).toBe(true);
+      expect(p.from).toBeDefined();
+    }
+    // what is not near the gate stays on its stake
+    expect(m.get("far")).toMatchObject({ x: 20, y: 20, from: undefined });
+  });
+  it("with nothing to keep clear, the same stakes print as before", () => {
+    const wishes = [{ id: "on", x: 50, y: 90 }];
+    expect(planSpots(wishes, 1.8, "print", { w: 100, d: 100 }).get("on")).toMatchObject({ x: 50, y: 90 });
+  });
+  it("the name's box is above the marker, about as wide as its letters", () => {
+    const [ring, name] = keep;
+    expect(ring.x0).toBeLessThan(gate.x);
+    expect(name.y1).toBeLessThan(gate.y);
+    expect(name.x1 - name.x0).toBeGreaterThan(8 * 3.4 * 0.45);
   });
 });

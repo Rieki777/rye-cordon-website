@@ -16,6 +16,7 @@
 import type { Express, NextFunction, Request, Response } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { readSaved } from "./savedState";
 import { AUDIO_TYPES, QUEST_PATHS, extFor, getText, put, requireInbox } from "./voiceQuest";
 
 const MANIFEST = "voices/manifest.json";
@@ -47,14 +48,10 @@ export function cleanVoices(raw: unknown): Voices {
 }
 
 let cache: { at: number; voices: Voices } | null = null;
+/** The saved list. Throws when it can't be read: a change must never be written over a list nobody has seen. */
 async function readVoices(): Promise<Voices> {
   if (cache && Date.now() - cache.at < 30_000) return cache.voices;
-  let voices: Voices = {};
-  try {
-    voices = cleanVoices(JSON.parse(await getText(MANIFEST)));
-  } catch {
-    voices = {};
-  }
+  const voices = await readSaved(() => getText(MANIFEST), cleanVoices, {});
   cache = { at: Date.now(), voices };
   return voices;
 }
@@ -75,8 +72,14 @@ export function registerVoiceRoutes(app: Express) {
       res.json({ voices: {} });
       return;
     }
-    res.set("Cache-Control", "public, max-age=60");
-    res.json({ voices: await readVoices() });
+    try {
+      const voices = await readVoices();
+      res.set("Cache-Control", "public, max-age=60").json({ voices });
+    } catch (e) {
+      // the last list we saw, or none: the cards simply have no play button for now
+      console.warn("[Voices] couldn't read the list:", e);
+      res.set("Cache-Control", "no-store").json({ voices: cache?.voices ?? {} });
+    }
   });
 
   app.post("/api/voices/:id", async (req: Request, res: Response) => {

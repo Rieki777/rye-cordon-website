@@ -50,7 +50,7 @@ export function healthAnswer(store: { ok: boolean | null; store: string; error?:
  * the exact inline scripts and inline handlers the built index.html carries
  * (by hash, worked out from the file itself, so a rebuild can't drift from
  * it). An injected script anywhere else does not run. Everything else the
- * page loads (images, styles, fonts, YouTube frames) is left as it was.
+ * page loads (images, styles, fonts) is left as it was.
  */
 export function pagePolicy(html: string): string {
   // browsers read CRLF as LF before they hash an inline script, so hash what they see
@@ -60,7 +60,8 @@ export function pagePolicy(html: string): string {
     .map((m) => sha(m[1]));
   const handlers = Array.from(html.matchAll(/\son[a-z]+="([^"]*)"/g)).map((m) => sha(m[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&")));
   const script = ["'self'", ...Array.from(new Set(inline)), ...(handlers.length ? ["'unsafe-hashes'", ...Array.from(new Set(handlers))] : [])].join(" ");
-  return `script-src ${script}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'`;
+  // the only frames are films and a LinkedIn post, and nothing a page sends goes anywhere but here
+  return `script-src ${script}; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; frame-src 'self' https://www.youtube-nocookie.com https://www.linkedin.com; form-action 'self'; connect-src 'self' blob: data:`;
 }
 
 export function securityHeaders(_req: Request, res: Response, next: NextFunction) {
@@ -82,6 +83,8 @@ export const WEDDING_PAGE_HEADERS: Record<string, string> = {
 export function weddingHead(html: string): string {
   return html
     .replace(/\s*<link rel="canonical"[^>]*>/g, "")
+    // the site's manifest starts at the home page: without it, "Add to home screen" keeps this page's own address
+    .replace(/\s*<link rel="manifest"[^>]*>/g, "")
     .replace(/<\/title>/, `</title>
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="referrer" content="no-referrer" />`);
@@ -117,7 +120,6 @@ export function wwwRedirect(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-/** Cache-Control for a file served from the built client folder. */
 /** Types the static server's mime table doesn't know (it sends AVIF as octet-stream). */
 export function staticContentType(filePath: string): string | undefined {
   if (/\.avif$/i.test(filePath)) return "image/avif";
@@ -125,11 +127,12 @@ export function staticContentType(filePath: string): string | undefined {
   return undefined;
 }
 
-export function staticCacheControl(filePath: string): string {
+/** Cache-Control for a file served from the built client folder. `url` is the address it was asked for by: one with a version in it (?v=lum1) never changes in place */
+export function staticCacheControl(filePath: string, url = ""): string {
   const p = filePath.replace(/\\/g, "/");
   if (/\.html?$/i.test(p)) return "no-cache";
-  // Vite fingerprints everything under /assets, so it never changes in place.
-  if (/\/assets\//.test(p)) return "public, max-age=31536000, immutable";
+  // Vite fingerprints everything under /assets, and a changed font gets a new name, so neither changes in place.
+  if (/\/(?:assets|fonts)\//.test(p) || /[?&]v=[\w.-]+/.test(url)) return "public, max-age=31536000, immutable";
   return "public, max-age=604800";
 }
 
@@ -205,10 +208,38 @@ export function caseRedirectTarget(pathname: string, lookups: MetaLookups): stri
 }
 
 
+/**
+ * Names people type or say for a page that lives at another address: the menu
+ * says Story, the address says /journey. Whole addresses only.
+ */
+const ALIASES: Record<string, string> = {
+  "/story": "/journey", "/about": "/journey", "/media": "/reel", "/videos": "/reel", "/writings": "/blog",
+  "/toolkit": "/resources", "/wedding": "/games/wedding", "/amora": "/games#amora", "/ship": "/games#ship",
+  "/press": "/speaking#speaker-kit", "/home": "/", "/trail": "/", "/library": "/space/library", "/hire": "/work-with-me",
+};
+
+/**
+ * The one tidy address for a page, or null when the visit is already there: a
+ * menu name, a capital, a slash at the end and a letter written as a code
+ * ("/bo%6fk") each used to draw the page at a second address. A private Space
+ * of Love (/w) is never touched: its address is a key.
+ */
+export function tidyTarget(pathname: string, lookups: MetaLookups): string | null {
+  if (/^\/w(\/|$)/i.test(pathname)) return caseRedirectTarget(pathname, lookups);
+  const bare = safeDecode(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
+  const alias = Object.hasOwn(ALIASES, bare.toLowerCase()) ? ALIASES[bare.toLowerCase()] : undefined;
+  if (alias) return alias;
+  const to = caseRedirectTarget(bare, lookups) ?? bare;
+  return to && to !== pathname && isRealPage(to, lookups) ? to : null;
+}
+
+
 /** What the store knows about the shared pages, asked straight (never over HTTP): is this design, this listed settlement, really there? */
 export interface SharedLookups {
   design(id: string): Promise<boolean>;
   settlement(pid: string): Promise<boolean>;
+  /** a shared design's own name and words, for its head; null when it is not there */
+  head?(id: string): Promise<{ title: string; about?: string } | null>;
 }
 
 /**
@@ -302,6 +333,44 @@ export function sharedGate(known: SharedLookups, o: SharedGateOptions = {}): (pa
       flying.set(key, p);
     }
     return p;
+  };
+}
+
+/**
+ * A shared design's own name and words, for the head of its page, held to the
+ * same wait and budget as sharedGate: when the store is late, fails, or has
+ * been asked too often, the answer is null and the page keeps its plain words.
+ * Unlike the gate it remembers nothing: a name taken back is gone from the
+ * very next page.
+ */
+export function sharedHead(known: SharedLookups, o: SharedGateOptions = {}): (pathname: string) => Promise<{ title: string; about?: string } | null> {
+  const timeoutMs = o.timeoutMs ?? 1500;
+  const budget = o.budget ?? 120;
+  const windowMs = o.windowMs ?? 60_000;
+  const now = o.now ?? Date.now;
+  let windowStart = 0;
+  let spent = 0;
+  return async (pathname) => {
+    const id = pathname.replace(/\/+$/, "").match(SHARED_DESIGN)?.[1];
+    if (!id || !known.head) return null;
+    const t = now();
+    if (t - windowStart >= windowMs) {
+      windowStart = t;
+      spent = 0;
+    }
+    if (spent >= budget) return null;
+    spent++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    try {
+      return await Promise.race([known.head(id), late]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   };
 }
 

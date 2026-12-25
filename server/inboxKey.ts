@@ -66,10 +66,16 @@ const HOUR = 60 * 60_000;
  */
 export function signInLimit(perHour = 3, perDay = 12) {
   let sent: Array<{ from: string; at: number }> = [];
-  return (from: string, now = Date.now()) => {
+  const may = (from: string, now = Date.now()) => {
     sent = sent.filter((s) => now - s.at < 24 * HOUR);
     if (sent.length >= perDay || sent.filter((s) => s.from === from && now - s.at < HOUR).length >= perHour) return false;
     sent.push({ from, at: now });
     return true;
   };
+  /** the last one this address asked for never went out: it doesn't count */
+  const giveBack = (from: string) => {
+    const i = sent.map((s) => s.from).lastIndexOf(from);
+    if (i >= 0) sent.splice(i, 1);
+  };
+  return Object.assign(may, { giveBack });
 }

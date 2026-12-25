@@ -10,12 +10,19 @@ import {
   wwwRedirectTarget,
   caseRedirectTarget,
   isPrivatePage,
+  tidyTarget,
 } from "./_core/http";
 import { readFileSync } from "fs";
 import path from "path";
-import { atWord, injectMeta, isAppRoute, isNightRoute, longTitle, metaFor } from "../shared/pageMeta";
+import { atWord, injectMeta, isAppRoute, longTitle, metaFor, OG_IMAGE, publicPages } from "../shared/pageMeta";
 import { getBlogPostBySlug, blogPosts } from "../client/src/data/blogPosts";
 import { getEdition, editions } from "../client/src/data/books";
+import { sitemapXml, feedXml } from "./feeds";
+import { jsonLdFor } from "./jsonLd";
+import { SOURCES } from "../client/src/data/facts";
+import { CHAPTERS, plainWords } from "../client/src/data/story";
+import { TALKS } from "../client/src/components/speaking/speakerData";
+import { esc, inlineHtml, plainPage, postBody } from "./plain";
 
 const lookups = { blogPost: getBlogPostBySlug, bookEdition: getEdition };
 
@@ -36,8 +43,13 @@ describe("static cache lifetimes", () => {
     expect(staticCacheControl("/app/dist/public/assets/index-abc123.js")).toBe("public, max-age=31536000, immutable");
     expect(staticCacheControl("C:\\app\\dist\\public\\assets\\index-abc.css")).toContain("immutable");
   });
+  it("fonts, and files asked for with a version, are kept for a year too", () => {
+    expect(staticCacheControl("/app/dist/public/fonts/newsreader-3.woff2")).toContain("immutable");
+    expect(staticCacheControl("/app/dist/public/images/paintings/golden-full.avif", "/images/paintings/golden-full.avif?v=lum1")).toContain("immutable");
+    expect(staticCacheControl("/app/dist/public/images/x.webp", "/images/x.webp?view=1")).toBe("public, max-age=604800");
+  });
   it("other files keep for a week, HTML always revalidates", () => {
-    expect(staticCacheControl("/app/dist/public/images/og-cover.jpg")).toBe("public, max-age=604800");
+    expect(staticCacheControl("/app/dist/public/images/og-village.jpg")).toBe("public, max-age=604800");
     expect(staticCacheControl("/app/dist/public/index.html")).toBe("no-cache");
   });
 });
@@ -105,15 +117,14 @@ describe("the wedding rite's pages", () => {
     expect(metaFor("/games/wedding/sample/day").title).toBe("The wedding rite · Space of Love");
   });
 
-  it("gives /space its own title and description, in the night world, and lists it in the sitemap", () => {
+  it("gives /space its own title and description, and lists it in the sitemap", () => {
     const meta = metaFor("/space");
-    expect(meta.title).toBe("Space of Love · multiplayer.earth");
+    expect(meta.title).toBe("Space of Love: wedding and land designer · multiplayer.earth");
     expect(meta.description).toContain("land you will love for life");
     expect(meta.canonical).toBe("https://multiplayer.earth/space");
     expect(metaFor("/space/").canonical).toBe("https://multiplayer.earth/space");
-    expect(isNightRoute("/space")).toBe(true);
     expect(isWeddingPage("/space")).toBe(false);
-    const sitemap = readFileSync(path.resolve(import.meta.dirname, "../client/public/sitemap.xml"), "utf8");
+    const sitemap = sitemapXml();
     expect(sitemap).toContain("<loc>https://multiplayer.earth/space</loc>");
   });
 
@@ -141,7 +152,7 @@ describe("the commons' public pages", () => {
     expect(meta.title).toBe("The shared library · Space of Love");
     expect(meta.canonical).toBe("https://multiplayer.earth/space/library");
     expect(metaFor("/space/library/").canonical).toBe("https://multiplayer.earth/space/library");
-    const sitemap = readFileSync(path.resolve(import.meta.dirname, "../client/public/sitemap.xml"), "utf8");
+    const sitemap = sitemapXml();
     expect(sitemap).toContain("<loc>https://multiplayer.earth/space/library</loc>");
   });
 
@@ -156,10 +167,9 @@ describe("the commons' public pages", () => {
     expect(unknown.canonical).toBe(`https://multiplayer.earth/space/d/${id}`);
   });
 
-  it("treats them as public, indexable pages in the night world, never as private wedding pages", () => {
+  it("treats them as public, indexable pages, never as private wedding pages", () => {
     for (const p of ["/space/library", `/space/d/${id}`]) {
       expect(isWeddingPage(p), p).toBe(false);
-      expect(isNightRoute(p), p).toBe(true);
     }
     // and the private pages stay private
     expect(isWeddingPage("/w")).toBe(true);
@@ -175,17 +185,164 @@ describe("the commons' public pages", () => {
 
 
 describe("the page without JavaScript", () => {
-  it("says what each page is, not the home page's introduction", async () => {
-    const { injectMeta, metaFor } = await import("../shared/pageMeta");
-    const { readFileSync } = await import("fs");
-    const { join } = await import("path");
-    const html = readFileSync(join(__dirname, "../client/index.html"), "utf8");
-    const roles = injectMeta(html, metaFor("/roles"));
-    const ns = roles.slice(roles.indexOf("<main style"), roles.indexOf("</noscript>", roles.indexOf("<main")));
-    expect(ns).not.toContain("Earth is a multiplayer game.</h1>");
-    expect(ns).toContain(metaFor("/roles").description.slice(0, 40).replace(/&/g, "&amp;"));
-    const home = injectMeta(html, metaFor("/"));
-    expect(home).toContain("<h1>Earth is a multiplayer game.</h1>");
+  const template = readFileSync(path.resolve(import.meta.dirname, "../client/index.html"), "utf8");
+  const served = (p: string) => {
+    const meta = metaFor(p, lookups);
+    return injectMeta(template, meta, { words: plainPage(p, meta), jsonLd: jsonLdFor(p, meta) });
+  };
+
+  it("carries each page's own words, with one h1, and links to the other pages", () => {
+    for (const p of ["/", "/games", "/roles", "/speaking", "/work-with-me", "/contact", "/blog", "/book", "/reel", "/sources", "/space", "/games/wedding", "/journey", "/resources", "/anastasia"]) {
+      const html = served(p);
+      const words = html.slice(html.indexOf('<div class="words">'), html.indexOf("<script type=\"module\""));
+      expect(words.match(/<h1>/g)?.length, p).toBe(1);
+      expect(words, p).toContain('<a href="/work-with-me">');
+    }
+    expect(served("/")).toContain("<h1>Earth is a multiplayer game.</h1>");
+  });
+
+  it("names whoever wrote a piece, and what Rye builds today", () => {
+    const friend = blogPosts.find((b) => b.by)!;
+    expect(served(`/blog/${friend.slug}`)).toContain(`<meta name="author" content="${friend.by}" />`);
+    for (const p of ["/", `/blog/${blogPosts.find((b) => !b.by)!.slug}`]) expect(served(p), p).toContain('<meta name="author" content="Rye Cordon" />');
+    const rye = JSON.parse(jsonLdFor("/", metaFor("/", lookups))!)["@graph"].find((n: { "@type": string }) => n["@type"] === "Person");
+    expect(rye.worksFor.map((o: { name: string }) => o.name)).toEqual(["ReGen Civics", "Amora"]);
+  });
+
+  it("holds every post whole, down to its last words, and every chapter of the book", () => {
+    const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&(?:amp|quot|lt|gt);/g, " ").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    for (const post of blogPosts) {
+      const last = plain(inlineHtml(post.content.trim().split("\n\n").at(-1)!.replace(/^#+ /, ""))).split(" ").slice(-6).join(" ");
+      expect(plain(served(`/blog/${post.slug}`)), post.slug).toContain(last);
+    }
+    // the first line of a post that moved into its subtitle is still there, for readers and for the feed
+    for (const post of blogPosts.filter((x) => x.subtitle)) {
+      expect(plain(served(`/blog/${post.slug}`)), post.slug).toContain(plain(inlineHtml(post.subtitle!)));
+      expect(feedXml(), post.slug).toContain(esc(post.subtitle!));
+    }
+    for (const e of editions.filter((x) => x.status === "published")) {
+      const html = served(`/book/${e.slug}`);
+      expect((html.match(/<h2>/g) ?? []).length, e.slug).toBe(e.spreads.length);
+    }
+  });
+
+  it("tells the whole story on /journey, every chapter and paragraph", () => {
+    const html = served("/journey");
+    for (const c of CHAPTERS) {
+      expect(html, c.id).toContain(`<h2>${esc(c.title)}</h2>`);
+      for (const x of c.paragraphs) expect(html.replace(/<\/?a[^>]*>/g, ""), c.id).toContain(esc(plainWords(x)));
+      // the year beside a piece he wrote is the year it was published
+      for (const x of c.posts) expect(blogPosts.find((b) => `/blog/${b.slug}` === x.href)?.date.slice(0, 4), x.href).toBe(x.year);
+    }
+  });
+
+  it("writes a list as a list, and a quotation with who said it", () => {
+    const all = blogPosts.map((x) => postBody(x.slug)).join("");
+    expect(all).toMatch(/<ul><li>/);
+    expect(all).toMatch(/<ol><li>/);
+    expect(all).toMatch(/<blockquote><p>/);
+    expect(all).not.toMatch(/<p>\s*(?:- |\d+\. )/);
+  });
+
+  it("writes text as text: nothing in a post can open a tag or close the data block", () => {
+    expect(inlineHtml('<img src=x onerror="a()"> **bold** [a](https://x.y) [b](javascript:alert(1))')).toBe(
+      '&lt;img src=x onerror=&quot;a()&quot;&gt; <strong>bold</strong> <a href="https://x.y">a</a> b)',
+    );
+    const ld = jsonLdFor(`/blog/${blogPosts[0].slug}`, { ...metaFor(`/blog/${blogPosts[0].slug}`, lookups), title: "</script><b>" })!;
+    expect(ld).not.toContain("<");
+    expect(JSON.parse(ld)["@graph"].length).toBeGreaterThan(3);
+  });
+
+  it("says what each page is: a piece he wrote, a book, his own page, and nothing at all for a missing one", () => {
+    const types = (p: string) => JSON.parse(jsonLdFor(p, metaFor(p, lookups)) ?? '{"@graph":[]}')["@graph"].map((n: { "@type": string }) => n["@type"]);
+    expect(types(`/blog/${blogPosts[0].slug}`)).toContain("Article");
+    expect(types("/book/neighborgood")).toContain("Book");
+    expect(types("/journey")).toContain("ProfilePage");
+    expect(types("/__not-found__")).toEqual([]);
+    expect(served(`/blog/${blogPosts[0].slug}`)).toContain('<meta property="og:type" content="article"');
+  });
+
+  it("sends every source to a part of a page that is really there", () => {
+    const parts = new Set([...TALKS.map((t) => `/speaking#${t.id}`), "/speaking#long-bio", ...CHAPTERS.map((c) => `/journey#${c.id}`)]);
+    const pointed = SOURCES.filter((s) => s.href?.startsWith("/") && s.href.includes("#"));
+    expect(pointed.length).toBeGreaterThan(0);
+    for (const s of pointed) expect(parts.has(s.href!), s.href).toBe(true);
+  });
+
+  it("credits a piece someone else wrote to them, everywhere a reader or a search engine looks", () => {
+    const theirs = blogPosts.filter((b) => b.by);
+    expect(theirs.map((b) => b.slug)).toContain("pledge-global-regeneration");
+    for (const b of theirs) {
+      const html = served(`/blog/${b.slug}`);
+      expect(html).toContain(`<p>By ${b.by}, <time`);
+      expect(html).toContain(`"author":{"@type":"Person","name":"${b.by}"}`);
+      expect(html).not.toContain('property="article:author"');
+      expect(html).not.toContain("By Rye (Rieki) Cordon");
+      expect(feedXml()).toContain(`<dc:creator>${b.by}</dc:creator>`);
+    }
+    expect(served(`/blog/${blogPosts.find((b) => !b.by)!.slug}`)).toContain('property="article:author"');
+  });
+
+  it("keeps a dollar sign in a title a dollar sign", () => {
+    expect(injectMeta(template, { title: "US$21,000 $& $1", description: "$'", canonical: "https://multiplayer.earth/x" })).toContain("<title>US$21,000 $&amp; $1</title>");
+  });
+});
+
+describe("the sitemap and the feed", () => {
+  it("lists every public page, writing and readable book once, and nothing private", () => {
+    const urls = [...sitemapXml().matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+    expect(new Set(urls).size).toBe(urls.length);
+    for (const p of ["/", "/journey", "/speaking", "/roles", "/space", "/space/library", ...blogPosts.map((b) => `/blog/${b.slug}`), "/book/neighborgood"]) expect(urls, p).toContain(p);
+    for (const u of urls) {
+      expect(isRealPage(u, lookups), u).toBe(true);
+      expect(isPrivatePage(u), u).toBe(false);
+    }
+    expect(urls).not.toContain("/book/long-table");
+  });
+  it("feeds every writing whole, newest first", () => {
+    const xml = feedXml();
+    expect(xml.match(/<item>/g)?.length).toBe(blogPosts.length);
+    const dates = [...xml.matchAll(/<pubDate>([^<]+)/g)].map((m) => Date.parse(m[1]));
+    expect([...dates].sort((x, y) => y - x)).toEqual(dates);
+    expect(xml).not.toMatch(/<description>[^<]*&(?!amp;|quot;|lt;|gt;)/);
+  });
+});
+
+describe("one tidy address for each page", () => {
+  const to = (p: string) => tidyTarget(p, lookups);
+  it("drops a slash at the end and lowers a capital in one step", () => {
+    expect(to("/games/")).toBe("/games");
+    expect(to("/Games/")).toBe("/games");
+    expect(to("/")).toBeNull();
+    expect(to("/games")).toBeNull();
+  });
+  it("sends a page spelled with codes to its one address, and never to another host", () => {
+    expect(to("/book/%6eeighborgood")).toBe("/book/neighborgood");
+    expect(to("/%67ames")).toBe("/games");
+    expect(to("/sp%61ce/library/")).toBe("/space/library");
+    expect(to("/w/%41bCdEfGh1234")).toBeNull();
+    for (const odd of ["/%2F%2Fevil.example", "/%5C%5Cevil.example", "/book/%", "/constructor", "/blog/%0d%0aLocation:x"]) expect(to(odd), odd).toBeNull();
+  });
+  it("knows the names people use for a page", () => {
+    expect(to("/story")).toBe("/journey");
+    expect(to("/Media/")).toBe("/reel");
+    expect(to("/amora")).toBe("/games#amora");
+    for (const [, target] of [["/story", "/journey"], ["/press", "/speaking"], ["/wedding", "/games/wedding"], ["/toolkit", "/resources"]]) expect(isRealPage(target, lookups)).toBe(true);
+  });
+  it("never touches a private address, an unknown one or another host", () => {
+    expect(to("/w/AbCdEfGh1234/")).toBeNull();
+    expect(to("/nope/")).toBeNull();
+    expect(to("//evil.example/")).toBeNull();
+    expect(to(`/blog/${blogPosts[0].slug.toUpperCase()}/`)).toBeNull();
+  });
+});
+
+describe("the words kept in memory", () => {
+  it("are one page's, however its address is spelled", () => {
+    const about = { title: "A page | multiplayer.earth", description: "About it." };
+    expect(plainPage("/book/neighborgood", about).length).toBeGreaterThan(50_000);
+    // spelled with codes it is not looked up at all (the server sends such a visit to the page's one address first)
+    for (const odd of ["/book/%6eeighborgood", "/blog/%2e%2e", "/constructor", "/__proto__"]) expect(plainPage(odd, about), odd).toContain("<h1>A page</h1>");
   });
 });
 
@@ -303,7 +460,7 @@ describe("each post and each book edition has its own link-preview picture", () 
   it("names a real 1200x630 file for every post and every edition", () => {
     for (const p of blogPosts) {
       const m = metaFor(`/blog/${p.slug}`, lookups);
-      expect(m.image, p.slug).toBe(`https://multiplayer.earth/images/og/blog-${p.slug}.jpg`);
+      expect(m.image, p.slug).toBe(`https://multiplayer.earth/images/og/blog-${p.slug}.jpg?v=2`);
       expect(() => readFileSync(path.join(root, new URL(m.image!).pathname)), p.slug).not.toThrow();
     }
     for (const e of editions) {
@@ -314,13 +471,33 @@ describe("each post and each book edition has its own link-preview picture", () 
       expect(jpg.length).toBeLessThan(300_000); // chat apps skip a preview picture much larger than this
     }
   });
+  it("gives every other public page a card of its own: a real 1200x630 JPEG, small enough for chat apps", () => {
+    /** a JPEG's width and height, from its frame header */
+    const size = (jpg: Buffer) => {
+      for (let i = 2; i < jpg.length; ) {
+        const mark = jpg[i + 1];
+        if (mark >= 0xc0 && mark <= 0xc2) return [jpg.readUInt16BE(i + 7), jpg.readUInt16BE(i + 5)];
+        i += 2 + jpg.readUInt16BE(i + 2);
+      }
+      return [0, 0];
+    };
+    const cards = [...publicPages(), "/gift", "/w/abc123/design", "/space/d/Ab3-xY_9kLmN", "/__not-found__"].map((p) => [p, metaFor(p, lookups).image ?? OG_IMAGE] as const);
+    for (const [p, image] of cards) {
+      const jpg = readFileSync(path.join(root, new URL(image).pathname));
+      expect(size(jpg), p).toEqual([1200, 630]);
+      expect(jpg.length, p).toBeLessThan(300_000);
+    }
+    // two pages never share a card, but for the ones that are the same thing
+    const own = cards.filter(([p]) => publicPages().includes(p) && p !== "/speaking/one-sheet").map(([, image]) => image);
+    expect(new Set(own).size).toBe(own.length);
+  });
   it("reaches the head: og:image and twitter:image carry it", () => {
     const html = injectMeta(readFileSync(path.join(root, "../index.html"), "utf8"), metaFor(`/blog/${blogPosts[0].slug}`, lookups));
-    expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
-    expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg"`);
+    expect(html).toContain(`<meta property="og:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg?v=2"`);
+    expect(html).toContain(`<meta name="twitter:image" content="https://multiplayer.earth/images/og/blog-${blogPosts[0].slug}.jpg?v=2"`);
   });
-  it("leaves a mistyped address on the site's picture", () => {
-    expect(metaFor("/blog/nope", lookups).image).toBeUndefined();
-    expect(metaFor("/book/nope", lookups).image).toBeUndefined();
+  it("shows a mistyped address its shelf's own card", () => {
+    expect(metaFor("/blog/nope", lookups).image).toBe(metaFor("/blog").image);
+    expect(metaFor("/book/nope", lookups).image).toBe(metaFor("/book").image);
   });
 });

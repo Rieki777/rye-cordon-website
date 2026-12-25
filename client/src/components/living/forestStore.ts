@@ -13,6 +13,8 @@ import { BUILDINGS, PLANTS, SHIPS } from "./forest";
 import { FUNGI } from "./mycelium";
 
 export const FOREST_KEY = "mpe-forest-v1";
+/** when the whole forest was last cleared: a tab open on another page's garden hears of it by this key */
+export const CLEARED_KEY = "mpe-forest-cleared";
 /** every garden, plus the two shared painting gardens of an earlier version (read and cleared, never written) */
 export const LANDS = [...GARDENS, "golden", "cascadia"] as const;
 /** the home page keeps the original key, so old gardens come back */
@@ -115,13 +117,29 @@ export function loadForest(land = "home"): ForestSave {
   return s;
 }
 
-export function saveForest(s: ForestSave, land = "home") {
+export function saveForest(save: ForestSave, land = "home") {
   try {
     const key = forestKey(land);
-    if (!s.plants.length && !s.found.length && !s.ships.length && !s.village.length && !s.nets.length && !s.fungi.length) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(s));
+    // nothing at all is a cleared land, not a smaller one
+    if ([save.plants, save.found, save.ships, save.village, save.nets, save.fungi].every((list) => !list?.length)) return localStorage.removeItem(key);
+    // what was found stays found: another tab may have written more since this one last looked
+    const was = read(land);
+    const both = (a: string[] | undefined, b: string[]) => Array.from(new Set([...(a ?? []), ...b]));
+    const s = { ...save, found: both(save.found, was.found), ships: both(save.ships, was.ships), fungi: both(save.fungi, was.fungi) };
+    localStorage.setItem(key, JSON.stringify(s));
   } catch {
     /* storage blocked or full */
+  }
+}
+
+/** whether this browser keeps what is grown here: not in every private window, nor where its storage is full or refused */
+export function keeps() {
+  try {
+    localStorage.setItem("mpe-keeps", "1");
+    localStorage.removeItem("mpe-keeps");
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -129,34 +147,50 @@ export function saveForest(s: ForestSave, land = "home") {
 export function clearForest() {
   try {
     for (const land of LANDS) localStorage.removeItem(forestKey(land));
+    localStorage.setItem(CLEARED_KEY, String(Date.now()));
   } catch {
     /* storage blocked */
   }
 }
 
+/** the kinds of building in a village, each once */
+const kindsOf = (village: SavedBuilding[]) => Array.from(new Set(village.map((b) => b.id)));
+
 /**
- * The whole forest, every garden added up: plants growing and buildings
- * standing, and how many gardens have something in them. `except` leaves one
- * garden out, for the page that's counting its own live.
+ * The whole forest, every garden added up: plants growing, buildings standing
+ * and which kinds they are, and how many gardens have something in them.
+ * `except` leaves one garden out, for the page that's counting its own live.
  */
 export function forestTally(except?: string) {
   let plants = 0;
   let buildings = 0;
   let networks = 0;
   let gardens = 0;
+  const kinds = new Set<string>();
   for (const land of LANDS) {
     if (land === except) continue;
     const s = read(land);
     plants += s.plants.length;
     buildings += s.village.length;
     networks += s.nets.length;
+    kindsOf(s.village).forEach((id) => kinds.add(id));
     if (s.plants.length || s.village.length || s.nets.length) gardens++;
   }
-  return { plants, buildings, networks, gardens };
+  return { plants, buildings, networks, gardens, kinds: Array.from(kinds) };
+}
+
+/** how many of the gardens anyone can walk into have nothing growing yet; `tended` is the one that's counting itself */
+export function bareGardens(tended?: string) {
+  const hidden = ["inbox", "lost"];
+  return GARDENS.filter((land) => {
+    if (hidden.includes(land) || land === tended) return false;
+    const s = read(land);
+    return !s.plants.length && !s.village.length && !s.nets.length;
+  }).length;
 }
 
 /** The counts the field guide and the base camp score card show. */
 export function forestSummary(s: ForestSave = loadForest()) {
   const layers = new Set(s.found.map((id) => PLANTS.find((p) => p.id === id)!.layer)).size;
-  return { ids: s.found, n: s.found.length, layers, ships: s.ships, village: s.village.length, fungi: s.fungi, nets: s.nets.length };
+  return { ids: s.found, n: s.found.length, layers, ships: s.ships, village: s.village.length, kinds: kindsOf(s.village), fungi: s.fungi, nets: s.nets.length };
 }

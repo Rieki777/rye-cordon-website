@@ -37,11 +37,12 @@ import { jwtVerify, SignJWT } from "jose";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { ApplyCtx } from "../../shared/wedding/apply";
-import { leaks, privateInWords, publicCopy, thumbOf, type PublicDesign, type Thumb } from "../../shared/wedding/commons";
+import { cleanForMembers, leaks, privateInWords, publicCopy, thumbOf, type PublicDesign, type Thumb } from "../../shared/wedding/commons";
 import { landArea } from "../../shared/wedding/geometry";
 import {
   applySettleStep,
   clean,
+  cleanWhere,
   cleanLong,
   domainSent,
   joinDomain,
@@ -416,6 +417,13 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
     });
   }
 
+  /**
+   * A design as "Where to meet" is checked against it: without the places its people visited and the notes on their
+   * map, since a host has often written the lane or the gate there, and must be able to say where to come. The words
+   * themselves are left out, not a kind of finding, so a name that also stands in a note is still found as a name.
+   */
+  const withoutPlaceWords = (docs: Docs): Docs => ({ ...docs, plan: { ...docs.plan, notes: [], land: { ...docs.plan.land, places: [] } } });
+
   /* ---- a domain's copy: the shared library's own allow-list ---- */
   async function buildCopy(id: string, did: string, wid: string, docs: Docs, picture: boolean) {
     const now = ctx().now;
@@ -590,8 +598,20 @@ export function mountSettlements(d: SettleDeps): SettleHandle {
       if (!first.who.keeper && !first.who.domainId) return fail(res, anyone(first.who) ? "not-allowed" : "not-found");
       if (over("do", `${id}|${req.get("x-settlement") ?? ""}|${first.design?.wid ?? ""}`)) return fail(res, "slow-down");
       // lane SEC3: a gathering's words reach every domain: nothing private from the caller's own design may stand in them
+      // (as they would be kept: the form says that emails and links are taken out, so those are no reason to refuse it)
       if (step.step === "gathering.add" && first.design) {
-        const found = privateInWords([step.title ?? "", step.where ?? "", step.note ?? "", step.bring ?? ""], first.design.docs);
+        const found = Array.from(new Set([
+          ...privateInWords([clean(step.title, SETTLE_LIMITS.title), cleanForMembers(step.note, SETTLE_LIMITS.note), cleanForMembers(step.bring, SETTLE_LIMITS.bring)], first.design.docs),
+          ...privateInWords([cleanWhere(step.where, SETTLE_LIMITS.where)], withoutPlaceWords(first.design.docs)),
+        ]));
+        if (found.length) {
+          res.status(422).json({ error: "private", found });
+          return;
+        }
+      }
+      // a new name reaches every domain too: the same check as joining makes, so a change of name is no way round it
+      if (step.step === "goesBy.set" && first.design) {
+        const found = privateInWords([clean(step.goesBy, SETTLE_LIMITS.goesBy)], first.design.docs);
         if (found.length) {
           res.status(422).json({ error: "private", found });
           return;

@@ -3,14 +3,18 @@
  * a ring of 27 ticks for the 27 plants) drawn in ink, with a living
  * iridescent bloom breathing inside it. The bloom is a tiny WebGL2 shader:
  * six-fold petals of light, rendered at reduced resolution, only while on
- * screen and the tab is visible. The compass turns slowly as you scroll and
- * the bloom leans toward your pointer. Reduced motion: one still frame.
+ * screen and the tab is visible. The canvas is clear where there is no light,
+ * so the painted sky shows through it. The compass turns slowly as you scroll
+ * and the bloom leans toward your pointer. Reduced motion, or the field
+ * guide's own switch for a land that holds still: one still frame.
  * No WebGL: a soft CSS bloom instead.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { LITE } from "@/lib/lite";
 import { PLANTS } from "./forest";
+import { forestSummary } from "./forestStore";
+import "@/styles/living.css";
 
 const FRAG = `#version 300 es
 precision mediump float;
@@ -19,6 +23,7 @@ uniform vec2 R;
 uniform float T;
 uniform vec2 M;
 uniform float S;
+uniform float L; // 1 over the painted sky, 0 on paper
 // a forest palette: sun gold, amber, bark, river teal, mint, new leaf
 vec3 pal(float t){ return vec3(0.62,0.66,0.45) + vec3(0.3,0.28,0.25)*cos(6.28318*(vec3(0.02,0.12,0.3) + t)); }
 void main(){
@@ -47,11 +52,22 @@ void main(){
   vec3 col = tint / max(w, 1e-3);
   col = mix(vec3(dot(col, vec3(0.333))), col, 2.4);
   col = clamp(col, 0.0, 1.0);
+  // in the sky a light can only brighten: the dark arcs, fine as ink on paper, would be smudges there, so they turn to gold
+  float bright = smoothstep(0.35, 0.85, dot(col, vec3(0.3, 0.6, 0.1)));
+  col = mix(col, mix(vec3(1.0, 0.9, 0.62), col, bright*0.85), L);
   float mask = 1.0 - smoothstep(0.37, 0.47, r);
   float strength = clamp(tanh(w * 0.85), 0.0, 1.0) * mask;
-  // multiplied over the paper (CSS mix-blend-mode), white means untouched
-  o = vec4(mix(vec3(1.0), col, strength), 1.0);
+  // a warm heart, and nothing at all where there is no light (premultiplied)
+  float core = exp(-r*r*34.0);
+  col = mix(col, vec3(1.0, 0.95, 0.74), core*0.75);
+  // and its edge melts into the glow around it
+  float melt = 1.0 - 0.45*L*smoothstep(0.14, 0.44, r);
+  float al = clamp(max(strength*mix(0.82, 0.9, L), core*0.95)*mask*melt, 0.0, 1.0);
+  o = vec4(col*al, al);
 }`;
+
+/** the field guide's "drifting and swaying" switch is off (LivingGround sends motion:change when it moves) */
+const held = () => document.documentElement.classList.contains("lg-still");
 
 const VERT = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -72,17 +88,50 @@ function petalCircles(cx: number, cy: number, r: number) {
   return pts;
 }
 
-export default function SacredSeed({ className = "" }: { className?: string }) {
+/** `sky`: it hangs over the painting as a sun, and not on a card */
+export default function SacredSeed({ className = "", sky = false }: { className?: string; sky?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
-  // the 27 ticks light up as the visitor finds each plant below
-  const [lit, setLit] = useState<Set<string>>(new Set());
+  // The 27 ticks light up as the visitor finds each plant below. What was found while the sun was out of sight waits
+  // for it, and lights when you come back up, one tick after another.
+  const [lit, setLit] = useState(() => new Set(forestSummary().ids));
   useEffect(() => {
-    const on = (e: Event) => setLit(new Set((e as CustomEvent<{ ids: string[] }>).detail.ids));
+    const el = wrap.current;
+    if (!el) return;
+    let found = forestSummary().ids;
+    let shown = new Set(found); // an earlier visit's finds are simply lit
+    let seen = false;
+    let t = 0;
+    const show = (ids: Iterable<string>) => setLit((shown = new Set(ids)));
+    const next = () => {
+      t = 0;
+      const p = PLANTS.find((q) => found.includes(q.id) && !shown.has(q.id)); // round the ring, in order
+      if (!seen || !p) return;
+      show([...Array.from(shown), p.id]);
+      t = window.setTimeout(next, 70);
+    };
+    const on = (e: Event) => {
+      found = (e as CustomEvent<{ ids: string[] }>).detail.ids;
+      if (found.length < shown.size) show(found); // cleared: it goes dark at once
+      else if (!t) t = window.setTimeout(next, 250);
+    };
+    const io = new IntersectionObserver(
+      ([e]) => {
+        seen = e.isIntersecting;
+        if (seen && !t) t = window.setTimeout(next, 500);
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
     window.addEventListener("forest:change", on);
-    return () => window.removeEventListener("forest:change", on);
+    return () => {
+      window.clearTimeout(t);
+      io.disconnect();
+      window.removeEventListener("forest:change", on);
+    };
   }, []);
 
+  const [given, setGiven] = useState(0); // how often the browser has given the light back
   useEffect(() => {
     const el = wrap.current;
     const canvas = cv.current;
@@ -92,7 +141,8 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     // scroll turns the compass (CSS variable, compositor only)
     let sraf = 0;
     const onScroll = () => {
-      if (sraf) return;
+      // far above the reader it holds still: turning it there cost a style pass on every frame of the page
+      if (sraf || el.classList.contains("is-away") || held()) return;
       sraf = requestAnimationFrame(() => {
         sraf = 0;
         el.style.setProperty("--seed-turn", `${(window.scrollY * 0.045).toFixed(2)}deg`);
@@ -100,11 +150,43 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     };
     if (!reduce) window.addEventListener("scroll", onScroll, { passive: true });
 
-    const gl = LITE ? null : canvas.getContext("webgl2", { antialias: false, alpha: false });
-    if (!gl) {
+    // out of sight it holds still, with its light or without
+    let visible = true;
+    let light = () => {};
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      el.classList.toggle("is-away", !visible);
+      light();
+    });
+    io.observe(el);
+    // A browser short of memory takes the light away and leaves its canvas white. The painted glow stands in for it, and
+    // the light is made anew when the browser gives it back.
+    let gone = () => {};
+    const lost = (e: Event) => {
+      e.preventDefault(); // or it would never come back
+      gone();
+      el.classList.remove("seed-on");
       el.classList.add("seed-nogl");
-      return () => window.removeEventListener("scroll", onScroll);
-    }
+    };
+    const back = () => setGiven((n) => n + 1);
+    canvas.addEventListener("webglcontextlost", lost);
+    canvas.addEventListener("webglcontextrestored", back);
+    const deaf = () => {
+      canvas.removeEventListener("webglcontextlost", lost);
+      canvas.removeEventListener("webglcontextrestored", back);
+    };
+    const unlit = () => {
+      el.classList.remove("seed-on");
+      el.classList.add("seed-nogl");
+      return () => {
+        deaf();
+        io.disconnect();
+        window.removeEventListener("scroll", onScroll);
+      };
+    };
+
+    const gl = LITE ? null : canvas.getContext("webgl2", { antialias: false, alpha: true, premultipliedAlpha: true });
+    if (!gl || gl.isContextLost()) return unlit();
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
@@ -114,17 +196,12 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     const vs = sh(gl.VERTEX_SHADER, VERT);
     const fs = sh(gl.FRAGMENT_SHADER, FRAG);
     const prog = gl.createProgram()!;
-    if (!vs || !fs) {
-      el.classList.add("seed-nogl");
-      return () => window.removeEventListener("scroll", onScroll);
-    }
+    if (!vs || !fs) return unlit();
     gl.attachShader(prog, vs);
     gl.attachShader(prog, fs);
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      el.classList.add("seed-nogl");
-      return () => window.removeEventListener("scroll", onScroll);
-    }
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return unlit();
+    el.classList.remove("seed-nogl");
     gl.useProgram(prog);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -136,7 +213,8 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     const uT = gl.getUniformLocation(prog, "T");
     const uM = gl.getUniformLocation(prog, "M");
     const uS = gl.getUniformLocation(prog, "S");
-    gl.clearColor(1, 1, 1, 1);
+    gl.uniform1f(gl.getUniformLocation(prog, "L"), sky ? 1 : 0);
+    gl.clearColor(0, 0, 0, 0);
 
     const SCALE = 0.62; // render small, let CSS scale it up: it's a soft glow
     const size = () => {
@@ -165,24 +243,28 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
     const t0 = performance.now();
     let raf = 0;
     let running = false;
-    let visible = true;
     const draw = (now: number) => {
-      m.x += (m.tx - m.x) * 0.05;
-      m.y += (m.ty - m.y) * 0.05;
+      m.x += (m.tx - m.x) * 0.1;
+      m.y += (m.ty - m.y) * 0.1;
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uR, canvas.width, canvas.height);
-      gl.uniform1f(uT, reduce ? 4.0 : (now - t0) / 1000);
+      gl.uniform1f(uT, reduce || held() ? 4.0 : (now - t0) / 1000);
       gl.uniform2f(uM, m.x, m.y);
       gl.uniform1f(uS, (window.scrollY * 0.0008) % 6.2832);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
+    // the light breathes over seconds: thirty drawings a second are as smooth to the eye as sixty, for half the work
+    let drawn = 0;
     const loop = (now: number) => {
       if (!running) return;
-      draw(now);
+      if (now - drawn > 28) {
+        draw(now);
+        drawn = now;
+      }
       raf = requestAnimationFrame(loop);
     };
     const update = () => {
-      const should = visible && !document.hidden && !reduce;
+      const should = visible && !document.hidden && !reduce && !held() && !gl.isContextLost();
       if (should && !running) {
         running = true;
         raf = requestAnimationFrame(loop);
@@ -191,30 +273,31 @@ export default function SacredSeed({ className = "" }: { className?: string }) {
         cancelAnimationFrame(raf);
       }
     };
-    const io = new IntersectionObserver(([e]) => {
-      visible = e.isIntersecting;
-      update();
-    });
-    io.observe(el);
+    light = update;
+    gone = update;
     document.addEventListener("visibilitychange", update);
+    window.addEventListener("motion:change", update);
     size();
     draw(performance.now());
-    el.classList.add("seed-on");
+    // shown two frames after the first light is drawn (Safari could open it as a black disc)
+    requestAnimationFrame(() => requestAnimationFrame(() => !gl.isContextLost() && el.classList.add("seed-on")));
     update();
 
     return () => {
       running = false;
       cancelAnimationFrame(raf);
       cancelAnimationFrame(sraf);
+      deaf();
       io.disconnect();
       ro.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("motion:change", update);
       gl.deleteProgram(prog);
       gl.deleteBuffer(buf);
     };
-  }, []);
+  }, [sky, given]);
 
   const C = 250;
   const flower = petalCircles(C, C, 34);

@@ -79,7 +79,9 @@ export default function ToolPicker({ tool, onTool, planId, onList }: ToolPickerP
       </div>
       <p className="m-0 text-sm text-[var(--wr-soft)]">
         These tools need a tap on the map. The{" "}
-        <button type="button" className="underline underline-offset-4" onClick={onList}>
+        {/* a tap target 44 px tall, its sentence unmoved and its focus ring on its words: the tap area is drawn under it, 4 px
+            above (clear of the More tools row) and 20 px below (lane 4, CP-F5 and the read of PR 101) */}
+        <button type="button" className="relative whitespace-nowrap underline underline-offset-4 after:absolute after:inset-x-0 after:-bottom-5 after:-top-1 after:content-['']" onClick={onList}>
           List view
         </button>{" "}
         does all of it with no pointer.

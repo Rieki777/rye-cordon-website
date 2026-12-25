@@ -42,7 +42,7 @@ import {
   FRESH,
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, slideOnMap, frameState, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
-  viewOf, waitNoText, waitText, pickApple,
+  viewOf, waitNoText, waitText, pickApple, openGiftFolds, focusedText,
   refuseLiveWrites, detailSheet, codeSettled,
 } from "./e2e-kit.mjs";
 import { checkTools } from "./e2e-tools.mjs";
@@ -123,6 +123,419 @@ async function sample(opts, label) {
       await axeScan(page, path, width);
     });
   }
+  // a guest is an invited household: ?as=guest shows the household's view and says so, never the couple's own (CP-F10, the
+  // closing proof: it silently showed the couple's view)
+  if (!page.__phone) {
+    // (the read of PR 101: the match was case-sensitive, and only guest had a plural)
+    await check("sample ?as=guest: shows the household's view, with A household chosen, not the couple's; the view's name is read in any case, one or many", page, async () => {
+      const wrong = [];
+      for (const [as, want] of [["guest", /household/i], ["Guests", /household/i], ["HOUSEHOLDS", /household/i], ["Elders", /elder/i], ["elder", /elder/i]]) {
+        await page.goto(`${BASE}/games/wedding/sample/invitation?as=${as}`);
+        await ready(page);
+        const seen = page.getByRole("group", { name: "See the sample wedding as" });
+        await seen.waitFor({ timeout: 30000 });
+        const chosen = (await seen.locator("button[aria-pressed=true]").innerText()).trim();
+        if (!want.test(chosen)) wrong.push(`?as=${as} shows "${chosen}"`);
+      }
+      must(!wrong.length, wrong.join("; "));
+    });
+  }
+
+  // a tap keeps whose eyes the visitor is looking through: before, the first one turned a household back into the couple and
+  // showed it the couple's own editing tools
+  await check("sample household: every stage and a gift, by tap, are still seen as the household; an address of the couple's goes home", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/invitation?as=household`);
+    await ready(page);
+    const nav = page.getByRole("navigation", { name: "Stages of the rite" });
+    const still = async (where) => {
+      must(/[?]as=household$/.test(page.url()), `${where}: the address is ${page.url()}`);
+      must((await page.getByRole("group", { name: "See the sample wedding as" }).locator("button[aria-pressed=true]").innerText()).trim().toLowerCase() === "a household", `${where}: A household is not the view chosen`);
+    };
+    for (const [name, id] of [["The circle", "circle"], ["The festivities", "festivities"], ["The living map", "living"], ["Your invitation", "invitation"], ["The circle", "circle"]]) {
+      await press(page, nav.getByRole("link", { name, exact: true }));
+      await page.waitForURL(new RegExp(`/sample/${id}[?]as=household$`));
+      await waitText(page, "You are here for The Lindqvist family", 8000);
+      await still(name);
+    }
+    await press(page, page.getByRole("link", { name: /^the family cedar/i }).first());
+    await page.waitForURL(/\/sample\/circle\/[^/?]+[?]as=household$/);
+    await page.getByRole("heading", { level: 1, name: /family cedar/i }).waitFor();
+    await still("the family cedar");
+    must(!/Change this gift|Add someone with no phone/.test(await text(page)), "the household is shown the couple's own tools");
+    await page.goto(`${BASE}/games/wedding/sample/design?as=household`);
+    await page.waitForURL(/\/sample\/invitation[?]as=household$/);
+    await waitText(page, "You are here for The Lindqvist family", 8000);
+    await page.goto(`${BASE}/games/wedding/sample/settings?as=elder`);
+    await page.waitForURL(/\/sample\/elders[?]as=elder$/);
+    await press(page, nav.getByRole("link", { name: "The elders", exact: true }));
+    await waitText(page, "You are here as an elder", 8000);
+  });
+  await check("sample household: the wish is open on the invitation, and taking it is kept from page to page", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/invitation?as=household`);
+    await ready(page);
+    await waitText(page, "A wish, if it feels right to you", 8000);
+    await press(page, page.getByRole("link", { name: "We will bring it", exact: true }));
+    await page.getByLabel("Your name", { exact: true }).fill("Anders Lindqvist");
+    await press(page, page.getByRole("button", { name: "I will bring this", exact: true }));
+    await page.getByRole("heading", { name: "You are bringing this" }).waitFor();
+    await press(page, page.getByRole("navigation", { name: "Stages of the rite" }).getByRole("link", { name: "Your invitation", exact: true }));
+    await waitText(page, "Your gift is chosen", 8000);
+    // "See it" moves inside the page: a full load here would forget what was just chosen
+    await press(page, page.getByRole("link", { name: "See it", exact: true }));
+    await page.getByRole("heading", { name: "You are bringing this" }).waitFor();
+  });
+  await check("sample couple: the button at the foot of each stage walks the whole path, and the last one begins your own", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/story`);
+    await ready(page);
+    const on = page.locator("[data-next-stage] a");
+    const walked = [];
+    for (const id of ["conditions", "place", "design"]) {
+      await press(page, on);
+      await page.waitForURL(new RegExp(`/sample/${id}$`));
+      walked.push(id);
+    }
+    must((await on.count()) === 0, "the design, whose map takes the screen, has a next button too");
+    await page.goto(`${BASE}/games/wedding/sample/words`);
+    await ready(page);
+    for (const id of ["eve", "day", "print", "living"]) {
+      await press(page, on);
+      await page.waitForURL(new RegExp(`/sample/${id}$`));
+      walked.push(id);
+    }
+    must((await on.getAttribute("href")) === "/w/new", `after ${walked.join(", ")} the last button goes to ${await on.getAttribute("href")}`);
+  });
+
+  // the button used to be the same one on every page, so the focus stayed at the foot of the page it opened and a second Enter skipped that page
+  await check("sample couple: the button at the foot, by keyboard, puts the focus on the new page's name, and a second Enter goes nowhere", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/story`);
+    await ready(page);
+    const on = page.locator("[data-next-stage] a");
+    for (const [from, id] of [["story", "conditions"], ["conditions", "place"], ["place", "design"], ["words", "eve"], ["eve", "day"], ["day", "print"], ["print", "living"]]) {
+      if (!new RegExp(`/sample/${from}$`).test(page.url())) {
+        await page.goto(`${BASE}/games/wedding/sample/${from}`);
+        await ready(page);
+      }
+      await on.focus();
+      await page.keyboard.press("Enter");
+      await page.waitForURL(new RegExp(`/sample/${id}$`));
+      await until(async () => /^H1 ./.test(await focusedText(page)), 15000, `the focus to reach the name of ${id}`);
+      must((await page.evaluate(() => window.scrollY)) < 5, `${id} does not open at its top`);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(500);
+      must(new RegExp(`/sample/${id}$`).test(page.url()), `a second Enter on ${id} went on to ${page.url()}`);
+    }
+    // a tap on a stage's own name in the row is not this button: it leaves the focus alone
+    await press(page, page.getByRole("navigation", { name: "Stages of the rite" }).locator('a[href$="/sample/story"]'));
+    await page.waitForURL(/\/sample\/story$/);
+    await page.waitForTimeout(500);
+    must(!/^H1/.test(await focusedText(page)), "a tap in the row of stages moved the focus to the page's name");
+  });
+  await check("sample household: a gift opens from the list as it first shows; the fence fold opens by its name and is still open after a stretch and Back, and so is All", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/circle?as=household`);
+    await ready(page);
+    const stillOpen = page.getByRole("button", { name: /^Still open · \d+/ });
+    await stillOpen.waitFor({ timeout: 15000 });
+    must((await stillOpen.getAttribute("aria-pressed")) === "true", "the list does not open on what is still open");
+    const first = page.locator('section[aria-label] a[href*="/sample/circle/"]').first();
+    const named = (await first.innerText()).split("\n")[0].trim();
+    await press(page, first);
+    await page.getByRole("heading", { level: 1, name: named }).waitFor();
+    await page.goBack();
+    const fence = page.locator('details[data-gift-fold="fence"]');
+    const row = fence.getByRole("link").nth(3);
+    await fence.waitFor();
+    must(!(await row.isVisible()), "the fence is open before anyone opened it");
+    must(/^\d+ still open$/.test(((await fence.locator("summary > span").innerText()) ?? "").trim()), `the fold on Still open says ${await fence.locator("summary > span").innerText()}`);
+    await press(page, fence.locator("summary"));
+    await row.waitFor();
+    const goAndBack = async (what) => {
+      await row.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(400);
+      await press(page, row);
+      await page.waitForURL(/\/sample\/circle\/[^/?]+[?]as=household$/);
+      await page.waitForTimeout(400);
+      await page.goBack();
+      await fence.waitFor();
+      must(await fence.evaluate((d) => d.open), `${what}: the fence is shut again after Back`);
+      await until(async () => row.evaluate((a) => { const r = a.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; }), 5000, `${what}: the row they came from to be on the screen`);
+    };
+    await goAndBack("Still open");
+    const all = page.getByRole("button", { name: /^All · \d+/ });
+    await press(page, all);
+    must(/^\d+ of \d+ still open$/.test((await fence.locator("summary > span").innerText()).trim()), `the fold on All says ${await fence.locator("summary > span").innerText()}`);
+    await goAndBack("All");
+    must((await all.getAttribute("aria-pressed")) === "true", "All was forgotten after Back");
+    // the couple's own view and a fresh visit keep nothing of it
+    await page.reload();
+    await ready(page);
+    must(!(await fence.evaluate((d) => d.open)), "a fresh visit opens with the fence open");
+  });
+  await check("sample household: Add it to my calendar gives the file and says what to do with it", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/invitation?as=household`);
+    await ready(page);
+    const [file] = await Promise.all([page.waitForEvent("download", { timeout: 10000 }), press(page, page.getByRole("button", { name: "Add it to my calendar", exact: true }))]);
+    must(file.suggestedFilename() === "invitation.ics", `the file is called ${file.suggestedFilename()}`);
+    await waitText(page, "It comes as a small file, invitation.ics. Open it to add the day.", 3000);
+  });
+
+  await check("sample eve: Lock the numbers locks them there and then, says so with the focus on it, and the print page no longer asks", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/eve`);
+    await ready(page);
+    await waitText(page, "The stake numbers can still change.", 8000);
+    await press(page, page.getByRole("button", { name: "Lock the numbers", exact: true }));
+    await waitText(page, "The stake numbers are locked, so the cards, the stakes and the map agree.", 4000);
+    must(/\/sample\/eve$/.test(page.url()), `Lock the numbers went to ${page.url()}`);
+    must((await page.getByRole("button", { name: "Lock the numbers", exact: true }).count()) === 0, "the button stays after the numbers are locked");
+    must(/^The stake numbers are locked/.test(await page.evaluate(() => document.activeElement?.textContent ?? "")), "the focus is not on the words that say it is done");
+    await press(page, page.getByRole("link", { name: "Open the print page", exact: true }));
+    await page.waitForURL(/\/sample\/print$/);
+    await page.locator(".wp-part").first().waitFor();
+    must((await page.locator("[data-lock-numbers]").count()) === 0, "the print page still asks for the numbers to be locked");
+  });
+
+  await check("sample couple: a starting line goes into an empty box once, and changing it does not bring the offer back", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/words`);
+    await ready(page);
+    const offer = page.locator("[data-starter]").first();
+    const part = await offer.getAttribute("data-starter");
+    const card = page.locator("section").filter({ has: page.locator(`[data-starter="${part}"]`) }).last();
+    const box = await card.locator("textarea").elementHandle();
+    await press(page, offer.getByRole("button", { name: "Begin with this line", exact: true }));
+    await until(async () => box.evaluate((b) => b.value.length > 20 && b === document.activeElement), 4000, "the line in the box, with the cursor in it");
+    const whole = await box.evaluate((b) => b.value);
+    await page.keyboard.press("Backspace");
+    must((await box.evaluate((b) => b.value)) === whole.slice(0, -1), "Backspace did not take the last letter of the line");
+    must((await page.locator(`[data-starter="${part}"]`).count()) === 0, "one changed letter brings the starting line back under the box");
+  });
+  await check("sample household: a rhyme is thanked where it was written, the thank you takes the focus, and typing clears it", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/festivities?as=household`);
+    await ready(page);
+    await page.getByLabel("Your name", { exact: true }).fill("Anders Lindqvist");
+    const box = page.getByLabel("Your rhyme", { exact: true });
+    await box.fill("The pear is small, the hole is wide");
+    await page.getByRole("button", { name: "Add to the wall", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    const said = page.locator("[data-rhyme-said]");
+    await until(async () => (await said.innerText()).trim() === "It is on the wall. Thank you.", 8000, "the thank you under the button");
+    await until(async () => said.evaluate((e) => e === document.activeElement), 4000, "the focus on the thank you");
+    must((await box.inputValue()) === "", "the rhyme is still in the box");
+    await box.pressSequentially("A");
+    await until(async () => (await said.innerText()).trim() === "", 4000, "the thank you to go once typing starts");
+  });
+  await check("signing in: an address that cannot be one is given back under the field, with the cursor in it, and nothing is sent", page, async () => {
+    await page.goto(`${BASE}/w`);
+    await ready(page);
+    const posts = [];
+    const note = (r) => r.method() === "POST" && posts.push(r.url());
+    page.on("request", note);
+    try {
+      const field = page.getByLabel("Your email", { exact: true });
+      await field.fill("someone@nowhere");
+      await press(page, page.getByRole("button", { name: "Send a sign-in link", exact: true }));
+      await waitText(page, "That does not look like an email address. Check it and try again.", 4000);
+      await until(async () => field.evaluate((f) => f === document.activeElement && f.getAttribute("aria-invalid") === "true"), 4000, "the cursor in the field, marked as wrong");
+      must((await field.evaluate((f) => (f.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent).join(" "))).includes("That does not look like an email address"), "the field is not tied to its error");
+      await page.waitForTimeout(500);
+      must(posts.length === 0, `something was sent: ${posts.join(", ")}`);
+    } finally {
+      page.off("request", note);
+    }
+  });
+
+  // the List view link in the sentence under the tools is a tap target like any other: 44 px tall, its sentence unmoved
+  // (CP-F5, the closing proof: 56 by 20)
+  // (the read of PR 101: a 44 px box of its own drew its focus ring across the lines above and below, and on a 390 px
+  // phone it lay 4 px over the More tools row; the tap area is wider than the words, the ring is the words)
+  await check(`sample design: the List view link under the tools answers a tap over 44 px, on no other control, and its focus ring is its words`, page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/design`);
+    await ready(page);
+    if (page.__phone) await press(page, page.getByRole("tablist", { name: "The design" }).getByRole("tab", { name: "Plant", exact: true }));
+    const link = page.getByRole("button", { name: "List view", exact: true }).first();
+    await link.waitFor({ timeout: 30000 });
+    await link.scrollIntoViewIfNeeded();
+    const m = await link.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      // the band a tap on it answers in, straight up and down through its middle
+      let top = y;
+      let bottom = y;
+      const on = (yy) => { const h = document.elementFromPoint(x, yy); return !!h && (h === el || el.contains(h)); };
+      while (top > y - 40 && on(top - 1)) top--;
+      while (bottom < y + 40 && on(bottom + 1)) bottom++;
+      // the controls around it keep their own taps
+      const others = Array.from(document.querySelectorAll("button, a[href], [role=tab]")).filter((o) => o !== el && !o.contains(el) && o.getClientRects().length);
+      const covered = others.filter((o) => { const q = o.getBoundingClientRect(); const mx = Math.max(q.left, Math.min(x, q.right - 1)); return q.bottom > top && q.top < bottom && mx >= r.left - 2 && mx <= r.right + 2 && document.elementFromPoint(mx, Math.min(Math.max(q.top + 1, top), q.bottom - 1)) !== o && on(Math.min(Math.max(q.top + 1, top), q.bottom - 1)); }).map((o) => (o.getAttribute("aria-label") || o.textContent || "").trim().slice(0, 30));
+      return { band: bottom - top + 1, ring: Math.round(r.height), covered };
+    });
+    must(m.band >= 44, `the List view link answers a tap over ${m.band} px, under 44`);
+    must(!m.covered.length, `the List view link's tap area lies over ${m.covered.join(", ")}`);
+    must(m.ring <= 30, `the List view link's own box, where its focus ring is drawn, is ${m.ring} px tall, past its words`);
+  });
+
+  // a map drawn zoomed to the walk (a window on the land) keeps the keyboard to what it shows. Every thing whose middle is
+  // in sight is in the keyboard's order (focused, it becomes the map's one Tab stop), and none wholly outside is; the Tab
+  // stop the page starts with, and Home, are things whose middle is in sight; and every stop the arrow keys reach has a
+  // part in sight. (CP-F2, the closing proof: "Area, the family grove" took Tab outside the window on the household's day;
+  // the read of PR 101: a 30 m swale outside the window, with only the foot of its focus ring in sight, still took Tab and
+  // Home, and on a phone, whose day map is wider than its box, an alder and a goumi drawn in the side margins could not be
+  // reached)
+  for (const path of page.__phone ? ["day?as=household", "invitation?as=household", "living?as=household"] : ["day?as=household", "eve", "elders", "invitation?as=household", "circle?as=household", "living?as=household"]) {
+    await check(`sample ${path}: a map's keyboard reaches what it shows and nothing outside it: its Tab stop, Home, the arrow keys and every thing in sight`, page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/${path}`);
+      await ready(page);
+      const maps = page.locator("svg.wr-map:has(g[data-hit][tabindex='0'])");
+      await maps.first().waitFor({ timeout: 30000 });
+      // what has focus now: its middle in sight, any part in sight
+      const where = () =>
+        page.evaluate(() => {
+          const a = document.activeElement;
+          const svg = a?.closest("svg.wr-map");
+          if (!a || !svg) return { off: "focus left the map" };
+          const r = a.getBoundingClientRect();
+          const w = svg.getBoundingClientRect();
+          const x = r.left + r.width / 2;
+          const y = r.top + r.height / 2;
+          return { name: a.getAttribute("aria-label")?.slice(0, 50) ?? a.tagName, part: r.right > w.left + 1 && r.left < w.right - 1 && r.bottom > w.top + 1 && r.top < w.bottom - 1, middle: x > w.left && x < w.right && y > w.top && y < w.bottom };
+        });
+      const wrong = [];
+      const note = (s) => !wrong.includes(s) && wrong.push(s);
+      for (let m = 0; m < (await maps.count()); m++) {
+        const map = maps.nth(m);
+        await map.scrollIntoViewIfNeeded();
+        const stop = map.locator("g[data-hit][tabindex='0']").first();
+        await stop.focus();
+        const first = await where();
+        if (!first.middle) note(`the Tab stop: ${first.name}`);
+        await page.keyboard.press("Home");
+        const home = await where();
+        if (!home.off && !home.middle) note(`Home: ${home.name}`);
+        for (const keys of [["ArrowRight", "ArrowDown"], ["ArrowLeft", "ArrowUp"], ["ArrowDown", "ArrowLeft"], ["ArrowUp", "ArrowRight"]]) {
+          await stop.focus();
+          for (let i = 0; i < 8; i++) {
+            await page.keyboard.press(keys[i % 2]);
+            const at = await where();
+            if (at.off) break;
+            if (!at.part) note(`an arrow key: ${at.name}`);
+          }
+        }
+        // each thing on the map, focused: in sight it takes the Tab stop, wholly outside it never does
+        const each = await map.evaluate(async (svg) => {
+          const tick = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+          const w = svg.getBoundingClientRect();
+          const out = [];
+          for (const g of Array.from(svg.querySelectorAll("g[data-hit]"))) {
+            const r = g.getBoundingClientRect();
+            if (!(r.width > 0 && r.height > 0)) continue;
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
+            const seen = x > w.left + 2 && x < w.right - 2 && y > w.top + 2 && y < w.bottom - 2;
+            const away = !(r.right > w.left && r.left < w.right && r.bottom > w.top && r.top < w.bottom);
+            if (!seen && !away) continue;
+            g.focus({ preventScroll: true });
+            await tick();
+            const taken = g.getAttribute("tabindex") === "0";
+            if (seen && !taken) out.push(`in sight, out of the keyboard's order: ${g.getAttribute("aria-label")?.slice(0, 50)}`);
+            if (away && taken) out.push(`outside the window, in the keyboard's order: ${g.getAttribute("aria-label")?.slice(0, 50)}`);
+          }
+          return out;
+        });
+        for (const s of each) note(s);
+      }
+      must(!wrong.length, wrong.join("; "));
+    });
+  }
+
+  if (!page.__phone) {
+    // Ctrl+P on a page that is not the print pack prints what is read, never the editing chrome (CP-F13, the closing proof:
+    // the tools, the fields and a palette cut mid-word were printed)
+    for (const path of ["design", "elders?as=elder", "invitation?as=household"]) {
+      await check(`sample ${path}: printed, the page shows no button, field or tab, only what is read`, page, async () => {
+        // at a printed page's width: Letter, less half an inch each side
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: 720, height: 900 });
+        await page.goto(`${BASE}/games/wedding/sample/${path}`);
+        await ready(page);
+        await page.emulateMedia({ media: "print" });
+        try {
+          const shown = await page.evaluate(() =>
+            Array.from(document.querySelectorAll("#main-content button, #main-content a.wr-btn, #main-content input, #main-content select, #main-content textarea, #main-content [role=tab]"))
+              .filter((el) => !el.closest("svg") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden")
+              .map((el) => (el.getAttribute("aria-label") || el.textContent || el.getAttribute("placeholder") || el.tagName).trim().replace(/\s+/g, " ").slice(0, 30)),
+          );
+          must(!shown.length, `printed, the page shows ${shown.length}: ${[...new Set(shown)].slice(0, 12).join("; ")}`);
+        } finally {
+          await page.emulateMedia({ media: "screen" });
+          if (size) await page.setViewportSize(size);
+        }
+      });
+    }
+
+    // the print pack on paper, at the narrower page (A4's width) and the shorter one (Letter's height), less the 12 mm
+    // margins: each page of cards fits a page and takes as many as fit, the eve checklist is never split, and the line that
+    // ends who stands where never heads a page of its own (CP-F11, the closing proof: "8 to a page" printed 4 to 6, the
+    // eve checklist split, and "No email address..." headed page 4)
+    await check("sample print pack: each page of cards fits a sheet of paper and takes every card that fits, the eve checklist stays whole, and no line is left to head a page", page, async () => {
+      const size = page.viewportSize();
+      const mm = 96 / 25.4;
+      await page.setViewportSize({ width: Math.floor((210 - 24) * mm), height: 900 });
+      await page.goto(`${BASE}/games/wedding/sample/print`);
+      await ready(page);
+      await page.emulateMedia({ media: "print" });
+      try {
+        await page.locator(".wp-cardpage").first().waitFor({ timeout: 30000 });
+        const H = (279.4 - 24) * mm;
+        const r = await page.evaluate((H) => {
+          const pages = Array.from(document.querySelectorAll(".wp-cardpage"));
+          const head = document.getElementById("wp-cards-h");
+          const gap = parseFloat(getComputedStyle(pages[0].parentElement).rowGap) || 0;
+          const tall = (el) => el.getBoundingClientRect().height;
+          const firstRow = (pg) => Math.max(...Array.from(pg.children).slice(0, 2).map(tall));
+          const used = pages.map((pg, k) => tall(pg) + (k === 0 && head ? tall(head) + gap : 0));
+          const over = used.map((u, k) => (u > H ? `page ${k + 1} of cards is ${Math.round(u)} px, a sheet holds ${Math.round(H)}` : "")).filter(Boolean);
+          // a page that is not the last, with room left for the next page's first row
+          const room = used.slice(0, -1).map((u, k) => (u + gap + firstRow(pages[k + 1]) <= H && pages[k].children.length < 8 ? `page ${k + 1} of cards has ${pages[k].children.length} cards and room for the next row` : "")).filter(Boolean);
+          const eve = document.getElementById("wp-eve-h")?.closest(".wp-part");
+          const foot = document.querySelector(".wp-foot");
+          return {
+            counts: pages.map((pg) => pg.children.length),
+            over,
+            room,
+            eve: eve ? { whole: getComputedStyle(eve).breakInside, tall: Math.round(tall(eve)) } : null,
+            foot: foot ? getComputedStyle(foot).breakBefore : null,
+            says: head?.textContent ?? "",
+          };
+        }, H);
+        must(!r.over.length && !r.room.length, `cards a page ${r.counts.join(", ")}: ${[...r.over, ...r.room].join("; ")}`);
+        must(/up to 8 to a page/i.test(r.says), `the cards' heading promises "${r.says}", but pages hold ${r.counts.join(", ")}`);
+        must(r.eve && r.eve.whole === "avoid" && r.eve.tall <= H, `the eve checklist can be split across pages (break-inside ${r.eve?.whole}, ${r.eve?.tall} px tall)`);
+        must(r.foot === "avoid", `the line under who stands where can head a page of its own (break-before ${r.foot})`);
+      } finally {
+        await page.emulateMedia({ media: "screen" });
+        if (size) await page.setViewportSize(size);
+      }
+    });
+
+    // the pack's map: no number sits on the gate or its name, so the way in and every spot can be read (CP-F12, the closing
+    // proof: spot 1 lay under the gate's marker and 44 under "The gate")
+    await check("sample print pack: on the map no number covers the gate or its name", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/print`);
+      await ready(page);
+      const gate = page.locator(".wp-mapbox [data-gate-name]").first();
+      await gate.waitFor({ timeout: 30000 });
+      const hits = await gate.evaluate((g) => {
+        const svg = g.closest("svg");
+        const boxes = Array.from(g.children).map((el) => el.getBoundingClientRect());
+        const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+        return Array.from(svg.querySelectorAll("g"))
+          .filter((d) => !d.closest("[data-gate-name]") && d.children.length === 2 && d.children[0].tagName === "circle" && d.children[1].tagName === "text")
+          .filter((d) => boxes.some((b) => hit(d.children[0].getBoundingClientRect(), b)))
+          .map((d) => d.children[1].textContent);
+      });
+      must(!hits.length, `numbers over the gate or its name: ${hits.join(", ")}`);
+    });
+  }
+
   // the design stage's code holds the partners' own words, so only a partner's page ever fetches it
   for (const [path, who, ahead] of [
     ["day?as=household", "household", ["FestivitiesStage", "LivingStage"]],
@@ -390,6 +803,8 @@ async function weddingX() {
     await claim(h1, apple, { name: "Rosa Lindqvist", email: "rosa.lindqvist@example.org", many: 1 });
     await goStage(h1, "circle");
     // the circle fills in a moment after the page opens: wait for a row along a fence, whatever it holds and wherever it lies
+    await h1.locator('details[data-gift-fold="fence"]').waitFor({ timeout: 15000 });
+    await openGiftFolds(h1);
     const rows = h1.getByRole("link", { name: /along the [\w -]+ fence/ });
     await rows.first().waitFor({ timeout: 15000 });
     const names = await rows.evaluateAll((as) => as.map((a) => (a.getAttribute("aria-label") ?? a.textContent ?? "").replace(/\s+/g, " ").trim()));
@@ -401,10 +816,10 @@ async function weddingX() {
   });
   await check("claims: the couple's circle shows both, with the household's full name", pa, async () => {
     await goStage(pa, "circle");
-    // the gifts sit in folded places: the "Brought" filter opens the places that have something brought
-    await press(pa, pa.getByRole("button", { name: /^Brought/ }));
-    // a place folds shut when the filter changes after it was drawn: open each place that has something brought
-    const places = pa.locator("details[data-place]:not([open]) > summary").filter({ hasText: /[1-9]\d* brought/ });
+    // the gifts sit in folded places: the "Coming" filter opens the places that have something coming
+    await press(pa, pa.getByRole("button", { name: /^Coming/ }));
+    // a place folds shut when the filter changes after it was drawn: open each place that has something coming
+    const places = pa.locator("details[data-place]:not([open]) > summary").filter({ hasText: /[1-9]\d* of \d+ gifts? coming/ });
     while (await places.count()) await press(pa, places.first());
     // the circle refreshes every 15 seconds
     const appleCard = pa.getByRole("article", { name: apple });
@@ -713,8 +1128,17 @@ async function weddingX() {
   // 6. the day: nobody follows a reader on a phone any more. The partners have a calm page, and each person has "Where your things go".
   await check("the day: the partners set a date, and their page is a calm one (when and where, what the day holds, Share locations, Print the pack, who reads, the order, after the day)", pa, async () => {
     await goStage(pa, "day");
+    // with a date already set the fields stay shut until someone means to change them
+    const change = pa.getByRole("button", { name: "Change the day", exact: true });
+    if (await change.count()) await press(pa, change);
+    const before = (await viewOf(A.ctx, sid)).day.date ?? null;
     await pa.getByLabel("The day", { exact: true }).fill("2027-05-14");
+    await pa.waitForTimeout(600);
+    must(((await viewOf(A.ctx, sid)).day.date ?? null) === before, "the date was sent before Keep this day was pressed");
+    await press(pa, pa.getByRole("button", { name: "Keep this day", exact: true }));
     await waitText(pa, "May", 4000);
+    must((await pa.getByLabel("The day", { exact: true }).count()) === 0, "the date fields stay open after the day is kept");
+    await until(async () => change.evaluate((b) => b === document.activeElement), 4000, "focus back on Change the day");
     for (const h of ["When and where", "What the day holds", "Share locations", "After the day"]) await pa.getByRole("heading", { name: h, exact: true }).waitFor({ timeout: 5000 });
     must(await pa.getByRole("button", { name: "Share locations", exact: true }).isVisible(), "no Share locations button on the partners' day page");
     must(await pa.getByRole("link", { name: "Print the pack", exact: true }).isVisible(), "no Print the pack link on the partners' day page");
@@ -726,6 +1150,86 @@ async function weddingX() {
     for (const gone of ["Begin the speech", "Now our words", "Everyone plants now", "The land is planted", "Read this round", "Your turn"]) must(!t.includes(gone), `the partners' day page still says "${gone}"`);
     must((await pa.getByRole("region", { name: "The speech" }).count()) === 0, "a speech reader is on the partners' day page");
     await axeScan(pa, "X /day (the partners' page)", 1280);
+  });
+  await check("the day: while a save is on its way the form cannot be left or typed in, and what is shown is what was sent", pa, async () => {
+    await goStage(pa, "day");
+    const change = pa.getByRole("button", { name: "Change the day", exact: true });
+    const keep = pa.getByRole("button", { name: "Keep this day", exact: true });
+    const leave = pa.getByRole("button", { name: "Leave it as it was", exact: true });
+    const place = pa.getByLabel("The name of the place", { exact: true });
+    let sent = 0;
+    const slow = async (route) => {
+      sent++;
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue().catch(() => {});
+    };
+    await press(pa, change);
+    await place.fill("The slow meadow");
+    await waitText(pa, "Not kept yet.", 3000);
+    await pa.route("**/api/w/do", slow);
+    try {
+      await press(pa, keep);
+      await waitText(pa, "Keeping it now.", 1000);
+      must(await leave.isDisabled(), "Leave it as it was can be pressed while the day is being saved");
+      must(await place.evaluate((e) => e.readOnly), "the place can be typed over while it is being saved");
+      must(await keep.evaluate((b) => b === document.activeElement), "Keep this day lost the focus while saving");
+      await pa.keyboard.press("Enter");
+      await change.waitFor({ timeout: 6000 });
+    } finally {
+      await pa.unroute("**/api/w/do", slow);
+    }
+    must(sent === 1, `the day was sent ${sent} times`);
+    must(/The slow meadow/.test(await pa.locator("#wd-when-words").innerText()), "the place that was kept is not on the page");
+    must((await viewOf(A.ctx, sid)).day.placeName === "The slow meadow", "the place that was kept is not on the server");
+  });
+  await check("the day: a save that fails keeps what was typed, says so by the button and leaves the focus there; a draft waits while another page is looked at", pa, async () => {
+    const date = pa.getByLabel("The day", { exact: true });
+    const keep = pa.getByRole("button", { name: "Keep this day", exact: true });
+    const before = (await viewOf(A.ctx, sid)).day.date;
+    await press(pa, pa.getByRole("button", { name: "Change the day", exact: true }));
+    await date.fill("2027-06-20");
+    const fail = (route) => route.abort("connectionfailed");
+    await pa.route("**/api/w/do", fail);
+    try {
+      await press(pa, keep);
+      await waitText(pa, "That did not save.", 5000);
+    } finally {
+      await pa.unroute("**/api/w/do", fail);
+    }
+    must((await date.inputValue()) === "2027-06-20", "the typed date is gone after a save that failed");
+    must(await keep.evaluate((b) => b === document.activeElement), "the focus is not on Keep this day after a save that failed");
+    // in the page, as a person moves: to the print page and back
+    await press(pa, pa.getByRole("link", { name: "Print the pack", exact: true }));
+    await pa.waitForURL(/\/print/);
+    await ready(pa);
+    await pa.goBack();
+    await pa.waitForURL(/\/day/);
+    await date.waitFor({ timeout: 8000 });
+    must((await date.inputValue()) === "2027-06-20", "the date that was typed did not wait for the person to come back");
+    await waitText(pa, "Not kept yet.", 3000);
+    must((await viewOf(A.ctx, sid)).day.date === before, "a date that was never kept reached the server");
+    await press(pa, pa.getByRole("button", { name: "Leave it as it was", exact: true }));
+    await pa.locator("#wd-when-words").waitFor();
+    must(/May 14, 2027/.test(await pa.locator("#wd-when-words").innerText()), "Leave it as it was did not leave the day alone");
+  });
+  await check("the day: with no date the form stays open, and a press on Keep says what became of it", pa, async () => {
+    const date = pa.getByLabel("The day", { exact: true });
+    const time = pa.getByLabel("The time", { exact: true });
+    const keep = pa.getByRole("button", { name: "Keep this day", exact: true });
+    const said = pa.locator("[data-day-said]");
+    await press(pa, pa.getByRole("button", { name: "Change the day", exact: true }));
+    await date.fill("");
+    await press(pa, keep);
+    await until(async () => (await said.innerText()) === "Kept. There is no date now.", 5000, "the words that the date is gone");
+    await time.fill("06:10");
+    must(/^Not kept yet/.test(await said.innerText()), `after the next change the line says "${await said.innerText()}"`);
+    await press(pa, keep);
+    await until(async () => (await said.innerText()) === "Kept. Add the day when you know it.", 5000, "the words that the time is kept");
+    must(await keep.evaluate((b) => b === document.activeElement), "the focus left Keep this day");
+    // the day the checks below know, again
+    await date.fill("2027-05-14");
+    await press(pa, keep);
+    await pa.getByRole("button", { name: "Change the day", exact: true }).waitFor({ timeout: 6000 });
   });
   // an open-link guest chooses one thing, through the API as the circle's own button would: setup for the checks below
   let guestSid = null;
@@ -835,6 +1339,7 @@ async function weddingX() {
     await pa.locator(".wp-part").first().waitFor();
     await pa.waitForTimeout(300);
     const parts = await pa.locator(".wp-part").count();
+    must(!/Print the pack/.test(await pa.locator("#wp-eve-h").locator("xpath=ancestor::section[1]").innerText()), "the printed eve list asks to print the pack");
     must(parts === 7, `expected 7 print parts (map, plant list, cards, speech, our words, stakes, eve), found ${parts}`);
     for (const id of ["wp-map-h", "wp-plants-h", "wp-cards-h", "wp-speech-h", "wp-ourwords-h", "wp-stakes-h", "wp-eve-h"]) {
       must(await pa.locator(`#${id}`).isVisible(), `part ${id} is not visible in print`);
@@ -1247,6 +1752,22 @@ async function weddingZ() {
     await noSideways(pa);
     await pa.locator(".wp-part").first().waitFor(); // the heading shows before the pack has been drawn
     await pa.waitForTimeout(300);
+    if (pa.__phone) {
+      // on a phone a long part is folded, and its own button opens it
+      const map = pa.locator("section[aria-labelledby=wp-map-h]");
+      const tall = () => map.evaluate((e) => e.getBoundingClientRect().height);
+      const folded = await tall();
+      await press(pa, pa.locator(".wp-more:visible button").first());
+      await until(async () => (await tall()) > folded + 100, 4000, "the whole map part");
+      // a part that grows by itself, as with a late font, gets its button without the page being drawn again
+      const eve = pa.locator("section[aria-labelledby=wp-eve-h]");
+      const more = eve.locator("xpath=following-sibling::*[1]");
+      await eve.evaluate((e) => [...e.children].slice(1).forEach((c) => (c.style.display = "none")));
+      await until(async () => !(await more.isVisible()), 4000, "no button under a part that fits");
+      await eve.evaluate((e) => [...e.children].slice(1).forEach((c) => ((c.style.display = ""), (c.style.fontSize = "200%"), (c.style.minHeight = "600px"))));
+      await until(() => more.isVisible(), 4000, "a button under a part that grew past its fold");
+      await eve.evaluate((e) => [...e.children].slice(1).forEach((c) => c.removeAttribute("style")));
+    }
     const nParts = await pa.locator(".wp-part").count();
     must(nParts === 6, `expected 6 print parts (no Our words are written in Z), found ${nParts}: ${(await pa.locator(".wp-part h2, .wp-part p.wp-eyebrow").allInnerTexts()).join(" | ")}`);
     must(/The plant list/.test(await pa.locator("#wp-plants-h").innerText()), "the print has no plant list page");
@@ -1484,6 +2005,10 @@ async function landDesigner(opts, label) {
     await press(pg, pg.getByRole("button", { name: "Use this distance", exact: true }));
     // with a property line the panel says the land as room, not as a box, so the land's own width is read from the server
     await until(async () => (await landOf()).image?.scaled === true, 8000, "the scale to be kept");
+    // and the page has had the server's answer too: the server holds the scale before the page hears back, and on a busy
+    // machine the answer came after the next check had chosen Edit the line, and its drag was measured on the old land.
+    // The scale tool closes only once the answer is in (its words can be replaced at once by what the change did to the edge)
+    await pg.getByRole("button", { name: "Use this distance", exact: true }).waitFor({ state: "hidden", timeout: 8000 });
     const after = await landOf();
     const expectW = before.widthM * (typed / apart);
     must(Math.abs(after.widthM - expectW) < 1.5, `half the distance should halve the land: expected about ${expectW.toFixed(1)} meters wide, the land is ${after.widthM} by ${after.depthM}`);
@@ -1820,7 +2345,8 @@ async function landDesigner(opts, label) {
     must(sheet.toLowerCase().includes(first.toLowerCase().slice(0, 8)), `"${first}" is not on the list`);
     const plants = all.filter((i) => i.role === "layer-plant").reduce((n, i) => n + (i.qty ?? 1), 0);
     must(new RegExp(`${plants} plants in all`).test(sheet), `the list should say ${plants} plants in all: ${sheet.slice(0, 200)}`);
-    must(!/wedding/i.test(await text(pg)), "the print stage says wedding");
+    // the site's own menu calls the app a wedding and land designer; the design's pages speak of the land only
+    must(!/wedding/i.test(await mainText(pg)), "the print stage says wedding");
     await pg.emulateMedia({ media: "print" });
     await pg.waitForTimeout(250);
     must(!/wedding/i.test(await text(pg)), "the printed page says wedding");
@@ -1834,7 +2360,7 @@ async function landDesigner(opts, label) {
     const hits = [];
     for (const id of ["place", "elders", "settings"]) {
       await goStage(pg, id);
-      const t = await text(pg);
+      const t = await mainText(pg);
       const m = t.match(/wedding/i);
       if (m) hits.push(`/${id}: "...${t.slice(Math.max(0, m.index - 50), m.index + 40).replace(/\s+/g, " ")}..."`);
     }

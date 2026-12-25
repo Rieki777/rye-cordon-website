@@ -18,7 +18,7 @@
  * built from its own list; `privateStrings` in commons.ts guards both.
  */
 
-import { z } from "zod";
+import { z } from "../zod";
 import { stripHidden } from "../text";
 import type { Birth, KeptReading, LoveStory, Plan, Seat } from "../types";
 import { LOVE, SEASONS, type Season } from "./copy";

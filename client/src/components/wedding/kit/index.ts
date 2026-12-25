@@ -8,6 +8,7 @@ export { Page, Eyebrow, Hand } from "./Page";
 export type { PageProps } from "./Page";
 export { Button, ButtonRow } from "./Button";
 export type { ButtonProps } from "./Button";
+export { NewTab } from "./NewTab";
 export { Card, Chip, Stat } from "./Card";
 export type { CardProps, ChipProps } from "./Card";
 export { Segmented, Field, TextArea, Select, Check } from "./Form";

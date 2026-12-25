@@ -79,7 +79,14 @@ export default function KeepsakeBook({
         <section className="wp-part wp-sheet wk-cover" aria-label="The cover of the keepsake book" data-keepsake-part="cover">
           <p className="wp-eyebrow">A keepsake book</p>
           <h2 className="wk-title">
-            {data.heading}
+            {data.names}
+            {/* the names large, and the rest of the heading small under them */}
+            {data.heading.startsWith(`${data.names}, `) ? (
+              <>
+                <span className="sr-only">, </span>
+                <span className="wk-title-rest">{data.heading.slice(data.names.length + 2)}</span>
+              </>
+            ) : null}
           </h2>
           <p className="wk-sub">{data.dayName}</p>
           {data.when ? <p className="wk-sub">{data.when}</p> : null}
@@ -133,7 +140,7 @@ export default function KeepsakeBook({
         <section className="wp-part wp-sheet" aria-labelledby="wk-brought-h" data-keepsake-part="brought">
           <p className="wp-eyebrow">{data.heading}</p>
           <h2 id="wk-brought-h" className="wp-h1">
-            Who brought which plant
+            What everyone brought
           </h2>
           {data.brought.map((g) => (
             <div key={g.key} className="wk-group">
@@ -246,7 +253,7 @@ export default function KeepsakeBook({
             {data.closing}
           </h2>
           {data.when ? <p className="wk-sub">{data.when}</p> : null}
-          <p className="wk-sub">{data.heading}</p>
+          <p className="wk-sub">{data.names}</p>
         </section>
       ) : null}
     </div>

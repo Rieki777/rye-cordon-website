@@ -39,6 +39,7 @@ const PAINTING_ONLY = process.env.A11Y_PAINTING_ONLY === "1";
 const ROUTES = [
   "/", "/games", "/roles", "/work-with-me", "/speaking", "/reel", "/journey", "/blog",
   "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/anastasia", "/no-such-page",
+  "/speaking/one-sheet", "/gift", "/gift1", "/inbox",
   // the wedding rite: its public door, creating a wedding, and the sample wedding in each role
   "/games/wedding", "/w/new", "/w",
   // Space of Love: its home, and the two other ways in (a couple already together, a land design)
@@ -272,8 +273,9 @@ async function hectare(width) {
     await scan(page, at("/space/settlement/new (the two links)"));
     await page.getByRole("link", { name: "Open the settlement", exact: true }).click();
     await page.getByRole("heading", { level: 1, name: `Access Commons ${width}` }).waitFor({ timeout: 20000 });
-    await page.locator("summary", { hasText: "Join with one of my designs" }).click();
+    // the panel is open already for someone with a design on this device
     const panel = page.locator("details", { has: page.locator("summary", { hasText: "Join with one of my designs" }) });
+    await panel.getByRole("radio", { name: /Accessibility Field/ }).waitFor({ timeout: 20000 });
     await panel.getByLabel(/^The name you go by here/).fill("The Fields");
     await panel.getByRole("button", { name: "Join with this design", exact: true }).click();
     await page.getByText("Your design has joined. Your domain is on the map below.").waitFor({ timeout: 20000 });

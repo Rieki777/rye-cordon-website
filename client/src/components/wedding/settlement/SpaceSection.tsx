@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Button, ButtonRow } from "@/components/wedding/kit";
 import { SETTLE_COPY } from "@shared/wedding/settlementCopy";
 import { settleApi } from "./api";
-import { designsHere, rememberSettlement, settlementsHere, type SettlementHere } from "./memory";
+import { designsHere, noLongerIn, rememberSettlement, settlementsHere, type SettlementHere } from "./memory";
 
 /* ---------------- /space ---------------- */
 
@@ -26,12 +26,18 @@ export function SettlementOnSpace() {
     // the server can tell, from each design's own session, which settlements a design on this phone is in
     let alive = true;
     void (async () => {
+      const gone = new Set<string>();
       for (const d of designsHere().slice(0, 8)) {
         const r = await settleApi.mine(d.sid);
         if (!alive || !r.ok) continue;
-        for (const s of r.data.settlements) rememberSettlement({ ssid: "", id: s.id, name: s.name, kind: "member", w: d.sid });
+        for (const s of r.data.settlements) {
+          rememberSettlement({ ssid: "", id: s.id, name: s.name, kind: "member", w: d.sid });
+          gone.delete(s.id);
+        }
+        // and the ones that design was in and is in no more: closed, or its land taken out
+        for (const id of noLongerIn(d.sid, r.data.settlements.map((s) => s.id))) gone.add(id);
       }
-      if (alive) setHere(settlementsHere());
+      if (alive) setHere(settlementsHere().filter((h) => !gone.has(h.id)));
     })();
     return () => {
       alive = false;
@@ -50,7 +56,7 @@ export function SettlementOnSpace() {
             {here.map((h) => (
               <li key={h.id}>
                 <Button variant="outline" sentence href={settlementHref(h)}>
-                  {h.name}
+                  {h.kind === "invite" && !h.w ? SETTLE_COPY.invitation(h.name) : h.name}
                 </Button>
               </li>
             ))}

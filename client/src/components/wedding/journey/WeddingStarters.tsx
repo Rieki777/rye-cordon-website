@@ -28,7 +28,8 @@
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button, Card, Field, Notice } from "@/components/wedding/kit";
+import { ChevronDown } from "lucide-react";
+import { Button, Card, Field, NewTab, Notice } from "@/components/wedding/kit";
 import { COMMONS_ID, type PublicDesign } from "@shared/wedding/commons";
 import type { Step } from "@shared/wedding/steps";
 import { getDesign } from "@/pages/wedding/commonsApi";
@@ -280,12 +281,17 @@ export default function WeddingStarters() {
           </button>
         ))}
       </div>
-      <details ref={sharedPart} className="rounded-xl border border-[var(--wr-line)] p-3" data-wedding-from-shared>
-        <summary className="flex min-h-[44px] cursor-pointer items-center font-medium">Or begin from a design someone shared</summary>
+      <details ref={sharedPart} className="wr-fold !mt-0" data-wedding-from-shared>
+        <summary>
+          Or begin from a design someone shared
+          <ChevronDown aria-hidden="true" />
+        </summary>
+        <div className="pb-4">
         <p className="m-0 mt-1 text-[15px] text-[var(--wr-soft)]">
           Find one you love in the{" "}
           <a href="/space/library" target="_blank" rel="noopener" className="underline">
             library
+            <NewTab />
           </a>
           , copy its address and put it here. You get its land and its plants as a copy of your own. They begin closed to guests: open any of them in its registry tab, or the whole first planting at once in the registry.
         </p>
@@ -328,6 +334,7 @@ export default function WeddingStarters() {
         ) : null}
         </>
         )}
+        </div>
       </details>
       {asking ? (
         <div data-starter-ask>

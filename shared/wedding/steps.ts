@@ -6,7 +6,7 @@
  * shared/wedding/apply.ts.
  */
 
-import { z } from "zod";
+import { z } from "./zod";
 import { LOVE_STEPS } from "./love/story";
 import { stripHidden } from "./text";
 import { COMPASS, LIMITS, type Role } from "./types";

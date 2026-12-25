@@ -1,0 +1,357 @@
+/* =====================================================================
+ * The book (/book) and its reader (/book/:slug). Prefix bk-.
+ * ===================================================================== */
+
+/* ---------- the title card: the book itself ---------- */
+.bk-way small { font: inherit; white-space: nowrap; }
+/* with a bookmark in it: a small typed line, and the chapter's name in the book's own letters */
+.jr-actions:has(.is-back) .bk-way { flex: 1 1 100%; justify-content: space-between; padding-inline: 1rem; text-align: left; }
+.bk-way.is-back { min-height: 60px; }
+.bk-way.is-back small { font-size: .75rem; }
+.bk-way.is-back b { display: block; margin-top: .22rem; font: 500 1.12rem/1.2 var(--serif); letter-spacing: -.005em; text-transform: none; text-wrap: pretty; }
+.bk-afresh { flex: 1 0 100%; margin: 0; }
+.bk-head .jr-body { font-size: 1.0625rem; }
+
+/* a real book, standing a little turned: every side is a flat sheet folded into place */
+.bk-stage { --w: 158px; --h: calc(var(--w) * 1.28); --d: 32px; display: grid; place-items: center; padding: .4rem 0 1.4rem; perspective: 2200px; text-decoration: none; }
+.bk-book { position: relative; display: block; width: var(--w); height: var(--h); transform-style: preserve-3d; transform: rotateX(-15deg) rotateY(24deg); transition: transform .6s cubic-bezier(.2, .8, .3, 1); }
+.bk-book > span { position: absolute; display: block; }
+.bk-cover, .bk-back { inset: 0; border: 1.5px solid #24261d; border-radius: 1px 6px 6px 1px; }
+.bk-back { background: #2f5236; transform: translateZ(calc(var(--d) / -2)); }
+.bk-cover { overflow: hidden; background: #f3ead4; transform: translateZ(calc(var(--d) / 2)); }
+.bk-cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 57.5% 50%; transform: scale(1.09); transform-origin: 50% 60%; }
+/* the light of the page: the title stands on the painted sky */
+.bk-cover::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(rgba(251, 243, 220, .95) 0, rgba(251, 243, 220, .86) 24%, rgba(251, 243, 220, 0) 43%); }
+/* the hinge, where the cloth turns into the board */
+.bk-cover::after { content: ""; position: absolute; z-index: 3; inset: 0 auto 0 0; width: 9%; border-right: 1.5px solid #24261d; background: linear-gradient(90deg, #2f5236 0 62%, #24402a 62% 78%, #3a6342 78%); }
+.bk-cover-title { position: absolute; z-index: 2; left: 12%; right: 3%; top: 6.5%; font: italic 500 calc(var(--w) * .066)/1.15 var(--serif); color: #24261d; text-align: center; }
+.bk-cover-title b { display: block; margin-top: .08em; font: 600 calc(var(--w) * .118)/1 var(--serif); letter-spacing: -.035em; white-space: nowrap; color: #2f5236; }
+.bk-cover-by { position: absolute; z-index: 2; left: 9%; right: 0; bottom: 0; padding: .5em 0 .55em; background: #f8f2e3; border-top: 1.5px solid #24261d; font: 500 calc(var(--w) * .05)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; text-align: center; color: #24261d; }
+.bk-spine { left: calc(var(--d) / -2); top: 0; width: var(--d); height: 100%; border: 1.5px solid #24261d; background: linear-gradient(90deg, #24402a, #2f5236 40%, #2b4b31); transform: rotateY(-90deg); color: #f0d9a4; }
+.bk-spine span, .bk-spine i { position: absolute; left: 50%; writing-mode: vertical-rl; transform: translateX(-50%); white-space: nowrap; font: 500 calc(var(--d) * .36)/1 var(--serif); }
+.bk-spine span { top: 8%; }
+.bk-spine i { bottom: 7%; font-size: calc(var(--d) * .3); font-style: italic; }
+.bk-pages { left: 2px; right: 5px; top: calc(var(--d) / -2 + 5px); height: calc(var(--d) - 3px); background: repeating-linear-gradient(#fffdf6 0 2px, #d9cba6 2px 3px); border-block: 1px solid #24261d; transform: rotateX(90deg); }
+.bk-shadow { inset: 0; border-radius: 4px 8px 8px 4px; background: #c9b88f; transform: translate3d(calc(var(--d) * .95), calc(var(--d) * .8), calc(var(--d) / -2 - 1px)); }
+@media (hover: hover) { .bk-stage:hover .bk-book { transform: rotateX(-12deg) rotateY(16deg); } }
+@media (min-width: 640px) { .bk-stage { --w: 220px; --d: 44px; } }
+@media (min-width: 960px) {
+  .bk-stage { --w: min(310px, 25vw); --d: 62px; padding: 1rem 1rem 1.5rem 2.5rem; }
+  .bk-head.has-art { grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr); }
+}
+@media (max-width: 479px) { .bk-head .bk-way { padding-inline: .7rem; font-size: .77rem; letter-spacing: .05em; } }
+@media (max-width: 639px) and (max-height: 720px) { .bk-stage { --w: 116px; --d: 24px; } }
+@media (max-width: 639px) {
+  .bk-head { padding-top: 1.35rem; padding-bottom: 1.7rem; }
+  .bk-head.has-art { gap: .75rem; }
+  .bk-head .jr-eyebrow { margin-bottom: .5rem; }
+  .bk-head .jr-lede { margin-top: .75rem; font-size: 1.24rem; }
+  .bk-head .jr-head-words { display: flex; flex-direction: column; }
+  .bk-head .jr-body { order: 2; }
+  .bk-head .jr-actions { margin-top: 1.1rem; gap: .65rem; }
+}
+
+/* ---------- the village, to wander ---------- */
+.bk-village .jr-card-head { margin-bottom: 1.25rem; }
+.bk-village .jr-card-head .jr-body { max-width: none; }
+.bk-map-frame { position: relative; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; background: #fbf7ec; box-shadow: 5px 7px 0 rgba(201, 184, 143, .95); }
+/* clips its own picture, which is drawn a little large to lose the torn edge: the frame has nothing to slide on a wide screen */
+.bk-map-land { position: relative; overflow: hidden; }
+.bk-map-land img { display: block; width: 100%; height: auto; transform: scale(1.095); transform-origin: 32% 50%; }
+.bk-map-land ul { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; }
+.bk-map-land li { position: absolute; width: 0; height: 0; }
+.bk-spot { position: absolute; left: 0; top: 0; transform: translate(-50%, -22px); display: grid; justify-items: center; min-width: 44px; min-height: 44px; cursor: pointer; }
+.bk-spot:focus-visible { outline: none; }
+.bk-spot-disc { display: grid; place-items: center; width: 38px; height: 38px; margin: 3px 0; border-radius: 50%; background: #f8f2e3; color: #2f5236; border: 1.5px solid #24261d; box-shadow: inset 0 0 0 3px #f8f2e3, inset 0 0 0 4.5px #8fa86a, 2px 3px 0 rgba(36, 38, 29, .28); transition: transform .25s cubic-bezier(.2, 1.5, .4, 1), background-color .2s, color .2s; }
+.bk-spot-name { padding: .28rem .5rem .3rem; border: 1px solid #24261d; border-radius: 4px; background: #f8f2e3; color: #24261d; font: 500 .8125rem/1 var(--sans); white-space: nowrap; }
+.bk-spot[aria-pressed="true"] .bk-spot-disc { background: #2f5236; color: #f8f2e3; box-shadow: inset 0 0 0 3px #2f5236, inset 0 0 0 4.5px #f0bf66, 2px 3px 0 rgba(36, 38, 29, .28); transform: scale(1.1); }
+.bk-spot[aria-pressed="true"] .bk-spot-name { background: #2f5236; color: #f8f2e3; }
+.bk-spot:focus-visible .bk-spot-disc { outline: 3px solid #1f5f5c; outline-offset: 2px; }
+@media (hover: hover) { .bk-spot:hover .bk-spot-disc { transform: scale(1.1); } }
+.bk-map-note { display: grid; gap: 1.1rem; margin-top: 1.4rem; scroll-margin-block: 6rem 1.5rem; }
+.bk-map-words { animation: bk-note .3s ease-out; }
+.bk-map-words p { margin: .35rem 0 0; font-size: 1.0625rem; line-height: 1.55; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
+.bk-map-words .mpe-link { margin-top: .5rem; }
+@keyframes bk-note { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 767px) {
+  /* the picture is wider than the phone: slide it, and it runs off the edge to say so */
+  .bk-map-frame { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .bk-map-frame::-webkit-scrollbar { display: none; }
+  .bk-map-land { width: 620px; }
+  /* the button is over the note, so it stays put whatever the note's length */
+  .bk-map-note .mpe-btn { justify-self: start; }
+}
+@media (min-width: 768px) {
+  .bk-map-note { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem 2.5rem; min-height: 8.4rem; }
+  .bk-map-note .mpe-btn { grid-area: 1 / 2; }
+  .bk-map-words p { max-width: 62ch; }
+}
+
+/* ---------- held back: a quieter card ---------- */
+.bk-held { --ex-w: 900px; border-style: dashed; box-shadow: none; }
+.bk-held figure { margin: 0; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; aspect-ratio: 16 / 9; background: #e9dcbf; }
+/* drawn a little large, so the scan's torn paper (4% of it above, 6% below) stays outside the frame */
+.bk-held figure img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); transform-origin: 50% 39%; filter: sepia(.3) saturate(.75); }
+.bk-held .jr-eyebrow { margin-top: 1.4rem; }
+.bk-held .jr-h2 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); }
+.bk-held-about { margin: .9rem 0 0; line-height: 1.6; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
+.bk-held-note { margin: .9rem 0 0; padding-left: 1rem; border-left: 3px solid #8fa86a; font: italic 400 1.08rem/1.45 var(--serif); color: #5a4426; text-wrap: pretty; }
+.bk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; margin: 1.5rem 0 0; padding-top: 1.1rem; border-top: 1px dashed rgba(36, 38, 29, .34); }
+.bk-more span { text-wrap: balance; }
+@media (min-width: 860px) {
+  .bk-held { display: grid; grid-template-columns: minmax(0, .96fr) minmax(0, 1fr); gap: 0 2.4rem; align-items: center; }
+  .bk-held .jr-eyebrow { margin-top: 0; }
+  .bk-more { grid-column: 1 / -1; margin-top: 1.9rem; }
+}
+
+/* ---------- the PDFs ---------- */
+.bk-pdfs .jr-card-head { margin-bottom: 0; }
+.bk-pdfs .jr-body { margin: .9rem 0 1.4rem; }
+.bk-files { margin-top: 1.25rem; }
+.bk-files .jr-hand { margin: 0 0 .9rem; text-wrap: balance; }
+.bk-files .jr-hand:focus { outline: none; }
+.bk-files ul { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.bk-files a { display: flex; align-items: center; gap: .9rem; min-height: 64px; padding: .7rem 1rem; border: 1.5px solid #24261d; border-radius: 8px; background: #fffdf6; color: #24261d; text-decoration: none; transition: background-color .2s; }
+.bk-files a svg { flex: none; color: #44702f; }
+.bk-files b { display: block; font: 500 1.15rem/1.2 var(--serif); }
+.bk-files small { display: block; margin-top: .2rem; font: 500 .75rem/1.3 var(--mono); letter-spacing: .04em; color: #5b5a48; }
+.bk-files-note { margin: 1rem 0 0; font-size: 1rem; line-height: 1.55; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
+.bk-files a:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+@media (hover: hover) { .bk-files a:hover { background: #e7efd9; } }
+@media (min-width: 640px) { .bk-files ul { grid-template-columns: 1fr 1fr; } }
+
+/* =====================================================================
+ * The reader
+ * ===================================================================== */
+
+/* ---------- the light of the hour, over the painted world and under the page ---------- */
+.bk-wash { position: fixed; inset: 0; z-index: -1; pointer-events: none; mix-blend-mode: multiply; }
+.bk-wash i { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s ease; }
+.bk-wash .is-dawn { background: linear-gradient(#ffd3c2, #f6d9c8 55%, #e9cdc6); }
+.bk-wash .is-morning { background: linear-gradient(#fff0cf, #fff8e6); }
+.bk-wash .is-midday { background: #fffefa; }
+.bk-wash .is-golden { background: linear-gradient(#ffe2b4, #ffd6a2 50%, #f6c08c); }
+.bk-wash .is-dusk { background: linear-gradient(#b08fc6, #c58fa6 45%, #8d7399); }
+.bk-wash .is-night { background: linear-gradient(#2e3c80, #40549b 40%, #2b3a75); }
+.bk-hour[data-part="dawn"] .is-dawn, .bk-hour[data-part="morning"] .is-morning, .bk-hour[data-part="midday"] .is-midday,
+.bk-hour[data-part="golden"] .is-golden, .bk-hour[data-part="dusk"] .is-dusk, .bk-hour[data-part="night"] .is-night { opacity: 1; }
+/* a few stars, painted on the sky itself: they leave with it when you read on down to the meadows */
+.bk-stars { position: fixed; inset: 0 0 auto; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; background-image:
+  radial-gradient(1.6px 1.6px at 4% 34%, #fdf6e0, transparent), radial-gradient(1.2px 1.2px at 9% 62%, #fdf6e0, transparent), radial-gradient(2px 2px at 13% 22%, #ffe9b0, transparent),
+  radial-gradient(1.2px 1.2px at 19% 48%, #fdf6e0, transparent), radial-gradient(1.5px 1.5px at 27% 16%, #fdf6e0, transparent), radial-gradient(1.1px 1.1px at 34% 30%, #fdf6e0, transparent),
+  radial-gradient(1.8px 1.8px at 46% 13%, #fdf6e0, transparent), radial-gradient(1.2px 1.2px at 55% 24%, #fdf6e0, transparent), radial-gradient(1.5px 1.5px at 66% 15%, #ffe9b0, transparent),
+  radial-gradient(1.2px 1.2px at 74% 36%, #fdf6e0, transparent), radial-gradient(2.1px 2.1px at 82% 19%, #fdf6e0, transparent), radial-gradient(1.2px 1.2px at 88% 52%, #fdf6e0, transparent),
+  radial-gradient(1.7px 1.7px at 93% 28%, #ffe9b0, transparent), radial-gradient(1.2px 1.2px at 97% 66%, #fdf6e0, transparent); }
+.bk-hour[data-part="dusk"] .bk-stars { opacity: .4; }
+.bk-hour[data-part="night"] .bk-stars { opacity: 1; }
+
+/* at night the airships fly over the wash with their lanterns lit, and their names can be read */
+body:has(> .bk-hour[data-part="night"]) .lg-sky { z-index: 0; }
+body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) saturate(.9) drop-shadow(0 0 16px rgba(255, 214, 140, .5)); }
+@media (prefers-reduced-motion: no-preference) { body:has(> .bk-hour[data-part="night"]) .lg-ship-art { transition: filter 1.2s ease; } }
+
+/* ---------- the sheet ---------- */
+/* a picture page is short: the soil that rises out of the footer stays clear of the sheet */
+.bk-read { padding-top: 5.25rem; padding-bottom: calc(clamp(70px, 15svh, 150px) + 2.5rem); }
+@media (min-width: 768px) { .bk-read { padding-top: 7rem; } }
+@media (max-height: 480px) and (orientation: landscape) { .bk-read { padding-top: 4.25rem; } }
+/* the bar is pinned to the screen: the page's gaps between cards aren't its own */
+.bk-read > .bk-bar { margin-top: 0; }
+/* solid paper: the night behind it must not tint it, and the paintings melt into this exact colour */
+.bk-sheet { --edge: 1.15rem; --foot: 1.5rem; --measure: 36.5rem; max-width: 860px; background: #f8f2e3; margin-inline: auto; padding: .5rem var(--edge) var(--foot); }
+@media (min-width: 640px) { .bk-sheet { --edge: 2.1rem; --foot: 2rem; padding-top: .75rem; } }
+/* the new page slides in from the side it was turned from */
+.bk-on { animation: bk-on .3s cubic-bezier(.22, 1, .36, 1); }
+.bk-off { animation: bk-off .3s cubic-bezier(.22, 1, .36, 1); }
+@keyframes bk-on { from { opacity: .35; transform: translateX(34px); } to { opacity: 1; transform: none; } }
+@keyframes bk-off { from { opacity: .35; transform: translateX(-34px); } to { opacity: 1; transform: none; } }
+
+.bk-top { display: flex; justify-content: space-between; margin: 0 -.5rem .35rem; }
+:is(.bk-top, .bk-bar) :is(a, button) { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: 0 .5rem; border-radius: 6px; font: 500 .8rem/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; text-decoration: none; color: #3f3a2a; cursor: pointer; }
+:is(.bk-top, .bk-bar) :is(a, button):focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 0; }
+@media (hover: hover) { :is(.bk-top, .bk-bar) :is(a, button):hover { color: #7a5230; background: rgba(122, 82, 48, .08); } }
+
+.bk-left { display: grid; gap: .8rem; margin: .25rem 0 1.25rem; padding: 1rem 1.1rem 1.1rem; border: 1.5px dashed #24261d; border-radius: 8px; background: #fffdf6; }
+.bk-left p { margin: 0; font: 400 1.15rem/1.35 var(--serif); color: #24261d; }
+.bk-left b { font-weight: 500; font-style: italic; color: #3d6429; }
+.bk-left > div { display: flex; flex-wrap: wrap; gap: .6rem; }
+.bk-left .mpe-btn { flex: 1 1 auto; padding-inline: 1rem; }
+@media (min-width: 700px) { .bk-left { grid-template-columns: 1fr auto; align-items: center; } }
+
+/* a little wider than the words, and never so tall that the chapter starts below the screen */
+.bk-art { --out: .4rem; position: relative; width: min(100% + 2 * var(--out), 84svh); margin: 0 0 1.4rem 50%; transform: translateX(-50%); overflow: hidden; border-radius: 6px; isolation: isolate; background: #f8f2e3; }
+.bk-art img { display: block; width: 100%; height: auto; mix-blend-mode: multiply; filter: brightness(1.045); }
+/* (the brightness turns the scan's off-white paper pure white, so no edge of it shows on ours) */
+/* a closer look at a corner of a painting has no paper edge of its own, so it gets a frame */
+.bk-art.is-detail { --out: 0rem; border: 1.5px solid #24261d; border-radius: 8px; background: #e9dcbf; }
+.bk-art.is-detail img { mix-blend-mode: normal; filter: none; }
+@media (min-width: 640px) { .bk-art { --out: 1rem; margin-bottom: 1.9rem; } }
+
+/* about 66 letters a line, the width of a printed page. The title, the words and the page turn share one left edge. */
+.bk-words { max-width: var(--measure); margin-inline: auto; font-family: var(--serif); font-size: 1.17rem; }
+.bk-when { display: flex; align-items: center; gap: .65rem; margin-bottom: .7rem; }
+.bk-title { margin: 0 0 1.35rem; font-size: clamp(2.05rem, 5.4vw, 3.1rem); line-height: 1.03; color: #24261d; overflow-wrap: break-word; scroll-margin-top: 7rem; }
+.bk-title:focus { outline: none; }
+.bk-words .fj-prose { max-width: none; }
+.bk-words .fj-prose p { line-height: inherit; }
+/* a chapter's first letter stands on the second line of its words, and on a wide screen on the third.
+   (from Newsreader itself: its capitals are .685em tall, so n lines take 1 + (n - 1) * line-height / .685.
+   Firefox places the letter by its drawn edge, the others by its line: at .9 the two are the same) */
+.bk-words .fj-prose > p.has-cap::first-letter { margin: .107em .08em -.055em -.02em; font-size: 3.37em; line-height: .9; }
+.bk-item, .bk-line { display: block; margin-top: .55em; }
+.bk-item { display: grid; grid-template-columns: 1.35em minmax(0, 1fr); }
+.bk-item.is-dot { grid-template-columns: 1em minmax(0, 1fr); }
+.bk-words .bk-sub { font-size: 1.35em; }
+/* an essay without a painting: room over the words, so it doesn't look like one failed to load */
+.bk-leaf.no-art { padding-top: 1.25rem; }
+@media (min-width: 640px) { .bk-leaf.no-art { padding-top: 2.25rem; } }
+.bk-how { margin: 1.4rem 0 0; }
+.bk-how-keys { display: none; }
+@media (hover: hover) and (pointer: fine) { .bk-how-touch { display: none; } .bk-how-keys { display: inline; } }
+@media (min-width: 768px) {
+  .bk-words { font-size: 1.3rem; }
+  .bk-read:not(.is-picture) .bk-words .fj-prose > p.has-cap::first-letter { margin: .064em .055em -.12em -.02em; font-size: 5.79em; line-height: .9; font-weight: 400; }
+}
+
+/* where the sheet has room beside the words, a title may run on past them, so most stay on one line */
+@media (min-width: 920px) { .bk-read:not(.is-picture) .bk-title { margin-right: -6.25rem; } }
+
+/* the sky of the hour, through a round window: the sun's own way over the valley, then the full moon */
+.bk-sky { --u: 1px; --high: #63add6; --low: #d3ecee; --near: #5d8a45; --far: #86a86c; position: relative; flex: none; width: calc(34 * var(--u)); height: calc(34 * var(--u)); overflow: hidden; border: 1.5px solid #24261d; border-radius: 50%; background: linear-gradient(var(--high), var(--low) 74%); }
+.bk-sky.is-dawn { --high: #a394cf; --low: #ffd0a0; --near: #66794f; --far: #8f94a6; }
+.bk-sky.is-morning { --high: #8cc3dd; --low: #f1f3d6; }
+.bk-sky.is-golden { --high: #8fb4cf; --low: #ffc977; --near: #7a8740; --far: #a99a55; }
+.bk-sky.is-dusk { --high: #5a4a93; --low: #f5a57a; --near: #453f60; --far: #6d5a80; }
+.bk-sky.is-night { --high: #141c4c; --low: #3a4a96; --near: #10183c; --far: #1d2a5e; }
+.bk-sky i { position: absolute; left: 50%; top: 50%; width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin: calc(-5 * var(--u)); border-radius: 50%; background: radial-gradient(#fffdf0 30%, #ffdc6e); box-shadow: 0 0 calc(6 * var(--u)) calc(1.5 * var(--u)) rgba(255, 205, 96, .8); transform: translate(calc(var(--x) * var(--u)), calc(var(--y) * var(--u))); }
+.bk-sky:is(.is-dawn, .is-golden, .is-dusk) i { background: radial-gradient(#fff6d2 25%, #ffb347); box-shadow: 0 0 calc(7 * var(--u)) calc(2 * var(--u)) rgba(255, 158, 72, .85); }
+.bk-sky.is-night i { background: #fbf3d8; box-shadow: 0 0 calc(6 * var(--u)) calc(1 * var(--u)) rgba(251, 243, 216, .5); }
+.bk-sky::after { content: ""; position: absolute; inset: 0; background: radial-gradient(calc(16 * var(--u)) calc(9 * var(--u)) at 24% 100%, var(--near) 97%, transparent), radial-gradient(calc(18 * var(--u)) calc(9.5 * var(--u)) at 82% 100%, var(--far) 97%, transparent); }
+.bk-sky.is-night::before { content: ""; position: absolute; inset: 0; background: radial-gradient(1px 1px at 72% 24%, #fdf6e0 99%, transparent), radial-gradient(1px 1px at 84% 46%, #fdf6e0 99%, transparent), radial-gradient(1px 1px at 60% 50%, #fdf6e0 99%, transparent), radial-gradient(1px 1px at 47% 63%, #fdf6e0 99%, transparent); }
+.bk-sky.is-moving i { animation: bk-sky 1.2s cubic-bezier(.3, .7, .2, 1); }
+@keyframes bk-sky { from { transform: translate(calc(var(--x0) * var(--u)), calc(var(--y0) * var(--u))); } }
+@media (min-width: 768px) { .bk-sky { --u: 1.2px; } }
+
+/* ---------- turning the page ---------- */
+.bk-turn { display: flex; align-items: stretch; gap: .7rem; max-width: var(--measure); margin: 2.2rem auto 0; }
+.bk-turn button { display: flex; align-items: center; gap: .7rem; min-height: 60px; padding: .6rem 1rem; border: 1.5px solid #24261d; border-radius: 8px; text-align: left; cursor: pointer; transition: transform .2s, box-shadow .2s, background-color .2s; }
+.bk-turn button svg { flex: none; }
+.bk-turn button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
+.bk-prev { flex: none; background: rgba(255, 253, 246, .7); color: #24261d; font: 500 .8rem/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; }
+.bk-next { flex: 1 1 auto; min-width: 0; justify-content: space-between; background: #2f5236; color: #f8f2e3; box-shadow: 4px 5px 0 #c9b88f; }
+.bk-next small { display: block; margin-bottom: .2rem; font: 500 .75rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #dfe8cf; }
+.bk-next b { display: block; font: 500 1.2rem/1.18 var(--serif); letter-spacing: -.01em; text-wrap: balance; }
+@media (hover: hover) { .bk-next:hover { background: #26452c; transform: translate(-1px, -2px); box-shadow: 5px 8px 0 #c9b88f; } .bk-prev:hover { background: #efe4cc; } }
+.bk-next:active { transform: translate(3px, 4px); box-shadow: 1px 1px 0 #c9b88f; }
+.bk-end { flex: 1; margin: 0; align-self: center; text-align: center; font: italic 400 1.35rem/1 var(--serif); color: #5a4426; }
+.bk-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 1.5rem; margin: 1.1rem 0 -.6rem; }
+.bk-tools button { min-height: 44px; font: 400 .95rem/1.2 var(--sans); color: #4a4a3c; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .35); text-underline-offset: 4px; cursor: pointer; }
+.bk-tools button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 0; }
+.bk-tools span { font-size: .95rem; color: #3d6429; }
+.bk-tools span:empty { position: absolute; }
+/* on a phone Back is only its arrow, so the next chapter's name has the room */
+@media (max-width: 479px) {
+  .bk-prev { position: relative; justify-content: center; width: 60px; }
+  .bk-prev span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* ---------- the picture book: a true spread on a wide screen, and on a phone held sideways ---------- */
+.is-picture .bk-title { font-size: clamp(1.95rem, 5vw, 2.9rem); margin-bottom: 1rem; }
+/* a page can be a little taller than the screen: the way on waits at the screen's foot, under your thumb, until the sheet ends.
+   (not on the last page, which would say "The end" over its first line, nor on a screen too low to share) */
+@media (min-height: 500px) {
+  .is-picture .bk-turn:not(:has(.bk-end)) { position: sticky; bottom: 0; z-index: 2; max-width: none; margin: 1.4rem calc(-1 * var(--edge)) calc(-1 * var(--foot)); padding: .5rem var(--edge) max(1.1rem, env(safe-area-inset-bottom)); border-radius: 0 0 9px 9px; background: #f8f2e3; }
+  .is-picture .bk-turn:not(:has(.bk-end))::before { content: ""; position: absolute; inset: auto 0 100%; height: 1.4rem; background: linear-gradient(rgba(248, 242, 227, 0), #f8f2e3); pointer-events: none; }
+}
+@media (max-width: 999.98px) {
+  .is-picture .bk-turn button { min-height: 58px; padding-block: .4rem; }
+  .is-picture .bk-next b { font-size: 1.12rem; line-height: 1.14; }
+  .is-picture .bk-prev + .bk-next small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 1000px), (min-width: 640px) and (max-height: 499.98px) {
+  .is-picture .bk-sheet { max-width: 1216px; }
+  .is-picture .bk-leaf { display: grid; grid-template-columns: minmax(0, 1.34fr) minmax(0, 1fr); align-items: center; gap: 0 3.4rem; min-height: min(520px, calc(100svh - 22rem)); }
+  .is-picture .bk-leaf.no-art { grid-template-columns: minmax(0, 1fr); }
+  .is-picture .bk-art { position: static; width: auto; margin: 0; transform: none; }
+  /* the fold between the two pages */
+  .is-picture .bk-leaf:not(.no-art) .bk-words { position: relative; }
+  .is-picture .bk-leaf:not(.no-art) .bk-words::before { content: ""; position: absolute; left: -1.75rem; top: -1rem; bottom: -1rem; border-left: 1px dashed rgba(36, 38, 29, .34); }
+  .is-picture .bk-words { margin: 0; }
+  .is-picture .bk-turn { max-width: none; justify-content: flex-end; }
+  .is-picture .bk-prev { margin-right: auto; }
+  .is-picture .bk-next { flex: 0 1 420px; }
+}
+/* on a low screen the picture hangs from the top and stays there while the words go by, so none of it stands behind the page turn */
+@media (min-width: 1000px) and (max-height: 760px), (min-width: 640px) and (max-height: 499.98px) {
+  .is-picture .bk-leaf { align-items: start; }
+  .is-picture .bk-art { position: sticky; top: 6rem; margin-top: .5rem; }
+}
+@media (min-width: 640px) and (max-height: 499.98px) { .is-picture .bk-leaf { gap: 0 2.4rem; } .is-picture .bk-leaf:not(.no-art) .bk-words::before { left: -1.2rem; } .is-picture .bk-art { top: 4.25rem; } }
+
+/* ---------- the reader bar, under the site bar ---------- */
+.bk-bar { position: fixed; inset: var(--bar) 0 auto; z-index: 48; margin-inline: auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; max-width: 860px; padding: 2px .6rem 0; background: #f8f2e3; border-bottom: 1.5px solid #24261d; visibility: hidden; transform: translateY(-110%); transition: transform .28s cubic-bezier(.2, .8, .3, 1), visibility 0s .28s; }
+.bk-bar.is-in { visibility: visible; transform: none; transition: transform .28s cubic-bezier(.2, .8, .3, 1), visibility 0s; }
+.bk-bar p { margin: 0; padding: 0 .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font: italic 500 1.08rem/1.3 var(--serif); color: #24261d; }
+@media (max-width: 479px) { .bk-bar :is(a, button) { justify-content: center; min-width: 44px; } .bk-bar :is(a, button) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (min-width: 900px) { .bk-bar { border-inline: 1.5px solid #24261d; border-radius: 0 0 10px 10px; } }
+
+/* ---------- contents: a paper panel ---------- */
+.bk-contents { width: min(620px, 100vw - 28px); max-width: none; max-height: min(760px, 100dvh - 40px); margin: auto; padding: 0; overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; background: #f8f2e3; color: #24261d; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.bk-contents[open] { display: flex; animation: bk-note .22s ease-out; }
+.bk-contents::backdrop { background: rgba(36, 38, 29, .5); }
+.bk-contents-in { display: flex; flex-direction: column; min-width: 0; width: 100%; }
+.bk-contents-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .6rem .6rem .6rem 1.25rem; border-bottom: 1.5px solid #24261d; }
+.bk-contents-head h2 { margin: 0; font-size: 1.6rem; }
+.bk-contents-head button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; }
+.bk-contents-head button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: -2px; }
+.bk-contents ol { margin: 0; padding: .4rem 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.bk-contents li { position: relative; --hour: #f3c9b4; }
+.bk-contents li.is-morning { --hour: #ecd08b; }
+.bk-contents li.is-midday { --hour: #e8b04a; }
+.bk-contents li.is-golden { --hour: #d8923f; }
+.bk-contents li.is-dusk { --hour: #9a78b4; }
+.bk-contents li.is-night { --hour: #40549b; }
+/* the day runs down the side, from dawn to night, with a dot where you are */
+.bk-contents li::before { content: ""; position: absolute; left: 1.1rem; top: 0; bottom: 0; width: 4px; background: var(--hour); }
+.bk-contents li button { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr) 1.1rem auto; align-items: center; gap: .6rem; width: 100%; min-height: 46px; padding: .45rem 1.1rem .45rem 2.2rem; text-align: left; cursor: pointer; }
+.bk-contents li button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: -3px; }
+.bk-contents li button[aria-current] { background: #e7efd9; }
+.bk-contents li button[aria-current]::before { content: ""; position: absolute; left: calc(1.1rem - 5px); top: 50%; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%; background: #f8f2e3; border: 1.5px solid #24261d; box-shadow: inset 0 0 0 2px #f8f2e3, inset 0 0 0 7px #7a5230; }
+.bk-row-clock, .bk-row-min { font: 500 .78rem/1.2 var(--mono); color: #5a4426; white-space: nowrap; }
+.bk-row-min { min-width: 3.2rem; text-align: right; color: #5b5a48; }
+.bk-row-name { font: 500 1.08rem/1.22 var(--serif); text-wrap: pretty; }
+.bk-row-read { color: #44702f; }
+@media (hover: hover) { .bk-contents li button:not([aria-current]):hover { background: #efe4cc; } }
+@media (max-width: 479px) { .bk-contents li button { grid-template-columns: 4.6rem minmax(0, 1fr) 1.1rem auto; gap: .4rem; padding-right: .8rem; } .bk-row-min { min-width: 2.7rem; } }
+
+/* ---------- goodnight ---------- */
+.bk-night { max-width: 860px; margin-inline: auto; overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; color: #f8f2e3; background: linear-gradient(#1f3a2a, #24402a); box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
+.bk-night figure { margin: 0; overflow: hidden; border-bottom: 1.5px solid #120b05; aspect-ratio: 2 / 1; }
+.bk-night figure img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.08); }
+.bk-night-words { padding: 1.75rem 1.25rem 1.4rem; }
+.bk-night .jr-h2 { font-size: clamp(2.3rem, 6.4vw, 3.6rem); }
+.bk-night em { color: #f0bf66; }
+.bk-night-words > p { max-width: 34rem; margin: .9rem 0 0; font-size: 1.125rem; line-height: 1.6; color: rgba(248, 242, 227, .92); text-wrap: pretty; }
+.bk-night ul { margin: 1.4rem 0 0; padding: 0; list-style: none; border-top: 1px dashed rgba(248, 242, 227, .4); }
+.bk-night li { border-bottom: 1px dashed rgba(248, 242, 227, .4); }
+.bk-night li :is(a, button) { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; min-height: 64px; padding: .75rem .25rem; text-align: left; text-decoration: none; color: inherit; cursor: pointer; }
+.bk-night li b { display: block; font: 500 1.3rem/1.2 var(--serif); }
+.bk-night li small { display: block; margin-top: .2rem; font: 400 .95rem/1.35 var(--sans); color: rgba(248, 242, 227, .82); }
+.bk-night li svg { flex: none; color: #f0bf66; transition: transform .2s; }
+.bk-night :focus-visible { outline: 2.5px solid #f0bf66; outline-offset: 2px; border-radius: 4px; }
+@media (hover: hover) { .bk-night li :is(a, button):hover b { color: #f0d9a4; } .bk-night li :is(a, button):hover svg { transform: translateX(4px); } }
+.bk-night-back { display: inline-flex; align-items: center; min-height: 44px; margin-top: .8rem; color: #f8f2e3; text-decoration: underline; text-decoration-color: rgba(240, 191, 102, .8); text-underline-offset: 4px; }
+@media (min-width: 640px) { .bk-night-words { padding: 2.4rem 3rem 2rem; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bk-on, .bk-off, .bk-map-words, .bk-contents[open], .bk-sky.is-moving i { animation: none; }
+  .bk-wash i, .bk-stars, .bk-bar, .bk-bar.is-in, .bk-book, .bk-spot-disc, .bk-turn button, .bk-night li svg { transition: none; }
+  .bk-stage:hover .bk-book { transform: rotateX(-15deg) rotateY(24deg); }
+}
+@media (forced-colors: active) { .bk-wash, .bk-stars { display: none; } .bk-spot-disc, .bk-turn button { border: 2px solid ButtonText; } }
+@media print {
+  .bk-hour, .bk-sky, .bk-top, .bk-left, .bk-turn, .bk-tools, .bk-how, .bk-bar, .bk-night, .bk-contents { display: none !important; }
+  .bk-sheet { box-shadow: none; }
+  .bk-words .fj-prose { line-height: 1.62; }
+  .bk-art { break-inside: avoid; }
+}

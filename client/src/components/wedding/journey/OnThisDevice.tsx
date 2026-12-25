@@ -10,7 +10,7 @@
  * Storage can be blocked; then the list is simply not there.
  */
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Button, ButtonRow } from "@/components/wedding/kit";
 import { deviceDesigns, forgetDesign, signOutHere, type DeviceDesign, type DeviceKind } from "./linkMemory";
 
@@ -36,10 +36,10 @@ const dayWords = (iso: string) => {
 
 /** The list, or nothing when this browser remembers no design. `headingLevel` fits it under the page's own headings. */
 export function OnThisDevice({ className, level = 2 }: { className?: string; level?: 2 | 3 }) {
-  // read after the first paint, so a page drawn on the server (or in a test) never differs from the browser's first draw
+  // read before the first paint, so the list is there at once and pushes nothing down; a page drawn on the server (or in a test) has no list
   const [list, setList] = useState<DeviceDesign[] | null>(null);
   const [said, setSaid] = useState("");
-  useEffect(() => setList(deviceDesigns()), []);
+  useLayoutEffect(() => setList(deviceDesigns()), []);
 
   const forget = async (d: DeviceDesign | "all") => {
     const gone = d === "all" ? (list ?? []) : [d];

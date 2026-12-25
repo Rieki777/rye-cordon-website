@@ -80,8 +80,13 @@ export const DOOR = {
       text: "Everyone stands on the spot of the tree they brought. You name each one, and then all of you plant at once.",
     },
   ] as { title: string; text: string }[],
+  /** every word here has to stay as true as PRIVACY_NOTE, which the door prints in full under it */
   privacy:
-    "Every wedding here is private. Only people you send a link to can see it. The gifts are trees, tools and helping hands.",
+    "Every wedding here is private to the people who have a link to it, unless you choose to share a copy of its land, in the library or with a settlement of neighbors. It's kept on this site's private storage, and it isn't end to end encrypted. You can download it or delete it any time. The gifts are trees, tools and helping hands.",
+  privacyMore: "Read exactly how it's kept",
+  /** the dawn painting behind the title */
+  paintingAlt: "A painting of dawn over a city of light, with golden sky above gardens and trees",
+  anastasia: "How Anastasia's story changed my life",
   credit: `This rite comes from ${BOOKS_CREDIT}. The books are Vladimir Megré's, and this page is only a companion to them.`,
   /** a few paragraphs for "where this comes from" */
   source: [
@@ -307,7 +312,7 @@ export const ELDER_PROMPTS: string[] = [
 
 /** Who can see what, where it is kept, and how to delete it. Short paragraphs. */
 export const PRIVACY_NOTE: string[] = [
-  "Every wedding here is private. Only the two of you, and the people you send a link to, can see it. Each link shows a person only what is meant for them. Nobody in your circle sees another household's words, and nobody but you sees an email address. If you both ask for a written reading of your charts and love story, the words it shows you first are sent to Anthropic's Claude to write it.",
+  "Every wedding here is private. Only the two of you, and the people you send a link to, can see it, unless you choose to share a copy of the land, in the library or with a settlement of neighbors. Each link shows a person only what is meant for them. Nobody in your circle sees another household's words, and nobody but you sees an email address. If you both ask for a written reading of your charts and love story, the words it shows you first are sent to Anthropic's Claude to write it.",
   "Your private reflections stay in this browser until you share them with your beloved. Nobody else reads them.",
   "Your wedding is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
   "You can download everything as one file, or delete everything, at any time from Settings. If your beloved has joined, a delete waits three days, so they can save a copy first. This is for adults planning their own wedding.",
@@ -600,9 +605,15 @@ export const REMEMBRANCE = {
 
 /** /space: the app's home. Rye's first person. */
 export const SPACE = {
-  eyebrow: "An app for the land you will love for life",
+  /** what it is, in plain words: the first line anybody reads here, and the menu's note says the same */
+  eyebrow: "Wedding and land designer",
   title: "Space of Love",
-  lead: "This is where you design the land you will love for life, and marry it. Do it with the person you love, or begin on your own. Everything here is private until you choose to share it.",
+  /** one sentence: it stands on the first screen, and it is what a search engine reads first */
+  lead: "This is where you design the land you'll love for life, and marry it, with the person you love or on your own.",
+  begin: "Begin",
+  landAlt:
+    "A sample design seen from above: a hectare in the shape of a heart, with a living fence of trees around it, and an orchard, a garden, a stream and a pond inside",
+  landCaption: "a sample: Sarah and John's hectare",
   marriageTitle: "What a marriage holds",
   marriageLead: "In the books I love, a marriage is bigger than two people. This place is made to hold all of it.",
   marriage: [
@@ -634,6 +645,7 @@ export const SPACE = {
     },
   ] as { id: "wedding" | "together" | "land"; title: string; text: string; href: string }[],
   open: "Open your design",
+  openAsk: "Already begun?",
   openNote: "Use the private link you were given when you began.",
   sample: "Walk through a sample",
   sampleNote: "A whole wedding, already begun. Nothing you do there is saved.",
@@ -649,10 +661,18 @@ export const SPACE = {
   /** nothing is promised for now, so the list is empty until something new is on its way */
   coming: [] as string[],
   comingNote: "I build as I can, and I will say here when something new is ready.",
-  privacy: "Everything here is private. Only people you send a link to can see it, and no money moves through any page.",
+  libraryTitle: "The shared library",
+  libraryText: "Designs people chose to share, plants for every climate and the helpers a tree likes. One library, so we can all learn from each other.",
+  libraryLink: "Look in the shared library",
+  privacyTitle: "Who can see it",
+  /** every word here has to stay as true as LAND_COPY.privacy, which the page prints in full under it */
+  privacy:
+    "Your design is private to the people who have a link to it, unless you choose to share a copy, in the library or with a settlement of neighbors. It's kept on this site's private storage, and it isn't end to end encrypted. You can download it or delete it any time. No money moves through any page.",
+  privacyMore: "Read exactly how it's kept",
   began: "Where this began",
   beganText: "Space of Love grew out of the wedding rite I built from the books I love most. The rite is still here, whole.",
   beganLink: "Read about the wedding rite",
+  anastasia: "How Anastasia's story changed my life",
 };
 
 /** The first page of a new design, for each way in. */
@@ -780,7 +800,7 @@ export const LAND_COPY = {
   reportOff: "If something here is not right, tell me in a few words. It comes straight to me.",
   privateFooter: "This design is private. What you see here was shared with you, so please keep it among friends.",
   privacy: [
-    "Every design here is private. Only you, and the people you send a link to, can see it. Nobody but you sees an email address. If you ask for a written reading of your chart and your own words, the words it shows you first are sent to Anthropic's Claude to write it.",
+    "Every design here is private. Only you, and the people you send a link to, can see it, unless you choose to share a copy, in the library or with a settlement of neighbors. Nobody but you sees an email address. If you ask for a written reading of your chart and your own words, the words it shows you first are sent to Anthropic's Claude to write it.",
     "Your design is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
     "You can download everything as one file, or delete everything, at any time from Settings. If someone has joined you, a delete waits three days, so they can save a copy first.",
   ] as string[],

@@ -13,7 +13,7 @@ import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, SkipShown, type SkipBox, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, footInWindow, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole, ShapeClip, ShapedPatch, ShapedPond } from "./shapes";
 import { Boundary } from "./boundary";
@@ -85,6 +85,8 @@ export interface LandMapProps {
   box?: { x: number; y: number; w: number; h: number };
   /** drawn over the numbers and names and under the tap targets, in meters (the gate's name, a person's own spots, their dot) */
   over?: ReactNode;
+  /** on paper, what the numbers keep clear of, in meters: what `over` draws (the gate and its name), lane 4, CP-F12 */
+  keepOff?: Box[];
   children?: ReactNode;
 }
 
@@ -240,6 +242,9 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     };
   }, []);
   const [px, setPx] = useState(390);
+  // its drawn width over its height, once measured: a map held to a height (the day's map on a phone) shows more land
+  // beside its box than the box itself (lane 4, the read of PR 101)
+  const [aspect, setAspect] = useState<number | null>(null);
   // true once the map has really been measured on a screen (never on a page rendered to a string)
   const [seen, setSeen] = useState(false);
   // the thing whose name card is open, and the one thing that holds the map's place in the tab order
@@ -261,6 +266,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       if (width > 0) {
         setPx(Math.round(width / 20) * 20 || 20);
         setSeen(true);
+        if (el.clientHeight > 0) setAspect(Math.round((width / el.clientHeight) * 100) / 100);
       }
     };
     read();
@@ -283,6 +289,11 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const model = useMemo(() => buildModel(shownItems, years, w, d), [sig]);
 
+  // (by what it holds, so a list made anew on each draw does not place the numbers again)
+  const keepOffKey = JSON.stringify(props.keepOff ?? []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const keepOff = useMemo(() => props.keepOff ?? [], [keepOffKey]);
+
   /* overlays: stake numbers, names, planted dots */
   // (a pond's reeds and moss reach a little past its water: names keep clear of them too)
   // on paper a number can be a little smaller than on a screen, and the drawing under it shows more
@@ -299,7 +310,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     // a whole land on a phone is quiet: dots, and a tap for the name. Zoomed in or on a wide screen, discs wherever they fit. Print moves a number aside on a leader line.
     // ("faint": the same dots, drawn as small plain points, for a map where only some other mark should be read)
     const quiet = !ink && (spotStyle === "dots" || spotStyle === "faint" || (spotStyle === "auto" && seen && px * zq < 560));
-    const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d });
+    const placed = planSpots(wanted, R, ink ? "print" : quiet ? "quiet" : "fit", { w, d }, keepOff);
     // zoomed in, a disc is never larger than the thing it marks, though never too small to read (about 11 px across its radius)
     const capOf = (id: string) => {
       const f = model.byId.get(id);
@@ -363,7 +374,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       else dots.push(...pts);
     }
     return { discs, names, dots, blocks };
-  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq]);
+  }, [model, spots, claimed, planted, pins, zf, R, nameSize, w, d, u, highlight, ink, spotStyle, seen, px, zq, keepOffKey]);
 
   /* the short name of each plant and place, set beside it where there is room */
   // never smaller than about 9.5 px on the glass, however small the map is on the screen
@@ -451,12 +462,42 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // the largest tap targets are laid down first, so the smallest end up on top
   const hitOrder = useMemo(() => [...model.order].sort((x, y) => footSize(model.byId.get(y.id)!) - footSize(model.byId.get(x.id)!)), [model]);
   // pins take part in the arrow keys too, as small things at their own place
-  const navFeet = useMemo(
-    () => [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))],
-    [model, pins, calloutOn, u],
-  );
+  // a map drawn as a window on the land (zoomed to the walk, or around one spot) keeps the keyboard to what it shows: a thing
+  // with no part inside the window takes no Tab and no arrow key, so focus never lands on nothing visible (lane 4, CP-F2)
+  // (what the map shows: its view box, widened to the map's own shape as the drawing is centered in it)
+  const vbX = props.focus ? props.focus.at.x - props.focus.radiusM : props.box?.x;
+  const vbY = props.focus ? props.focus.at.y - props.focus.radiusM : props.box?.y;
+  const vbW = props.focus ? props.focus.radiusM * 2 : props.box?.w;
+  const vbH = props.focus ? props.focus.radiusM * 2 : props.box?.h;
+  const wider = aspect && vbW && vbH ? Math.max(0, vbH * aspect - vbW) : 0;
+  const taller = aspect && vbW && vbH ? Math.max(0, vbW / aspect - vbH) : 0;
+  const winX = vbX === undefined ? undefined : vbX - wider / 2;
+  const winY = vbY === undefined ? undefined : vbY - taller / 2;
+  const winW = vbW === undefined ? undefined : vbW + wider;
+  const winH = vbH === undefined ? undefined : vbH + taller;
+  const navFeet = useMemo(() => {
+    const all = [...model.feet, ...(calloutOn ? (pins ?? []) : []).map((pn): Foot => ({ id: `pin:${pn.id}`, shape: "circle", cx: pn.at.x, cy: pn.at.y, rx: u, ry: u, angle: 0, first: pn.at, crown: 0, kind: "place" }))];
+    if (winX === undefined || winY === undefined || !winW || !winH) return all;
+    const win = { x: winX, y: winY, w: winW, h: winH };
+    return all.filter((f) => footInWindow(f, win));
+  }, [model, pins, calloutOn, u, winX, winY, winW, winH]);
+  // the things in the keyboard's order, as the map lists them
+  const navOrder = useMemo(() => {
+    const on = new Set(navFeet.map((f) => f.id));
+    return model.order.filter((o) => on.has(o.id));
+  }, [model, navFeet]);
+  // where the page starts the keyboard, and where Home and End go: the first and last things whose middle is in sight
+  // (a long thing at a slant can reach into the window with its middle far outside it: the read of PR 101's 30 m swale)
+  const navEnds = useMemo(() => {
+    if (winX === undefined || winY === undefined || !winW || !winH) return navOrder;
+    const mid = navOrder.filter((o) => {
+      const f = model.byId.get(o.id);
+      return !!f && f.cx >= winX && f.cx <= winX + winW && f.cy >= winY && f.cy <= winY + winH;
+    });
+    return mid.length ? mid : navOrder;
+  }, [navOrder, model, winX, winY, winW, winH]);
   // one thing on the map holds its place in the tab order; the arrow keys move from there
-  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (model.order[0]?.id ?? null);
+  const tabId = focusId && navFeet.some((f) => f.id === focusId) ? focusId : (navEnds[0]?.id ?? null);
 
   const choose = (id: string, at?: Point) => {
     if (id.startsWith("pin:")) {
@@ -511,7 +552,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       focusOn(stepFocus(id, ARROWS[e.key][0], ARROWS[e.key][1], navFeet));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      focusOn(e.key === "Home" ? (model.order[0]?.id ?? null) : (model.order[model.order.length - 1]?.id ?? null));
+      focusOn(e.key === "Home" ? (navEnds[0]?.id ?? null) : (navEnds[navEnds.length - 1]?.id ?? null));
     } else if (e.key === "Escape" && open) {
       e.preventDefault();
       setOpen(null);
@@ -531,7 +572,8 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
   // the name card: what the thing is called, what it is, its spot and who is bringing it
   const card = useMemo(() => {
     if (!open || !calloutOn) return null;
-    const size = nameSize * 0.95;
+    // its smaller lines are never under 12 px on the glass, however small the map is on the screen
+    const size = Math.max(nameSize * 0.95, 14.8 / ((px / w) * zq));
     if (open.kind === "pin") {
       const pn = (pins ?? []).find((q) => q.id === open.id);
       if (!pn || !pn.label) return null;
@@ -552,13 +594,14 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     else if (claimed && it.gift?.open !== false) more.push("not chosen yet");
     if (planted?.includes(it.id)) more.push("planted");
     const lines = [...wrapWords(title, 26, 2)];
+    const heads = lines.length;
     if (say && say.toLowerCase() !== kind.toLowerCase()) lines.push(...wrapWords(kind, 34, 1));
     if (more.length) lines.push(...wrapWords(more.join(", "), 34, 2));
     const at = isLine(it.role) && it.path && it.path.length >= 2 ? midOfLine(it.path) : { x: f.cx, y: f.cy };
     const single = f.shape === "circle" || f.shape === "ellipse";
-    return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, size };
+    return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, heads, size };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, plan.kind]);
+  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, px, w, zq, plan.kind]);
 
   // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
   // dry country grows golden grass and scattered crowns: a savanna more than a meadow

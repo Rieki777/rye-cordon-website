@@ -91,10 +91,12 @@ describe("a message to Rye", () => {
   });
 
   const sound = Buffer.from("not really sound, but every byte of it matters");
+  let letters = 0; // each one differs by a word: the very same letter is kept once
   const words = (over: object = {}) => ({
     path: "village",
     name: "Marisol",
     email: "marisol@example.com",
+    place: `Huila, valley ${++letters}`,
     company: "",
     openMs: 95_000,
     answers: [{ prompt: "Tell me about your land.", text: "Forty hectares and a river." }, { prompt: "What do you dream of?", audio: { mime: "audio/webm;codecs=opus", base64: sound.toString("base64"), seconds: 42 } }],
@@ -123,6 +125,32 @@ describe("a message to Rye", () => {
     expect(Buffer.from(await part.arrayBuffer())).toEqual(sound.subarray(4, 10));
     expect((await fetch(`${at(app)}/api/inbox/${sent.body.id}/heard`, { method: "POST", headers: { cookie, "Content-Type": "application/json" }, body: "{}" })).status).toBe(200);
     expect((await inbox()).messages[0].heard).toBe(true);
+  });
+
+  it("is kept once when the very same letter is sent again, and again when a word of it changed", async () => {
+    const letter = words({ link: "@marisol on Instagram" });
+    const first = await send(letter);
+    // the answer got lost on its way back: they press Send it once more, a little later
+    expect((await send({ ...letter, openMs: 200_000 })).body).toEqual(first.body);
+    expect(mails).toHaveLength(1);
+    const { messages } = await inbox();
+    expect(messages).toHaveLength(1);
+    // the link field's words aren't lost when they aren't a web address
+    expect(messages[0]).toMatchObject({ linkWords: "@marisol on Instagram" });
+    expect(messages[0].link).toBeUndefined();
+    expect((await send({ ...letter, name: "Marisol R." })).body.id).not.toBe(first.body.id);
+    // two at the same moment are one too, and one that could not be saved may come again
+    const twin = words();
+    const [a, b] = await Promise.all([send(twin), send(twin)]);
+    expect(a.body.id).toBe(b.body.id);
+    const unlucky = words();
+    down = true;
+    mailWorks = false;
+    expect((await send(unlucky)).status).toBe(500);
+    down = false;
+    mailWorks = true;
+    expect((await send(unlucky)).status).toBe(200);
+    expect((await inbox()).messages).toHaveLength(4);
   });
 
   it("is kept from a visitor whose clock runs five minutes ahead", async () => {
@@ -175,12 +203,60 @@ describe("a message to Rye", () => {
     files.set(`held/${day}-new/meta.json`, { type: "application/json", body: Buffer.from("{}") });
     mailWorks = true;
     await tidyInbox();
-    expect(mails).toHaveLength(1);
+    expect(mails.map((m) => m.subject)).toEqual([expect.stringContaining("Marisol"), "A message is held in the voice inbox"]);
     expect(JSON.parse(files.get(key)!.body.toString()).emailed).toBe(true);
     expect(files.has("held/2020-01-01-old/meta.json")).toBe(false);
     expect(files.has(`held/${day}-new/meta.json`)).toBe(true);
     await tidyInbox();
+    expect(mails).toHaveLength(2);
+  });
+
+  it("says once that somebody is held, in an email that repeats nothing they wrote, and tries again if it didn't go out", async () => {
+    const sent = await send(words({ openMs: 900 }));
+    expect(sent.status).toBe(200);
+    expect(Array.from(files.keys()).some((k) => k.startsWith("held/"))).toBe(true);
+    expect(mails).toHaveLength(0);
+    const day = 24 * 3_600_000;
+    const tomorrow = Date.now() + day;
+    mailWorks = false;
+    await tidyInbox(tomorrow);
+    mailWorks = true;
+    await tidyInbox(tomorrow);
+    await tidyInbox(tomorrow + 3_600_000);
     expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toBe("A message is held in the voice inbox");
+    for (const theirs of ["Marisol", "marisol@example.com", "Forty hectares"]) expect(JSON.stringify(mails[0])).not.toContain(theirs);
+    expect((await inbox()).held).toHaveLength(1);
+    // another one the same day waits for the next day's note, and is in it
+    await send(words({ openMs: 900, name: "Second" }));
+    await tidyInbox(tomorrow + 2 * 3_600_000);
+    expect(mails).toHaveLength(1);
+    await tidyInbox(tomorrow + day);
+    expect(mails.map((m) => m.subject)).toEqual(["A message is held in the voice inbox", "A message is held in the voice inbox"]);
+  });
+
+  it("leaves room in the day's emails for the link that opens the inbox: a flood is kept, and its emails wait for the next day", async () => {
+    const short = () => words({ answers: [{ prompt: "Tell me about your land.", text: "A river." }] });
+    for (let i = 0; i < 64; i++) expect((await send(short())).status).toBe(200);
+    expect((await inbox()).messages).toHaveLength(64);
+    const today = mails.length;
+    expect(today).toBeGreaterThan(40);
+    expect(today).toBeLessThanOrEqual(60);
+    expect((await fetch(`${at(app)}/api/inbox/link`, { method: "POST" })).status).toBe(200);
+    await vi.waitFor(() => expect(mails).toHaveLength(today + 1));
+    // an email that is a message's only copy goes out all the same
+    down = true;
+    expect((await send(words())).status).toBe(200);
+    expect(mails).toHaveLength(today + 2);
+    down = false;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 25 * 3_600_000 });
+    try {
+      await tidyInbox();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(mails).toHaveLength(2 + 64);
+    expect((await inbox()).messages.every((m) => m.emailed)).toBe(true);
   });
 
   it("clears a held message after thirty days, and never touches the inbox", () => {

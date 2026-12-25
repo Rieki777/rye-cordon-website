@@ -6,7 +6,7 @@
 
 import { GetObjectCommand, HeadObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Express, Request, Response } from "express";
-import type { Readable } from "stream";
+import { pipeline, type Readable } from "stream";
 
 let _client: S3Client | null = null;
 
@@ -15,6 +15,8 @@ function getClient(): S3Client {
     _client = new S3Client({
       region: process.env.AWS_REGION ?? "auto",
       endpoint: process.env.AWS_ENDPOINT_URL,
+      // a bucket that takes a request and never answers is given up on (this counts to its first word, so a slow reader is never cut off)
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 30_000, throwOnRequestTimeout: true },
       credentials: {
         accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? "",
         secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? "",
@@ -67,6 +69,17 @@ export function singleRange(header: string | undefined): string | null {
   return m && (m[1] || m[2]) ? header! : null;
 }
 
+/** Our PDFs were stored under random letters: this is what each one is called once someone saves it. */
+export const PDF_NAMES: Record<string, string> = {
+  SYbsbMzlBalxPPVw: "a-day-in-the-life-of-a-regen-neighborgood",
+  QFfHxSeZHaGRfLsE: "a-day-in-the-life-illustrated",
+  RkIIOGRbRQxLbRuC: "our-neighbourgood-blueprint-2017",
+  iKjnhQwWfucduwbb: "hypha-handbook-v0.3",
+  tJDipmbuNVGCXHdm: "operation-life-hack",
+  KGuZbIegxKFTRAhi: "terrain-model-diet-lauren-whiteman",
+  ahfdIElWoYHzPtyh: "lead-with-heart",
+};
+
 const sniffed = new Map<string, string | null>();
 
 /**
@@ -113,6 +126,8 @@ export function registerStorageRoutes(app: Express) {
         "Content-Type",
         await pictureType(bucket, key, object.ContentType ?? "application/octet-stream")
       );
+      const pdf = PDF_NAMES[key.match(/([^/]+)\.pdf$/)?.[1] ?? ""];
+      if (pdf) res.setHeader("Content-Disposition", `inline; filename="${pdf}.pdf"`);
       // files are stored whole and never change: say they can be fetched in parts
       res.setHeader("Accept-Ranges", "bytes");
       if (range && object.ContentRange) {
@@ -123,7 +138,11 @@ export function registerStorageRoutes(app: Express) {
         res.setHeader("Content-Length", String(object.ContentLength));
       }
       res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-      (object.Body as Readable).pipe(res);
+      // pipeline closes the bucket's stream when the visitor leaves half way (a plain pipe kept it open, and fifty of
+      // those used up every connection to the bucket), and ends the answer when the bucket's side fails
+      // (a visitor who left before the file came: newer versions of Node leave the bucket's side open then, so close it here)
+      if (res.destroyed) return void (object.Body as Readable).destroy();
+      pipeline(object.Body as Readable, res, () => {});
     } catch (error: unknown) {
       const name = (error as { name?: string })?.name;
       if (name === "NoSuchKey") {

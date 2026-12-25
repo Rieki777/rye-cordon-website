@@ -21,11 +21,12 @@ vi.mock("../../client/src/components/wedding/store", async (original) => {
 import DayStage from "../../client/src/components/wedding/day/DayStage";
 import { hasWords, partsFor } from "../../client/src/components/wedding/day/PrintPack";
 import PrintStage from "../../client/src/components/wedding/day/PrintStage";
-import { clockTime, dayLines, lineCounts, countWords, guestCards, longDate, moveLine, plantList, plantsByLayer, printName, scrub, seasonOf, stretchText, whenText } from "../../client/src/components/wedding/day/logic";
+import { clockTime, dayChanges, dayLines, draftWith, lineCounts, countWords, guestCards, longDate, moveLine, plantList, plantsByLayer, printName, scrub, scrubLines, seasonOf, stretchText, whenText } from "../../client/src/components/wedding/day/logic";
 import { SampleProvider, type SampleAs } from "../../client/src/components/wedding/store";
 import { demoDocs } from "../../shared/wedding/demo";
 import { areaWords, landArea } from "../../shared/wedding/geometry";
 import { plantCounts, speechLines, spotNumbers } from "../../shared/wedding/land";
+import { isOtherDay } from "../../shared/wedding/whereGo";
 import { designTitle, openingWords } from "../../shared/wedding/terms";
 import { ROLE_KIND, type Actor, type Claim, type Docs, type Item, type Layer, type View } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -89,12 +90,22 @@ describe("nothing private reaches paper", () => {
     expect(printName("a@b.co")).toBe("A guest");
     expect(printName("The Lindqvist family")).toBe("The Lindqvist family");
   });
+
+  it("keeps the lines of a rhyme, and still drops a number, even one broken over two lines", () => {
+    expect(scrubLines("A tree for every friend,\nA seed for every year.\r\nMay the roots grow\nAs deep.")).toBe("A tree for every friend,\nA seed for every year.\nMay the roots grow\nAs deep.");
+    expect(scrubLines("First\n\n\n\nLast\n")).toBe("First\n\nLast");
+    expect(scrubLines("Call me\n555 123 4567\nor maria@example.com soon")).toBe("Call me\n\nor soon");
+    expect(scrubLines("Call 555 12\n345 6789 tonight")).toBe("Call\ntonight");
+    expect(scrubLines(undefined)).toBe("");
+    // a name stays on one line
+    expect(scrub("The Lindqvist\nfamily")).toBe("The Lindqvist family");
+  });
 });
 
 describe("guest cards", () => {
   it("make one card for each live claim on a wedding day item, never pending or released", () => {
     const docs = sample();
-    const dayItems = new Set(docs.plan.items.filter((i) => i.when === "day").map((i) => i.id));
+    const dayItems = new Set(docs.plan.items.filter((i) => i.when === "day" && !isOtherDay(i, docs.day)).map((i) => i.id));
     const live = docs.circle.claims.filter((c) => !c.pending && !c.releasedAt && dayItems.has(c.itemId));
     expect(live.length).toBeGreaterThan(5);
     const extra: Claim[] = [
@@ -105,6 +116,35 @@ describe("guest cards", () => {
     expect(cards.length).toBe(live.length);
     expect(cards.map((c) => c.claimId)).not.toContain("cpend");
     expect(cards.map((c) => c.claimId)).not.toContain("crel");
+  });
+
+  it("leave out a work party held on another day, and print work for the day itself with no word of carrying it", () => {
+    const docs = sample();
+    const pond = docs.plan.items.find((i) => i.label === "dig the pond")!;
+    const cards = () => guestCards(docs.plan, docs.day, docs.circle.claims).filter((c) => c.itemId === pond.id);
+    // the app's own work party comes before the day, with a date or without one
+    delete pond.gift.date;
+    expect(cards()).toEqual([]);
+    // the couple added words to its name, and wrote a note of their own
+    const { label, gift } = pond;
+    pond.label = "Dig the pond with the diggers";
+    pond.gift = { open: true };
+    expect(cards()).toEqual([]);
+    Object.assign(pond, { label, gift });
+    pond.gift.date = "2027-02-20";
+    expect(cards()).toEqual([]);
+    pond.label = "hands to raise the shelter";
+    expect(cards()).toEqual([]);
+    delete pond.gift.date;
+    // while the app's own note still says it comes before the day, it does
+    expect(cards()).toEqual([]);
+    delete pond.gift.note;
+    expect(cards().map((c) => c.walk)).toEqual(["Come to the gate. Your hands are the gift."]);
+    pond.gift.date = docs.day.date;
+    expect(cards()).toHaveLength(1);
+    // an object still goes to the gate
+    const crown = docs.plan.items.find((i) => i.label === "the crown")!;
+    expect(guestCards(docs.plan, docs.day, docs.circle.claims).find((c) => c.itemId === crown.id)!.walk).toBe("It has no spot on the land, so bring it to the gate.");
   });
 
   it("skip a claim on a later planting", () => {
@@ -163,7 +203,7 @@ describe("the print pack in the sample wedding", () => {
   });
 
   it("has one guest card per live claim on a wedding day item", () => {
-    const dayItems = new Set(docs.plan.items.filter((i) => i.when === "day").map((i) => i.id));
+    const dayItems = new Set(docs.plan.items.filter((i) => i.when === "day" && !isOtherDay(i, docs.day)).map((i) => i.id));
     const live = docs.circle.claims.filter((c) => !c.pending && !c.releasedAt && dayItems.has(c.itemId));
     expect((html.match(/data-card="/g) ?? []).length).toBe(live.length);
   });
@@ -178,6 +218,106 @@ describe("the print pack in the sample wedding", () => {
     expect((html.match(/class="wp-stake"/g) ?? []).length).toBe(lineList(docs).length);
     expect((html.match(/class="wp-box"/g) ?? []).length).toBeGreaterThan(4);
     expect(html).toContain("crown each other");
+  });
+
+  it("names the gate once on the map", () => {
+    const map = html.slice(html.indexOf('aria-labelledby="wp-map-h"'), html.indexOf('aria-labelledby="wp-plants-h"'));
+    expect(map.match(/>The gate</g)).toHaveLength(1);
+  });
+
+  it("leaves room for a name in the speech where no one brings a plant yet, and says No one yet only in who stands where", () => {
+    const speech = html.slice(html.indexOf('aria-labelledby="wp-speech-h"'), html.indexOf('aria-labelledby="wp-eve-h"'));
+    expect(speech).not.toContain("No one yet");
+    const byId = new Map(docs.plan.items.map((i) => [i.id, i]));
+    const open = lineList(docs).filter((l) => !l.bringers.length && ROLE_KIND[byId.get(l.itemId)!.role] !== "place");
+    expect(open.length).toBeGreaterThan(5);
+    expect((speech.match(/data-name-room/g) ?? []).length).toBe(open.length);
+    expect(html.slice(0, html.indexOf('aria-labelledby="wp-speech-h"'))).toContain("No one yet");
+  });
+
+  it("does not ask to print the pack on the printed eve list", () => {
+    const eve = html.slice(html.indexOf('aria-labelledby="wp-eve-h"'), html.indexOf('aria-labelledby="wp-cards-h"'));
+    expect(eve).toContain("Stake every spot with its number.");
+    expect(eve).not.toContain("Print the pack");
+  });
+
+  it("puts twenty stake labels on a sheet and says so", () => {
+    const pages = html.split('class="wp-stakepage"').slice(1).map((p) => (p.match(/class="wp-stake"/g) ?? []).length);
+    expect(Math.max(...pages)).toBeLessThanOrEqual(20);
+    expect(html).toContain("Up to twenty to a page");
+    expect(html).not.toMatch(/twenty-four|up to 24/);
+  });
+
+  it("writes every count with its comma", () => {
+    expect(html).toMatch(/\d,\d{3} still open/);
+    expect(html).not.toMatch(/\d{4} still open/);
+  });
+
+  it("asks for the stake numbers to be locked before printing, and stops asking once they are", () => {
+    expect(html).toContain(LOCK_FIRST.body);
+    expect(html).toContain("data-lock-numbers");
+    const locked = drawFor(h(PrintStage), PARTNER_A, (d) => void (d.day.spots = spotNumbers(d.plan, d.day)));
+    expect(locked).not.toContain(LOCK_FIRST.body);
+    // nothing on the land, nothing to number
+    expect(drawFor(h(PrintStage), PARTNER_A, (d) => void (d.plan.items = []))).not.toContain(LOCK_FIRST.body);
+  });
+});
+
+describe("the partners' day page", () => {
+  it("shows the day as words with a way to change it, after what the day holds", () => {
+    const html = drawFor(h(DayStage), PARTNER_A);
+    // (the planting days called later have date fields of their own)
+    expect(html).not.toContain("Dawn is usual.");
+    expect(html).toContain(DAY_PAGE.change);
+    expect(html).not.toContain(DAY_PAGE.keep);
+    expect(html.indexOf('id="wd-holds"')).toBeLessThan(html.indexOf('id="wd-when"'));
+  });
+  it("opens the fields first when there is no date, with nothing to leave as it was", () => {
+    const html = drawFor(h(DayStage), PARTNER_A, (d) => void delete d.day.date);
+    expect(html.indexOf('id="wd-when"')).toBeLessThan(html.indexOf('id="wd-holds"'));
+    expect(html).toContain(DAY_PAGE.keep);
+    expect(html).not.toContain(DAY_PAGE.leave);
+  });
+});
+
+describe("a day typed and not kept yet", () => {
+  const day = { date: "2027-05-14", placeName: "The south meadow" };
+  it("sends only what differs, and null for a field that was emptied", () => {
+    expect(dayChanges(day, {})).toEqual({});
+    expect(dayChanges(day, { date: "2027-06-20", placeName: " The south meadow " })).toEqual({ date: "2027-06-20" });
+    expect(dayChanges(day, { date: "", time: "06:10" })).toEqual({ date: null, time: "06:10" });
+    expect(dayChanges({}, { date: "", time: "", placeName: "  " })).toEqual({});
+  });
+  it("forgets a field that was put back, so it never undoes what the other partner keeps meanwhile", () => {
+    const typed = draftWith(day, draftWith(day, {}, { date: "2027-06-20" }), { time: "06:10" });
+    expect(typed).toEqual({ date: "2027-06-20", time: "06:10" });
+    const back = draftWith(day, typed, { date: "2027-05-14" });
+    expect(back).toEqual({ time: "06:10" });
+    expect(dayChanges({ ...day, date: "2027-07-01" }, back)).toEqual({ time: "06:10" });
+    // a space at the end of a name being typed is kept until the name is finished
+    expect(draftWith(day, {}, { placeName: "The south meadow " })).toEqual({ placeName: "The south meadow " });
+  });
+});
+
+describe("later planting days come in the order of the year", () => {
+  const names = (list: string[], date: string | undefined, hemisphere: "N" | "S" = "N", gatherings?: { title: string; date: string }[]) => sortRounds(list, (n) => n, { date, hemisphere, gatherings });
+  const all = ["A later season", "First anniversary", "Our own round", "First spring", "First fall"];
+  it("sorts the seasons after the day, then the names a couple wrote, then the unnamed", () => {
+    expect(names(all, "2027-03-13")).toEqual(["First fall", "First spring", "First anniversary", "Our own round", "A later season"]);
+    // south of the equator a March day is in autumn, so spring comes first
+    expect(names(all, "2027-03-13", "S")).toEqual(["First spring", "First fall", "First anniversary", "Our own round", "A later season"]);
+    expect(names(["A year on", "First autumn"], "2027-05-01")).toEqual(["First autumn", "A year on"]);
+    // a spring that opens within weeks of the day is the day's own
+    expect(names(["First spring", "First fall"], "2027-02-10")).toEqual(["First fall", "First spring"]);
+    expect(names(["First fall", "First spring"], "2026-11-10")).toEqual(["First spring", "First fall"]);
+  });
+  it("goes by a planting day that has been called, and moves nothing while there is no date", () => {
+    expect(names(all, "2027-03-13", "N", [{ title: roundGatheringTitle("Our own round"), date: "2027-05-01" }])[0]).toBe("Our own round");
+    expect(names(all, undefined)).toEqual(all);
+  });
+  it("prints the plant list in that order", () => {
+    const d = sample();
+    expect(plantList(d.plan, d.day, d.circle.claims).map((g) => g.title)).toEqual(["Planted on the day", "First fall", "First spring", "First anniversary"]);
   });
 });
 
@@ -430,7 +570,7 @@ describe("the print stage for a land design", () => {
 
 import { PLANTING_PARTS } from "../../client/src/components/wedding/day/PrintPack";
 import { seedLineFor } from "../../client/src/components/wedding/day/logic";
-import { SEED, ROUNDS, careItems, dayWords } from "../../shared/wedding/dayWords";
+import { CARE, DAY_PAGE, LOCK_FIRST, SEED, ROUNDS, careItems, dayWords, roundGatheringTitle, sortRounds } from "../../shared/wedding/dayWords";
 import { applyStep } from "../../shared/wedding/apply";
 
 const NOT_A_PLANTING_DAY = /wedding|beloved|\bgod\b|goddess|crown|\bvows?\b|our words/i;
@@ -716,12 +856,44 @@ describe("the keepsake book: only what is ticked", () => {
     expect(text).toContain("Thank you");
   });
 
-  it("groups who brought which plant under each household", () => {
+  it("prints a rhyme line by line", () => {
+    expect(bookHtml(keepsakeDocs())).toContain("A tree for every friend we know,\nA seed for every year.\nMay all the roots beneath you grow\nAs deep as what you hold dear.");
+  });
+
+  it("sets the names alone on the cover, over the rest of the heading, and signs the last page with them", () => {
+    const html = bookHtml(keepsakeDocs());
+    const cover = html.slice(html.indexOf('data-keepsake-part="cover"'), html.indexOf('data-keepsake-part="map"'));
+    expect(cover.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, "")).toContain("Sarah and John, Space of Love design");
+    expect(cover).toContain('<span class="wk-title-rest">Space of Love design</span>');
+    const end = textOf(html.slice(html.indexOf('data-keepsake-part="closing"')));
+    expect(end).toContain("Sarah and John");
+    expect(end).not.toContain("Space of Love design");
+    // a design with a name of its own keeps it whole
+    expect(bookHtml(landDay())).not.toContain("wk-title-rest");
+  });
+
+  it("groups what everyone brought under each household", () => {
     const data = keepsakeData(bookView(keepsakeDocs()));
     const hh = data.brought.find((g) => g.title === "The Lindqvist family")!;
     expect(hh.rows).toEqual([{ name: "Anders Lindqvist", what: "the apple by the garden" }]);
-    // a gift that is not a plant (the feast, the music) is not a plant someone brought
-    expect(data.brought.flatMap((g) => g.rows.map((r) => r.what))).not.toContain("the wedding feast");
+    // the feast and the days of work are in the book beside the trees
+    const what = data.brought.flatMap((g) => g.rows.map((r) => r.what));
+    expect(what).toContain("the wedding feast");
+    expect(what).toContain("4 pairs of hands to dig the pond");
+    // two claims of one person on one day of work are one line, added up
+    const twice = keepsakeDocs((d) => {
+      const c = d.circle.claims.find((x) => x.name === "Peter Hollis")!;
+      d.circle.claims.push({ ...c, id: "cc9903", qty: 2 });
+    });
+    const rows = keepsakeData(bookView(twice)).brought.flatMap((g) => g.rows).filter((r) => r.name === "Peter Hollis");
+    expect(rows).toEqual([{ name: "Peter Hollis", what: "6 pairs of hands to dig the pond" }]);
+    // care after a birth is never in a book that is passed around
+    const cared = keepsakeDocs((d) => {
+      const meal = { ...d.plan.items.find((i) => i.role === "feast")!, id: "i998", label: "A meal for the house", when: "later" as const, round: CARE.round };
+      d.plan.items.push(meal);
+      d.circle.claims.push({ id: "cc9904", itemId: meal.id, householdId: "h001", guestId: "g001", name: "Anders Lindqvist", qty: 1, createdAt: "2026-12-01T10:00:00.000Z" });
+    });
+    expect(textOf(bookHtml(cared))).not.toContain("A meal for the house");
     // a gift waiting for the couple's yes is not in
     expect(data.brought.flatMap((g) => g.rows.map((r) => r.name))).not.toContain("Fiona Fraser");
   });
@@ -836,5 +1008,22 @@ describe("places are not plants", () => {
     expect(c.plants + c.places).toBe(lines.length);
     expect(countWords({ plants: 40, places: 16 })).toBe("40 plants and 16 places");
     expect(countWords({ plants: 1, places: 0 })).toBe("1 plant");
+  });
+});
+
+import { packCardPages } from "../../client/src/components/wedding/day/PrintPack";
+describe("the pack's cards are cut into pages by their own heights (lane 4, CP-F11)", () => {
+  it("fills a page with as many rows as fit, two across, the first page a little shorter under its heading", () => {
+    // six rows of 200, gap 10: a page of 650 holds three rows (620), the first (600 under the heading) two
+    const h = Array(12).fill(200);
+    expect(packCardPages(h, 650, 600, 10)).toEqual([[0, 1, 2, 3], [4, 5, 6, 7, 8, 9], [10, 11]]);
+  });
+  it("reads a row as tall as its taller card, and short cards share a page with the long ones before them", () => {
+    expect(packCardPages([300, 100, 100, 100, 100, 100, 100, 100], 650, 650, 10)).toEqual([[0, 1, 2, 3, 4, 5, 6, 7]]);
+    expect(packCardPages([400, 100, 300, 100, 100], 650, 650, 10)).toEqual([[0, 1], [2, 3, 4]]);
+  });
+  it("never puts more than eight on a page, and a card taller than a page still gets one of its own", () => {
+    expect(packCardPages(Array(10).fill(10), 1000, 1000, 1)).toEqual([[0, 1, 2, 3, 4, 5, 6, 7], [8, 9]]);
+    expect(packCardPages([2000, 50, 50], 900, 900, 10)).toEqual([[0, 1], [2]]);
   });
 });

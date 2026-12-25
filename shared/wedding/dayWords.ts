@@ -15,7 +15,7 @@
  */
 
 import { CHILD_SOURCES, PANELS } from "./canon";
-import { DAY, INVITE, STAGE_COPY } from "./copy";
+import { DAY, INVITE, LAND_COPY, STAGE_COPY } from "./copy";
 import { plantById } from "./plants";
 import { coupleFull, coupleTitle, crownLine, designTitle, togetherWords, who } from "./terms";
 import type { ItemIn } from "./steps";
@@ -103,6 +103,16 @@ export interface DayWords {
   };
   /** the invitation, in the voice of the people of this design */
   invite: { cameToTell: string; welcome: string; comeOn: string; tellYou: string };
+  /** what a household or a guest reads where the people of this design read their own instructions */
+  guest: {
+    circle: { lead: string; hand: string };
+    /** the lead over the rhyme wall */
+    festivities: string;
+    /** at the foot of "Where your things go": they have no print page, so their paper is a picture */
+    keepPage: string;
+    /** a gift whose day is not set yet: "Sarah and John will tell you when." by name, and in their own voice while no name is given */
+    tellWhen: string;
+  };
   /** "The wedding day" or "The planting day" */
   dayName: string;
   /** the people of this design, as a sentence names them: "Sarah and John", "Hill Farm", or "this land" */
@@ -157,6 +167,9 @@ export interface DayWords {
   };
 }
 
+const GUEST_HAND = "Choose with your heart.";
+const GUEST_KEEP = "Take a picture of this page before you leave home, in case there is no signal at the gate.";
+
 /* ---------------- a wedding: the words as they always were ---------------- */
 
 function weddingWords(plan: WordsPlan): DayWords {
@@ -201,7 +214,16 @@ function weddingWords(plan: WordsPlan): DayWords {
       dayOne: "Your gift",
       dayMany: "Your gifts",
     },
-    invite: { cameToTell: INVITE.cameToTell, welcome: INVITE.welcome, comeOn: "We welcome you to come.", tellYou: "We will tell you as soon as it is." },
+    invite: { cameToTell: INVITE.cameToTell, welcome: INVITE.welcome, comeOn: "We would love you to come.", tellYou: "We will tell you as soon as it is." },
+    guest: {
+      circle: {
+        lead: "Everything on this land can be brought by someone: a tree, a tool, a day of work, a dish for the feast. Choose what is yours, and your spot on the map lights up with your name.",
+        hand: GUEST_HAND,
+      },
+      festivities: `In the two weeks before the ${together ? "day" : "wedding"}, friends make up chastushki: short, teasing rhymes about ${who(plan, "a").call} and ${who(plan, "b").call}, said or sung aloud. Add yours to the wall. The books' games for those days are below.`,
+      keepPage: GUEST_KEEP,
+      tellWhen: `${namesOf(plan) || "We"} will tell you when.`,
+    },
     // a couple already together marries a land, not each other: their day is just the day
     dayName: together ? "The day" : "The wedding day",
     host: coupleTitle(plan),
@@ -254,15 +276,15 @@ function weddingWords(plan: WordsPlan): DayWords {
     print: {
       mapTitle: together ? "The map for the day" : "The wedding day map",
       mapHint: "The land in ink, every spot numbered, and who stands where.",
-      cardsHint: "Eight to a page, with dashed lines to cut along.",
-      stakesHint: "Up to twenty-four to a page, to tie to each stake.",
+      cardsHint: "Up to eight to a page, with dashed lines to cut along.",
+      stakesHint: "Up to twenty to a page, to tie to each stake.",
     },
   };
 }
 
 /* ---------------- a land design: a planting day ---------------- */
 
-/** The names a land design's people go by, "Sarah and John", or "" when none was given. */
+/** The names the people of a design go by, "Sarah and John", or "" when none was given. */
 function namesOf(plan: WordsPlan): string {
   const names = (["a", "b"] as Seat[]).map((s) => plan.couple.seats[s].name?.trim()).filter((n): n is string => !!n);
   return names.length === 2 ? `${names[0]} and ${names[1]}` : (names[0] ?? "");
@@ -325,6 +347,7 @@ function landWords(plan: WordsPlan): DayWords {
       comeOn: `${We} would love you to come.`,
       tellYou: `${We} will tell you as soon as it is.`,
     },
+    guest: { circle: { lead: LAND_COPY.circle.lead, hand: GUEST_HAND }, festivities: LAND_COPY.festivities.lead, keepPage: GUEST_KEEP, tellWhen: `${namesOf(plan) || We} will tell you when.` },
     dayName: "The planting day",
     host,
     hostTitle: designTitle({ ...plan, kind: "land" }),
@@ -375,8 +398,8 @@ function landWords(plan: WordsPlan): DayWords {
     print: {
       mapTitle: "The planting day map",
       mapHint: "The land in ink, every spot numbered, and who stands where.",
-      cardsHint: "Eight to a page, with dashed lines to cut along.",
-      stakesHint: "Up to twenty-four to a page, to tie to each stake.",
+      cardsHint: "Up to eight to a page, with dashed lines to cut along.",
+      stakesHint: "Up to twenty to a page, to tie to each stake.",
     },
   };
 }
@@ -547,8 +570,47 @@ export interface Round {
   items: Item[];
 }
 
-/** The plants marked for a later season, grouped by round in the order they were added. Care gifts are not plants and never appear. */
-export function laterRounds(items: Item[]): Round[] {
+/** What puts later rounds in the order they come: the day itself, the land's half of the world, and the planting days already called. */
+export interface RoundClock {
+  date?: string;
+  hemisphere: "N" | "S";
+  gatherings?: readonly { title: string; date: string }[];
+}
+
+const SEASON_MONTH: Record<string, number> = { spring: 3, summer: 6, fall: 9, autumn: 9, winter: 12 };
+
+/** About when a round comes, as YYYY-MM-DD: its called planting day, or the season its name speaks of. Only for sorting, never shown. */
+function roundTime(name: string, clock: RoundClock): string | null {
+  const called = clock.gatherings?.find((g) => g.title === roundGatheringTitle(name));
+  if (called) return called.date;
+  const date = clock.date ?? "";
+  const year = Number(date.slice(0, 4));
+  if (/^(first anniversary|a year on)$/i.test(name)) return `${year + 1}${date.slice(4)}`;
+  const m = /^(?:the )?first (spring|summer|fall|autumn|winter)$/i.exec(name);
+  if (!m) return null;
+  const month = SEASON_MONTH[m[1].toLowerCase()];
+  const start = `-${String(clock.hemisphere === "S" ? ((month + 5) % 12) + 1 : month).padStart(2, "0")}-01`;
+  // a spring that opens within about eight weeks of the day is the one the day belongs to, so the first after it is next year's
+  const from = /spring/i.test(m[1]) ? addDays(date, 56) : date;
+  return [year, year + 1, year + 2].map((y) => `${y}${start}`).find((t) => t >= from) ?? null;
+}
+
+/**
+ * Later rounds in the order they come. Names a couple wrote themselves have
+ * no season to read, so they keep their order after the ones that do, and the
+ * plants with no round of their own come last. With no date set, nothing moves.
+ */
+export function sortRounds<T>(rounds: readonly T[], nameOf: (r: T) => string, clock: RoundClock): T[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clock.date ?? "")) return [...rounds];
+  const at = (r: T) => roundTime(nameOf(r), clock) ?? (nameOf(r) === LATER_NAME ? "~~" : "~");
+  return rounds
+    .map((r) => ({ r, t: at(r) }))
+    .sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0))
+    .map((x) => x.r);
+}
+
+/** The plants marked for a later season, grouped by round: in the order they come when a clock is given, else as they were added. Care gifts are not plants and never appear. */
+export function laterRounds(items: Item[], clock?: RoundClock): Round[] {
   const out: Round[] = [];
   for (const it of items) {
     if (ROLE_KIND[it.role] !== "plant" || it.when !== "later") continue;
@@ -557,7 +619,7 @@ export function laterRounds(items: Item[]): Round[] {
     if (r) r.items.push(it);
     else out.push({ name, items: [it] });
   }
-  return out;
+  return clock ? sortRounds(out, (r) => r.name, clock) : out;
 }
 
 /** The calendar entry that calls a round's planting day. It is a gathering, so everyone in the circle can see it. */
@@ -666,6 +728,33 @@ export const DAY_PAGE = {
   closed: "The day is closed.",
   open: "Open the day again",
   living: "Mark what was planted",
+  /** the day, the time and the place: words until someone means to change them */
+  change: "Change the day",
+  keep: "Keep this day",
+  leave: "Leave it as it was",
+  notKept: "That did not save. What you typed is still here, so try again.",
+  notYet: "Not kept yet. Press Keep this day when it is right.",
+  keeping: "Keeping it now.",
+  /** kept, and the form stays open because there is still no date */
+  keptNoDate: "Kept. Add the day when you know it.",
+  keptDateGone: "Kept. There is no date now.",
+  nothingNew: "Nothing has changed yet.",
+  /** over the rows of the speech, and what follows their order: the stake numbers only while they are not locked */
+  orderHow: "Drag a row by its handle to move it. With a keyboard, focus a handle and press the up or down arrow.",
+  orderFollows: (land: boolean, locked: boolean) =>
+    locked
+      ? `The printed ${land ? "naming" : "speech"} follows this order. The stake numbers are locked, so they stay as they are.`
+      : `The printed ${land ? "naming" : "speech"} and the stake numbers follow this order.`,
+  lockTitle: "Lock the stake numbers",
+  lockLead: "Once locked, the cards, the stakes, the map and each person's page keep these numbers, even if the design changes later.",
+  locked: "The numbers are locked.",
+  unlock: "Unlock the numbers",
+} as const;
+
+/** On the print page, while the stake numbers can still move under paper that is already printed. */
+export const LOCK_FIRST = {
+  body: "The stake numbers can still change. Lock them before you print, so the cards, the stakes and every phone agree.",
+  button: "Lock the numbers",
 } as const;
 
 /** "Where your things go": each person's own page. */

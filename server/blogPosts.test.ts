@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // We test the blog posts data module directly since it's shared client data
 // Import from the source to validate structure and content
 const blogPostsModule = await import("../client/src/data/blogPosts");
-const { blogPosts, getReadingTime, getBlogPostBySlug, getBlogPostsByCategory, categories } = blogPostsModule;
+const { blogPosts, getReadingTime, getBlogPostBySlug, categories } = blogPostsModule;
 
 describe("blogPosts data integrity", () => {
   it("has the governance-without-hierarchy post as the first entry", () => {
@@ -88,17 +88,67 @@ describe("getBlogPostBySlug", () => {
   });
 });
 
-describe("getBlogPostsByCategory", () => {
-  it("returns posts filtered by category", () => {
-    const econPosts = getBlogPostsByCategory("regenerative-economics");
-    expect(econPosts.length).toBeGreaterThan(0);
-    for (const post of econPosts) {
-      expect(post.category).toBe("regenerative-economics");
+describe("the archive is his words, without the leftovers of the import", () => {
+  it("no piece opens with a scraped header, and none holds one", () => {
+    for (const post of blogPosts) {
+      expect(post.content, post.slug).not.toMatch(/^\s*(?:\*\*)?(?:Author|Title|Date|Engagement|Category):/);
+      expect(post.content, post.slug).not.toMatch(/\*\*Engagement:|\d+ Reactions, \d+ Comments|\d+ min read[A-Z]/);
+      expect(post.content, post.slug).toBe(post.content.trim());
     }
   });
 
-  it("returns empty array for nonexistent category", () => {
-    const posts = getBlogPostsByCategory("nonexistent");
-    expect(posts).toEqual([]);
+  it("a LinkedIn post carries the day in its own id", () => {
+    const linkedin = blogPosts.filter((p) => p.source === "linkedin");
+    expect(linkedin).toHaveLength(9);
+    for (const post of linkedin) {
+      const id = post.sourceUrl.match(/activity-(\d+)-/)?.[1];
+      expect(id, post.slug).toBeDefined();
+      // the first 41 bits of a LinkedIn id are the milliseconds it was posted at
+      expect(post.date, post.slug).toBe(new Date(Number(BigInt(id!) >> 22n)).toISOString().slice(0, 10));
+    }
+  });
+
+  it("the others carry the day their originals print (Steemit and Medium, read in December 2026)", () => {
+    const printed: Record<string, string> = {
+      "food-rediscoveries": "2017-06-29",
+      "lead-with-heart": "2017-06-29",
+      // the first edition; the one it links to is from June 2018
+      "neighbourgood-blueprint": "2017-07-14",
+      "onc-new-coin": "2017-08-20",
+      "greatest-gift": "2017-08-27",
+      "overpopulation-myth": "2017-09-08",
+      "pledge-global-regeneration": "2020-02-23",
+      "bitcoin-revolution": "2020-04-08",
+      "financing-regenerative-renaissance": "2021-02-24",
+      "decentralizing-economies-gratitude": "2021-06-01",
+      "join-hypha-going-long-on-civilization": "2021-10-21",
+      "rainbow-seeds": "2021-11-02",
+    };
+    const elsewhere = blogPosts.filter((p) => p.source === "steemit" || p.source === "medium");
+    expect(Object.fromEntries(elsewhere.map((p) => [p.slug, p.date]))).toEqual(printed);
+  });
+
+  it("a lead is a line of his own from the piece, all but four", () => {
+    const flat = (s: string) => s.replace(/[*_>\\]/g, "").replace(/\s+/g, " ").toLowerCase();
+    const others = blogPosts.filter((p) => !flat(p.content).includes(flat(p.excerpt).replace(/\.$/, ""))).map((p) => p.slug);
+    expect(others).toEqual(["governance-without-hierarchy", "designing-crypto-regenerative-lens", "neighbourgood-blueprint", "onc-new-coin"]);
+  });
+
+  it("a piece its original credits to someone else says who", () => {
+    expect(blogPosts.filter((p) => p.by).map((p) => [p.slug, p.by])).toEqual([["pledge-global-regeneration", "Franz Josef Allmayer"]]);
+  });
+
+  it("a cover says what it shows, and never only the title again", () => {
+    for (const post of blogPosts) {
+      expect(post.imageAlt, post.slug).toBeTruthy();
+      expect(post.imageAlt).not.toBe(post.title);
+    }
+  });
+
+  it("only a piece with an original elsewhere is cut short here", () => {
+    for (const post of blogPosts) {
+      if (post.cut) expect(post.sourceUrl, post.slug).toMatch(/^https:/);
+      expect(post.source === "here", post.slug).toBe(!post.sourceUrl);
+    }
   });
 });

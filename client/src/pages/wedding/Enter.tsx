@@ -5,7 +5,9 @@
  * A partner's key is then dropped from the address bar. A guest or an elder
  * keeps theirs, so the same link opened again in another browser still works.
  * With no key at all, lane F's EnterHelp shows how to get back in. A key
- * the server says is shut for now ("closed") gets the closed page.
+ * the server says is shut for now ("closed") gets the closed page. A key that
+ * is too short, or not a key at all, was cut on its way (chat apps do that):
+ * the help page says so first, and the server is never asked about half a key.
  *
  * This page is kept light on purpose: it imports only what it needs to send
  * the key, so the request leaves at once, and the wedding's own page and its
@@ -27,11 +29,26 @@ const CircleClosed = lazy(() => import("@/components/wedding/journey/EnterHelp")
 const Fallback = lazy(() => import("@/components/wedding/journey/Shell").then((m) => ({ default: m.Fallback })));
 const loadWedding = () => import("./Wedding");
 
+/**
+ * What stands after the # when it can be a key. The skip link's own address
+ * is no key, and a chat app may sweep the full stop or the bracket after a
+ * link into it.
+ */
+function keyPart(): string {
+  const h = window.location.hash;
+  return h === "#main-content" ? "" : h.replace(/[.,;:!?)\]'">]+$/, "");
+}
+
+/** Every key in a link is this long (server/wedding/keys.ts, deriveKey). */
+const KEY_LETTERS = 24;
+/** The start of a key, with its end lost: a sign-in token ("m.") has no set length, so only the server can tell. */
+const isCut = (hash: string) => /^#[A-Za-z0-9_-]+$/.test(hash) && hash.length - 1 < KEY_LETTERS;
+
 /** The same quiet screen the wedding shows while it opens. */
 function Opening() {
   useTitle("Opening your Space of Love");
   return (
-    <div className="wr pt-16" role="status" data-opening>
+    <div className="wr pt-16 md:pt-24" role="status" data-opening>
       <Page title="Opening your Space of Love" lead="One moment." />
     </div>
   );
@@ -42,19 +59,24 @@ export default function Enter() {
   const [trouble, setTrouble] = useState<Trouble | "none" | null>(null);
   const [circle, setCircle] = useState(false);
   const [shut, setShut] = useState(false);
+  // there was something after the #, but no whole key: the link lost its end on the way here
+  const [cut, setCut] = useState(false);
 
   // A new link pasted over this page changes only the part after the #, which loads nothing by itself:
   // read the new key by loading the page again, so "open the new one" works in the same tab too.
   useEffect(() => {
-    const again = () => window.location.reload();
+    const again = () => {
+      if (keyPart()) window.location.reload();
+    };
     window.addEventListener("hashchange", again);
     return () => window.removeEventListener("hashchange", again);
   }, []);
 
   useEffect(() => {
-    const hash = window.location.hash;
-    const how = keyFromHash(hash);
+    const hash = keyPart();
+    const how = isCut(hash) ? null : keyFromHash(hash);
     if (!how) {
+      setCut(hash.replace(/^#/, "").trim().length > 0);
       setTrouble("none");
       return;
     }
@@ -96,16 +118,24 @@ export default function Enter() {
   if (trouble === null) return <Opening />;
   return (
     <Suspense fallback={<Opening />}>
-      {circle ? (
-        <CircleClosed calledOff={trouble === "closed"} />
-      ) : shut ? (
-        // a key that is shut or gone, opened on a phone that never saw it: the kind closed page, with the sign-in and the way back
-        <CircleClosed signIn />
-      ) : trouble === "closed" ? (
-        <Fallback status="closed" />
-      ) : (
-        <EnterHelp trouble={trouble === "none" ? null : trouble} />
-      )}
+      {/* the sheet the help and the closed pages lie on */}
+      <div className="wr-desk">
+        {cut ? (
+          <p className="wr wr-desk-note" role="alert">
+            <strong>This link looks cut short.</strong> Copy the whole link, up to its last letter, and open it again.
+          </p>
+        ) : null}
+        {circle ? (
+          <CircleClosed calledOff={trouble === "closed"} />
+        ) : shut ? (
+          // a key that is shut or gone, opened on a phone that never saw it: the kind closed page, with the sign-in and the way back
+          <CircleClosed signIn />
+        ) : trouble === "closed" ? (
+          <Fallback status="closed" />
+        ) : (
+          <EnterHelp trouble={trouble === "none" ? null : trouble} />
+        )}
+      </div>
     </Suspense>
   );
 }

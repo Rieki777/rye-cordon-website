@@ -6,13 +6,13 @@
  * This check measures what a person sees, so it holds whatever covers the painting
  * (a body, a wrapper, a new overlay) and whatever page is added:
  *
- *   1. the painting element ([data-painting], set by ScrollPainting and ParallaxPage) exists;
+ *   1. the painting element ([data-painting], set by PaintedWorld) exists;
  *   2. its image has loaded (an <img> with pixels, or every background-image it paints);
  *   3. hiding it changes what is on screen. A painting that nothing covers changes
  *      at least a few percent of the screen when it goes; a covered one changes none.
  *
  * Pages that carry their own ground instead of a painting (the wedding rite, the
- * land designer, the book reader) are named in NO_PAINTING. A painted page that is
+ * land designer, the printed sheet) are named in NO_PAINTING. A painted page that is
  * not named there fails when its painting is missing, so a page cannot lose its
  * painting quietly, and a new page without one has to be named on purpose.
  *
@@ -24,10 +24,10 @@ export const PAINTING = process.env.PAINTING_SELECTOR || "[data-painting]";
 
 /** routes (path without query) that have their own ground and no painting by design */
 const NO_PAINTING = [
-  /^\/book\/[^/]+$/, // the book reader: a page of its own
   /^\/games\/wedding(\/|$)/, // the wedding rite
   /^\/w(\/|$)/, // the wedding, created or opened
   /^\/space(\/|$)/, // Space of Love: the land designer and its library
+  /^\/speaking\/one-sheet$/, // the printed sheet
 ];
 
 /** the least share of the screen that must change when the painting is hidden */

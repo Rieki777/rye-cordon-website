@@ -1,130 +1,135 @@
 /*
  * Anastasia: the story behind the games. Everything about Anastasia is
  * paraphrased from Vladimir Megré's books and cited; the books are under
- * copyright, so the page names them and never links to a copy.
+ * copyright, so the page links to the author's own shop, never to a copy.
  * Rye's voice. No em-dashes.
  */
 
-import { useEffect } from "react";
+import type { CSSProperties } from "react";
 import { Link } from "wouter";
-import { ArrowRight } from "lucide-react";
-import ScrollPainting from "@/components/ScrollPainting";
-import Clearing from "@/components/living/Clearing";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { Clearing, JournalCard, JournalHead, JournalPage, Polaroid } from "@/components/journal/Journal";
+import Words from "@/components/journal/Words";
+import { BOOKS, READ_THEM, STORY_OF_ANASTASIA, TOLD } from "@/data/anastasia";
+import { readPiece } from "@/lib/blogHeadings";
+import "@/styles/toolkit.css";
 
-const BOOKS = [
-  "Anastasia",
-  "The Ringing Cedars of Russia",
-  "The Space of Love",
-  "Co-creation",
-  "Who Are We?",
-  "The Book of Kin",
-  "The Energy of Life",
-  "The New Civilisation",
-  "Rites of Love (The New Civilisation, part 2)",
-];
+/** the colour of each book's cloth, in their order */
+const CLOTH = ["#2f5236", "#7a5230", "#2c6464", "#44702f", "#5a4426", "#2f5236", "#7a5230", "#44702f", "#2c6464"];
+/** nobody stacks books in a straight line: how far each one sits in, and how much shorter it is */
+const LEAN: Array<[at: number, shorter: number]> = [[3, 7], [0, 4], [4, 6], [1, 3], [5, 9], [2, 4], [0, 5], [3, 4], [0, 0]];
 
-export default function Anastasia() {
-  useEffect(() => {
-    document.title = "Anastasia and the story behind the games | multiplayer.earth";
-  }, []);
+/** a line and, small at its end, the book it comes from */
+function Cited({ children }: { children: string }) {
+  const [, words, book] = children.match(/^([\s\S]*?)(?:\s*_(\(Book [^_]+\))_)?$/) ?? [];
   return (
     <>
-      <ScrollPainting painting="golden" />
-      <div className="mpe">
-        <div className="ex-wrap pt-28 md:pt-32 pb-24">
-          <article className="ex-card fj-ruled md:max-w-[820px] !pt-9 an" aria-labelledby="anastasia-title">
-            <p className="mpe-mono text-[0.75rem] mb-4" style={{ color: "var(--teal)" }}>
-              The story behind the games
-            </p>
-            <h1 id="anastasia-title" className="mpe-display text-[2.5rem] leading-[0.98] sm:text-6xl">
-              The story that changed what I thought was <span className="mpe-gold-text">possible.</span>
-            </h1>
-            <p className="mpe-serif-italic text-2xl leading-snug mt-5" style={{ color: "var(--sea)" }}>
-              My whole life changed course when I heard this story.
-            </p>
-            <p className="mpe-soft text-lg leading-relaxed mt-4">
-              It comes from a series of books by Vladimir Megré, <cite>The Ringing Cedars of Russia</cite>. In them, a
-              Siberian trader meets a woman named Anastasia who lives in the taiga with her family, and he writes down
-              what she tells him.
-            </p>
-
-            <h2 className="mpe-display text-3xl mt-10 mb-3">Who Anastasia is</h2>
-            <p className="mpe-soft text-lg leading-relaxed">
-              In the books, Anastasia lives deep in the Siberian forest on her family's own land, among the animals and
-              plants her people have always lived with. A bear and a wolf help watch over the children. Squirrels gather
-              nuts and mushrooms. She talks about every living being having its own role, and about people learning those
-              roles so they can live with all of life rather than against it.{" "}
-              <span className="an-cite">(Book 1, Anastasia)</span>
-            </p>
-
-            <h2 className="mpe-display text-3xl mt-10 mb-3">How her people's civilization was organized</h2>
-            <p className="mpe-soft text-lg leading-relaxed">
-              What turned my world upside down wasn't Anastasia herself. It was how she says her ancestors organized a
-              whole civilization, for thousands of years.
-            </p>
-            <ul className="an-list mt-4">
-              <li>
-                <strong>Every family held its own domain of living land</strong>, about a hectare: a tended forest, a
-                garden and clean water, designed with love to meet every need a family has with very little effort.{" "}
-                <span className="an-cite">(Book 8 part 2, Rites of Love)</span>
-              </li>
-              <li>
-                <strong>The wedding rite was the foundation.</strong> A couple falling in love chose their place together
-                and designed it in detail. Growing up, every young person studied what it takes: which plants go where
-                and why, how water, air and sunlight move, homes for the animals. On the wedding day everyone they loved
-                came, each bringing a plant for its place, and they planted the whole design together.{" "}
-                <span className="an-cite">(Book 8 part 2, Rites of Love)</span>
-              </li>
-              <li>
-                <strong>People nourished by their own domain can never be ruled by hunger.</strong> With their needs met
-                by living land they tended themselves, collective actions needed to be inspired by love, not coerced out
-                of fear (like our dominant games).
-              </li>
-            </ul>
-
-            <h2 className="mpe-display text-3xl mt-10 mb-3">What it changed in me</h2>
-            <p className="mpe-soft text-lg leading-relaxed">
-              Hearing how a civilization could be organized around love, family and living land changed my life's
-              purpose, and my sense of what's possible.
-            </p>
-            <p className="mpe-soft text-lg leading-relaxed mt-4">
-              If one rite could give every person food, a home, meaning and love for their whole life, then most of what
-              we treat as permanent (scarcity, debt, the fear of not having enough) is a design choice. And design
-              choices can be redesigned.
-            </p>
-            <p className="mpe-soft text-lg leading-relaxed mt-4">
-              That's why I design the games I do. Villages and Games where learning to share land, food, money and
-              decisions is made into an infinite Game. <Link href="/space" className="mpe-link">Space of Love</Link>, the
-              land design app on this site, is drawn straight from the books' wedding rite: a couple designs their land
-              tree by tree, and everyone they love brings a piece of it.
-            </p>
-
-            <h2 className="mpe-display text-3xl mt-10 mb-3">The books</h2>
-            <p className="mpe-soft text-lg leading-relaxed">
-              <cite>The Ringing Cedars of Russia</cite>, by Vladimir Megré:
-            </p>
-            <ol className="an-books mt-3">
-              {BOOKS.map((b) => (
-                <li key={b}>{b}</li>
-              ))}
-            </ol>
-            <p className="mpe-soft leading-relaxed mt-4">
-              Read them in full: all nine are out in English, and in many other languages.
-            </p>
-            <div className="flex flex-wrap gap-3 mt-8">
-              <Link href="/space" className="mpe-btn mpe-btn-gold">
-                Design your own Space of Love <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-            <p className="mt-6">
-              <Link href="/blog/kins-domain-life-trajectory" className="mpe-link mpe-link-solo">
-                Read my original post about it <ArrowRight className="w-4 h-4" />
-              </Link>
-            </p>
-          </article>
-          <Clearing />
-        </div>
-      </div>
+      <Words>{words ?? children}</Words>
+      {book && (
+        <>
+          {" "}
+          <span className="tk-cite">{book}</span>
+        </>
+      )}
     </>
+  );
+}
+
+export default function Anastasia() {
+  return (
+    <JournalPage className="tk-an">
+      <JournalHead
+        eyebrow="The story behind the games"
+        title={
+          <>
+            {TOLD.title[0]} <span className="mpe-gold-text">{TOLD.title[1]}</span>
+          </>
+        }
+        lede={TOLD.lede}
+        art={
+          <Polaroid
+            src="/images/covers/JvbCKVMFTNzsMqmV-960.webp"
+            srcSet="/images/covers/JvbCKVMFTNzsMqmV-480.webp 480w, /images/covers/JvbCKVMFTNzsMqmV-960.webp 960w"
+            sizes="(min-width: 960px) 500px, 88vw"
+            width={960}
+            height={536}
+            eager
+            tilt={1.4}
+            alt="Watercolor of a family walking home through their own fruit trees and wildflowers at sunset, children running ahead"
+            caption="a family's own living land"
+          />
+        }
+      >
+        <p>
+          <Words>{TOLD.intro}</Words>
+        </p>
+      </JournalHead>
+
+      <JournalCard width={780} aria-label="The story">
+        <div className="tk-an-read">
+          <article className="fj-prose">
+            {readPiece(STORY_OF_ANASTASIA, "").map((x, i) => {
+              if (x.kind === "heading") return <h2 key={i}>{x.text}</h2>;
+              if (x.kind === "list")
+                return (
+                  <ul key={i}>
+                    {x.items.map((item) => (
+                      <li key={item}>
+                        <Cited>{item}</Cited>
+                      </li>
+                    ))}
+                  </ul>
+                );
+              return x.kind === "para" ? (
+                <p key={i} className={x.opens === "cap" ? "has-cap" : undefined}>
+                  <Cited>{x.text}</Cited>
+                </p>
+              ) : null;
+            })}
+          </article>
+          <div className="jr-actions tk-an-next">
+            <Link href="/space" className="mpe-btn mpe-btn-gold">
+              Design your own Space of Love
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <Link href="/blog/kins-domain-life-trajectory" className="mpe-link mpe-link-solo">
+              Read my original post about it
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
+      </JournalCard>
+
+      <Clearing />
+
+      <JournalCard side="left" width={1040} className="tk-books">
+        <div>
+          <p className="jr-eyebrow">By Vladimir Megré</p>
+          <h2 className="mpe-display jr-h2">The books</h2>
+          {READ_THEM.about.map((line) => (
+            <p key={line} className="tk-about">
+              {line}
+            </p>
+          ))}
+          <div className="jr-actions">
+            <a href={READ_THEM.href} target="_blank" rel="noopener noreferrer" className="mpe-btn mpe-btn-gold">
+              {READ_THEM.action}
+              <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </div>
+        </div>
+        <div>
+          <ol className="tk-pile" aria-label="The Ringing Cedars of Russia, in order">
+            {BOOKS.map((title, i) => (
+              <li key={title} style={{ ["--c" as string]: CLOTH[i], ["--at" as string]: `${LEAN[i][0]}%`, ["--in" as string]: `${LEAN[i][0] + LEAN[i][1]}%` } as CSSProperties}>
+                {title}
+              </li>
+            ))}
+          </ol>
+          <div className="tk-pile-board" aria-hidden="true" />
+        </div>
+      </JournalCard>
+    </JournalPage>
   );
 }

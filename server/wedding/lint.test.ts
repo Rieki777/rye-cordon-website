@@ -223,8 +223,6 @@ const WEDDING_ONLY: [string, string][] = [
   ["journey/Shell.tsx", "A sample wedding. Nothing here is saved."],
   ["journey/Shell.tsx", "The sample wedding cannot be reported. In a real wedding, th"],
   ["journey/parts.tsx", "This is the sample, so it has no real links. In your own wed"],
-  ["ring/ConditionsStage.tsx", "The sample wedding has no answers of its own. Write whatever"],
-  ["words/WordsStage.tsx", "The sample wedding keeps nothing of its own. Whatever you wr"],
   ["pages/Sample.tsx", "See the sample wedding as"],
   ["pages/Sample.tsx", "The couple"],
   ["pages/Wedding.tsx", "The sample wedding, Space of Love"],
@@ -256,7 +254,6 @@ const WEDDING_ONLY: [string, string][] = [
   ["ring/TreePage.tsx", "wedding day"],
   ["day/PrintPack.tsx", "The wedding day map"],
   // naming the kind of a design, beside "A land design" and "A Space of Love"
-  ["GamesCard.tsx", "Design the land you will love for life, and marry it. Plan a"],
   ["journey/OnThisDevice.tsx", "A wedding"],
   ["journey/TakeIntoWedding.tsx", "I do not see a wedding of yours in this browser. If you have"],
   ["journey/TakeIntoWedding.tsx", "In a wedding of yours"],

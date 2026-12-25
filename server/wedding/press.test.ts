@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { CLICK_AFTER_UP_MS, CLICK_NEAR_PX, PRESS_KEPT_MS, pressMemory, resolveTap } from "../../client/src/components/wedding/map/press";
+import { TAP_SLOP } from "../../client/src/components/wedding/map/MapFrame";
 
 const handle = { closest: (sel: string) => (sel === "[data-wr-drag]" ? {} : null) };
 const plain = { closest: () => null };
@@ -52,6 +53,26 @@ describe("a tap on the map is read where the finger went down", () => {
     m.down(down(100, 100, 2000));
     m.up({ pointerId: 1, timeStamp: 2100 });
     expect(m.click(click(300, 100, 2110))).toEqual({ x: 300, y: 100, pressed: false });
+  });
+
+  it("a finger that slid 8 px whose click Chrome put near the lift, then moved on a slant, is read where it went down (the e2e slid tap on PR 93)", () => {
+    // as measured there: down, lifted 4 px right and 8 down, the click 16.3 right and 20.2 down of the press (26 px off,
+    // 17 px from the lift: touch adjustment on a slant)
+    const m = pressMemory<{ x: number; y: number }>();
+    m.down(down(100, 100, 1000), { x: 124, y: 86.8 });
+    m.up({ pointerId: 1, timeStamp: 1400, clientX: 104, clientY: 108 });
+    expect(m.click(click(116.3, 120.2, 1410))).toEqual({ x: 100, y: 100, pressed: true, land: { x: 124, y: 86.8 }, under: null });
+  });
+
+  it("near the lift is only a slid tap's: a press that travelled further than a tap (a mouse dragged off) is read where its click came", () => {
+    const m = pressMemory();
+    m.down(down(100, 100, 1000));
+    m.up({ pointerId: 1, timeStamp: 1200, clientX: 100 + TAP_SLOP + 15, clientY: 100 });
+    expect(m.click(click(100 + TAP_SLOP + 15, 100, 1210))).toEqual({ x: 125, y: 100, pressed: false });
+    // a slid tap whose click came far from both the press and the lift is not the press's either
+    m.down(down(100, 100, 2000));
+    m.up({ pointerId: 1, timeStamp: 2100, clientX: 104, clientY: 108 });
+    expect(m.click(click(104 + CLICK_NEAR_PX + 1, 108, 2110))).toMatchObject({ pressed: false });
   });
 
   it("review 6: a click with detail 0 (the keyboard, a screen reader, a script) is never its press's", () => {

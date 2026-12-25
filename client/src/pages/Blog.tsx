@@ -1,462 +1,181 @@
 /*
- * Writings page: Two distinct sections.
- * 1. LinkedIn Posts (short reflections) with RSS feed link
- * 2. Long-Form Articles (Steemit, Medium essays)
- * Parallax bg. Glassmorphic cards. Rye's voice. No em-dashes.
+ * Writings: the contents page of a journal. The newest essay on the cover,
+ * then every piece in one list, year by year, newest first, along a dotted
+ * trail that runs back to where it started. Reads data/blogIndex.ts only: the
+ * texts themselves load with the piece. Rye's voice. No em-dashes.
  */
 
-import { useState, useMemo, useRef } from "react";
-import { Link } from "wouter";
-import { motion } from "framer-motion";
-import { ArrowRight, Filter, Linkedin, FileText, Rss, Clock, Lock } from "lucide-react";
-import { blogPosts, categories, getReadingTime, type BlogPost } from "@/data/blogPosts";
-import { Button } from "@/components/ui/button";
-import { coverSrcSet } from "@/data/covers";
-import ParallaxPage from "@/components/ParallaxPage";
-import GlassCard from "@/components/GlassCard";
+import { Link, useLocation, useSearch } from "wouter";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
+import { Clearing, Eyebrow, JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
+import LetterForm from "@/components/LetterForm";
+import { newestFirst, topics, type BlogIndexEntry, type Topic } from "@/data/blogIndex";
+import { cover, thumbClass } from "@/data/covers";
+import { typeset } from "@/lib/blogHeadings";
+import "@/styles/writings.css";
 
-const fadeUp = {
-  hidden: { opacity: 0, y: 24 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { delay: i * 0.08, duration: 0.5, ease: "easeOut" as const },
-  }),
-};
+const LINKEDIN = "https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/";
 
-const BG = "/images/bg/paper-sky.webp";
-
-
-/* Split posts into LinkedIn (short) and long-form */
-const linkedinPosts = blogPosts
-  .filter((p) => p.source === "linkedin")
-  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-const longFormPosts = blogPosts
-  .filter((p) => p.source !== "linkedin")
-  .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-
-const longFormCategories = [
-  { key: "all", label: "All" },
-  ...Object.entries(categories)
-    .filter(([key]) => key !== "linkedin")
-    .map(([key, val]) => ({ key, label: val.label })),
+const TOPICS = Object.keys(topics) as Topic[];
+const count = (t: Topic) => newestFirst.filter((p) => p.category === t).length;
+const FILTERS: { key: Topic | null; label: string; n: number }[] = [
+  { key: null, label: "All", n: newestFirst.length },
+  ...TOPICS.map((key) => ({ key, label: topics[key].label, n: count(key) })),
 ];
 
-const shortDate = (d: string) =>
-  new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" });
+const newest = newestFirst[0];
+const firstYear = newestFirst[newestFirst.length - 1].date.slice(0, 4);
+const month = (date: string) => new Date(date).toLocaleDateString("en-US", { timeZone: "UTC", month: "long" });
 
-/** the LinkedIn post id in a post's source url, if it has one */
-const activityId = (url: string) => url.split("activity-")[1]?.split("-")[0] ?? "";
-
-/*
- * A LinkedIn post that waits as plain text until the reader asks for it, so
- * LinkedIn's trackers only load for people who choose to load the post.
- */
-function LinkedInCard({ post }: { post: BlogPost }) {
-  const [loaded, setLoaded] = useState(false);
-  const loadBtn = useRef<HTMLButtonElement>(null);
-  const hideBtn = useRef<HTMLButtonElement>(null);
-  const id = activityId(post.sourceUrl);
-  const date = (
-    <div className="flex items-center justify-between gap-3">
-      <span className="inline-flex items-center gap-1.5 rounded border border-[#07407f]/40 px-2 py-0.5 text-xs font-medium uppercase tracking-wider text-[#07407f]">
-        <Linkedin className="w-3.5 h-3.5" aria-hidden="true" />
-        LinkedIn
-      </span>
-      <span className="text-sm text-foreground/70">{shortDate(post.date)}</span>
-    </div>
-  );
-
-  if (loaded && id) {
-    return (
-      <GlassCard variant="medium" className="p-5 flex flex-col gap-4">
-        {date}
-        <iframe
-          src={`https://www.linkedin.com/embed/feed/update/urn:li:activity:${id}`}
-          height="400"
-          width="100%"
-          frameBorder="0"
-          allowFullScreen
-          title={post.title}
-          className="bg-white rounded-lg"
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-foreground/70 m-0">Loaded because you asked.</p>
-          <button
-            ref={hideBtn}
-            type="button"
-            className="min-h-11 rounded-md border border-foreground/40 px-4 text-sm font-medium text-foreground hover:bg-white/60"
-            onClick={() => {
-              setLoaded(false);
-              window.setTimeout(() => loadBtn.current?.focus(), 0);
-            }}
-          >
-            Hide it again
-          </button>
-        </div>
-      </GlassCard>
-    );
+/** the pieces under their years, both newest first */
+function byYear(list: BlogIndexEntry[]) {
+  const years: { year: string; pieces: BlogIndexEntry[] }[] = [];
+  for (const p of list) {
+    const year = p.date.slice(0, 4);
+    const last = years[years.length - 1];
+    if (last?.year === year) last.pieces.push(p);
+    else years.push({ year, pieces: [p] });
   }
+  return years;
+}
 
+function Row({ piece }: { piece: BlogIndexEntry }) {
   return (
-    <GlassCard variant="medium" className="p-5 md:p-6 flex flex-col gap-3 h-full">
-      {date}
-      <h3 className="text-xl md:text-2xl text-emerald-deep m-0" style={{ fontFamily: "'DM Serif Display', serif" }}>
-        {post.title}
-      </h3>
-      <p className="text-foreground/80 leading-relaxed m-0 line-clamp-4">{post.excerpt}</p>
-      <div className="mt-auto flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 border-t border-dashed border-foreground/25 pt-4">
-        {id && (
-          <button
-            ref={loadBtn}
-            type="button"
-            className="min-h-12 rounded-md bg-emerald-deep px-5 text-sm font-medium text-white hover:bg-emerald-deep/90"
-            onClick={() => {
-              setLoaded(true);
-              window.setTimeout(() => hideBtn.current?.focus(), 0);
-            }}
-          >
-            Load the post from LinkedIn
-          </button>
+    <li>
+      <Link href={`/blog/${piece.slug}`} className="wt-row">
+        {piece.image && (
+          <div className={thumbClass(piece.image)}>
+            <img {...cover(piece.image)} sizes="(min-width: 860px) 200px, 165px" alt="" loading="lazy" decoding="async" />
+          </div>
         )}
-        <Link href={`/blog/${post.slug}`} className="flex items-center justify-center sm:justify-start text-center sm:text-left py-2 min-h-11 md:min-h-0 md:block text-emerald-deep underline underline-offset-4 hover:text-gold-ink">
-          Or read it here on my site
-        </Link>
-      </div>
-      {id && (
-        <p className="m-0 flex items-center gap-2 text-sm text-foreground/70">
-          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-          Loading it shares your visit with LinkedIn.
-        </p>
-      )}
-    </GlassCard>
+        <div className="wt-row-words">
+          <h3 className="wt-row-title">{typeset(piece.title)}</h3>
+          <p className="wt-row-lead">{typeset(piece.excerpt)}</p>
+          <p className="wt-meta">
+            <span>{month(piece.date)}</span>
+            <span>{piece.minutes} min</span>
+            {piece.by && <span>by {piece.by}</span>}
+            <span className="wt-topic">{topics[piece.category].label}</span>
+            {piece.source === "linkedin" && <span className="wt-short">Short note</span>}
+          </p>
+        </div>
+      </Link>
+    </li>
   );
 }
 
 export default function Blog() {
-  const [activeCategory, setActiveCategory] = useState("all");
-
-  const filteredLongForm = useMemo(() => {
-    if (activeCategory === "all") return longFormPosts;
-    return longFormPosts.filter((p) => p.category === activeCategory);
-  }, [activeCategory]);
+  const [, go] = useLocation();
+  const asked = new URLSearchParams(useSearch()).get("topic");
+  const topic = TOPICS.find((t) => t === asked) ?? null;
+  const list = topic ? newestFirst.filter((p) => p.category === topic) : newestFirst;
+  const years = byYear(list);
 
   return (
-    <ParallaxPage bgImage={BG} speed={0.3} overlay="rgba(255,255,255,0.12)">
-      {/* Hero */}
-      <section className="pt-28 pb-16 md:pt-36 md:pb-20">
-        <div className="container text-center">
-          <GlassCard variant="medium" className="p-8 md:p-12 max-w-3xl mx-auto">
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="text-gold-ink text-sm uppercase tracking-[0.25em] mb-3"
-            >
-              From Rye Cordon
-            </motion.p>
-            <motion.h1
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35 }}
-              className="text-3xl md:text-5xl text-emerald-deep mb-4"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
-            >
-              Writings
-            </motion.h1>
-            <motion.p
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.5 }}
-              className="text-foreground/85 max-w-lg mx-auto leading-relaxed"
-              style={{
-                fontFamily: "'Cormorant Garamond', serif",
-                fontSize: "1.3rem",
-              }}
-            >
-              Essays and dispatches on regenerative economics, village design,
-              governance, and health. A decade of thinking in public.
-            </motion.p>
-          </GlassCard>
-        </div>
-      </section>
+    <JournalPage className="wt">
+      <JournalHead
+        className="wt-title"
+        eyebrow={`Writings · ${firstYear} to now`}
+        title={
+          <>
+            A decade of <span className="mpe-gold-text">thinking in public.</span>
+          </>
+        }
+        lede="Essays and short notes on regenerative economics, village design, governance and health."
+      >
+        <p className="wt-follow">
+          <a href={LINKEDIN} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
+            Follow on LinkedIn
+            <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <a href="/feed.xml" className="mpe-link mpe-link-solo">
+            RSS feed
+          </a>
+        </p>
+      </JournalHead>
 
-      {/* ===== LINKEDIN POSTS SECTION ===== */}
-      <section className="py-12 md:py-16">
-        <div className="container">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            variants={fadeUp}
-            custom={0}
-            className="mb-8"
-          >
-            <GlassCard variant="light" className="p-5 md:p-6">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-[#07407f]/15 flex items-center justify-center shrink-0">
-                    <Linkedin className="w-5 h-5 text-[#07407f]" />
-                  </div>
-                  <div>
-                    <h2
-                      className="text-xl md:text-2xl text-emerald-deep"
-                      style={{ fontFamily: "'DM Serif Display', serif" }}
-                    >
-                      LinkedIn Reflections
-                    </h2>
-                    <p className="text-foreground/70">
-                      Short-form thoughts on regeneration, economics, and life
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Button asChild
-                      size="sm"
-                      variant="outline"
-                      className="border-[#07407f]/40 text-[#07407f] hover:bg-[#07407f] hover:text-white text-xs"
-                    >
-                    <a
-                    href="https://www.linkedin.com/in/rieki-cordon777/recent-activity/all/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                      <Rss className="w-3.5 h-3.5 mr-1.5" />
-                      Follow on LinkedIn
-                    </a>
-                  </Button>
-                </div>
-              </div>
-            </GlassCard>
-          </motion.div>
-
-          {/* The newest LinkedIn posts: text first, the embed only on request */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 items-start">
-            {linkedinPosts.slice(0, 4).map((post, i) => (
-              <motion.div
-                key={post.slug}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-40px" }}
-                variants={fadeUp}
-                custom={i}
-              >
-                <LinkedInCard post={post} />
-              </motion.div>
-            ))}
+      <section className="ex-card jr-card ex-center wt-lead" aria-labelledby="wt-newest">
+        {newest.image && (
+          <div className="jr-plate wt-lead-pic">
+            <img {...cover(newest.image)} sizes="(min-width: 860px) 560px, 92vw" alt="" decoding="async" fetchPriority="high" />
           </div>
-
-          {/* Remaining LinkedIn posts as cards */}
-          {linkedinPosts.length > 4 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {linkedinPosts.slice(4).map((post, i) => (
-                <motion.div
-                  key={post.slug}
-                  initial="hidden"
-                  whileInView="visible"
-                  viewport={{ once: true, margin: "-40px" }}
-                  variants={fadeUp}
-                  custom={i % 6}
-                >
-                  <Link href={`/blog/${post.slug}`}>
-                    <GlassCard
-                      variant="medium"
-                      className="h-full hover:bg-white/85 transition-all group overflow-hidden"
-                    >
-                      {post.image && (
-                        <div className="w-full h-32 sm:h-36 overflow-hidden">
-                          <img
-                            src={post.image}
-                            srcSet={coverSrcSet(post.image)}
-                            sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
-                            alt={post.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            loading="lazy"
-                          />
-                        </div>
-                      )}
-                      <div className="p-5 flex flex-col h-full">
-                        <div className="flex items-center gap-2 mb-2">
-                          <Linkedin className="w-3.5 h-3.5 text-[#07407f]" />
-                          <span className="text-foreground/70 text-sm">
-                            {new Date(post.date).toLocaleDateString("en-US", {
-                              timeZone: "UTC",
-                              year: "numeric",
-                              month: "short",
-                              day: "numeric",
-                            })}
-                          </span>
-                          <span className="text-foreground/50" aria-hidden="true">|</span>
-                          <Clock className="w-3.5 h-3.5 text-foreground/70" />
-                          <span className="text-foreground/70 text-sm">{getReadingTime(post.content)} min</span>
-                        </div>
-                        <h3
-                          className="text-base text-emerald-deep mb-2 group-hover:text-gold-ink transition-colors line-clamp-2"
-                          style={{ fontFamily: "'DM Serif Display', serif" }}
-                        >
-                          {post.title}
-                        </h3>
-                        <p className="text-foreground/75 leading-relaxed flex-1 line-clamp-3">
-                          {post.excerpt}
-                        </p>
-                        <div className="mt-3 flex items-center gap-1 text-[#07407f] text-xs font-medium group-hover:text-gold-ink transition-colors">
-                          Read <ArrowRight className="w-3 h-3" />
-                        </div>
-                      </div>
-                    </GlassCard>
-                  </Link>
-                </motion.div>
-              ))}
-            </div>
-          )}
+        )}
+        <div className="wt-lead-words">
+          <Eyebrow>The newest</Eyebrow>
+          <h2 id="wt-newest" className="mpe-display wt-lead-title">
+            <Link href={`/blog/${newest.slug}`} className="wt-cover-link">
+              {typeset(newest.title)}
+            </Link>
+          </h2>
+          <p className="mpe-serif-italic wt-lead-line">{typeset(newest.excerpt)}</p>
+          <p className="wt-lead-go" aria-hidden="true">
+            Read it, {newest.minutes} min
+            <ArrowRight className="w-4 h-4" />
+          </p>
         </div>
       </section>
 
-      {/* ===== DIVIDER ===== */}
-      <div className="container">
-        <div className="sunbeam-line opacity-40" />
-      </div>
+      <Clearing />
 
-      {/* ===== LONG-FORM ARTICLES SECTION ===== */}
-      <section className="py-12 md:py-16">
-        <div className="container">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            variants={fadeUp}
-            custom={0}
-            className="mb-8"
-          >
-            <GlassCard variant="light" className="p-5 md:p-6">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-emerald-deep/15 flex items-center justify-center shrink-0">
-                    <FileText className="w-5 h-5 text-emerald-deep" />
-                  </div>
-                  <div>
-                    <h2
-                      className="text-xl md:text-2xl text-emerald-deep"
-                      style={{ fontFamily: "'DM Serif Display', serif" }}
-                    >
-                      Long-Form Articles
-                    </h2>
-                    <p className="text-foreground/70">
-                      Deep dives into regenerative economics, philosophy, health, and village design
-                    </p>
-                  </div>
-                </div>
+      <JournalCard width={1100} className="wt-shelf" aria-label="Every piece, newest first">
+        <div className="wt-filter" role="group" aria-label="Show one topic">
+          {FILTERS.map((f) => (
+            <button
+              key={f.label}
+              type="button"
+              aria-pressed={topic === f.key}
+              // the topic lives in the address, so Back from a piece finds the same list
+              onClick={() => go(f.key ? `/blog?topic=${f.key}` : "/blog", { replace: true })}
+            >
+              {f.label} <span>{f.n}</span>
+            </button>
+          ))}
+        </div>
+        <p className="wt-key">
+          <span className="wt-short">Short note</span> A few minutes, first posted on LinkedIn.
+        </p>
+        <p className="sr-only" role="status">
+          {topic ? `${list.length} ${list.length === 1 ? "piece" : "pieces"} on ${topics[topic].label.toLowerCase()}` : `All ${list.length} pieces`}
+        </p>
+
+        <div className="wt-years" key={topic ?? "all"}>
+          {years.map(({ year, pieces }) => (
+            <section key={year} className="wt-year" aria-labelledby={`y${year}`}>
+              <div className="wt-year-side">
+                <h2 id={`y${year}`} className="wt-year-n">
+                  {year}
+                </h2>
+                <span className="wt-trail" aria-hidden="true" />
               </div>
-            </GlassCard>
-          </motion.div>
-
-          {/* Category filters */}
-          <GlassCard variant="light" className="p-4 mb-8">
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 md:flex-wrap">
-              <Filter className="w-4 h-4 text-emerald-deep/60 shrink-0" />
-              {longFormCategories.map((cat) => (
-                <motion.button
-                  key={cat.key}
-                  onClick={() => setActiveCategory(cat.key)}
-                  whileTap={{ scale: 0.92 }}
-                  whileHover={{ scale: 1.05 }}
-                  animate={activeCategory === cat.key ? { scale: [1, 1.08, 1] } : {}}
-                  transition={{ duration: 0.3 }}
-                  className={`shrink-0 min-h-11 md:min-h-0 px-4 py-2 rounded-full text-sm font-medium transition-all ${
-                    activeCategory === cat.key
-                      ? "bg-emerald-deep text-cream shadow-sm"
-                      : "bg-white/60 text-foreground/70 hover:text-emerald-deep hover:bg-white/80 border border-white/40"
-                  }`}
-                >
-                  {cat.label}
-                </motion.button>
-              ))}
-            </div>
-          </GlassCard>
-
-          {/* Long-form posts grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredLongForm.map((post, i) => (
-              <motion.div
-                key={post.slug}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-40px" }}
-                variants={fadeUp}
-                custom={i % 6}
-              >
-                <Link href={`/blog/${post.slug}`}>
-                  <GlassCard
-                    variant="medium"
-                    className="h-full hover:bg-white/85 transition-all group overflow-hidden hover:shadow-xl hover:-translate-y-1 duration-300"
-                  >
-                    {post.image && (
-                      <div className="w-full h-40 sm:h-48 overflow-hidden">
-                        <img
-                          src={post.image}
-                          srcSet={coverSrcSet(post.image)}
-                          sizes="(min-width: 1024px) 400px, (min-width: 768px) 50vw, 100vw"
-                          alt={post.title}
-                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 ease-out"
-                          loading="lazy"
-                        />
-                      </div>
-                    )}
-                    <div className="p-6 flex-1 flex flex-col h-full">
-                      <div className="flex items-center gap-2 mb-3">
-                        <span className="text-gold-ink text-sm font-semibold uppercase tracking-wider">
-                          {post.category.replace(/-/g, " ")}
-                        </span>
-                        <span className="text-foreground/50">·</span>
-                        <span className="text-foreground/70 text-sm">
-                          {new Date(post.date).toLocaleDateString("en-US", {
-                            timeZone: "UTC",
-                            year: "numeric",
-                            month: "short",
-                          })}
-                        </span>
-                        <span className="text-foreground/50">·</span>
-                        <span className="text-foreground/70 text-sm flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          {getReadingTime(post.content)} min read
-                        </span>
-                      </div>
-                      <h3
-                        className="text-lg text-emerald-deep mb-3 group-hover:text-gold-ink transition-colors line-clamp-2"
-                        style={{ fontFamily: "'DM Serif Display', serif" }}
-                      >
-                        {post.title}
-                      </h3>
-                      <p className="text-foreground/75 leading-relaxed flex-1 line-clamp-3">
-                        {post.excerpt}
-                      </p>
-                      <div className="mt-4 flex items-center justify-between">
-                        <span className="text-sm text-foreground/70 capitalize">
-                          via {post.source}
-                        </span>
-                        <span className="flex items-center gap-1 text-emerald-deep text-sm font-medium group-hover:text-gold-ink transition-colors">
-                          Read <ArrowRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
-                    </div>
-                  </GlassCard>
-                </Link>
-              </motion.div>
-            ))}
-          </div>
-
-          {filteredLongForm.length === 0 && (
-            <div className="text-center py-20">
-              <GlassCard variant="light" className="inline-block px-8 py-6">
-                <p className="text-foreground/70">No posts in this category yet.</p>
-              </GlassCard>
-            </div>
-          )}
+              <ol className="wt-rows">
+                {pieces.map((p) => (
+                  <Row key={p.slug} piece={p} />
+                ))}
+              </ol>
+            </section>
+          ))}
+          {!topic && <p className="jr-hand wt-start">this is where it started</p>}
         </div>
-      </section>
+      </JournalCard>
 
-      <div className="h-20" />
-    </ParallaxPage>
+      <JournalCard side="right" width={680} className="wt-letters" eyebrow="By letter" title="Get the next one in your inbox.">
+        <div className="jr-body">
+          <p>I only write when I have something worth sharing.</p>
+        </div>
+        <LetterForm />
+        <p className="wt-door-line">
+          Want to talk about any of this?{" "}
+          <Link href="/speaking" className="mpe-link">
+            Bring me to your stage
+          </Link>{" "}
+          or{" "}
+          <Link href="/contact" className="mpe-link">
+            write to me
+          </Link>
+          .
+        </p>
+      </JournalCard>
+    </JournalPage>
   );
 }

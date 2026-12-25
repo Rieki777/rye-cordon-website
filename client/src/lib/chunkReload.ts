@@ -8,6 +8,21 @@
 const KEY = "mpe-chunk-reload";
 const WINDOW_MS = 30_000;
 
+/**
+ * Code and its stylesheets, asked for once and shared by everyone who asks. The build's own loader goes after a stylesheet
+ * only the first time: asked again while the sheet is still on its way, or after it was lost, it hands over the page
+ * without its styles. So whoever asks second waits with the first, and a lost stylesheet stays a failure, which opens the
+ * page with a fresh load. Lost code is simply asked for again.
+ */
+export function askOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let asked: Promise<T> | undefined;
+  return () =>
+    (asked ??= load().catch((err: unknown) => {
+      if (!/preload CSS/i.test(String(err))) asked = undefined;
+      throw err;
+    }));
+}
+
 /** An error from a page's code failing to load (Chrome, Safari, Firefox and Vite word it differently). */
 export function isChunkLoadError(err: unknown): boolean {
   const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err ?? "");

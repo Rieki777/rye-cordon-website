@@ -6,7 +6,8 @@
  */
 
 export const FACTS = {
-  seedsCitizens: "10,000+",
+  /** everyone who joined SEEDS. "Citizen" was one step on the way in, so say people (the counter is on /sources) */
+  seedsPeople: "10,000+",
   moved: "Millions",
   orgsBuilt: "4",
   hyphaStart: "2019",
@@ -17,21 +18,29 @@ export const FACTS = {
   amoraForestKept: "90%",
 } as const;
 
+/** What working together costs, in one place: every page prints these. */
+export const OFFERS = {
+  village: { from: "US$21,000", price: "US$21,000+", length: "3 months" },
+  guide: { from: "US$15,000", price: "US$15,000+", length: "1 year" },
+} as const;
+
 export type Source = { claim: string; detail: string; where: string; href?: string };
 
 export const SOURCES: Source[] = [
   {
-    claim: `${FACTS.seedsCitizens} SEEDS citizens`,
-    detail: "People who joined SEEDS as citizens during my years as co-founder and lead architect.",
-    where: "SEEDS",
-    href: "https://joinseeds.earth",
+    claim: `${FACTS.seedsPeople} people joined SEEDS`,
+    detail:
+      "Citizens, residents and visitors together: SEEDS's own counter read 10,850 on August 15, 2022. I was co-founder and lead architect.",
+    where: "The archived counter",
+    // the app's own numbers, as the Internet Archive kept them: 483 + 817 + 9,550. joinseeds.earth can't load them any more
+    href: "https://web.archive.org/web/20220815065130/https://app.joinseeds.com/api/passport/v2/user-metrices",
   },
   {
-    claim: `${FACTS.moved} moved toward regeneration`,
+    claim: `${FACTS.moved} of dollars moved toward regeneration`,
     detail:
       "Funding and rewards that flowed through SEEDS and Hypha to regenerative projects and the people doing the work. Hypha alone distributed millions of dollars without ever setting up a bank account or a company. In SEEDS we also experimented with universal basic income and learned a lot.",
-    where: "SEEDS and Hypha",
-    href: "https://hypha.earth",
+    where: "My long bio",
+    href: "/speaking#long-bio",
   },
   {
     claim: `${FACTS.orgsBuilt} organizations co-founded or built`,
@@ -43,11 +52,12 @@ export const SOURCES: Source[] = [
     claim: `Hypha, from ${FACTS.hyphaStart}`,
     detail:
       "I named and helped form Hypha DAO: coordination tools for organizations that run without bosses, with proposals, roles and consent. It coordinated hundreds of contributors across dozens of countries.",
-    where: "Hypha",
-    href: "https://hypha.earth",
+    where: "My story",
+    href: "/journey#hypha",
   },
   {
-    claim: `${FACTS.amoraHectares} hectares, ${FACTS.amoraTrees} trees, ${FACTS.amoraForestKept} of the forest kept`,
+    // a number stays on the same line as what it counts
+    claim: `${FACTS.amoraHectares}\u00a0hectares, ${FACTS.amoraTrees}\u00a0trees, ${FACTS.amoraForestKept}\u00a0of the forest kept`,
     detail: "Amora's land in Dominicalito, Costa Rica: protected land, trees planted since 2024, and forest left standing.",
     where: "Amora",
     href: "https://amora.cr",
@@ -56,30 +66,30 @@ export const SOURCES: Source[] = [
     claim: "30+ places and intentional communities",
     detail: "After the Marines: Guatemala, Bali and more than thirty other places, studying permaculture and community organizing.",
     where: "My story",
-    href: "/journey",
+    href: "/journey#awakening",
   },
   {
     claim: "Building in crypto since 2011",
     detail: "I started building in crypto in 2011, six years before SEEDS.",
-    where: "Speaking",
-    href: "/speaking",
+    where: "My talk on it",
+    href: "/speaking#cryptocurrency",
   },
   {
-    claim: "Land projects in the ReGen Civics season",
-    detail: "The count on the home page is read live from the current season on the civic game board.",
+    claim: "Land projects in ReGen Civics",
+    detail: "The count on the home page is read live from the civic game board: the land projects that have joined it.",
     where: "ReGen Civics",
     href: "https://regencivics.earth",
   },
   {
     claim: `The NeighborGood Blueprint, ${FACTS.blueprintYear}`,
-    detail: `My original vision document for regenerative villages. A NeighborGood aims for ${FACTS.neighborgoodFamilies} families.`,
+    detail: "My original vision document for regenerative villages.",
     where: "The Blueprint",
     href: "/blog/neighbourgood-blueprint",
   },
   {
-    claim: "The 60-second expedition",
-    detail: "A story, not a study: it shows why a game the whole village plays goes further than one founder carrying everything.",
-    where: "This site",
-    href: "/#play",
+    claim: `${FACTS.neighborgoodFamilies} families in a NeighborGood`,
+    detail: `The size I aim for. The village in my free book has 130 families, and stops growing at ${FACTS.neighborgoodFamilies}.`,
+    where: "The free book",
+    href: "/book/neighborgood",
   },
 ];

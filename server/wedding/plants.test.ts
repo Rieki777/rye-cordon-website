@@ -128,6 +128,9 @@ describe("the plant library", () => {
   it("names plants the way a sentence needs", () => {
     expect(plantWord(plantById("birch")!)).toBe("birch");
     expect(plantWord(plantById("siberian-cedar")!)).toBe("Siberian cedar");
+    // the places and peoples in a name keep their capitals, wherever they stand
+    for (const n of ["Roman chamomile", "Jerusalem artichoke", "Lagos spinach", "Malabar spinach", "Italian cypress"]) expect(plantWord(PLANTS.find((p) => p.name === n)!)).toBe(n);
+    expect(plantWord(PLANTS.find((p) => p.name === "Cedar of Lebanon")!)).toBe("cedar of Lebanon");
     expect(plantPlural(plantById("birch")!)).toBe("birches");
     expect(plantPlural(plantById("sour-cherry")!)).toBe("sour cherries");
     expect(plantPlural(plantById("hazel")!)).toBe("hazels");

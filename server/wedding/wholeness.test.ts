@@ -97,12 +97,19 @@ describe("the sample wedding", () => {
   const plan = sample();
   const gauges = wholeness(plan);
 
-  it("counts the layers with plants and names the open one", () => {
+  it("counts the layers with what is blended into the garden beds, and has none left open", () => {
     const g = by(gauges, "layers");
+    expect(g.value).toBe(9);
+    expect(g.sentence).toBe("All nine layers have something growing.");
+    expect(g.go).toBeUndefined();
+    expect(wholenessLine(gauges)).toBe("9 of 9 layers, food in 4 seasons");
+  });
+
+  it("names the open layer and offers it, once no bed holds a mushroom", () => {
+    const g = by(wholeness({ ...plan, items: plan.items.map((i) => ({ ...i, mix: i.mix?.filter((id) => plantById(id)?.layer !== 8) })) }), "layers");
     expect(g.value).toBe(8);
     expect(g.sentence).toBe("Eight of the nine layers have something growing. Still open: mushroom.");
-    expect(g.go).toMatchObject({ group: "forest", layer: 8 });
-    expect(wholenessLine(gauges)).toBe("8 of 9 layers, food in 4 seasons");
+    expect(g.go).toMatchObject({ label: "Place a mushroom", group: "forest", layer: 8 });
   });
 
   it("finds food in every season and something that keeps", () => {
