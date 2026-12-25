@@ -13,6 +13,8 @@ import { guideLines, heartGuide, SIGNS } from "../client/src/data/heartGuide";
 import { chapterOf } from "../client/src/lib/bookImage";
 import { everythingIn, plainWords, runsOf } from "../client/src/lib/bookPages";
 import { bare, markOf, readPdf, runTogether, wordsOf } from "../scripts/pdf/file.mjs";
+import { CARDS, isFile } from "../client/src/data/toolkit";
+import { publicPages } from "../shared/pageMeta";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC = path.join(ROOT, "client/src");
@@ -148,5 +150,14 @@ describe("a file and the words it was made from", () => {
     }
     // the address the book gave for ReGen Civics before is dead
     expect(JSON.stringify(editions)).not.toContain("regencivics.com");
+  });
+
+  it("are saved from the Toolkit's cards, and its pages open", () => {
+    const own = CARDS.filter((c) => c.href.startsWith("/"));
+    expect(own.some((c) => isFile(c.href)) && own.some((c) => !isFile(c.href))).toBe(true);
+    for (const c of own) {
+      if (isFile(c.href)) expect(c.action, c.title).toMatch(/^Download/);
+      else expect(publicPages(), c.title).toContain(c.href);
+    }
   });
 });

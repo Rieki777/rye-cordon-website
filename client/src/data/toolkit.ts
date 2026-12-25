@@ -76,6 +76,9 @@ export type Card = {
 
 export const PDF = "/storage/multiplayer/legacy";
 
+/** a file of ours is saved, wherever it lives; anything else on this site is a page, and opens */
+export const isFile = (href: string) => /^\/.*\.pdf$/.test(href);
+
 export const CARDS: Card[] = [
   {
     id: "village-os",
