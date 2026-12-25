@@ -1,13 +1,15 @@
 /*
  * What other machines ask for: the sitemap (every public page, so a new
- * writing can't be forgotten) and a feed of the writings for people who read
- * in a feed reader.
+ * writing can't be forgotten), a feed of the writings for people who read in a
+ * feed reader, and two plain accounts of the site for the assistants people
+ * ask about it (server/llms.ts).
  */
 
 import type { Express } from "express";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions } from "../client/src/data/books";
 import { SITE, publicPages } from "../shared/pageMeta";
+import { llmsFullText, llmsText } from "./llms";
 import { esc, postBody } from "./plain";
 
 const newestFirst = () => [...blogPosts].sort((a, b) => b.date.localeCompare(a.date));
@@ -60,6 +62,14 @@ export function registerFeeds(app: Express) {
   });
   app.get("/feed.xml", (_req, res) => {
     res.set("Cache-Control", "public, max-age=3600").type("application/rss+xml").send((feed ??= feedXml()));
+  });
+  let llms: string | null = null;
+  let llmsFull: string | null = null;
+  app.get("/llms.txt", (_req, res) => {
+    res.set("Cache-Control", "public, max-age=3600").type("text/plain; charset=utf-8").send((llms ??= llmsText()));
+  });
+  app.get("/llms-full.txt", (_req, res) => {
+    res.set("Cache-Control", "public, max-age=3600").type("text/plain; charset=utf-8").send((llmsFull ??= llmsFullText()));
   });
   app.get(["/feed", "/rss", "/rss.xml", "/blog/feed.xml", "/blog/feed"], (_req, res) => res.redirect(301, "/feed.xml"));
 }

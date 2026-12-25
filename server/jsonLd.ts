@@ -27,7 +27,7 @@ const ryeHimself: Node = {
   sameAs: ["https://www.linkedin.com/in/rieki-cordon777/", "https://steemit.com/@rieki", "https://rieki.medium.com"],
   // what he builds today, as his short bio says
   worksFor: [
-    { "@type": "Organization", name: "ReGen Civics", url: "https://regencivics.earth" },
+    { "@type": "Organization", "@id": "https://regencivics.earth/#organization", name: "ReGen Civics", url: "https://regencivics.earth" },
     { "@type": "Organization", name: "Amora", url: "https://amora.cr" },
   ],
 };
@@ -39,6 +39,17 @@ const organizations: Node[] = [
   { "@type": "Organization", name: "The Heart Collaborative", founder: RYE },
   { "@type": "Organization", name: "SEEDS", url: "https://joinseeds.earth", founder: RYE },
 ];
+
+/** the software named on this site, by the address its own site gives it (another program has nearly the same name) */
+const villageOs: Node = {
+  "@type": "SoftwareApplication",
+  "@id": "https://regencivics.earth/village-os#software",
+  name: "Village OS",
+  url: "https://regencivics.earth/village-os",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  publisher: { "@id": "https://regencivics.earth/#organization" },
+};
 
 const talk: Node = {
   "@type": "VideoObject",
@@ -66,6 +77,7 @@ export function jsonLdFor(pathname: string, meta: PageMeta): string | null {
   const book = path.startsWith("/book/") ? getEdition(path.slice(6)) : undefined;
   if (path === "/") graph.push(...organizations);
   else if (path === "/journey") Object.assign(page, { "@type": "ProfilePage", mainEntity: RYE }), graph.push(...organizations);
+  else if (path === "/games") graph.push(villageOs);
   else if (path === "/speaking" || path === "/reel") graph.push(talk);
   else if (post) {
     graph.push(
