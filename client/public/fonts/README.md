@@ -16,3 +16,5 @@ These are smaller cuts of the Google Fonts files (`scripts/cut-fonts.py`): the `
 Newsreader, Work Sans and Caveat set printers' quotes by themselves (`scripts/curly-quotes.py`, run on the latin cuts after `cut-fonts.py`): the words on a page are typed with `'` and `"`, and readers see curly ones.
 
 A font file is cached for a year. When you change one, give it a new number in its name and update `client/index.html`.
+
+The books and the guide people download (`scripts/make-pdfs.mjs`) are set in cuts of the same fonts, kept in `scripts/pdf/fonts`: one weight each, because a PDF can't carry a variable font as type. `python scripts/cut-fonts.py --print` makes them.

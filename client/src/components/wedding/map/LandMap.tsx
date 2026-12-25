@@ -12,7 +12,7 @@ import { namingKind } from "@shared/wedding/terms";
 import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
-import { Callout, DuskLayer, DuskShadows, PrintFurniture, SkipLink, SkipShown, type SkipBox, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
+import { Callout, DuskLayer, DuskShadows, fitNote, PrintFurniture, SkipLink, SkipShown, type SkipBox, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
 import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, footInWindow, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole, ShapeClip, ShapedPatch, ShapedPond } from "./shapes";
@@ -578,7 +578,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
       const pn = (pins ?? []).find((q) => q.id === open.id);
       if (!pn || !pn.label) return null;
       // a pin is a note: its whole text, not only its first words
-      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), lines: wrapWords(pn.label, 30, 14), size };
+      return { x: pn.at.x, y: pn.at.y - 3.4 * (u / zf), clear: 3.2 * (u / zf), ...fitNote(pn.label, w, d, size) };
     }
     const it = model.itemById.get(open.id);
     const f = model.byId.get(open.id);
@@ -601,7 +601,7 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     const single = f.shape === "circle" || f.shape === "ellipse";
     return { x: at.x, y: at.y, clear: isLine(it.role) ? 1.5 * u : single ? Math.max(f.rx, f.ry) : Math.min(f.ry, 4 * u), lines, heads, size };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, px, w, zq, plan.kind]);
+  }, [open, calloutOn, model, pins, spots, claimed, planted, nameSize, u, zf, px, w, d, zq, plan.kind]);
 
   // the painted art, asked for once the map is on a screen; until it arrives the map is drawn in plain shapes
   // dry country grows golden grass and scattered crowns: a savanna more than a meadow

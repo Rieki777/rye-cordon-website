@@ -115,7 +115,6 @@
 .bk-files a svg { flex: none; color: #44702f; }
 .bk-files b { display: block; font: 500 1.15rem/1.2 var(--serif); }
 .bk-files small { display: block; margin-top: .2rem; font: 500 .75rem/1.3 var(--mono); letter-spacing: .04em; color: #5b5a48; }
-.bk-files-note { margin: 1rem 0 0; font-size: 1rem; line-height: 1.55; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
 .bk-files a:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
 @media (hover: hover) { .bk-files a:hover { background: #e7efd9; } }
 @media (min-width: 640px) { .bk-files ul { grid-template-columns: 1fr 1fr; } }
@@ -202,6 +201,11 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 .bk-item { display: grid; grid-template-columns: 1.35em minmax(0, 1fr); }
 .bk-item.is-dot { grid-template-columns: 1em minmax(0, 1fr); }
 .bk-words .bk-sub { font-size: 1.35em; }
+/* a speech that runs on: set in and slanted, the size of the words around it */
+.bk-words .fj-prose .bk-said { margin-top: 1.3em; font-size: 1em; line-height: inherit; }
+.bk-words .bk-said p { margin: 0; }
+.bk-words .bk-said p + p { margin-top: .8em; }
+@media print { .bk-words .fj-prose .bk-said { break-inside: auto; } }
 /* an essay without a painting: room over the words, so it doesn't look like one failed to load */
 .bk-leaf.no-art { padding-top: 1.25rem; }
 @media (min-width: 640px) { .bk-leaf.no-art { padding-top: 2.25rem; } }

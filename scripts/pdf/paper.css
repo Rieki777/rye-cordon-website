@@ -1,0 +1,199 @@
+/* =====================================================================
+ * The books and the guide on paper (scripts/make-pdfs.mjs). A page is
+ * 6 by 9 inches, 432 by 648 points. On a phone held upright a point is a
+ * little under a pixel, so 15 points reads there without a pinch.
+ * White paper inside; the site's own paper and paintings on the covers.
+ * ===================================================================== */
+
+/* static cuts of the site's letters: a PDF can only carry those as real type (scripts/cut-fonts.py) */
+@font-face { font-family: "Newsreader Text"; src: url(/fonts/newsreader-text.woff2); }
+@font-face { font-family: "Newsreader Text"; font-style: italic; src: url(/fonts/newsreader-text-italic.woff2); }
+@font-face { font-family: "Newsreader Title"; font-weight: 500; src: url(/fonts/newsreader-title.woff2); }
+@font-face { font-family: "Newsreader Title"; font-weight: 500; font-style: italic; src: url(/fonts/newsreader-title-italic.woff2); }
+@font-face { font-family: "Newsreader Title"; font-weight: 600; src: url(/fonts/newsreader-title-bold.woff2); }
+@font-face { font-family: "Work Sans"; font-weight: 400; src: url(/fonts/work-sans-regular.woff2); }
+@font-face { font-family: "Work Sans"; font-weight: 500; src: url(/fonts/work-sans-medium.woff2); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url(/fonts/plex-mono.woff2); }
+@font-face { font-family: "Caveat"; font-weight: 600; src: url(/fonts/caveat.woff2); }
+
+/* ---------- the paper ---------- */
+/* a page of reading: its foot holds the folio and the running line, and everything above is the page's own */
+@page { size: 6in 9in; margin: 0 0 60pt; }
+@page :left {
+  @bottom-left { content: counter(page); width: 74pt; padding: 19.4pt 0 0 43pt; font: 500 10.5pt/1 "IBM Plex Mono"; color: #7a5230; text-align: left; vertical-align: top; }
+  @bottom-center { width: 284pt; padding-top: 19.5pt; font: italic 11.5pt/1 "Newsreader Text"; color: #5b5a48; text-align: left; vertical-align: top; }
+  @bottom-right { content: ""; width: 74pt; }
+}
+@page :right {
+  @bottom-left { content: ""; width: 74pt; }
+  @bottom-center { width: 284pt; padding-top: 19.5pt; font: italic 11.5pt/1 "Newsreader Text"; color: #5b5a48; text-align: right; vertical-align: top; }
+  @bottom-right { content: counter(page); width: 74pt; padding: 19.4pt 43pt 0 0; font: 500 10.5pt/1 "IBM Plex Mono"; color: #7a5230; text-align: right; vertical-align: top; }
+}
+/* a cover, a title page: one designed sheet, to its edges */
+@page bare { margin: 0; @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }
+/* a page of the picture book */
+@page scene { margin: 0 0 46pt; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body { margin: 0; color: #24261d; font: 15pt/21.5pt "Newsreader Text"; font-kerning: normal; }
+h1, h2, p, ol, ul { margin: 0; padding: 0; font-weight: inherit; }
+ol, ul { list-style: none; }
+img { display: block; }
+a { color: inherit; text-decoration: none; }
+/* a word with a hyphen of its own */
+.whole { white-space: nowrap; }
+.art { position: absolute; z-index: -1; left: 0; top: 0; width: 432pt; }
+.art img { width: 100%; height: 100%; }
+.sheet { page: bare; position: relative; z-index: 0; width: 432pt; height: 648pt; overflow: hidden; break-before: page; }
+.sheet:first-child { break-before: auto; }
+.is-dawn { --hour: #f3c9b4; }
+.is-morning { --hour: #ecd08b; }
+.is-midday { --hour: #e8b04a; }
+.is-golden { --hour: #d8923f; }
+.is-dusk { --hour: #9a78b4; }
+.is-night { --hour: #40549b; }
+
+/* ---------- the cover: the cloth-bound book of /book, seen from the front ---------- */
+.cover { background: #f8f2e3; }
+.is-canopy { --cloth: #2f5236; --fold: #24402a; --shine: #3f6a48; }
+.is-river { --cloth: #2c6464; --fold: #214e4e; --shine: #3f7d7d; }
+.cover .cloth { position: absolute; inset: 0 auto 0 0; width: 34pt; border-right: 1.25pt solid #24261d; background: var(--cloth); }
+.cover .cloth i { position: absolute; inset: 0 6pt 0 auto; width: 5pt; background: var(--fold); border-right: 1pt solid var(--shine); }
+.cover .label { position: absolute; left: 34pt; right: 0; top: 0; height: 176pt; padding: 0 20pt; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+.cover .edition { font: 500 10pt/13pt "IBM Plex Mono"; letter-spacing: .1em; text-transform: uppercase; color: #7a5230; }
+.cover h1 { margin-top: 11pt; }
+.cover h1 i { display: block; font: italic 500 25.5pt/28pt "Newsreader Title"; letter-spacing: -.015em; word-spacing: .06em; }
+.cover h1 b { display: block; font: 600 57pt/54pt "Newsreader Title"; letter-spacing: -.035em; color: var(--cloth); }
+.cover .painting { position: absolute; left: 34pt; top: 176pt; width: 398pt; height: 428pt; border-block: 1.25pt solid #24261d; }
+.cover .painting img { width: 100%; height: 100%; }
+.cover .by { position: absolute; left: 34pt; right: 0; bottom: 0; height: 44pt; display: grid; place-items: center; font: 500 13.5pt/1 "IBM Plex Mono"; letter-spacing: .12em; text-transform: uppercase; }
+
+/* ---------- the title page ---------- */
+.front { padding: 56pt 43pt 44pt; display: flex; flex-direction: column; }
+.front .lockup { margin-top: 20pt; }
+/* (lines of one paragraph: as blocks they would lose it, and a screen reader with it) */
+.front .lockup i, .front .lockup b, .totem b { display: inline-block; width: 100%; }
+.front .lockup i { font: italic 500 21pt/25pt "Newsreader Title"; letter-spacing: -.01em; word-spacing: .05em; }
+.front .lockup b { font: 600 46pt/45pt "Newsreader Title"; letter-spacing: -.035em; color: var(--cloth); }
+.front .edition { margin-top: 13pt; font: 500 10pt/14pt "IBM Plex Mono"; letter-spacing: .04em; text-transform: uppercase; color: #7a5230; }
+.front .by { margin-top: 20pt; text-wrap: pretty; }
+.front .lede { margin-top: 8pt; font: italic 21pt/27pt "Newsreader Text"; text-wrap: balance; }
+.front .lede span { display: inline-block; }
+.front > .sun { position: relative; top: -4pt; margin: auto 0; }
+.front .small { margin-top: auto; padding-top: 15pt; border-top: .75pt dashed rgba(36, 38, 29, .5); font: 400 11.5pt/16.5pt "Work Sans"; color: #3d3f33; }
+.small b { font-weight: 500; color: #24261d; }
+.small a { font-weight: 500; color: #1f5757; text-decoration: underline; text-decoration-thickness: .75pt; text-underline-offset: 2.5pt; }
+.front.is-pictured { padding-top: 268pt; }
+.front.is-pictured .lockup { margin-top: 0; }
+
+/* the sun's path: on the title page with every chapter on it, and beside a chapter's hour with that one */
+.sun { display: block; overflow: visible; }
+.sun path { fill: none; stroke: #5a4426; stroke-width: .9; }
+.sun .land { stroke-width: .8; stroke-dasharray: .8 3; stroke-linecap: round; }
+.sun circle { fill: var(--hour); stroke: #24261d; stroke-width: .9; }
+
+/* ---------- contents: the day runs down the side, as it does in the reader ---------- */
+.toc { padding: 46pt 43pt 0; }
+.toc h1 { font: 500 30pt/32pt "Newsreader Title"; letter-spacing: -.02em; word-spacing: .07em; }
+.toc ol { margin-top: 16pt; }
+.toc li { position: relative; padding-left: 17pt; }
+.toc li::before { content: ""; position: absolute; left: 0; top: -.4pt; bottom: -.4pt; width: 4pt; background: var(--hour); }
+/* (a row is as tall as a thumb needs it on a phone) */
+.toc a { display: grid; grid-template-columns: 61pt 1fr 24pt; align-items: baseline; padding: 5.8pt 0 6pt; }
+.toc.is-long { padding-top: 38pt; }
+.toc.is-long ol { margin-top: 12pt; }
+.toc.is-long a { padding: 5pt 0 5.2pt; }
+.toc .clock { font: 500 10.5pt/1 "IBM Plex Mono"; color: #5a4426; }
+.toc .name { font: 13.5pt/15.5pt "Newsreader Text"; text-wrap: balance; }
+.toc .no { font: 500 10.5pt/1 "IBM Plex Mono"; color: #7a5230; text-align: right; }
+
+/* ---------- a chapter ---------- */
+.ch { position: relative; z-index: 0; display: flow-root; break-before: page; }
+/* every page it runs onto gets the same room at its head and sides */
+.flow { padding: 48pt 43pt 0; box-decoration-break: clone; }
+.flow > .sun, .words > .sun { position: absolute; right: 43pt; margin-top: -15.5pt; }
+/* (a title may run on a little past the words) */
+:is(.ch, .scene) h1 { margin: 0 -14pt 11pt 0; font: 500 30pt/31pt "Newsreader Title"; letter-spacing: -.02em; word-spacing: .05em; text-wrap: balance; break-after: avoid; break-inside: avoid; }
+:is(.ch, .scene) h1.is-long { font-size: 26pt; line-height: 28pt; }
+:is(.ch, .scene) h1 .hour { display: block; margin-bottom: 7pt; font: 500 10.5pt/12pt "IBM Plex Mono"; letter-spacing: .09em; word-spacing: 0; text-transform: uppercase; }
+.flow p { orphans: 2; widows: 2; text-wrap: pretty; overflow-wrap: break-word; }
+.flow > :is(p, blockquote, .inside) + p { text-indent: 1.35em; }
+/* A chapter opens with its first line slanted, in green. (A big letter sunk into three lines is lovely on a screen, but every
+   PDF reader takes it for a word of its own: "P eace had settled", copied, searched or read aloud.) */
+.flow p.opens::first-line { font: italic 500 19pt/21.5pt "Newsreader Title"; color: #2f5236; }
+.flow :is(h2, h1.is-on) { margin: 21.5pt 0 5pt; font: 500 20pt/23pt "Newsreader Title"; letter-spacing: -.015em; word-spacing: .05em; color: #2f5236; break-after: avoid; }
+.flow .howl { word-break: break-all; }
+/* a speech that runs on: set in and slanted, as his own PDF had it */
+.flow blockquote { margin: 9pt 0 9pt 17pt; font-style: italic; }
+.flow blockquote p + p { margin-top: 6pt; }
+/* a painting inside a chapter, as wide as the ones that open them */
+.inside { position: relative; left: -29pt; width: 404pt; margin: 0; break-inside: avoid; }
+.inside img { width: 100%; height: 100%; }
+.flow p a { color: #1f5757; text-decoration: underline; text-decoration-thickness: .75pt; text-decoration-color: rgba(44, 100, 100, .5); text-underline-offset: 3pt; }
+/* his three notes in the Prelude start with a star */
+.flow p.note { margin-top: 10pt; padding-left: 13pt; border-left: 2pt solid #8fa86a; font-size: 13.5pt; line-height: 19pt; text-indent: 0; }
+.flow p.note + p:not(.note) { margin-top: 12pt; text-indent: 0; }
+.list { margin: 7pt 0; }
+.list li { display: grid; grid-template-columns: 17pt 1fr; margin-top: 5pt; orphans: 2; widows: 2; }
+.list li > span:first-child { color: #7a5230; }
+.list a { color: #1f5757; text-decoration: underline; text-decoration-thickness: .75pt; text-decoration-color: rgba(44, 100, 100, .5); text-underline-offset: 3pt; }
+.end { display: block; height: 1pt; }
+.guild { width: 346pt; margin-top: 6pt; object-fit: contain; object-position: 50% 100%; }
+
+/* ---------- a page of the picture book: the words at its foot, the painting has the rest ---------- */
+.scene { page: scene; position: relative; z-index: 0; width: 432pt; height: 602pt; overflow: hidden; break-before: page; }
+.scene .words { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 43pt; font-size: 17pt; line-height: 24.5pt; }
+.scene h1 { margin: 0 0 8pt; font-size: 27pt; line-height: 29pt; }
+.scene p { text-wrap: pretty; }
+.scene p + p { text-indent: 1.35em; }
+.scene p.signed { margin-top: 0; font: italic 14pt/20pt "Newsreader Text"; text-indent: 0; }
+.scene p:not(.signed) + .signed { margin-top: 9pt; }
+.scene p a { color: #1f5757; text-decoration: underline; text-decoration-thickness: .75pt; text-underline-offset: 3pt; }
+
+/* ---------- goodnight ---------- */
+.night { background: linear-gradient(#1f3a2a, #24402a); color: #f8f2e3; }
+.night .art { z-index: 0; height: 262pt; border-bottom: 1.25pt solid #120b05; }
+.night .farewell { padding: 284pt 43pt 0; }
+.night h1 { font: 500 38pt/40pt "Newsreader Title"; letter-spacing: -.02em; }
+.night h1 em { color: #f0bf66; }
+.night p { margin-top: 9pt; color: rgba(248, 242, 227, .94); text-wrap: pretty; }
+.doors { --rule: rgba(36, 38, 29, .45); --address: #1f5757; --note: #3d3f33; margin-top: 14pt; border-top: .75pt dashed var(--rule); }
+.night .doors { --rule: rgba(248, 242, 227, .45); --address: #f0bf66; --note: rgba(248, 242, 227, .88); }
+.doors li { border-bottom: .75pt dashed var(--rule); }
+.doors a { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 7.5pt 0 8pt; }
+.doors b { font: 500 16.5pt/19pt "Newsreader Title"; word-spacing: .05em; }
+.doors small { font: 500 10.5pt/12pt "IBM Plex Mono"; color: var(--address); }
+.doors span { grid-column: 1 / -1; font: 400 11.5pt/15.5pt "Work Sans"; color: var(--note); }
+
+/* ---------- the guide: three centers, from the head down to the roots ---------- */
+.card { padding: 270pt 43pt 0; background: #f8f2e3; }
+.card .edition { font: 500 10pt/13pt "IBM Plex Mono"; letter-spacing: .1em; text-transform: uppercase; color: #7a5230; }
+.card h1 { margin-top: 9pt; font: 500 42.5pt/44pt "Newsreader Title"; letter-spacing: -.025em; word-spacing: .06em; }
+.card h1 span { display: block; }
+.card h1 em { color: #3d6429; }
+.card .lede { margin-top: 14pt; font: italic 16pt/22pt "Newsreader Text"; text-wrap: pretty; }
+.card .hand { position: absolute; left: 43pt; bottom: 38pt; font: 600 21pt/1 "Caveat"; color: #2c6464; }
+.card .from { position: absolute; right: 43pt; bottom: 34pt; display: flex; align-items: center; gap: 6pt; font: 500 10.5pt/1 "IBM Plex Mono"; }
+/* the little pictures in a line of his words */
+.signs { white-space: nowrap; }
+.sign { display: inline-block; height: 19pt; vertical-align: -4.6pt; }
+.sign + .sign { margin-left: 4pt; }
+.totem { display: flex; flex-direction: column; justify-content: space-between; padding: 44pt 0 44pt 43pt; }
+.totem::before { content: ""; position: absolute; left: 121.5pt; top: 60pt; bottom: 60pt; border-left: 1.2pt dotted #7a5230; }
+.totem div { position: relative; display: grid; grid-template-columns: 158pt 1fr; gap: 20pt; align-items: center; }
+.totem p { font: italic 500 21pt/25pt "Newsreader Title"; }
+.totem b { font: 500 36pt/38pt "Newsreader Title"; letter-spacing: -.01em; }
+.guide { line-height: 20.5pt; }
+.guide .flow { padding-top: 36pt; }
+/* (its paragraphs are short, so each one stays whole) */
+.guide .flow p { text-indent: 0; break-inside: avoid; }
+.guide p + p { margin-top: 4.5pt; }
+.guide h1 { margin-bottom: 8pt; font-size: 28pt; line-height: 31pt; letter-spacing: 0; word-spacing: .08em; }
+.guide .lead { margin-bottom: 10pt; font: italic 20pt/24pt "Newsreader Text"; }
+.medal.is-head { float: left; margin: 0 16pt 4pt 0; }
+.guide .plate { position: relative; left: -29pt; width: 404pt; margin-top: 16pt; }
+.in-words { clear: both; padding-top: 8pt; }
+.in-words div { display: grid; grid-template-columns: 100pt 1fr; gap: 20pt; align-items: center; margin-top: 13pt; }
+.guide .in-words p { margin: 0; font: italic 22pt/28pt "Newsreader Text"; }

@@ -12,11 +12,18 @@ const HANDS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 const jump = (top: number) => window.scrollTo({ top, left: 0, behavior: "instant" as ScrollBehavior });
 
 /**
- * When Back or Forward was last pressed. Listened for as soon as this file loads, ahead of the router: listeners on the
+ * The page Back or Forward last led to. Listened for as soon as this file loads, ahead of the router: listeners on the
  * window run in the order they were added, and React has already drawn the next page before a later one hears of it.
  */
-let traversedAt = -Infinity;
-if (typeof window !== "undefined") window.addEventListener("popstate", () => (traversedAt = performance.now()), true);
+let traversedTo = "";
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (traversedTo = window.location.pathname), true);
+
+/**
+ * A page that opens somewhere of its own (one film on Media, laid out down the page) says so as it goes there. The page is
+ * drawn before the frame around it takes its turn, which would send it back to its top.
+ */
+let placed = "";
+export const openedHere = () => void (placed = window.location.pathname);
 
 function readSpots(): Record<string, number> {
   try {
@@ -107,6 +114,9 @@ export function useScrollMemory(location: string) {
       history.replaceState({ ...history.state, mpeY: Math.round(window.scrollY) }, "");
       lastHash = a.hash;
     };
+    // a link to a section of another page, or a step a film or a picture adds: the router says when a new address is written.
+    // Without it the first Back that only closes something looks like a jump to that section
+    const onWritten = () => void (lastHash = window.location.hash);
     const onPop = (e: PopStateEvent) => {
       const hash = window.location.hash;
       // another page, or a film or a step that closed: only a step between two places on this page moves it here
@@ -119,25 +129,32 @@ export function useScrollMemory(location: string) {
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("popstate", onPop);
+    window.addEventListener("pushState", onWritten);
+    window.addEventListener("replaceState", onWritten);
     document.addEventListener("click", onAnchor);
     return () => {
       window.clearTimeout(save);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pushState", onWritten);
+      window.removeEventListener("replaceState", onWritten);
       document.removeEventListener("click", onAnchor);
     };
   }, []);
 
   useEffect(() => {
-    // a Back that stayed on its page (it closed a film, or went back a step) is over in a moment and says nothing about the next page
-    let back = performance.now() - traversedAt < 900;
-    traversedAt = -Infinity;
+    // by its address, not by the clock (a slow phone draws a page for a second or more): a Back that stayed on its page, to
+    // close a film or go back a step, says nothing about the next one
+    let back = traversedTo === location;
+    traversedTo = "";
     if (first.current) {
       first.current = false;
       spots.current = readSpots();
       back = returning();
     }
     at.current = location;
+    const itself = placed === location;
+    placed = "";
     const arrived = () => !document.querySelector(".page-wait");
     const y = back ? (spots.current[location] ?? 0) : 0;
     if (y > 0) {
@@ -154,6 +171,7 @@ export function useScrollMemory(location: string) {
         () => landOn(hash),
       );
     }
+    if (itself) return;
     // opened at its top: that is where it is left, until somebody scrolls (an older visit may have ended far down)
     spots.current[location] = 0;
     keepSpots(spots.current);

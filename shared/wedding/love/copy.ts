@@ -134,6 +134,7 @@ export const CHARTS = {
   roughNote: (part: string) => `Born in the ${part.toLowerCase()}, no exact time`,
   noTimeNote: "No birth time given",
   reading: "Reading the sky in this browser",
+  lost: "The charts have not arrived: the connection dropped. Load this page again to see them.",
   /* the chart */
   tabsLabel: "The charts",
   tabYou: "You",

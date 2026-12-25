@@ -2604,9 +2604,12 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     return () => io.disconnect();
   }, [open, nearVillage]);
 
+  /** the button on the page the guide was opened from (base camp has one): closing it gives the focus back there */
+  const cameFrom = useRef<HTMLElement | null>(null);
   // the panel closes on Escape or a click anywhere else
   useEffect(() => {
     if (!open) {
+      cameFrom.current = null; // closed some other way: the next opening starts afresh
       setNote(null);
       setAsking(false);
       return;
@@ -2636,6 +2639,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     const on = (e?: Event) => {
       e?.preventDefault(); // heard: the menu needn't leave word for later
       backToTrail(); // opened from the menu while building: the builder closes first
+      cameFrom.current = document.activeElement?.closest<HTMLElement>("main button") ?? null;
       setOpen(true);
       // once the menu has closed and let go of the focus
       window.setTimeout(() => chipRef.current?.focus({ preventScroll: true }), 60);
@@ -2650,6 +2654,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   }, []);
   const closeGuide = () => {
     setOpen(false);
+    if (cameFrom.current?.isConnected) return cameFrom.current.focus({ preventScroll: true });
     chipRef.current?.focus({ preventScroll: true });
     // where a page hides the button on a phone, the guide came from the menu: focus goes back there
     requestAnimationFrame(() => {

@@ -15,10 +15,10 @@ import { editions, getEdition, readingMinutes } from "@/data/books";
 import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, wordsIn } from "@/lib/bookImage";
 import "@/styles/shelf.css";
 
+/** both are laid out from the book itself (scripts/make-pdfs.mjs); server/downloads.test.ts holds these numbers to the files */
 const PDFS = [
-  // this file is missing two chapters and part of a third, so it isn't called complete
-  { name: "The day as a PDF", about: "46 pages, 24 MB", file: "SYbsbMzlBalxPPVw", as: "a-day-in-the-life" },
-  { name: "The illustrated edition", about: "44 pages, 21 MB", file: "QFfHxSeZHaGRfLsE", as: "a-day-in-the-life-illustrated" },
+  { name: "The complete edition", about: "79 pages, 5.8 MB", file: "/downloads/a-day-in-the-life-of-a-regen-neighborgood.pdf" },
+  { name: "The illustrated edition", about: "26 pages, 6.2 MB", file: "/downloads/a-day-in-the-life-illustrated.pdf" },
 ];
 
 const COVER = "/images/book/v1-cover-neighborgood.webp";
@@ -74,7 +74,7 @@ function TheBook({ href }: { href: string }) {
             width={2816}
             height={1536}
             alt=""
-            decoding="async"
+            decoding="sync"
             fetchPriority="high"
           />
           <span className="bk-cover-title">
@@ -115,7 +115,7 @@ function Pdfs() {
           <ul>
             {PDFS.map((p) => (
               <li key={p.file}>
-                <a href={`/storage/multiplayer/legacy/${p.file}.pdf`} download={`${p.as}.pdf`} target="_blank" rel="noopener noreferrer">
+                <a href={p.file} download target="_blank" rel="noopener noreferrer">
                   <Download className="w-5 h-5" aria-hidden="true" />
                   <span>
                     <b>{p.name}</b>
@@ -125,7 +125,6 @@ function Pdfs() {
               </li>
             ))}
           </ul>
-          <p className="bk-files-note">The longest version, with every chapter, is the one you read here.</p>
         </div>
       )}
     </JournalCard>
