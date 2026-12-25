@@ -46,8 +46,9 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
 
 function IndexCard({ card, tab }: { card: Card; tab: number }) {
   const shelf = SHELVES.find((s) => s.id === card.shelf);
-  // a file of ours is saved, under the name the server gives it; everything else is a page on another site
-  const file = card.href.startsWith("/");
+  // a file of ours is saved, under the name the server gives it; anything else is a page, here or on another site
+  const file = card.href.startsWith(PDF);
+  const here = !file && card.href.startsWith("/");
   const Icon = file ? Download : ArrowUpRight;
   return (
     <li id={card.id} className="tk-card" style={{ ["--c" as string]: shelf?.color, ["--tab" as string]: tab } as CSSProperties}>
@@ -64,17 +65,24 @@ function IndexCard({ card, tab }: { card: Card; tab: number }) {
         </p>
       </div>
       <div className="tk-do">
-        <a
-          href={card.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          download={file || undefined}
-          className="mpe-btn mpe-btn-ghost"
-          aria-label={`${card.action}: ${card.title}${file ? "" : ", opens in a new tab"}`}
-        >
-          {card.action}
-          <Icon className="w-4 h-4" aria-hidden="true" />
-        </a>
+        {here ? (
+          <Link href={card.href} className="mpe-btn mpe-btn-ghost">
+            {card.action}
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+        ) : (
+          <a
+            href={card.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            download={file || undefined}
+            className="mpe-btn mpe-btn-ghost"
+            aria-label={`${card.action}: ${card.title}${file ? "" : ", opens in a new tab"}`}
+          >
+            {card.action}
+            <Icon className="w-4 h-4" aria-hidden="true" />
+          </a>
+        )}
         {card.also &&
           (card.also.href.startsWith("http") ? (
             <a href={card.also.href} target="_blank" rel="noopener noreferrer" className="mpe-link mpe-link-solo">
@@ -132,7 +140,7 @@ export default function Resources() {
           </>
         }
         art={
-          <ul className="tk-fan" aria-label="The three drawers">
+          <ul className="tk-fan" aria-label="The four drawers">
             {SHELVES.map((s) => (
               <li key={s.id} style={{ ["--c" as string]: s.color } as CSSProperties}>
                 <button type="button" onClick={() => pullFromAbove(s.id)} aria-label={`Open the drawer: ${s.name}`}>
@@ -202,7 +210,7 @@ export default function Resources() {
             ))}
           </div>
           <p className="sr-only" role="status">
-            {count === 1 ? "1 guide" : `${count} guides`}
+            {count === 1 ? "1 card" : `${count} cards`}
           </p>
         </div>
 
