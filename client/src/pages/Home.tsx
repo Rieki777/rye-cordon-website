@@ -505,16 +505,17 @@ function EngineStop() {
 /* At the lookout: the cards fade away and the view drifts back up the trail,
    so you can see every plant you grew on the way down. */
 function LookoutFlyover() {
-  // how many of the 27 you've found, once something of yours stands on this land (every page is a garden of its own)
-  const [n, setN] = useState(0);
+  // how many of the 27 you've found, once something of yours stands on this land (every page is a garden of its own).
+  // Read from the forest itself: on the way home from another page the land may speak before this card is here to hear it
+  const [n, setN] = useState(() => (loadForest().plants.length ? forestSummary().n : 0));
   const [flying, setFlying] = useState(false);
   const stopRef = useRef<() => void>(() => {});
   const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    let first = -1; // the first word from the land is what earlier visits left, in every garden
+    let first = forestSummary().n; // what earlier visits left, in every garden
     const on = (e: Event) => {
       const found = (e as CustomEvent<{ n: number }>).detail.n;
-      if (first < 0 || !found) first = found;
+      if (!found) first = 0;
       setN(found > first || loadForest().plants.length ? found : 0);
     };
     window.addEventListener("forest:change", on);
@@ -615,7 +616,10 @@ function Lookout() {
 }
 
 function GrownOnTheWay() {
-  const [g, setG] = useState({ n: 0, layers: 0 });
+  const [g, setG] = useState(() => {
+    const { n, layers } = forestSummary();
+    return { n, layers };
+  });
   useEffect(() => {
     const on = (e: Event) => setG((e as CustomEvent<{ n: number; layers: number }>).detail);
     window.addEventListener("forest:change", on);

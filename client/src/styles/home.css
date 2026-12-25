@@ -44,6 +44,8 @@
 .hm-me-role { display: block; margin-top: .25rem; font: 500 .75rem/1.35 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #3d5f2c; }
 /* one size for every screen: capped in px and vw too, so a larger default font never splits "multiplayer" */
 .hm-h1 { margin: 0; font-size: min(5.4rem, 88px, 13.3vw); line-height: .95; overflow-wrap: normal; }
+/* beside the portrait on a foldable or half a laptop, the headline takes the room there is */
+@media (min-width: 640px) and (max-width: 959px) and (min-height: 501px) { .hm-h1 { font-size: min(5.4rem, 88px, (100vw - 23rem) * .212); } }
 .hm-line { margin: .75rem 0 0; font-size: clamp(1.28rem, 3vw, 1.65rem); line-height: 1.27; }
 .hm-lead { margin: .75rem 0 0; font-size: 1.0625rem; line-height: 1.52; color: var(--ink-soft); text-wrap: pretty; }
 .hm-lead > span { display: none; }
