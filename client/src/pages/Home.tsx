@@ -351,7 +351,7 @@ function AmoraStop() {
           Come and meet the village
         </Ext>
       </div>
-      <p className="hm-aside">The roles board asks your name first. The land tours and potlucks are free.</p>
+      <p className="hm-aside">The roles board asks your name and email first. The land tours and potlucks are free.</p>
       <div className="hm-foot">
         <p className="mpe-hand">
           that's the work: turning what lives in a few heads into a game anyone can play.{" "}
