@@ -501,43 +501,6 @@ function EngineStop() {
   );
 }
 
-/* off the main trail: the land design app */
-function SidePath() {
-  return (
-    <section className="ex-card ex-off ex-stop ex-left hm-side" style={{ ["--ex-w" as string]: "51.25rem" }} aria-labelledby="space-title">
-      <div>
-        <p className="mpe-hand hm-side-hand">a side path: the wedding & land designer</p>
-        <h2 id="space-title" className="mpe-display hm-h2">
-          Space of Love
-        </h2>
-        <p className="mpe-serif-italic hm-stop-line">Design the land you will love for life, and marry it.</p>
-        <div className="hm-text">
-          <p>An app I built from the books I love most. Draw your land tree by tree, on your own or with the person you love.</p>
-        </div>
-        <div className="hm-actions">
-          <Link href="/space" className="mpe-btn mpe-btn-gold">
-            Open Space of Love
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </Link>
-        </div>
-      </div>
-      <Link href="/games/wedding/sample/design" className="hm-land">
-        <img
-          src="/images/space/sample-land.webp"
-          srcSet="/images/space/sample-land-sm.webp 640w, /images/space/sample-land.webp 1280w"
-          sizes="(max-width: 699px) 92vw, 360px"
-          alt="A hectare drawn from above in Space of Love: a pond, orchards, garden beds and a living fence of trees"
-          width={1280}
-          height={1012}
-          loading="lazy"
-          decoding="async"
-        />
-        <span>walk through a sample</span>
-      </Link>
-    </section>
-  );
-}
-
 /* At the lookout: the cards fade away and the view drifts back up the trail,
    so you can see every plant you grew on the way down. */
 function LookoutFlyover() {
@@ -1010,7 +973,6 @@ export default function Home() {
           <BoardStop />
           <VideoZeppelin z={zeppelin("village-os")} />
           <EngineStop />
-          <SidePath />
           <Lookout />
           <YourPath />
         </TrailMap>
