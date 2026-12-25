@@ -22,6 +22,8 @@ const PLAIN = /^\/(?:w|games\/wedding\/sample)(?:\/|$)/;
 
 type Navigate = ReturnType<typeof useBrowserLocation>[1];
 let step = 0;
+// Back or Forward pressed while a link's page is still on its way: that link is let go
+if (typeof window !== "undefined") window.addEventListener("popstate", () => void step++);
 
 const opensPlainly = (to: URL) =>
   LITE ||
@@ -35,11 +37,12 @@ const opensPlainly = (to: URL) =>
 function through(navigate: Navigate): Navigate {
   return ((to: string | URL, options?: { replace?: boolean; state?: unknown }) => {
     const url = new URL(to, window.location.href);
-    if (options?.replace || opensPlainly(url)) return navigate(to, options as never);
+    if (options?.replace) return navigate(to, options as never);
     const mine = ++step;
+    if (opensPlainly(url)) return navigate(to, options as never);
     const soon = new Promise<false>((done) => window.setTimeout(() => done(false), WAIT));
     void Promise.race([openPage(url.pathname), soon]).then((ready) => {
-      if (mine !== step) return; // another link was pressed meanwhile
+      if (mine !== step) return; // another link was pressed meanwhile, or Back
       if (!ready) return navigate(to, options as never);
       const mark = document.querySelector("header .brand-mark")?.getBoundingClientRect();
       const x = Math.round((mark?.left ?? 32) + (mark?.width ?? 0) / 2);

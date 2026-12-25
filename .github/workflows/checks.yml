@@ -39,7 +39,7 @@ jobs:
   site:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.minutes || 15 }}
+    timeout-minutes: ${{ matrix.minutes || 25 }} # on a slow day, installing the browsers alone takes ten
     strategy:
       # one part failing says nothing about the others: let them finish
       fail-fast: false

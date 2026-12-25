@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { blogIndex, sourceName } from "@/data/blogIndex";
-import { films, newestFirst, tidy, type ReelEntry } from "./films";
+import { films, newestFirst, takenDown, tidy, type ReelEntry } from "./films";
 
 export { bigStill, PINNED, type ReelEntry } from "./films";
 
@@ -34,7 +34,8 @@ const local = [...films, ...writings].sort(newestFirst);
 function together(fromServer: ReelEntry[]): ReelEntry[] {
   const good = fromServer.filter((i) => i && [i.id, i.title, i.url, i.publishedAt].every((v) => typeof v === "string")).map(tidy);
   const seen = new Set(good.map((i) => i.youtubeId).filter(Boolean));
-  return [...good, ...local.filter((l) => !l.youtubeId || !seen.has(l.youtubeId))].sort(newestFirst);
+  const down = takenDown(good);
+  return [...good, ...local.filter((l) => !down.has(l.id) && (!l.youtubeId || !seen.has(l.youtubeId)))].sort(newestFirst);
 }
 
 /* ---------- the list ---------- */

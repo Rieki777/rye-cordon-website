@@ -56,9 +56,8 @@ html { --bar: 4rem; }
 .bar-link:focus-visible .bar-note { opacity: 1; transform: translate(var(--note-x, -50%), 0) rotate(-1.2deg); }
 /* where the bar ends with a link (inside a private design the buttons step aside), its note hangs from the edge they share */
 .bar-link:last-child .bar-note { left: auto; right: 0; --note-x: 0px; }
-/* in a browser that translates the page the words are longer: on a phone the button shortens its label and leaves the name
-   whole; on a wide screen the line under the name gives way, then a link takes two lines, and no button leaves the window */
-@media (min-width: 23em) and (max-width: 63.99em) { .bar-home { flex: none; } .bar-narrow .bar-door { display: block; line-height: 41px; text-overflow: ellipsis; } }
+/* in a browser that translates the page the words are longer: on a wide screen the line under the name gives way, then a link
+   takes two lines, and no button leaves the window */
 @media (min-width: 64em) {
   .bar-home { flex: 0 100 auto; min-width: 14rem; }
   .bar-home .brand-tag { overflow: hidden; text-overflow: ellipsis; }
@@ -72,7 +71,10 @@ html { --bar: 4rem; }
 @media (max-width: 79.99em) { .bar-long { display: none; } .bar-wide .bar-link { letter-spacing: .06em; } }
 @media (max-width: 72.49em) { .bar-wide .bar-second { display: none; } }
 /* on a narrow phone the button gives up its air, and on the narrowest it steps aside, so the name stays whole (the menu holds the same doors) */
-@media (max-width: 24.37em) { .bar-narrow { gap: .35rem; } .bar-narrow .bar-door { padding: 0 10px; letter-spacing: .04em; } }
+@media (max-width: 24.37em) { .bar-narrow { gap: .35rem; } .bar-narrow .bar-door { letter-spacing: .04em; } }
+/* and on every phone the name keeps its room: a label too long for what is left (another language) takes two lines */
+@media (max-width: 63.99em) { .bar-home { flex: none; } .bar-narrow .bar-door { white-space: normal; line-height: 1.2; text-align: center; } }
+@media (max-width: 29.99em) { .bar-in { gap: .5rem; } .bar-narrow .bar-door { padding-inline: 7px; } }
 @media (max-width: 22.99em) { .bar-narrow .bar-door { display: none; } }
 /* a very large screen: everything written in rem grows with the room there is */
 @media (min-width: 2200px) and (min-height: 1100px) { html { font-size: 112.5%; } }
@@ -260,9 +262,10 @@ a:focus-visible .brand-mark { transform: scale(1.07); }
 .brand-name { font: 600 1.45rem/1 var(--serif); letter-spacing: -0.02em; color: #24261d; white-space: nowrap; }
 .brand-name em { font-style: italic; font-weight: 500; color: #3d6429; }
 .brand-tag { margin-top: 4px; font: 500 .75rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #7a5230; white-space: nowrap; }
+/* on a phone the line under the name would run under the button beside it */
+@media (max-width: 31.99em) { .brand-tag { display: none; } }
 @media (max-width: 26.25em) {
   .brand-name { font-size: 1.2rem; }
-  .brand-tag { display: none; }
   .brand-mark { width: 38px; height: 38px; }
 }
 @media (prefers-reduced-motion: reduce) {

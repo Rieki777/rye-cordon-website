@@ -8,8 +8,10 @@
  *   SEEDS channel, which also carries the ReGen Civics sessions. A feed names
  *   only the 15 newest films, so each channel's list is kept in R2 at
  *   reel/youtube/<channel>.json: an older film stays, and a server that has
- *   just started has a list to show whatever YouTube does. To take an old film
- *   off, take it out of that file.
+ *   just started has a list to show whatever YouTube does. A film taken down or
+ *   hidden on YouTube leaves the page by itself while it is among those 15. To
+ *   take an older one off, take it out of that file, and its row (if it has one)
+ *   out of client/src/components/reel/films.ts.
  * - The Studio: when it publishes anything, it POSTs the item to
  *   /api/reel/publish with `Authorization: Bearer $REEL_PUBLISH_TOKEN`.
  *   Items are kept privately in R2 at reel/items.json (newest 500).

@@ -13,6 +13,7 @@ import { useScrollMemory } from "@/hooks/useScrollMemory";
 import BrandMark from "./BrandMark";
 import Footer from "./Footer";
 import PaintedWorld from "./PaintedWorld";
+import { climb } from "@/lib/climb";
 import { openGuide } from "./living/openGuide";
 import { worldFor } from "./living/world";
 import "@/styles/frame.css";
@@ -43,7 +44,6 @@ const PART: Array<[RegExp, string]> = [
   [/^\/book\//, "/book"],
 ];
 /** back up to the sky: a glide, or a cut for someone who asked for less motion */
-const climb = () => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 
 /** "page" on the page itself, "true" on a page that belongs to it. The menu lists Writings, so there a piece belongs to them. */
 function current(href: string, location: string, inMenu = false) {

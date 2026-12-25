@@ -2,7 +2,7 @@
 
 The site's Media page (`/reel`) and the home page's shelf show, newest first:
 
-- the newest films on the YouTube channels listed in `REEL_YOUTUBE_CHANNELS`. These come from public RSS, so no key is needed. A feed names only the 15 newest, so the site keeps each channel's list in its bucket (`reel/youtube/<channel>.json`) and older films stay. To take an old film off, take it out of that file. The default is the SEEDS channel, which also carries the ReGen Civics sessions;
+- the newest films on the YouTube channels listed in `REEL_YOUTUBE_CHANNELS`. These come from public RSS, so no key is needed. A feed names only the 15 newest, so the site keeps each channel's list in its bucket (`reel/youtube/<channel>.json`) and older films stay. A film you take down or hide on YouTube leaves the page by itself while it is among those 15. To take an older one off, take it out of that file, and its row (if it has one) out of `client/src/components/reel/films.ts`. The default is the SEEDS channel, which also carries the ReGen Civics sessions;
 - everything the Studio publishes through the door below;
 - the site's own writings, including the imported LinkedIn posts.
 
