@@ -19,11 +19,11 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { canAvif } from "./avif";
 import { BUILDINGS, LAYERS, PLANTS, PLANT_SHEET, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
 import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
-import { CLEARED_KEY, FOREST_KEY, bareGardens, clearForest, forestKey, forestSummary, forestTally, loadForest, saveForest } from "./forestStore";
+import { CLEARED_KEY, FOREST_KEY, bareGardens, clearForest, forestKey, forestSummary, forestTally, keeps, loadForest, saveForest, type SavedNet } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, forestSoundOn, keepForestSound, netNotes, plantNote, setForestLayers, setForestSound } from "./forestSound";
 import { LITE } from "@/lib/lite";
@@ -35,6 +35,8 @@ type Live = {
   p: Plant;
   u: number; // x / painting width
   v: number; // y / painting height (the soil point)
+  /** where it was planted, when this window is too narrow to show that spot */
+  was?: [number, number];
   size: number;
   flip: boolean;
   born: number;
@@ -45,7 +47,7 @@ type Live = {
   /** how far open land reaches to the left and right of its name: the land is behind the cards, and so is what is written on it */
   room?: [number, number];
 };
-type Hut = { key: number; b: Building; u: number; v: number; size: number; born: number; dying: number; label: boolean; /** when a light goes on inside */ lit?: number };
+type Hut = { key: number; b: Building; u: number; v: number; /** as with a plant */ was?: [number, number]; size: number; born: number; dying: number; label: boolean; /** when a light goes on inside */ lit?: number };
 /** x = center, top = top of the sprite, base = the soil point, all on screen */
 export type HutPick = { key: number; b: Building; x: number; top: number; base: number };
 /** land = which of its points lie on meadow or soil: it dips out of sight under water and stone */
@@ -367,10 +369,13 @@ export default function LivingGround({
     let saveT = 0;
     // saved plants this screen doesn't draw (a phone draws fewer): kept, and written back
     let held: Array<{ id: string; u: number; v: number; s: number; f: boolean }> = [];
+    // and networks with no soil near enough on this painting: not drawn, never thrown away
+    let heldNets: SavedNet[] = [];
     let full = false; // some plants are resting, because this screen draws only so many
     let toldFull = false;
     const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
-    const asSaved = (q: Live) => ({ id: q.p.id, u: r5(q.u), v: r5(q.v), s: r5(q.size), f: q.flip });
+    // (what a narrow window only brought into sight is saved where it was planted)
+    const asSaved = (q: Live) => ({ id: q.p.id, u: r5(q.was?.[0] ?? q.u), v: r5(q.was?.[1] ?? q.v), s: r5(q.size), f: q.flip });
     const writeSave = () => {
       saveT = 0;
       // never write over the saved land before it has come back
@@ -383,10 +388,13 @@ export default function LivingGround({
         plants: [...held, ...plants.filter((q) => !q.dying).map(asSaved)].slice(-200),
         found: Array.from(found),
         ships: Array.from(shipsFound),
-        village: village.filter((h) => !h.dying).map((h) => ({ id: h.b.id, u: r5(h.u), v: r5(h.v), s: r5(h.size) })),
-        nets: nets
-          .filter((n) => !n.dying)
-          .map((n) => ({ k: n.f.id, a: [r5(n.a[0]), r5(n.a[1])] as [number, number], b: [r5(n.b[0]), r5(n.b[1])] as [number, number], s: n.seed })),
+        village: village.filter((h) => !h.dying).map((h) => ({ id: h.b.id, u: r5(h.was?.[0] ?? h.u), v: r5(h.was?.[1] ?? h.v), s: r5(h.size) })),
+        nets: [
+          ...heldNets,
+          ...nets
+            .filter((n) => !n.dying)
+            .map((n) => ({ k: n.f.id, a: [r5(n.a[0]), r5(n.a[1])] as [number, number], b: [r5(n.b[0]), r5(n.b[1])] as [number, number], s: n.seed })),
+        ],
         fungi: Array.from(fungiFound),
       }, garden);
     };
@@ -1691,10 +1699,12 @@ export default function LivingGround({
         if (z === "meadow" && u >= inSight[0] && u <= inSight[1]) return [u, v];
         return nearestOf(painting, u, v, "meadow", inSight);
       };
+      // still good meadow, only out of this window's sight: that spot is where it lives
+      const lives = (u: number, v: number): [number, number] | undefined => (zoneOf(painting, u, v) === "meadow" && (u < inSight[0] || u > inSight[1]) ? [u, v] : undefined);
       for (const sp of s.plants.slice(-drawn)) {
         const at = home(sp.u, sp.v);
         const p = PLANTS.find((x) => x.id === sp.id);
-        if (at && p) plants.push({ id: ++seq, p, u: at[0], v: at[1], size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
+        if (at && p) plants.push({ id: ++seq, p, u: at[0], v: at[1], was: lives(sp.u, sp.v), size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
       }
       // the mycelium finds its way back between neighbors, already grown and quiet
       plants.forEach((q, i) => thread(q, plants.slice(0, i), old, true));
@@ -1703,16 +1713,23 @@ export default function LivingGround({
       for (const sb of s.village) {
         const at = home(sb.u, sb.v);
         const b = BUILDINGS.find((x) => x.id === sb.id);
-        if (at && b) village.push({ key: ++seq, b, u: at[0], v: at[1], size: sb.s, born: old, dying: 0, label: false });
+        if (at && b) village.push({ key: ++seq, b, u: at[0], v: at[1], was: lives(sb.u, sb.v), size: sb.s, born: old, dying: 0, label: false });
       }
       s.ships.forEach((id) => shipsFound.add(id));
       s.fungi.forEach((id) => fungiFound.add(id));
-      // the networks grow back from their seeds, already grown, wherever the soil still is
+      // the networks grow back from their seeds, already grown. Where the painting changed under one, its end goes to the
+      // nearest soil, as a plant goes to the nearest meadow (and with no mask, everything stays where you left it)
+      const under = (p: [number, number]) => {
+        const z = zoneOf(painting, p[0], p[1]);
+        return !z || z === "soil" ? p : nearestOf(painting, p[0], p[1], "soil");
+      };
+      heldNets = [];
       for (const sn of s.nets) {
         const f = FUNGI.find((x) => x.id === sn.k);
-        if (f && zoneAtWorld(sn.a[0], sn.a[1]) === "soil" && zoneAtWorld(sn.b[0], sn.b[1]) === "soil") {
-          nets.push(grow(f, sn.a, sn.b, sn.s, old));
-        }
+        const a = under(sn.a);
+        const b = under(sn.b);
+        if (f && a && b) nets.push(grow(f, a, b, sn.s, old));
+        else heldNets.push(sn);
       }
       document.documentElement.classList.toggle("lg-netted", nets.length > 0);
       fungusRef.current?.({ ids: Array.from(fungiFound), latest: null, isNew: false, did: "restored" });
@@ -1861,6 +1878,7 @@ export default function LivingGround({
         clearTimeout(saveT);
         // the plants a phone keeps saved but doesn't draw go back to the soil too
         held = [];
+        heldNets = [];
         clearForest();
         writeSave();
         kick();
@@ -2615,13 +2633,19 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
   }, [open, asking]);
   // the phone's menu has a row for the guide, for a page where the round button finds no place to rest
   useEffect(() => {
-    const on = () => {
+    const on = (e?: Event) => {
+      e?.preventDefault(); // heard: the menu needn't leave word for later
       backToTrail(); // opened from the menu while building: the builder closes first
       setOpen(true);
       // once the menu has closed and let go of the focus
       window.setTimeout(() => chipRef.current?.focus({ preventScroll: true }), 60);
     };
     window.addEventListener("guide:open", on);
+    // the row was pressed before this code had arrived (Layout.tsx leaves word)
+    if (document.documentElement.dataset.guide) {
+      delete document.documentElement.dataset.guide;
+      on();
+    }
     return () => window.removeEventListener("guide:open", on);
   }, []);
   const closeGuide = () => {
@@ -2761,6 +2785,15 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     setPick(null);
     setHutPick(null);
   };
+  // the writings share one garden, and so do the book and its reader: another page of it opens with its cards in place
+  const [path] = useLocation();
+  const cameBy = useRef(path);
+  useEffect(() => {
+    if (cameBy.current === path) return;
+    cameBy.current = path;
+    setOpen(false);
+    backToTrail();
+  }, [path]);
   // Done: the village first, with the cards still out of the way
   const doneBuilding = () => {
     setPick(null);
@@ -3206,7 +3239,7 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
       </div>
       {view === "see" && (
         <div ref={seeBar} className="lg-see" role="region" aria-label="Your forest" data-no-sprout>
-          <p className="lg-see-t">{built ? `Your village: ${plural(village, "building", "buildings")}. It'll be here when you come back.` : seeHere ? "Here's what you grew, right where you are." : "Nothing grown right here yet. This land is open."}</p>
+          <p className="lg-see-t">{built ? `Your village: ${plural(village, "building", "buildings")}.${keeps() ? " It'll be here when you come back." : ""}` : seeHere ? "Here's what you grew, right where you are." : "Nothing grown right here yet. This land is open."}</p>
           <p className="lg-see-s">{touch ? "Tap" : "Click"} anywhere to bring the cards back.</p>
           <div className="lg-see-btns">
             <button ref={seeStartBtn} type="button" className="lg-btn lg-btn-ink" onClick={buildNow}>

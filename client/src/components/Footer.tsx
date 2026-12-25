@@ -9,6 +9,7 @@ import { Link, useLocation } from "wouter";
 import { ArrowUp, ArrowUpRight } from "lucide-react";
 import BrandMark from "@/components/BrandMark";
 import LetterForm from "@/components/LetterForm";
+import { useAway } from "@/hooks/useAway";
 import { games } from "@/components/games/gamesData";
 
 const MAP: Array<{ title: string; links: Array<{ href: string; label: string }> }> = [
@@ -94,6 +95,7 @@ function Roots() {
 /** `again`: what a link to the page you're already on does (it takes you back up to its sky) */
 export default function Footer({ quiet = false, again }: { quiet?: boolean; again: (href: string) => (e: MouseEvent<HTMLAnchorElement>) => void }) {
   const [location] = useLocation();
+  const net = useAway<HTMLSpanElement>();
   // inside someone's own Space of Love: one line, so nothing recruits while two people plan their wedding
   if (quiet) {
     return (
@@ -110,7 +112,7 @@ export default function Footer({ quiet = false, again }: { quiet?: boolean; agai
   }
   return (
     <footer className="ft">
-      <span className="ft-net" aria-hidden="true">
+      <span ref={net} className="ft-net" aria-hidden="true">
         <i />
         <i />
       </span>

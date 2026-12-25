@@ -28,6 +28,7 @@ import { AMORA_FACTS, LiveProjects, PILLARS, ROLES, TRIAD } from "@/components/g
 import { gameById } from "@/components/games/gamesData";
 import { characters } from "@/components/quest/questData";
 import { Coord, TrailIndex, TrailMap, Waypoint } from "@/components/expedition/Trail";
+import { useAway } from "@/hooks/useAway";
 import "@/styles/trail.css";
 import "@/styles/home.css";
 
@@ -39,6 +40,11 @@ const STOPS = [
   { id: "village-os", n: "V", name: "Village OS", note: gameById("village-os").statusLabel, color: "#7a5230" },
   { id: "your-path", n: "VI", name: "Work with me", note: "Five versions of me", color: "#24261d" },
 ];
+
+/** the small green light beside "hiring". It breathes only while it can be seen. */
+function BreathingDot() {
+  return <span ref={useAway<HTMLSpanElement>()} className="mpe-dot mpe-breathe" />;
+}
 
 function Ext({ href, className = "mpe-link", children }: { href: string; className?: string; children: ReactNode }) {
   return (
@@ -247,7 +253,7 @@ function AmoraStop() {
         line="A regenerative village on the South Pacific coast of Costa Rica, organized as one infinite game."
         status={
           <a href="https://amora.regencivics.earth/roles" target="_blank" rel="noopener noreferrer" className="mpe-chip mpe-mono hm-status">
-            <span className="mpe-dot mpe-breathe" />
+            <BreathingDot />
             Amora is hiring
             <span className="sr-only"> (opens in a new tab)</span>
           </a>

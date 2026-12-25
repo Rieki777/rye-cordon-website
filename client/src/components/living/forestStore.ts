@@ -132,6 +132,17 @@ export function saveForest(save: ForestSave, land = "home") {
   }
 }
 
+/** whether this browser keeps what is grown here: not in every private window, nor where its storage is full or refused */
+export function keeps() {
+  try {
+    localStorage.setItem("mpe-keeps", "1");
+    localStorage.removeItem("mpe-keeps");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** back to the soil in every garden: the collection is one forest */
 export function clearForest() {
   try {

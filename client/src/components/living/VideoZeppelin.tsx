@@ -259,6 +259,7 @@ export default function VideoZeppelin({ z }: { z: Zeppelin }) {
                 style={flip ? { transform: "scaleX(-1)" } : undefined}
                 decoding="async"
                 onLoad={(e) => ready(e.currentTarget)}
+                onError={() => setBuilt(true)} // its picture was dropped on the way: the film still comes
               />
             </picture>
           )}

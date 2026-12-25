@@ -137,6 +137,7 @@ html.paint-short .ft::after { height: 34px; }
 html:has(.fj-painting) .ft-net { top: -5.5rem; -webkit-mask-image: linear-gradient(transparent, #000 6.5rem); mask-image: linear-gradient(transparent, #000 6.5rem); }
 .ft-net i { position: absolute; inset: 0; background: url("/images/brand/mycelium-a.svg") center top / max(1400px, 100%) auto no-repeat; animation: ft-breathe 9s ease-in-out infinite alternate; }
 .ft-net i + i { background-image: url("/images/brand/mycelium-b.svg"); animation-delay: -4.5s; }
+.ft-net.is-away i { animation: none; }
 @keyframes ft-breathe { from { opacity: .22; } to { opacity: .68; } }
 .ft-in { padding-block: clamp(2.75rem, 6vw, 4.5rem) 6.5rem; }
 /* the end of the way down (only where a painting has carried you all the way to its roots) */
