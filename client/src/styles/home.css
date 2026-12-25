@@ -74,6 +74,8 @@
 .hm-map { position: relative; z-index: 1; margin-top: 5.2rem; padding: 1rem 1.1rem .8rem; border: 1.5px solid var(--ink); border-radius: 10px; background: #f8f2e3; box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
 .hm-map-t { margin: 0 0 .3rem; font: 600 1.4rem/1.1 var(--hand); color: #1f5757; }
 .hm-map ol { margin: 0; padding: 0; list-style: none; }
+.hm-map-tap { display: none; margin: .35rem 0 .1rem; padding-top: .8rem; border-top: 1px dashed rgba(36, 38, 29, .24); font: 600 1.32rem/1.12 var(--hand); color: #3d6429; text-wrap: balance; }
+@media (max-width: 767.98px) and (hover: none) { .hm-map-tap { display: block; } }
 .hm-map li + li { border-top: 1px dashed rgba(36, 38, 29, .24); }
 .hm-map a { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: .65rem; min-height: 46px; color: var(--ink); text-decoration: none; }
 .hm-map-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--c); color: #f8f2e3; font: 600 .78rem/1 var(--serif); }

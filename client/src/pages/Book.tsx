@@ -74,7 +74,7 @@ function TheBook({ href }: { href: string }) {
             width={2816}
             height={1536}
             alt=""
-            decoding="async"
+            decoding="sync"
             fetchPriority="high"
           />
           <span className="bk-cover-title">

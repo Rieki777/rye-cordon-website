@@ -441,7 +441,7 @@ function Reader({ edition }: { edition: BookEdition }) {
                 width={2816}
                 height={1536}
                 alt={painting.alt}
-                decoding="async"
+                decoding="sync"
                 fetchPriority="high"
                 style={
                   painting.detail && {

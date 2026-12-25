@@ -285,6 +285,12 @@ describe("llms.txt", () => {
     }
   });
 
+  it("names the author of a writing somebody else wrote", () => {
+    const others = blogPosts.filter((b) => b.by);
+    expect(others.length).toBeGreaterThan(0);
+    for (const b of others) expect(llms.split("\n").find((l) => l.includes(`/blog/${b.slug})`)), b.slug).toContain(`${b.date.slice(0, 10)}. By ${b.by}.`);
+  });
+
   it("lets a title stand as a name: health in it stays, a price gives its place to the address, and the date always stands", () => {
     const figure = Object.values(FACTS).find((v) => /[+%]/.test(v) && speaker.SHORT_BIO.includes(v) === false);
     const probe = (slug: string, title: string, excerpt: string, date: string) => ({ ...blogPosts[0], slug, title, excerpt, date, category: "philosophy" as const });

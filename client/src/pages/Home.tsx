@@ -128,7 +128,7 @@ function Trailhead() {
         <div className="hm-top">
           <figure className="hm-me">
             <span className="hm-me-frame">
-              <img src="/images/rye-portrait.webp" alt="Rye (Rieki) Cordon" width={480} height={893} fetchPriority="high" decoding="async" />
+              <img src="/images/rye-portrait.webp" alt="Rye (Rieki) Cordon" width={480} height={893} fetchPriority="high" decoding="sync" />
             </span>
             <span className="hm-me-hi" aria-hidden="true">
               hi, I'm Rye
@@ -212,6 +212,8 @@ function Trailhead() {
             </li>
           ))}
         </ol>
+        {/* a wide screen shows it (things grow where the pointer goes); on a phone the round button is mostly out of the words' way */}
+        <p className="hm-map-tap">tap the open land on the way down, and something grows there.</p>
       </nav>
     </section>
   );

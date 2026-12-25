@@ -236,7 +236,8 @@ const gameItems = () => [
 const writingItems = () =>
   newestFirst().map((b) => {
     const date = b.date.slice(0, 10);
-    return item(b.title, `${SITE}/blog/${b.slug}`, unsaid(b.excerpt) ? `${date}.` : `${date}. ${b.excerpt}`);
+    const by = b.by ? ` By ${b.by}.` : ""; // the one somebody else wrote
+    return item(b.title, `${SITE}/blog/${b.slug}`, unsaid(b.excerpt) ? `${date}.${by}` : `${date}.${by} ${b.excerpt}`);
   });
 
 /** the editions a visitor can read. One that is withheld is not listed. */

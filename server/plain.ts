@@ -135,6 +135,9 @@ const gameList = () =>
     .map((g) => h(2, g.name) + p(g.tagline) + p(g.blurb) + ul(g.links.map((l) => a(l.href, l.label))))
     .join("");
 
+/** in a list of the writings, the one somebody else wrote says so */
+const credit = (b: { by?: string }) => (b.by ? `, by ${esc(b.by)}` : "");
+
 const PAGES: Record<string, () => string> = {
   "/": () =>
     h(1, "Earth is a multiplayer game.") +
@@ -180,7 +183,7 @@ const PAGES: Record<string, () => string> = {
     ul(
       [...blogPosts]
         .sort((x, y) => y.date.localeCompare(x.date))
-        .map((b) => `${a(`/blog/${b.slug}`, b.title)}, <time datetime="${esc(b.date)}">${day(b.date)}</time>. ${esc(b.excerpt)}`),
+        .map((b) => `${a(`/blog/${b.slug}`, b.title)}${credit(b)}, <time datetime="${esc(b.date)}">${day(b.date)}</time>. ${esc(b.excerpt)}`),
     ),
   "/book": () =>
     h(1, "A day in a village that works.") +
@@ -198,7 +201,7 @@ const PAGES: Record<string, () => string> = {
     h(2, "Videos") +
     ul([PINNED, ...films].map((f) => `${a(f.url, f.title)}, ${f.minutes} minutes, <time datetime="${esc(f.publishedAt.slice(0, 10))}">${day(f.publishedAt)}</time>.${f.caption ? ` ${esc(f.caption)}` : ""}`)) +
     h(2, "Writings") +
-    ul(blogPosts.map((b) => a(`/blog/${b.slug}`, b.title))),
+    ul(blogPosts.map((b) => a(`/blog/${b.slug}`, b.title) + credit(b))),
   "/resources": () =>
     h(1, TOOLKIT.title.join(" ")) +
     p(TOOLKIT.lede) +

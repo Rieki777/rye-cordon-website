@@ -114,7 +114,8 @@ const picture = ({ src, srcSet, sizes, alt, width, height, eager, position }: Pi
     width={width}
     height={height}
     loading={eager ? "eager" : "lazy"}
-    decoding="async"
+    // a page's first picture comes with the page: left to "async", a busy computer shows its empty frame for a second or two
+    decoding={eager ? "sync" : "async"}
     fetchPriority={eager ? "high" : undefined}
     style={position ? { objectPosition: position } : undefined}
   />
