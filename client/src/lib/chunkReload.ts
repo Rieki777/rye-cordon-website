@@ -59,7 +59,9 @@ async function siteAnswers(): Promise<boolean> {
     fetch(url, { cache: "reload", signal: AbortSignal.timeout?.(15_000) })
       .then(async (r) => (await r.arrayBuffer(), r.ok))
       .catch(() => false);
-  const came = (url: string) => performance.getEntriesByName(url).some((e) => (e as PerformanceResourceTiming).encodedBodySize > 0);
+  // a lost file has a note with the status 0 (Chrome, Firefox) or none at all (Safari, whose note of a file from its own cache
+  // says neither a status nor a size)
+  const came = (url: string) => (performance.getEntriesByName(url) as PerformanceResourceTiming[]).some((e) => e.responseStatus !== 0 || e.encodedBodySize > 0);
   const lost = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]'), (l) => l.href).filter((url) => !came(url));
   const [answers] = await Promise.all([ask("/robots.txt"), ...lost.map(ask)]);
   return answers;
@@ -72,12 +74,13 @@ async function siteAnswers(): Promise<boolean> {
  * `onDead`: nobody answers, so the page can say that it waits.
  */
 export async function loadFresh({ still, onDead, byHand = false }: { still: () => boolean; onDead: () => void; byHand?: boolean }): Promise<void> {
-  let may = byHand || shouldAutoReload(sessionStore());
+  let may = byHand;
   for (;;) {
     const answers = await siteAnswers();
     if (!still()) return;
     if (answers) {
-      if (may) window.location.reload();
+      // (asked first, because it also notes this load: a wait on a dead line has not used it up)
+      if (shouldAutoReload(sessionStore()) || may) window.location.reload();
       return;
     }
     may = true;

@@ -535,14 +535,15 @@ export function wrapWords(text: string, most: number, lines = 5): string[] {
 /**
  * A note set for a card on a map `w` by `d`: all of its words, in letters as large as `size` allows, with lines as long as
  * suits that land (long and shallow, or deep and narrow). Where the letters would be too small to read, they stop shrinking
- * and the note ends in dots: zoomed in, the map has room for more of it. A long note is set in one weight.
+ * and the note ends in dots: zoomed in, the map has room for more of it. A long note is set in one weight, and a pasted
+ * link goes on over as many lines as it needs, so it doesn't make all the other words small.
  */
 export function fitNote(text: string, w: number, d: number, size: number): { lines: string[]; heads: number; size: number } {
   const long = text.trim().length > 90;
   // how wide a letter is, and what the card leaves free around its words (Callout)
   const letter = long ? 0.4 : 0.5;
   const set = (most: number, rows: number) => {
-    const lines = wrapWords(text, most, rows);
+    const lines = wrapWords(text.replace(new RegExp(`\\S{${Math.max(most, 30)}}(?=\\S)`, "g"), "$& "), most, rows);
     const widest = Math.max(...lines.map((l) => l.length));
     return { lines, heads: long ? 0 : 1, size: Math.min(size, d / (lines.length * 1.2 + 1.4), w / (widest * letter + 2)) };
   };

@@ -56,14 +56,20 @@ describe("a page whose files did not arrive", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
-  /** a browser with one script that came and one that was lost; `line` says what the site answers now */
+  /** a browser with scripts that came and scripts that did not; `line` says what the site answers now */
   const world = (line: { is: "up" | "dead" | "an error page" }) => {
     vi.useFakeTimers();
     const reload = vi.fn();
     const asked: string[] = [];
     vi.stubGlobal("window", { location: { reload }, sessionStorage: store(), setTimeout: globalThis.setTimeout });
-    vi.stubGlobal("document", { querySelectorAll: () => [{ href: "/assets/came.js" }, { href: "/assets/lost.js" }] });
-    vi.spyOn(performance, "getEntriesByName").mockImplementation((url) => (url === "/assets/came.js" ? [{ encodedBodySize: 9 }] : []) as never);
+    // one that came, one from the browser's cache as Safari notes it, and two that were lost: Safari keeps no note of those
+    const notes: Record<string, object[]> = {
+      "/assets/came.js": [{ responseStatus: 200, encodedBodySize: 9 }],
+      "/assets/kept.js": [{ encodedBodySize: 0 }],
+      "/assets/lost.js": [{ responseStatus: 0, encodedBodySize: 0 }],
+    };
+    vi.stubGlobal("document", { querySelectorAll: () => ["came", "kept", "lost", "new"].map((n) => ({ href: `/assets/${n}.js` })) });
+    vi.spyOn(performance, "getEntriesByName").mockImplementation((url) => (notes[url] ?? []) as never);
     vi.stubGlobal("fetch", async (url: string, how: RequestInit) => {
       asked.push(`${url} ${how.cache}`);
       if (line.is === "dead") throw new TypeError("Failed to fetch");
@@ -80,7 +86,7 @@ describe("a page whose files did not arrive", () => {
   it("is loaded fresh once the site answers, and what was lost is asked for anew (Safari remembers a lost script)", async () => {
     const { reload, asked, onDead, go } = world({ is: "up" });
     await go();
-    expect(asked).toEqual(["/robots.txt reload", "/assets/lost.js reload"]);
+    expect(asked).toEqual(["/robots.txt reload", "/assets/lost.js reload", "/assets/new.js reload"]);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(onDead).not.toHaveBeenCalled();
   });
@@ -104,6 +110,17 @@ describe("a page whose files did not arrive", () => {
     await vi.advanceTimersByTimeAsync(4_100);
     expect(reload).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("still opens by itself for somebody who left the gap on a dead line and comes back to it", async () => {
+    const line = { is: "dead" } as { is: "up" | "dead" };
+    let here = true;
+    const { reload, go } = world(line);
+    await go({ still: () => here });
+    here = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    line.is = "up";
+    await go();
     expect(reload).toHaveBeenCalledTimes(1);
   });
   it("waits while the site is being replaced: an error page is no answer", async () => {

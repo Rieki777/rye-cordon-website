@@ -5,7 +5,20 @@
  */
 
 import { Component, type ReactNode } from "react";
+import { navigate } from "wouter/use-browser-location";
 import { isChunkLoadError, loadFresh } from "@/lib/chunkReload";
+
+/** what happened: three lines each */
+const WAITS = "I'll fetch it as soon as you're back on the network.";
+const WORDS = {
+  broken: ["A gap in the trail", "This page didn't load.", "Something broke on my side. Reloading usually fixes it."],
+  // its files didn't arrive
+  lost: ["A gap in the trail", "This page didn't load.", "The site was just updated, or the connection dropped. Reloading fixes it."],
+  // nobody answers, and still nobody once somebody has tried again
+  dead: ["No signal out here", "You're offline.", WAITS],
+  asking: ["One moment", "This page didn't load.", "I'm asking for it again."],
+  still: ["Still no signal", "You're offline.", WAITS],
+};
 
 interface Props {
   children: ReactNode;
@@ -14,8 +27,8 @@ interface Props {
 }
 interface State {
   error: Error | null;
-  /** the site doesn't answer: the page waits for the signal ("still" once somebody has tried again) */
-  dead?: "yes" | "still";
+  /** what is known of the line while files are missing */
+  line?: "dead" | "asking" | "still";
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
@@ -24,7 +37,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   private wait = 0;
 
   static getDerivedStateFromError(error: Error): State {
-    return { error, dead: isChunkLoadError(error) && navigator.onLine === false ? "yes" : undefined };
+    return { error, line: isChunkLoadError(error) && navigator.onLine === false ? "dead" : undefined };
   }
 
   componentDidCatch(error: Error) {
@@ -34,40 +47,48 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidUpdate(before: Props) {
     if (!this.state.error) this.wait++;
-    else if (before.at !== this.props.at) this.setState({ error: null, dead: undefined });
+    else if (before.at !== this.props.at) this.setState({ error: null, line: undefined });
   }
   componentWillUnmount() {
     this.wait++;
   }
 
   private bring(byHand = false) {
+    if (byHand && this.state.line === "asking") return;
+    if (byHand) this.setState({ line: "asking" });
     const mine = ++this.wait;
-    void loadFresh({ still: () => mine === this.wait, onDead: () => this.setState({ dead: byHand ? "still" : "yes" }), byHand });
+    void loadFresh({ still: () => mine === this.wait, onDead: () => this.setState({ line: byHand ? "still" : "dead" }), byHand });
   }
 
   render() {
-    const { error, dead } = this.state;
+    const { error, line } = this.state;
     if (!error) return this.props.children;
+    const { at } = this.props;
     const lost = isChunkLoadError(error);
+    const [eyebrow, title, words] = WORDS[line ?? (lost ? "lost" : "broken")];
     return (
       <div className="mpe oops" role="alert">
         <div className="fj-page">
-          <p className="mpe-mono oops-eyebrow">{dead === "still" ? "Still no signal" : dead ? "No signal out here" : "A gap in the trail"}</p>
-          <h1 className="mpe-display oops-title">{dead ? "You're offline." : "This page didn't load."}</h1>
-          <p className="oops-line">
-            {dead
-              ? "I'll fetch it as soon as you're back on the network."
-              : lost
-                ? "The site was just updated, or the connection dropped. Reloading fixes it."
-                : "Something broke on my side. Reloading usually fixes it."}
-          </p>
+          <p className="mpe-mono oops-eyebrow">{eyebrow}</p>
+          <h1 className="mpe-display oops-title">{title}</h1>
+          <p className="oops-line">{words}</p>
           {import.meta.env.DEV && <pre className="oops-dev">{error.stack}</pre>}
           <div className="oops-ways">
             <button type="button" className="mpe-btn mpe-btn-gold" onClick={() => (lost ? this.bring(true) : window.location.reload())}>
-              {dead ? "Try again" : "Reload the page"}
+              {line ? "Try again" : "Reload the page"}
             </button>
-            {/* a full load on purpose: whatever broke is left behind */}
-            <a href="/" className="mpe-btn mpe-btn-ghost">
+            {/* a full load on purpose: whatever broke is left behind. Where only files are missing nothing broke, and on a dead
+                line a full load would lead to the browser's own error page */}
+            <a
+              href="/"
+              className="mpe-btn mpe-btn-ghost"
+              onClick={(e) => {
+                if (!lost || !at) return;
+                e.preventDefault();
+                if (at === "/") this.bring(true);
+                else navigate("/");
+              }}
+            >
               Back to the trail
             </a>
           </div>

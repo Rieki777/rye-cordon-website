@@ -70,6 +70,13 @@ describe("a name card that stays, with a button that goes", () => {
       expect(fitNote(well, 120, 88, size).size).toBe(size);
       expect(fitNote("Grandmother's well", 120, 88, size)).toEqual({ lines: ["Grandmother's well"], heads: 1, size });
     });
+    it("breaks a pasted link over its lines, and keeps the size of the other words", () => {
+      const size = at(120, 326);
+      const link = `https://maps.example.org/place/${"here-by-the-old-well-".repeat(7)}`;
+      const { lines, size: letters } = fitNote(`The spring is here: ${link} and it never runs dry, my neighbour says.`, 120, 88, size);
+      expect(letters).toBe(size);
+      expect(lines.join("").replace(/\s/g, "")).toContain(link);
+    });
     it("ends in dots where the land is too low for all of it, in letters one can still read", () => {
       const size = at(200, 326);
       const low = fitNote(`${well} ${well}`, 200, 50, size);

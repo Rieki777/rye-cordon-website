@@ -23,7 +23,8 @@ const WORDS = {
   broken: { title: "That did not open the way I meant it to", lead: `Something went wrong on my side. ${SAFE}` },
   lost: { title: "This page has not arrived yet", lead: `The connection dropped, or the site was just updated. ${SAFE}` },
   away: { title: "You are out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
-  // somebody tried again, and still nobody answers
+  // somebody tries again: on a slow line the answer takes a while, and it can be that there is none
+  asking: { title: "One moment", lead: `I am asking for this page again. ${SAFE}` },
   still: { title: "Still out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
 };
 type Why = keyof typeof WORDS;
@@ -83,6 +84,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private bring(byHand = false) {
+    if (byHand && this.state.why === "asking") return;
+    if (byHand) this.setState({ why: "asking" });
     const mine = ++this.wait;
     void loadFresh({ still: () => mine === this.wait, onDead: () => this.setState({ why: byHand ? "still" : "away" }), byHand });
   }
