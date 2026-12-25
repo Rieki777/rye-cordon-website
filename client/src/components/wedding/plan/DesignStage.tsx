@@ -33,7 +33,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
-import { useStage } from "@/components/wedding/nav";
+import { focusTitle, useStage } from "@/components/wedding/nav";
 import { shouldPin } from "./pin";
 import { Button, Card, Notice, Page, Segmented, Select, Sheet } from "@/components/wedding/kit";
 import { footOf, smoothPath } from "@/components/wedding/map/model";
@@ -847,13 +847,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const head = document.getElementById("first-step") ?? document.getElementById("sel-empty") ?? document.querySelector<HTMLElement>("main h1");
-        if (live.current.wide) mapTop.current?.scrollIntoView({ block: "start" });
-        else if (pinRef.current) panelToTop();
-        else {
-          stage.current?.scrollIntoView({ block: "start" });
-          head?.closest("section")?.scrollIntoView({ block: "nearest" });
-        }
-        head?.focus({ preventScroll: true });
+        // outright, not in a glide: the page may still be gliding to the button that was pressed
+        const at = (block: ScrollLogicalPosition) => ({ block, behavior: "instant" as ScrollBehavior });
+        (live.current.wide ? mapTop : stage).current?.scrollIntoView(at("start"));
+        if (pinRef.current) panelToTop();
+        // the land first: on a short phone the first step shows its beginning under it
+        else head?.scrollIntoView(at("nearest"));
+        if (head) focusTitle(head);
       }),
     );
   }, [began, panelToTop]);

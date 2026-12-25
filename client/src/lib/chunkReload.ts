@@ -2,7 +2,7 @@
  * Each page's code loads on demand. After a deploy the old files are gone,
  * and on a dropped connection they never arrive, so a tab that was open
  * before can fail when it moves to a new page. When that happens the fix is
- * a fresh load of the page, once: never in a loop.
+ * a fresh load of the page, once: never in a loop, and never on a dead line.
  */
 
 const KEY = "mpe-chunk-reload";
@@ -44,6 +44,82 @@ export function shouldAutoReload(store: Pick<Storage, "getItem" | "setItem"> | u
   } catch {
     return false;
   }
+}
+
+// the browser keeps a note of 250 arrived files, and siteAnswers reads those notes: a long visit has more
+if (typeof performance !== "undefined") performance.setResourceTimingBufferSize?.(2000);
+
+/**
+ * Whether the site answers. A phone in a dead spot often still says that it is online, and a reload there would put the
+ * browser's own error page in place of everything that is open. The scripts that were lost are asked for anew on the way:
+ * Safari remembers a script whose preload failed, reload or not, until it is fetched like this.
+ */
+async function siteAnswers(): Promise<boolean> {
+  const ask = (url: string) =>
+    fetch(url, { cache: "reload", signal: AbortSignal.timeout?.(15_000) })
+      .then(async (r) => (await r.arrayBuffer(), r.ok))
+      .catch(() => false);
+  // a lost file has a note with the status 0 (Chrome, Firefox) or none at all (Safari, whose note of a file from its own cache
+  // says neither a status nor a size)
+  const came = (url: string) => (performance.getEntriesByName(url) as PerformanceResourceTiming[]).some((e) => e.responseStatus !== 0 || e.encodedBodySize > 0);
+  const lost = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]'), (l) => l.href).filter((url) => !came(url));
+  const [answers] = await Promise.all([ask("/robots.txt"), ...lost.map(ask)]);
+  return answers;
+}
+
+/**
+ * A page whose files did not arrive is loaded fresh as soon as the site answers. By itself that happens once in a while
+ * (shouldAutoReload), or when the line was dead and is back; somebody who asks for it (`byHand`) always gets it.
+ * `still`: the visitor is still looking at the gap. Once they have gone elsewhere, nothing may load again under them.
+ * `onDead`: nobody answers, so the page can say that it waits.
+ */
+export async function loadFresh({ still, onDead, byHand = false }: { still: () => boolean; onDead: () => void; byHand?: boolean }): Promise<void> {
+  let may = byHand;
+  for (;;) {
+    const answers = await siteAnswers();
+    if (!still()) return;
+    if (answers) {
+      // (asked first, because it also notes this load: a wait on a dead line has not used it up)
+      if (shouldAutoReload(sessionStore()) || may) window.location.reload();
+      return;
+    }
+    may = true;
+    onDead();
+    await new Promise((done) => window.setTimeout(done, 4000));
+    if (!still()) return;
+  }
+}
+
+/** What an error screen can say of the line: nobody answers, it is asking again, still nobody answers. */
+export type Line = "dead" | "asking" | "still";
+
+/**
+ * The wait of one error screen for files that did not arrive: one at a time, and over once the visitor goes elsewhere
+ * (`end`). Somebody who tries again is told at once that it was heard, and an impatient second press doesn't start over: on
+ * a slow line the answer takes a while.
+ */
+export function waiting(say: (line: Line) => void) {
+  let turn = 0;
+  let asking = false;
+  return {
+    begin(byHand = false) {
+      if (byHand && asking) return;
+      asking = byHand;
+      if (byHand) say("asking");
+      const mine = ++turn;
+      const still = () => mine === turn;
+      const onDead = () => {
+        asking = false;
+        say(byHand ? "still" : "dead");
+      };
+      // (the page can stay where it is even then: somebody stopped the load. The next press asks again)
+      void loadFresh({ still, onDead, byHand }).then(() => still() && (asking = false));
+    },
+    end() {
+      turn++;
+      asking = false;
+    },
+  };
 }
 
 /** sessionStorage if the browser lets us have it. */

@@ -5,7 +5,20 @@
  */
 
 import { Component, type ReactNode } from "react";
-import { isChunkLoadError, sessionStore, shouldAutoReload } from "@/lib/chunkReload";
+import { navigate } from "wouter/use-browser-location";
+import { isChunkLoadError, type Line, waiting } from "@/lib/chunkReload";
+
+/** what happened: three lines each */
+const WAITS = "I'll fetch it as soon as you're back on the network.";
+const WORDS = {
+  broken: ["A gap in the trail", "This page didn't load.", "Something broke on my side. Reloading usually fixes it."],
+  // its files didn't arrive
+  lost: ["A gap in the trail", "This page didn't load.", "The site was just updated, or the connection dropped. Reloading fixes it."],
+  // nobody answers, and still nobody once somebody has tried again
+  dead: ["No signal out here", "You're offline.", WAITS],
+  asking: ["One moment", "This page didn't load.", "I'm asking for it again."],
+  still: ["Still no signal", "You're offline.", WAITS],
+};
 
 interface Props {
   children: ReactNode;
@@ -14,60 +27,60 @@ interface Props {
 }
 interface State {
   error: Error | null;
+  /** what is known of the line while files are missing */
+  line?: Line;
 }
-
-const isOffline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
+  private wait = waiting((line) => this.setState({ line }));
 
   static getDerivedStateFromError(error: Error): State {
-    return { error };
+    return { error, line: isChunkLoadError(error) && navigator.onLine === false ? "dead" : undefined };
   }
 
   componentDidCatch(error: Error) {
-    // a page's code didn't arrive (a deploy, or a dropped connection): load the page fresh, once
-    if (isChunkLoadError(error) && !isOffline() && shouldAutoReload(sessionStore())) window.location.reload();
+    // a page's code didn't arrive (a deploy, or a dropped connection): load the page fresh as soon as that can work
+    if (isChunkLoadError(error)) this.wait.begin();
   }
 
-  componentDidMount() {
-    window.addEventListener("online", this.onOnline);
+  componentDidUpdate(before: Props) {
+    if (!this.state.error) this.wait.end();
+    else if (before.at !== this.props.at) this.setState({ error: null, line: undefined });
   }
   componentWillUnmount() {
-    window.removeEventListener("online", this.onOnline);
+    this.wait.end();
   }
-  componentDidUpdate(before: Props) {
-    if (this.state.error && before.at !== this.props.at) this.setState({ error: null });
-  }
-
-  // back on the network with a page that never arrived: fetch it now
-  onOnline = () => {
-    if (this.state.error && isChunkLoadError(this.state.error)) window.location.reload();
-  };
 
   render() {
-    const { error } = this.state;
+    const { error, line } = this.state;
     if (!error) return this.props.children;
-    const offline = isOffline();
+    const { at } = this.props;
+    const lost = isChunkLoadError(error);
+    const [eyebrow, title, words] = WORDS[line ?? (lost ? "lost" : "broken")];
     return (
       <div className="mpe oops" role="alert">
         <div className="fj-page">
-          <p className="mpe-mono oops-eyebrow">{offline ? "No signal out here" : "A gap in the trail"}</p>
-          <h1 className="mpe-display oops-title">{offline ? "You're offline." : "This page didn't load."}</h1>
-          <p className="oops-line">
-            {offline
-              ? "I'll fetch it as soon as you're back on the network."
-              : isChunkLoadError(error)
-                ? "The site was just updated, or the connection dropped. Reloading fixes it."
-                : "Something broke on my side. Reloading usually fixes it."}
-          </p>
+          <p className="mpe-mono oops-eyebrow">{eyebrow}</p>
+          <h1 className="mpe-display oops-title">{title}</h1>
+          <p className="oops-line">{words}</p>
           {import.meta.env.DEV && <pre className="oops-dev">{error.stack}</pre>}
           <div className="oops-ways">
-            <button type="button" className="mpe-btn mpe-btn-gold" onClick={() => window.location.reload()}>
-              Reload the page
+            <button type="button" className="mpe-btn mpe-btn-gold" onClick={() => (lost ? this.wait.begin(true) : window.location.reload())}>
+              {line ? "Try again" : "Reload the page"}
             </button>
-            {/* a full load on purpose: whatever broke is left behind */}
-            <a href="/" className="mpe-btn mpe-btn-ghost">
+            {/* a full load on purpose: whatever broke is left behind. Where only files are missing nothing broke, and on a dead
+                line a full load would lead to the browser's own error page */}
+            <a
+              href="/"
+              className="mpe-btn mpe-btn-ghost"
+              onClick={(e) => {
+                if (!lost || !at) return;
+                e.preventDefault();
+                if (at === "/") this.wait.begin(true);
+                else navigate("/");
+              }}
+            >
               Back to the trail
             </a>
           </div>

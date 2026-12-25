@@ -41,7 +41,8 @@ export default function GiftPage({ id }: { id: string }) {
     head.scrollIntoView({ block: "nearest" });
   }, [arrive]);
   const onMine = () => setArrive({ at: "held-h" });
-  const onGone = () => setArrive({ at: "claim-h" });
+  // (somebody who brings another part of the same thing goes to the card that says so: there is no form in front of them)
+  const onGone = () => setArrive({ at: mine.filter((c) => c.itemId === id).length > 1 ? "held-h" : "claim-h" });
 
   if (!item || !item.gift.open) {
     return (

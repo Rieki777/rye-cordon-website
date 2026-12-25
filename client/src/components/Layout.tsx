@@ -101,10 +101,13 @@ export default function Layout({ children }: { children: ReactNode }) {
   // a new page: keyboard and screen reader start at its top, not on the link that led here, and the page says its name
   // (between the steps of one design the app moves the focus itself)
   const from = useRef<string | null>(null);
+  // the phone's one button becomes another one in the same spot ("Open roles", then "Write to me"): when it last did
+  const swapped = useRef(-Infinity);
   useEffect(() => {
     const last = from.current;
     from.current = location;
     if (last === null || last === location) return;
+    if (pocketDoor(last)?.href !== pocketDoor(location)?.href) swapped.current = performance.now();
     const design = designOf(location);
     if (design && design === designOf(last)) return;
     const main = document.getElementById("main-content");
@@ -213,7 +216,8 @@ export default function Layout({ children }: { children: ReactNode }) {
           {/* with very large text the button gives way first, so the menu always stays on screen */}
           <div className="bar-narrow">
             {door && (
-              <Link href={door.href} className="nav-btn nav-btn-solid bar-door">
+              // a finger that came down before that, or right after it, meant the button that stood there before
+              <Link href={door.href} className="nav-btn nav-btn-solid bar-door" onClick={(e) => e.timeStamp - swapped.current < 700 && e.preventDefault()}>
                 {door.label}
               </Link>
             )}

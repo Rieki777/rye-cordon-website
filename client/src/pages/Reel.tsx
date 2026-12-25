@@ -15,6 +15,7 @@ import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, ChevronUp, F
 import { Plate, Polaroid } from "@/components/journal/Journal";
 import { bigStill, isVideo, PINNED, smallThumb, useReel, when, type ReelEntry } from "@/components/reel/useReel";
 import { cover } from "@/data/covers";
+import { openedHere } from "@/hooks/useScrollMemory";
 import { LITE, SLOW } from "@/lib/lite";
 import "@/styles/reel.css";
 
@@ -511,10 +512,11 @@ export default function Reel() {
   useEffect(() => {
     if (layout.current === laidOut) return;
     layout.current = laidOut;
-    // back in its room, the page around it starts at its top (laid out, it was the page that had been scrolled)
-    if (!laidOut) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    // back in its room, the page around it starts at its top (laid out, it was the page that had been scrolled); somebody
+    // down at the footer stays there
+    if (!laidOut && onScreen) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
     show(at.current.i, "cut");
-  }, [laidOut, show]);
+  }, [laidOut, onScreen, show]);
 
   // is the feed itself in view, or has the page moved on to the footer
   useEffect(() => {
@@ -538,6 +540,7 @@ export default function Reel() {
       if (i >= 0) {
         wanted.current = "";
         setNote(null);
+        if (matches(LAID_OUT)) openedHere(); // the window itself goes to the piece
         show(i, "cut");
         return;
       }
