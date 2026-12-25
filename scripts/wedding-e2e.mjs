@@ -783,6 +783,25 @@ async function weddingX() {
     await showList(pb);
     await waitText(pb, "the family cedar", 6000);
   });
+  // the land's size on the screen it was started on, once it has stood still for half a second (ME-13)
+  const landSize = async (page) => {
+    const frame = page.locator("[data-design-map] .wr-frame").first();
+    await frame.waitFor({ timeout: 30000 });
+    let was = null;
+    let still = 0;
+    for (const end = Date.now() + 30000; Date.now() < end; ) {
+      const now = await frame.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+      still = now === was ? still + 1 : 0;
+      if (still >= 5) return now;
+      was = now;
+      await page.waitForTimeout(100);
+    }
+    throw new Error("the land never stood still");
+  };
+  let startedAt = null;
+  await check("a land just started stands still on the screen", pa, async () => {
+    startedAt = await landSize(pa);
+  });
   await check("moving between stages by the in-page links keeps what was just done (the design stays started)", pa, async () => {
     // from the design on a wide screen the stages are one line, and its list opens first (ME-13)
     await press(pa, (await stageNav(pa)).getByRole("link", { name: "The elders", exact: true }));
@@ -796,6 +815,10 @@ async function weddingX() {
   });
   await pa.reload(); // a full load clears the stale seed the check above leaves behind
   await ready(pa);
+  await check("a land just started is as large as it is on every later visit: it is measured when it begins, not only when the page opens", pa, async () => {
+    const later = await landSize(pa);
+    must(Math.abs(startedAt - later) <= 3, `the land was ${startedAt} px tall when it was started and ${later} px after a reload`);
+  });
   await check("a rename in the list view shows on the other partner's screen within 6 seconds", pa, async () => {
     // 30 s, not 10: on a starved runner the List button needed up to 10 s to be ready to click after a reload (measured at 6 to 12 times CPU throttle)
     await pa.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }).click({ timeout: 30000 });

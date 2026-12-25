@@ -887,11 +887,11 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
    * ME-13: on a wide screen, how far down the page the map starts, so the whole land and its zoom row fit the first screen
    * whatever stands above it (the stages' line, a bar of ways to look that wraps at 1280). Read once the page is laid out,
    * when the fonts arrive and when the window changes size; never as a tool's own line above the map grows, so the map
-   * does not shrink under a person's hand.
+   * does not shrink under a person's hand. A design that has only now begun has no map before that, so it is read then too.
    */
   const [wideAbove, setWideAbove] = useState(WIDE_ABOVE);
   useEffect(() => {
-    if (!wide || full || mode !== "map") return;
+    if (!wide || full || mode !== "map" || !began) return;
     let raf = 0;
     const read = () => {
       window.cancelAnimationFrame(raf);
@@ -909,7 +909,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", read);
     };
-  }, [wide, full, mode]);
+  }, [wide, full, mode, began]);
   const mapToSight = useCallback(() => {
     const el = stage.current;
     // full screen holds the map, its line and Done in its own layer, with no site's bar: the page is left where it is
