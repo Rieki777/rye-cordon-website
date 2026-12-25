@@ -59,7 +59,16 @@ function through(navigate: Navigate): Navigate {
         flushSync(() => navigate(to, options as never));
         document.body.append(light);
       });
+      // while it opens the browser draws pictures of both pages over everything, so a press would fall on nothing: it ends
+      // the opening and goes on to what it was meant for
+      const handOn = (e: MouseEvent) => {
+        if (e.target !== root) return;
+        opening.skipTransition();
+        requestAnimationFrame(() => document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("a, button")?.click());
+      };
+      root.addEventListener("click", handOn);
       const over = () => {
+        root.removeEventListener("click", handOn);
         light.remove();
         root.classList.remove("through-portal");
       };
