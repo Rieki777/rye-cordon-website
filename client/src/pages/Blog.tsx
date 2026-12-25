@@ -98,7 +98,7 @@ export default function Blog() {
       <section className="ex-card jr-card ex-center wt-lead" aria-labelledby="wt-newest">
         {newest.image && (
           <div className="jr-plate wt-lead-pic">
-            <img {...cover(newest.image)} sizes="(min-width: 860px) 560px, 92vw" alt="" decoding="async" fetchPriority="high" />
+            <img {...cover(newest.image)} sizes="(min-width: 860px) 560px, 92vw" alt="" decoding="sync" fetchPriority="high" />
           </div>
         )}
         <div className="wt-lead-words">

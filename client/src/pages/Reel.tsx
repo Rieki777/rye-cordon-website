@@ -152,7 +152,7 @@ function FilmScreen({ item, here, mayStart, near, onPlay }: { item: ReelEntry; h
       width={1280}
       height={720}
       loading={near ? "eager" : "lazy"}
-      decoding="async"
+      decoding={here ? "sync" : "async"}
       fetchPriority={here ? "high" : "auto"}
       onError={nextStill}
       onLoad={(e) => {

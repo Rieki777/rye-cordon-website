@@ -42,7 +42,7 @@ function Hero() {
       <div className="ww-hero-top">
         <figure className="ww-me">
           <span className="ww-me-frame">
-            <img src="/images/rye-portrait.webp" alt="Rye Cordon" width={480} height={893} fetchPriority="high" decoding="async" />
+            <img src="/images/rye-portrait.webp" alt="Rye Cordon" width={480} height={893} fetchPriority="high" decoding="sync" />
           </span>
           <span className="mpe-hand ww-me-hi" aria-hidden="true">
             hi, it's Rye.
