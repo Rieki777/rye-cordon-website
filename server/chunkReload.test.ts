@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { askOnce, isChunkLoadError, shouldAutoReload } from "../client/src/lib/chunkReload";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { askOnce, isChunkLoadError, loadFresh, shouldAutoReload } from "../client/src/lib/chunkReload";
+
+const store = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+};
 
 describe("a page's code failing to load", () => {
   it("is recognized in every browser's words", () => {
@@ -45,11 +50,86 @@ describe("a page asked for by a link and again by the router", () => {
   });
 });
 
-describe("the automatic reload", () => {
-  const store = () => {
-    const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+describe("a page whose files did not arrive", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  /** a browser with one script that came and one that was lost; `line` says what the site answers now */
+  const world = (line: { is: "up" | "dead" | "an error page" }) => {
+    vi.useFakeTimers();
+    const reload = vi.fn();
+    const asked: string[] = [];
+    vi.stubGlobal("window", { location: { reload }, sessionStorage: store(), setTimeout: globalThis.setTimeout });
+    vi.stubGlobal("document", { querySelectorAll: () => [{ href: "/assets/came.js" }, { href: "/assets/lost.js" }] });
+    vi.spyOn(performance, "getEntriesByName").mockImplementation((url) => (url === "/assets/came.js" ? [{ encodedBodySize: 9 }] : []) as never);
+    vi.stubGlobal("fetch", async (url: string, how: RequestInit) => {
+      asked.push(`${url} ${how.cache}`);
+      if (line.is === "dead") throw new TypeError("Failed to fetch");
+      return new Response("", { status: line.is === "up" ? 200 : 502 });
+    });
+    const onDead = vi.fn();
+    const go = (more: { still?: () => boolean; byHand?: boolean } = {}) => {
+      void loadFresh({ still: () => true, onDead, ...more });
+      return vi.advanceTimersByTimeAsync(10);
+    };
+    return { reload, asked, onDead, go };
   };
+
+  it("is loaded fresh once the site answers, and what was lost is asked for anew (Safari remembers a lost script)", async () => {
+    const { reload, asked, onDead, go } = world({ is: "up" });
+    await go();
+    expect(asked).toEqual(["/robots.txt reload", "/assets/lost.js reload"]);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(onDead).not.toHaveBeenCalled();
+  });
+  it("is not loaded again and again when a file never comes, unless somebody asks for it", async () => {
+    const { reload, go } = world({ is: "up" });
+    await go();
+    await go();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await go({ byHand: true });
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+  it("stays as it is on a dead line, says so, and loads when the line is back", async () => {
+    const line = { is: "dead" } as { is: "up" | "dead" };
+    const { reload, onDead, go } = world(line);
+    await go();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onDead).toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    line.is = "up";
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("waits while the site is being replaced: an error page is no answer", async () => {
+    const line = { is: "an error page" } as { is: "up" | "an error page" };
+    const { reload, go } = world(line);
+    await go();
+    expect(reload).not.toHaveBeenCalled();
+    line.is = "up";
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("leaves somebody alone who has gone to another page meanwhile", async () => {
+    const line = { is: "dead" } as { is: "up" | "dead" };
+    let here = true;
+    const { reload, asked, go } = world(line);
+    await go({ still: () => here });
+    here = false;
+    line.is = "up";
+    const before = asked.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(asked.length).toBe(before);
+  });
+});
+
+describe("the automatic reload", () => {
   it("happens once, then not again within 30 seconds, then again after", () => {
     const s = store();
     expect(shouldAutoReload(s, 1_000_000)).toBe(true);

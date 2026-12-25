@@ -8,7 +8,7 @@
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { Callout, wrapWords } from "../../client/src/components/wedding/map/overlays";
+import { Callout, fitNote, wrapWords } from "../../client/src/components/wedding/map/overlays";
 import { zoomByButton, zoomFocus } from "../../client/src/components/wedding/map/view";
 import { placePrintSpots, planSpots } from "../../client/src/components/wedding/map/model";
 import LandMap from "../../client/src/components/wedding/map";
@@ -48,6 +48,35 @@ describe("a name card that stays, with a button that goes", () => {
   it("shows a note pin's whole text, not only its first words", () => {
     const long = "Plant the walnut far from the vegetables, because its roots keep other plants small, and leave the old stump for the beetles to live in over many years";
     expect(wrapWords(long, 30, 14).join(" ")).toBe(long);
+  });
+
+  describe("a note on the map", () => {
+    const well =
+      "The old well stands near here, under the ivy. My grandmother drew water from it every morning until the pipe came, and she always said the ground beside it stays damp right through August. I would love us to plant the willow there, and a bench facing the evening sun, so whoever comes for water can sit a while.";
+    // the size of 12 px letters on a map this many pixels wide
+    const at = (w: number, px: number) => 14.8 / (px / w);
+
+    it("shows every word inside the card, on land of any shape", () => {
+      for (const [w, d, px] of [[120, 88, 326], [80, 120, 520], [70, 140, 420], [60, 167, 300], [167, 60, 700], [70, 140, 200]]) {
+        const { lines, size, heads } = fitNote(well, w, d, at(w, px));
+        expect(lines.join(" ")).toBe(well);
+        expect(heads).toBe(0);
+        expect(size * (lines.length * 1.2 + 1)).toBeLessThan(d);
+        expect(size * (Math.max(...lines.map((l) => l.length)) * 0.38 + 2)).toBeLessThanOrEqual(w);
+      }
+    });
+    it("keeps its letters at their full size where there is room", () => {
+      const size = at(120, 326);
+      expect(fitNote(well, 120, 88, size).size).toBe(size);
+      expect(fitNote("Grandmother's well", 120, 88, size)).toEqual({ lines: ["Grandmother's well"], heads: 1, size });
+    });
+    it("ends in dots where the land is too low for all of it, in letters one can still read", () => {
+      const size = at(200, 326);
+      const low = fitNote(`${well} ${well}`, 200, 50, size);
+      expect(low.lines.at(-1)).toMatch(/\.\.\.$/);
+      expect(low.size).toBeGreaterThanOrEqual(size * 0.69);
+      expect(low.size * (low.lines.length * 1.2 + 1)).toBeLessThan(50);
+    });
   });
 });
 

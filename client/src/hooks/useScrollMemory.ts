@@ -12,11 +12,11 @@ const HANDS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 const jump = (top: number) => window.scrollTo({ top, left: 0, behavior: "instant" as ScrollBehavior });
 
 /**
- * When Back or Forward was last pressed. Listened for as soon as this file loads, ahead of the router: listeners on the
+ * The page Back or Forward last led to. Listened for as soon as this file loads, ahead of the router: listeners on the
  * window run in the order they were added, and React has already drawn the next page before a later one hears of it.
  */
-let traversedAt = -Infinity;
-if (typeof window !== "undefined") window.addEventListener("popstate", () => (traversedAt = performance.now()), true);
+let traversedTo = "";
+if (typeof window !== "undefined") window.addEventListener("popstate", () => (traversedTo = window.location.pathname), true);
 
 /**
  * A page that opens somewhere of its own (one film on Media, laid out down the page) says so as it goes there. The page is
@@ -143,9 +143,10 @@ export function useScrollMemory(location: string) {
   }, []);
 
   useEffect(() => {
-    // a Back that stayed on its page (it closed a film, or went back a step) is over in a moment and says nothing about the next page
-    let back = performance.now() - traversedAt < 900;
-    traversedAt = -Infinity;
+    // by its address, not by the clock (a slow phone draws a page for a second or more): a Back that stayed on its page, to
+    // close a film or go back a step, says nothing about the next one
+    let back = traversedTo === location;
+    traversedTo = "";
     if (first.current) {
       first.current = false;
       spots.current = readSpots();

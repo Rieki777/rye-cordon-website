@@ -7,12 +7,13 @@
  *
  * A stage's own files can fail to arrive: the site was updated while the
  * design was open, or the connection dropped. Only a fresh load brings those,
- * so the page loads itself again, once, and "Try again" does the same. Out of
- * signal it waits, and opens by itself when the signal is back.
+ * so the page loads itself again, once, and "Try again" does the same. While
+ * nobody answers it waits, with the design still open around it, and opens by
+ * itself when the signal is back.
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { isChunkLoadError, sessionStore, shouldAutoReload } from "@/lib/chunkReload";
+import { isChunkLoadError, loadFresh } from "@/lib/chunkReload";
 import { Button, ButtonRow } from "./Button";
 import { Page } from "./Page";
 import { useTitle } from "./useTitle";
@@ -22,9 +23,12 @@ const WORDS = {
   broken: { title: "That did not open the way I meant it to", lead: `Something went wrong on my side. ${SAFE}` },
   lost: { title: "This page has not arrived yet", lead: `The connection dropped, or the site was just updated. ${SAFE}` },
   away: { title: "You are out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
+  // somebody tried again, and still nobody answers
+  still: { title: "Still out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
 };
+type Why = keyof typeof WORDS;
 
-function Kind({ why, onRetry }: { why: keyof typeof WORDS; onRetry: () => void }) {
+function Kind({ why, onRetry }: { why: Why; onRetry: () => void }) {
   useTitle("That did not open · Space of Love");
   return (
     <div className="wr pt-16" role="alert">
@@ -48,42 +52,58 @@ interface Props {
   resetKey?: string;
 }
 interface State {
-  error: unknown;
-  failed: boolean;
+  why: Why | null;
   key?: string;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, failed: false, key: this.props.resetKey };
+  state: State = { why: null, key: this.props.resetKey };
+  /** a number for each wait: a new one, another stage, or leaving ends the one before */
+  private wait = 0;
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { error, failed: true };
+    return { why: !isChunkLoadError(error) ? "broken" : navigator.onLine === false ? "away" : "lost" };
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
-    return props.resetKey !== state.key ? { failed: false, key: props.resetKey } : null;
+    return props.resetKey !== state.key ? { why: null, key: props.resetKey } : null;
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // the person sees a kind page; the details stay in the console
     console.error("wedding screen failed", error, info.componentStack);
-    if (isChunkLoadError(error) && navigator.onLine && shouldAutoReload(sessionStore())) window.location.reload();
+    if (isChunkLoadError(error)) this.bring();
   }
 
-  componentDidMount() {
-    window.addEventListener("online", this.onOnline);
+  componentDidUpdate() {
+    if (!this.state.why) this.wait++;
   }
   componentWillUnmount() {
-    window.removeEventListener("online", this.onOnline);
+    this.wait++;
   }
-  // back on the network with a page that never arrived: fetch it now
-  onOnline = () => {
-    if (this.state.failed && isChunkLoadError(this.state.error)) window.location.reload();
-  };
+
+  private bring(byHand = false) {
+    const mine = ++this.wait;
+    void loadFresh({ still: () => mine === this.wait, onDead: () => this.setState({ why: byHand ? "still" : "away" }), byHand });
+  }
 
   render() {
-    if (!this.state.failed) return this.props.children;
-    const lost = isChunkLoadError(this.state.error);
-    return <Kind why={!lost ? "broken" : navigator.onLine ? "lost" : "away"} onRetry={() => (lost && navigator.onLine ? window.location.reload() : this.setState({ failed: false }))} />;
+    const { why } = this.state;
+    if (!why) return this.props.children;
+    return <Kind why={why} onRetry={() => (why === "broken" ? this.setState({ why: null }) : this.bring(true))} />;
+  }
+}
+
+/**
+ * Around a part of a page that loads apart (a small painting, the charts): if it does not arrive, `instead` stands in its
+ * place, and the page with everything typed into it stays as it is.
+ */
+export class Apart extends Component<{ instead: ReactNode; children: ReactNode }, { lost: boolean }> {
+  state = { lost: false };
+  static getDerivedStateFromError() {
+    return { lost: true };
+  }
+  render() {
+    return this.state.lost ? this.props.instead : this.props.children;
   }
 }

@@ -20,7 +20,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, KeyRound, Mail } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
-import { Button, ButtonRow, Card, ErrorBoundary, Field, Notice, Page, Segmented, Select, TextArea, useTitle } from "@/components/wedding/kit";
+import { Apart, Button, ButtonRow, Card, ErrorBoundary, Field, Notice, Page, Segmented, Select, TextArea, useTitle } from "@/components/wedding/kit";
 import { call } from "@/components/wedding/api";
 import { LinkBox } from "@/components/wedding/journey/parts";
 import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom } from "@/components/wedding/journey/newBody";
@@ -102,9 +102,11 @@ function StarterPainting({ st }: { st: Starter }) {
       {LITE ? (
         <StarterPicture st={st} />
       ) : (
-        <Suspense fallback={<StarterPicture st={st} />}>
-          <MapThumb thumb={thumb} />
-        </Suspense>
+        <Apart instead={<StarterPicture st={st} />}>
+          <Suspense fallback={<StarterPicture st={st} />}>
+            <MapThumb thumb={thumb} />
+          </Suspense>
+        </Apart>
       )}
     </span>
   );

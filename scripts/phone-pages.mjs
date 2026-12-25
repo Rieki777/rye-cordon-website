@@ -11,7 +11,7 @@
  *   - /contact: the letter reaches its last look while the page is being translated, and no field is under 16 px
  *   - /speaking and /work-with-me, scrolled through so every section has risen in: axe's colour contrast
  *   - from page to page: a double tap on the bar's button, a picture closed after a link into a section, a link to one film
- *     on a page zoomed to 400 %, and a page of Space of Love whose stylesheet was lost on the way
+ *     on a page zoomed to 400 %, and a page of Space of Love whose files were lost on the way, on a good line and a dead one
  *
  *   node scripts/phone-pages.mjs http://localhost:3000 [shotsDir]
  * It only reads (GET): it makes nothing on the server it is pointed at.
@@ -485,6 +485,23 @@ for (const route of ["/speaking", "/work-with-me"]) {
   const came = await page.getByRole("heading", { level: 1, name: "Print" }).waitFor({ timeout: 15000 }).then(() => true, () => false);
   if (!came) fail(`Space of Love: Print does not open once its stylesheet was lost on the way ("${await page.locator("h1:visible").first().innerText().catch(() => "")}")`);
   if (!asked) fail("Space of Love: the page to print has no stylesheet of its own any more, so this check looks at nothing");
+
+  // a dead spot, where the phone still says that it is online: the design stays open around a page that waits, and the page
+  // opens by itself once the line is back (a plain reload would leave the browser's own error page)
+  let dead = false;
+  await page.route("**/*", (r) => (dead ? r.abort() : r.fallback()));
+  await page.goto(BASE + "/games/wedding/sample/day", { waitUntil: "load" });
+  await page.waitForTimeout(2500);
+  dead = true;
+  // (a page that the day does not fetch ahead)
+  await page.locator('a[href$="/sample/living"]').first().evaluate((a) => a.click());
+  const says = (words) => page.getByRole("heading", { level: 1, name: words }).waitFor({ timeout: 12000 }).then(() => true, () => false);
+  if (!(await says(/out of signal/i))) fail("Space of Love on a dead line: no word that the page waits for the signal");
+  await page.waitForTimeout(1500);
+  if (!(await page.locator('a[href$="/sample/day"]').count().catch(() => 0))) fail("Space of Love on a dead line: the design around the page is gone");
+  dead = false;
+  const opened = await page.waitForFunction(() => ![...document.querySelectorAll("main h1")].some((h) => /signal|arrived|did not open/i.test(h.textContent)) && document.querySelector("main h1") && !document.querySelector("[data-opening]"), null, { timeout: 15000 }).then(() => true, () => false);
+  if (!opened) fail("Space of Love: the page does not open by itself once the line is back");
   await ctx.close();
 }
 

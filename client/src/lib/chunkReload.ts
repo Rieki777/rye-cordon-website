@@ -2,7 +2,7 @@
  * Each page's code loads on demand. After a deploy the old files are gone,
  * and on a dropped connection they never arrive, so a tab that was open
  * before can fail when it moves to a new page. When that happens the fix is
- * a fresh load of the page, once: never in a loop.
+ * a fresh load of the page, once: never in a loop, and never on a dead line.
  */
 
 const KEY = "mpe-chunk-reload";
@@ -43,6 +43,47 @@ export function shouldAutoReload(store: Pick<Storage, "getItem" | "setItem"> | u
     return true;
   } catch {
     return false;
+  }
+}
+
+// the browser keeps a note of 250 arrived files, and siteAnswers reads those notes: a long visit has more
+if (typeof performance !== "undefined") performance.setResourceTimingBufferSize?.(2000);
+
+/**
+ * Whether the site answers. A phone in a dead spot often still says that it is online, and a reload there would put the
+ * browser's own error page in place of everything that is open. The scripts that were lost are asked for anew on the way:
+ * Safari remembers a script whose preload failed, reload or not, until it is fetched like this.
+ */
+async function siteAnswers(): Promise<boolean> {
+  const ask = (url: string) =>
+    fetch(url, { cache: "reload", signal: AbortSignal.timeout?.(15_000) })
+      .then(async (r) => (await r.arrayBuffer(), r.ok))
+      .catch(() => false);
+  const came = (url: string) => performance.getEntriesByName(url).some((e) => (e as PerformanceResourceTiming).encodedBodySize > 0);
+  const lost = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]'), (l) => l.href).filter((url) => !came(url));
+  const [answers] = await Promise.all([ask("/robots.txt"), ...lost.map(ask)]);
+  return answers;
+}
+
+/**
+ * A page whose files did not arrive is loaded fresh as soon as the site answers. By itself that happens once in a while
+ * (shouldAutoReload), or when the line was dead and is back; somebody who asks for it (`byHand`) always gets it.
+ * `still`: the visitor is still looking at the gap. Once they have gone elsewhere, nothing may load again under them.
+ * `onDead`: nobody answers, so the page can say that it waits.
+ */
+export async function loadFresh({ still, onDead, byHand = false }: { still: () => boolean; onDead: () => void; byHand?: boolean }): Promise<void> {
+  let may = byHand || shouldAutoReload(sessionStore());
+  for (;;) {
+    const answers = await siteAnswers();
+    if (!still()) return;
+    if (answers) {
+      if (may) window.location.reload();
+      return;
+    }
+    may = true;
+    onDead();
+    await new Promise((done) => window.setTimeout(done, 4000));
+    if (!still()) return;
   }
 }
 

@@ -533,6 +533,26 @@ export function wrapWords(text: string, most: number, lines = 5): string[] {
 }
 
 /**
+ * A note set for a card on a map `w` by `d`: all of its words, in letters as large as `size` allows, with lines as long as
+ * suits that land (long and shallow, or deep and narrow). Where the letters would be too small to read, they stop shrinking
+ * and the note ends in dots: zoomed in, the map has room for more of it. A long note is set in one weight.
+ */
+export function fitNote(text: string, w: number, d: number, size: number): { lines: string[]; heads: number; size: number } {
+  const long = text.trim().length > 90;
+  // how wide a letter is, and what the card leaves free around its words (Callout)
+  const letter = long ? 0.4 : 0.5;
+  const set = (most: number, rows: number) => {
+    const lines = wrapWords(text, most, rows);
+    const widest = Math.max(...lines.map((l) => l.length));
+    return { lines, heads: long ? 0 : 1, size: Math.min(size, d / (lines.length * 1.2 + 1.4), w / (widest * letter + 2)) };
+  };
+  const best = (long ? [42, 34, 27, 21, 16, 56, 72] : [30, 22, 16]).map((most) => set(most, 99)).reduce((a, b) => (b.size > a.size ? b : a));
+  const least = size * 0.7;
+  if (best.size >= least) return best;
+  return set(Math.max(10, Math.floor((w / least - 2) / letter)), Math.max(1, Math.floor((d / least - 1.4) / 1.2)));
+}
+
+/**
  * A small card pinned to a thing on the map, saying what it is: shown when
  * someone taps a plant, a place, a spot or a pin, and put away when they tap
  * elsewhere. It is announced politely to a screen reader, keeps inside the
