@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { askOnce, isChunkLoadError, loadFresh, shouldAutoReload } from "../client/src/lib/chunkReload";
+import { askOnce, isChunkLoadError, loadFresh, shouldAutoReload, waiting } from "../client/src/lib/chunkReload";
 
 const store = () => {
   const m = new Map<string, string>();
@@ -121,6 +121,43 @@ describe("a page whose files did not arrive", () => {
     await vi.advanceTimersByTimeAsync(5_000);
     line.is = "up";
     await go();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("hears a press at once, and a second one doesn't start over while it asks", async () => {
+    const { reload } = world({ is: "up" });
+    const said: string[] = [];
+    const asked: string[] = [];
+    let answer = () => {};
+    vi.stubGlobal("fetch", (url: string) => (asked.push(url), new Promise((done) => (answer = () => done(new Response(""))))));
+    vi.stubGlobal("document", { querySelectorAll: () => [] });
+    const wait = waiting((line) => said.push(line));
+    wait.begin(true);
+    await vi.advanceTimersByTimeAsync(3_000);
+    wait.begin(true);
+    wait.begin(true);
+    expect(said).toEqual(["asking"]);
+    expect(asked).toEqual(["/robots.txt"]);
+    answer();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+  it("hears the next press after a load that somebody stopped, and says when there is still no answer", async () => {
+    const line = { is: "up" } as { is: "up" | "dead" };
+    const { reload } = world(line);
+    const said: string[] = [];
+    const wait = waiting((l) => said.push(l));
+    wait.begin(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(reload).toHaveBeenCalledTimes(1); // and the page is still here
+    line.is = "dead";
+    wait.begin(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(said).toEqual(["asking", "asking", "still"]);
+    wait.begin(true);
+    expect(said.at(-1)).toBe("asking");
+    wait.end();
+    line.is = "up";
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(reload).toHaveBeenCalledTimes(1);
   });
   it("waits while the site is being replaced: an error page is no answer", async () => {

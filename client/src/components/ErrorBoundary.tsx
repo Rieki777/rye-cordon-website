@@ -6,7 +6,7 @@
 
 import { Component, type ReactNode } from "react";
 import { navigate } from "wouter/use-browser-location";
-import { isChunkLoadError, loadFresh } from "@/lib/chunkReload";
+import { isChunkLoadError, type Line, waiting } from "@/lib/chunkReload";
 
 /** what happened: three lines each */
 const WAITS = "I'll fetch it as soon as you're back on the network.";
@@ -28,13 +28,12 @@ interface Props {
 interface State {
   error: Error | null;
   /** what is known of the line while files are missing */
-  line?: "dead" | "asking" | "still";
+  line?: Line;
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
-  /** a number for each wait: a new one, another page, or leaving ends the one before */
-  private wait = 0;
+  private wait = waiting((line) => this.setState({ line }));
 
   static getDerivedStateFromError(error: Error): State {
     return { error, line: isChunkLoadError(error) && navigator.onLine === false ? "dead" : undefined };
@@ -42,22 +41,15 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error) {
     // a page's code didn't arrive (a deploy, or a dropped connection): load the page fresh as soon as that can work
-    if (isChunkLoadError(error)) this.bring();
+    if (isChunkLoadError(error)) this.wait.begin();
   }
 
   componentDidUpdate(before: Props) {
-    if (!this.state.error) this.wait++;
+    if (!this.state.error) this.wait.end();
     else if (before.at !== this.props.at) this.setState({ error: null, line: undefined });
   }
   componentWillUnmount() {
-    this.wait++;
-  }
-
-  private bring(byHand = false) {
-    if (byHand && this.state.line === "asking") return;
-    if (byHand) this.setState({ line: "asking" });
-    const mine = ++this.wait;
-    void loadFresh({ still: () => mine === this.wait, onDead: () => this.setState({ line: byHand ? "still" : "dead" }), byHand });
+    this.wait.end();
   }
 
   render() {
@@ -74,7 +66,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           <p className="oops-line">{words}</p>
           {import.meta.env.DEV && <pre className="oops-dev">{error.stack}</pre>}
           <div className="oops-ways">
-            <button type="button" className="mpe-btn mpe-btn-gold" onClick={() => (lost ? this.bring(true) : window.location.reload())}>
+            <button type="button" className="mpe-btn mpe-btn-gold" onClick={() => (lost ? this.wait.begin(true) : window.location.reload())}>
               {line ? "Try again" : "Reload the page"}
             </button>
             {/* a full load on purpose: whatever broke is left behind. Where only files are missing nothing broke, and on a dead
@@ -85,7 +77,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               onClick={(e) => {
                 if (!lost || !at) return;
                 e.preventDefault();
-                if (at === "/") this.bring(true);
+                if (at === "/") this.wait.begin(true);
                 else navigate("/");
               }}
             >

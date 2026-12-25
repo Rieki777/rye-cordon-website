@@ -13,7 +13,7 @@
  */
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { isChunkLoadError, loadFresh } from "@/lib/chunkReload";
+import { isChunkLoadError, waiting } from "@/lib/chunkReload";
 import { Button, ButtonRow } from "./Button";
 import { Page } from "./Page";
 import { useTitle } from "./useTitle";
@@ -22,8 +22,8 @@ const SAFE = "Whatever you made is safe, and your private link still works.";
 const WORDS = {
   broken: { title: "That did not open the way I meant it to", lead: `Something went wrong on my side. ${SAFE}` },
   lost: { title: "This page has not arrived yet", lead: `The connection dropped, or the site was just updated. ${SAFE}` },
-  away: { title: "You are out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
-  // somebody tries again: on a slow line the answer takes a while, and it can be that there is none
+  // what is known of the line meanwhile (lib/chunkReload.ts, waiting)
+  dead: { title: "You are out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
   asking: { title: "One moment", lead: `I am asking for this page again. ${SAFE}` },
   still: { title: "Still out of signal", lead: `This page opens by itself as soon as you are back. ${SAFE}` },
 };
@@ -59,11 +59,10 @@ interface State {
 
 export class ErrorBoundary extends Component<Props, State> {
   state: State = { why: null, key: this.props.resetKey };
-  /** a number for each wait: a new one, another stage, or leaving ends the one before */
-  private wait = 0;
+  private wait = waiting((line) => this.setState({ why: line }));
 
   static getDerivedStateFromError(error: unknown): Partial<State> {
-    return { why: !isChunkLoadError(error) ? "broken" : navigator.onLine === false ? "away" : "lost" };
+    return { why: !isChunkLoadError(error) ? "broken" : navigator.onLine === false ? "dead" : "lost" };
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
@@ -73,27 +72,20 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     // the person sees a kind page; the details stay in the console
     console.error("wedding screen failed", error, info.componentStack);
-    if (isChunkLoadError(error)) this.bring();
+    if (isChunkLoadError(error)) this.wait.begin();
   }
 
   componentDidUpdate() {
-    if (!this.state.why) this.wait++;
+    if (!this.state.why) this.wait.end();
   }
   componentWillUnmount() {
-    this.wait++;
-  }
-
-  private bring(byHand = false) {
-    if (byHand && this.state.why === "asking") return;
-    if (byHand) this.setState({ why: "asking" });
-    const mine = ++this.wait;
-    void loadFresh({ still: () => mine === this.wait, onDead: () => this.setState({ why: byHand ? "still" : "away" }), byHand });
+    this.wait.end();
   }
 
   render() {
     const { why } = this.state;
     if (!why) return this.props.children;
-    return <Kind why={why} onRetry={() => (why === "broken" ? this.setState({ why: null }) : this.bring(true))} />;
+    return <Kind why={why} onRetry={() => (why === "broken" ? this.setState({ why: null }) : this.wait.begin(true))} />;
   }
 }
 

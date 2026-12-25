@@ -90,6 +90,38 @@ export async function loadFresh({ still, onDead, byHand = false }: { still: () =
   }
 }
 
+/** What an error screen can say of the line: nobody answers, it is asking again, still nobody answers. */
+export type Line = "dead" | "asking" | "still";
+
+/**
+ * The wait of one error screen for files that did not arrive: one at a time, and over once the visitor goes elsewhere
+ * (`end`). Somebody who tries again is told at once that it was heard, and an impatient second press doesn't start over: on
+ * a slow line the answer takes a while.
+ */
+export function waiting(say: (line: Line) => void) {
+  let turn = 0;
+  let asking = false;
+  return {
+    begin(byHand = false) {
+      if (byHand && asking) return;
+      asking = byHand;
+      if (byHand) say("asking");
+      const mine = ++turn;
+      const still = () => mine === turn;
+      const onDead = () => {
+        asking = false;
+        say(byHand ? "still" : "dead");
+      };
+      // (the page can stay where it is even then: somebody stopped the load. The next press asks again)
+      void loadFresh({ still, onDead, byHand }).then(() => still() && (asking = false));
+    },
+    end() {
+      turn++;
+      asking = false;
+    },
+  };
+}
+
 /** sessionStorage if the browser lets us have it. */
 export function sessionStore(): Storage | undefined {
   try {
