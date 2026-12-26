@@ -475,6 +475,20 @@ export async function openTab(page, name) {
 export const LINK_RE = /https?:\/\/[^\s]+\/w#[A-Za-z0-9_-]+/;
 
 /** What holds the focus, as its tag and its words: "H1 The place". */
+/**
+ * The stages' navigation, with every stage's link in reach: on the design on a wide screen the stages are one line, whose
+ * whole list opens under its button (ME-13), so the list is opened first. Elsewhere it is the row of pills, as it was.
+ */
+export async function stageNav(page, name = "Stages of the rite") {
+  const nav = page.getByRole("navigation", { name }).first();
+  const all = nav.getByRole("button", { name: /^All the (stages|parts)$/ });
+  if ((await all.count()) && (await all.getAttribute("aria-expanded")) === "false") {
+    await all.click();
+    await nav.locator("ol a").first().waitFor({ timeout: 30000 });
+  }
+  return nav;
+}
+
 export const focusedText = (page) => page.evaluate(() => `${document.activeElement?.tagName ?? "nothing"} ${(document.activeElement === document.body ? "" : (document.activeElement?.textContent ?? "")).trim().slice(0, 80)}`.trim());
 
 /** Visiting stage: add one household with praise, and read the private link it shows. */

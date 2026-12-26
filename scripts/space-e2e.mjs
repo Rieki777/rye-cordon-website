@@ -740,7 +740,8 @@ async function hectare() {
     await until(async () => (await viewOf(ctx, sid)).plan.plantingDay === true, 8000, "the planting day to be kept");
     await card.locator("[data-planting-call=called]").or(pg.locator("[data-planting-call=called]")).waitFor();
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();
-    const titles = (await nav.getByRole("link").allTextContents()).map((t) => t.trim()).filter(Boolean);
+    // the stages' own links, in the row of pills or in the one line's list (ME-13), never its Back and Next
+    const titles = (await nav.locator("ol a").allTextContents()).map((t) => t.trim()).filter(Boolean);
     for (const t of ["The land", "The design", "Who I ask", "The circle", "Gatherings", "The planting day", "Living on it", "Other eyes", "Print", "Settings"]) must(titles.includes(t), `"${t}" is not in the parts: ${JSON.stringify(titles)}`);
   });
   await check("Who I ask: a household is added, with its private link", pg, async () => {

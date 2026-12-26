@@ -153,8 +153,9 @@ export const PIN_MIN_H = 560;
 /** The share of the screen the panel under a pinned map keeps, at the least. Less than this, and the map scrolls instead. */
 export const PIN_LEFT = 0.42;
 /**
- * On a wide screen, about what stands above the map on first load: the site's bar, the stage pills, the one-line
- * head, the bar of ways to look and the line under it. The map is sized so the whole land shows on the first screen.
+ * On a wide screen, about what stands above the map on first load: the site's bar, the stages' line, the one-line
+ * head, the bar of ways to look and the line under it. The map is sized so the whole land shows on the first screen;
+ * once the page is laid out the real distance is read and used instead (wideAbove).
  */
 const WIDE_ABOVE = 330;
 
@@ -882,6 +883,33 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
    */
   const fullRef = useRef(full);
   fullRef.current = full;
+  /**
+   * ME-13: on a wide screen, how far down the page the map starts, so the whole land and its zoom row fit the first screen
+   * whatever stands above it (the stages' line, a bar of ways to look that wraps at 1280). Read once the page is laid out,
+   * when the fonts arrive and when the window changes size; never as a tool's own line above the map grows, so the map
+   * does not shrink under a person's hand. A design that has only now begun has no map before that, so it is read then too.
+   */
+  const [wideAbove, setWideAbove] = useState(WIDE_ABOVE);
+  useEffect(() => {
+    if (!wide || full || mode !== "map" || !began) return;
+    let raf = 0;
+    const read = () => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(() => {
+        const el = mapTop.current;
+        if (!el) return;
+        const top = Math.round(el.getBoundingClientRect().top + window.scrollY);
+        if (top > 0) setWideAbove((was) => (Math.abs(was - top) > 2 ? top : was));
+      });
+    };
+    read();
+    void document.fonts?.ready.then(read);
+    window.addEventListener("resize", read);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", read);
+    };
+  }, [wide, full, mode, began]);
   const mapToSight = useCallback(() => {
     const el = stage.current;
     // full screen holds the map, its line and Done in its own layer, with no site's bar: the page is left where it is
@@ -2062,7 +2090,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
 
   const mapRatio = plan.land.widthM / Math.max(1, plan.land.depthM);
   // The map is as large as the room allows: on a phone the whole pinned block (picture and its zoom bar) is about
-  // min(46dvh, 390px) tall; on a wide screen about the window's height less the site's bar and the bar above the map.
+  // min(46dvh, 390px) tall; on a wide screen the window's height less all that stands above the map (wideAbove).
   // The zoom bar under the picture is about 60 px, so the picture's width follows from the height left and its shape.
   const map = (
     <div ref={mapTop} className="scroll-mt-28" data-design-map>
@@ -2071,7 +2099,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         style={{
           // a phone whose map is not pinned (a short screen) lets the map take the page's width, up to most of the screen's height
           maxWidth: wide
-            ? `max(320px, calc((100dvh - ${WIDE_ABOVE}px - 60px) * ${mapRatio.toFixed(3)}))`
+            ? `max(320px, calc((100dvh - ${wideAbove}px - 60px) * ${mapRatio.toFixed(3)}))`
             : pin
               ? `calc((min(46dvh, 390px) - 60px) * ${mapRatio.toFixed(3)})`
               : `max(260px, calc((85dvh - 60px) * ${mapRatio.toFixed(3)}))`,

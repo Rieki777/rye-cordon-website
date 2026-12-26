@@ -119,7 +119,8 @@ export default function ViewControls(p: ViewControlsProps) {
     <div role="group" aria-label="How the map looks" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-[var(--wr-line)] bg-[var(--wr-card)] px-2 py-1">
       <Row label="Season" options={SEASONS} value={p.season} onChange={p.onSeason} compact />
       <Row label={p.yearsLabel} options={YEARS} value={p.years} onChange={p.onYears} unit="years" compact />
-      <Check label="Names" checked={p.labels} onChange={(e) => p.onLabels(e.target.checked)} className="!min-h-11 !py-0" />
+      {/* centred on its row like the buttons beside it; the box's own small lift is for a label of two lines (ME-13) */}
+      <Check label="Names" checked={p.labels} onChange={(e) => p.onLabels(e.target.checked)} className="!min-h-11 !items-center !py-0 [&>input]:!mt-0" />
       {/* a short word on the button keeps the bar to one row; its name for a screen reader stays whole */}
       <Popover label={p.hidden.length ? `Key, ${p.hidden.length} hidden` : "Key"} ariaLabel={p.hidden.length ? `Layers and key, ${p.hidden.length} hidden` : "Layers and key"}>
         <div className="flex flex-col gap-3">
