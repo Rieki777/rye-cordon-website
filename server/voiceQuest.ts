@@ -12,6 +12,7 @@
  * GET  /api/inbox            the messages, newest first (inbox cookie only).
  * GET  /api/inbox/clip/:id/:n one recording (inbox cookie only).
  * POST /api/inbox/:id/heard  marks a message as listened to.
+ * DELETE /api/inbox/:id      a message for good, with its recordings: the contact page promises it to whoever asks.
  */
 
 import { INBOX_DAYS, isInboxToken, makeInboxToken, makeSignInKey, signInLimit, useSignInKey } from "./inboxKey";
@@ -28,7 +29,7 @@ import { nanoid } from "nanoid";
 import { pipeline, type Readable } from "stream";
 import { z } from "zod";
 import { ENV } from "./_core/env";
-import { createContactSubmission } from "./db";
+import { createContactSubmission, deleteContactSubmission } from "./db";
 import { looksAutomatic, questErrorBody, questSuccessBody, quietDropBody } from "./questReply";
 
 const SITE = "https://multiplayer.earth";
@@ -167,8 +168,18 @@ type Folder = "inbox" | "held";
 const metaKey = (id: string, folder: Folder = "inbox") => `${folder}/${id}/meta.json`;
 const HELD_DAYS = 30;
 
+/** a message as the contact table keeps it: written with these words, and found by them when it is deleted */
+const inTable = (m: StoredMessage) =>
+  [
+    `[Voice quest · ${m.pathLabel}]`,
+    ...(m.linkWords ? [`Link: ${m.linkWords}`] : []),
+    ...m.answers.map((a) => `${a.prompt}\n${a.transcript ?? ""}${a.text ? `\n${a.text}` : ""}${a.clip ? "\n(voice note)" : ""}`),
+  ]
+    .join("\n\n")
+    .slice(0, 5000);
+
 /** every key under a prefix, in order (ids begin with their day, so that is oldest first) */
-async function keysUnder(prefix: string): Promise<string[]> {
+export async function keysUnder(prefix: string): Promise<string[]> {
   const keys: string[] = [];
   let next: string | undefined;
   do {
@@ -466,6 +477,9 @@ const LETTERS_KNOWN = 500;
 const known = new Map<string, { at: number; id: Promise<string | null> }>();
 const fingerprint = (i: QuestInput, words: string | undefined) => createHash("sha256").update(JSON.stringify([i.path, i.name, i.email, i.place, i.link, words, i.answers])).digest("base64");
 
+/** a letter that was deleted is a new one when it comes again */
+const forget = (id: string) => known.forEach((letter, print) => void letter.id.then((x) => x === id && known.delete(print)));
+
 /* ---------------- routes ---------------- */
 
 export function registerVoiceQuestRoutes(app: Express) {
@@ -575,13 +589,7 @@ export function registerVoiceQuestRoutes(app: Express) {
           inquiryType: QUEST_PATHS[path].inquiryType,
           website: msg.link ?? null,
           budget: null,
-          message: [
-            `[Voice quest · ${msg.pathLabel}]`,
-            ...(words ? [`Link: ${words}`] : []),
-            ...answers.map((a) => `${a.prompt}\n${a.transcript ?? ""}${a.text ? `\n${a.text}` : ""}${a.clip ? "\n(voice note)" : ""}`),
-          ]
-            .join("\n\n")
-            .slice(0, 5000),
+          message: inTable(msg),
           goals: msg.place ?? null,
         }).catch((e: { code?: string; name?: string; cause?: { code?: string } }) => console.error("[Quest] db mirror failed:", e.cause?.code ?? e.code ?? e.name)), // its code alone: the error itself repeats what the visitor wrote
       ]);
@@ -690,6 +698,38 @@ export function registerVoiceQuestRoutes(app: Express) {
       res.json({ ok: true });
     } catch {
       res.status(404).json({ error: "not found" });
+    }
+  });
+
+  /** For good: the recordings, the words, and the copy in the contact table. (The email about it is in Rye's own mail.) */
+  app.delete("/api/inbox/:id", async (req: Request, res: Response) => {
+    if (!(await requireInbox(req, res))) return;
+    res.set("Cache-Control", "no-store");
+    // a message's id begins with its day: no other folder that lives beside the messages can be named here
+    const id = String(req.params.id).match(/^\d{4}-\d{2}-\d{2}-[\w-]+$/)?.[0];
+    if (!id) return void res.status(404).json({ error: "not found" });
+    try {
+      let msg: StoredMessage | undefined;
+      const gone: string[] = [];
+      for (const folder of ["inbox", "held"] as const) {
+        const keys = await keysUnder(`${folder}/${id}/`);
+        if (!keys.length) continue;
+        gone.push(...keys);
+        msg ??= await getText(metaKey(id, folder)).then((x) => JSON.parse(x) as StoredMessage, () => undefined);
+      }
+      if (!gone.length) {
+        res.status(404).json({ error: "not found" });
+        return;
+      }
+      if (msg) await deleteContactSubmission(msg.email, inTable(msg));
+      // the file the list is made from goes last: if something fails on the way, the message still stands there to be deleted again
+      const last = (key: string) => Number(key.endsWith("/meta.json"));
+      for (const key of gone.sort((a, b) => last(a) - last(b))) await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+      forget(id);
+      res.json({ ok: true });
+    } catch (e) {
+      console.error("[Inbox] delete failed:", (e as { name?: string }).name);
+      res.status(500).json({ error: "Couldn't delete it." });
     }
   });
 

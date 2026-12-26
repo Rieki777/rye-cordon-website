@@ -41,7 +41,12 @@ export function chapterOf(title: string): ChapterName {
   return { name, hour: hour + Number(min) / 60, clock: `${hour % 12 || 12}:${min} ${hour < 12 ? "am" : "pm"}` };
 }
 
-export const wordsIn = (paragraphs: string[]) => paragraphs.reduce((n, p) => n + p.split(/\s+/).length, 0);
+/** a title without what it says after its colon, for a button or a list: "The Game Board" */
+export const shortName = (name: string) => name.split(": ")[0];
+
+/** a paragraph that is only this is a pause between two scenes: a small sprig on the page, and no word */
+export const PAUSE = "---";
+export const wordsIn = (paragraphs: string[]) => paragraphs.reduce((n, p) => n + (p === PAUSE ? 0 : p.replace(/^> /, "").split(/\s+/).length), 0);
 /** the same gentle 200 words a minute as readingMinutes in data/books.ts */
 export const minutesFor = (words: number) => Math.max(1, Math.ceil(words / 200));
 

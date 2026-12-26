@@ -9,7 +9,7 @@ import { Link } from "wouter";
 import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
 import { Eyebrow as Label, JournalCard, Plate } from "@/components/journal/Journal";
 import { FACTS } from "@/data/facts";
-import { gameById, games } from "./gamesData";
+import { gameById, games, todayAt } from "./gamesData";
 import { AMORA_FACTS, DECK, LiveProjects, ROLES, YEARS_OF_GAMES } from "./gamesCopy";
 import "@/styles/games.css";
 
@@ -248,12 +248,13 @@ export function AmoraStory() {
       <div className="gm-two">
         <div className="gm-text">
           <p>
-            Amora is a multigenerational village we're building in Dominicalito, a ten-minute walk from the beach. Homes aren't
-            open yet, so families join the waitlist at{" "}
-            <a href="https://amora.cr" target="_blank" rel="noopener noreferrer">
+            Amora is a multigenerational village we're building in Dominicalito, a ten-minute walk from the beach. The first
+            lots are open now, at{" "}
+            <a href="https://amora.cr/lots-and-homes/" target="_blank" rel="noopener noreferrer">
               amora.cr<span className="sr-only"> (opens in a new tab)</span>
             </a>
-            . They'll own their homes, and every resident will be a co-steward of the land, which we hold as a whole.
+            . Homes come next, so families join the waitlist there. They'll own their homes, and every resident will be a
+            co-steward of the land, which we hold as a whole.
           </p>
           <p>
             This is my active role right now. I hold three roles at Amora, and my whole job is to build the human structures and
@@ -357,6 +358,7 @@ const PAPERS = [
 
 export function ShipStory() {
   const g = gameById("ship");
+  const offer = todayAt(g);
   return (
     <Chapter
       id="ship"
@@ -389,6 +391,7 @@ export function ShipStory() {
             </ExtLink>
           </div>
           <p className="gm-note">
+            {offer && <b>{offer} </b>}
             Weeks and prices are on her own page. Or read{" "}
             <a href="https://regencivics.earth/blog/the-regen-ship" target="_blank" rel="noopener noreferrer">
               the ship's story<span className="sr-only"> (opens in a new tab)</span>
@@ -570,7 +573,7 @@ const QUESTS = [
   { year: "2017", title: "SEEDS", body: `A regenerative currency played by ${FACTS.seedsPeople} people around the world. Money redesigned to reward healing.` },
   { year: FACTS.hyphaStart, title: "Hypha", body: "Coordination tools for organizations that run without bosses: proposals, roles and consent." },
   { year: "2022", title: "The fatherhood quest", body: "Four years raising my children. I came back with more clarity than I left with." },
-  { year: "2026", title: "ReGen Civics and Village OS", body: "Back in the game, building the civic board and the open engine villages run on." },
+  { year: FACTS.civicsSeason2, title: "ReGen Civics and Village OS", body: `The first season of ReGen Civics was in ${FACTS.civicsSeason1}. In ${FACTS.civicsSeason2} I came back for the second, and for the open engine villages run on.` },
   { year: "Now", title: "Amora and the ReGen Ship", body: "A village in Costa Rica and a pirate fleet in Cascadia. The games I'm inside every day." },
 ];
 

@@ -281,9 +281,18 @@ const watchFeet = () => {
       for (let y = 130; y < innerHeight - 30; y += 14) for (let x = 20; x < innerWidth - 20; x += 14) if (window.__lg.would(x, y) === "plant") out.push([x, y]);
       return out;
     });
-  for (let y = 600; y < 9000 && (await openLand()).length < 30; y += 400) {
+  // a depth where the land lies open in the short window and in the taller ones: the taps come right after the change, with no scroll between
+  const openAt = async (height) => {
+    await page.setViewportSize({ width: 390, height });
+    await page.waitForTimeout(700);
+    return (await openLand()).length;
+  };
+  for (let y = 600, found = false; y < 9000 && !found; y += 400) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
     await page.waitForTimeout(800);
+    if ((await openLand()).length < 30) continue;
+    found = (await openAt(745)) > 11 && (await openAt(844)) > 11;
+    await openAt(664);
   }
   const worst = [];
   const tap = async (when) => {
@@ -373,7 +382,7 @@ const watchFeet = () => {
 }
 
 // the cards step aside on every painted page
-for (const path of PAGE === "/" ? ["/", "/games", "/journey", "/reel", "/blog", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/speaking", "/work-with-me", "/roles", "/contact", "/resources", "/sources", "/anastasia", "/no-such-page"] : [PAGE]) {
+for (const path of PAGE === "/" ? ["/", "/games", "/journey", "/reel", "/blog", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/book/long-table", "/speaking", "/work-with-me", "/roles", "/contact", "/resources", "/sources", "/anastasia", "/no-such-page"] : [PAGE]) {
   const { ctx, page } = await land({ viewport: { width: 1440, height: 900 } }, path);
   for (const aside of ["lg-seeing", "lg-building"]) {
     const left = await page.evaluate(async (aside) => {

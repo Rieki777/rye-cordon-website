@@ -18,7 +18,7 @@ export const SUMMARY =
   "The personal site and field journal of Rye (Rieki) Cordon, a game designer for regenerative villages. It is one person's site.";
 
 /** what is here; it follows Rye's short bio, which comes from the speaker data */
-export const WHAT_IS_HERE = `The site holds Rye's writings, a free book, a speaker kit, a board of open roles and the ways to work with Rye. It also hosts one app, Space of Love. In the lists below, a title or a description that says "I" or "me" is in the site's own words, and it means Rye.`;
+export const WHAT_IS_HERE = `The site holds Rye's writings, two free books, a speaker kit, a board of open roles and the ways to work with Rye. It also hosts one app, Space of Love. In the lists below, a title or a description that says "I" or "me" is in the site's own words, and it means Rye.`;
 
 /* ---------- what this site is not, so nobody has to guess ---------- */
 
@@ -56,7 +56,8 @@ export const LICENSE =
   "The site's code is licensed under the GNU Affero General Public License, version 3 or any later version (AGPL-3.0-or-later). " +
   "The Space of Love library, which is the plant, guild and wildlife records and anything a person chooses to publish to the shared library, is licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). " +
   "Records that come from another source keep that source's license and credit. " +
-  "All rights are reserved in Rye Cordon's own writings, photographs, portrait, voice recordings and paintings, in the contents of private designs and weddings, and in the names multiplayer.earth and Space of Love.";
+  "All rights are reserved in Rye Cordon's own writings, photographs, portrait, voice recordings and paintings, in the contents of private designs and weddings, and in the names multiplayer.earth and Space of Love. " +
+  "The two books, A Day in the Life of a ReGen NeighborGood and The Long Table at Ember Glen, may be read and shared freely, as long as nobody sells or changes them.";
 
 /* ---------- the lines in the lists that no data holds ---------- */
 
@@ -66,12 +67,12 @@ export const ALL_GAMES_NOTE = "Each game at more length, with all of its links."
 export const SOURCES_NOTE = "Every number this site repeats, with where it comes from.";
 
 export const SITEMAP_NAME = "Sitemap";
-export const SITEMAP_NOTE = "Every public page, every writing and every published edition of the book.";
+export const SITEMAP_NOTE = "Every public page, every writing and every published edition of the books.";
 export const FEED_NAME = "Feed of the writings";
 export const FEED_NOTE = "An RSS feed that carries the full text of every writing, as its page on this site has it.";
 export const FULL_NAME = "llms-full.txt";
 export const FULL_NOTE =
-  "Everything in llms.txt, then the pages listed under Pages as plain text: the words of most of them, and a description of the rest. It leaves out the full text of the writings and the book.";
+  "Everything in llms.txt, then the pages listed under Pages as plain text: the words of most of them, and a description of the rest. It leaves out the full text of the writings and the books.";
 
 /** in front of an open role's own words; {game} is the game it belongs to */
 export const OPEN_ROLE = "Open role, {game}.";
@@ -82,6 +83,6 @@ export const A_SOURCE = "One of the places this site's numbers come from.";
 export const FULL_TITLE = "The public pages as plain text";
 export const FULL_INTRO = `The rest of this file has one section for each public page listed under Pages above. A section opens with the page's own heading and its address. After them come the page's words or, for a page whose words this file does not carry, its description. The pages are in Rye's voice, so "I" and "me" in them mean Rye. A few lines are left out, and a few links are given by their words without an address, so the page itself is the full record.`;
 export const FULL_WRITINGS =
-  "The writings and the book are listed above, and their full text is left out of this file. The full text of each writing, as this site has it, is on the writing's own page and in the feed at {feed}. The full text of each published edition of the book is on the edition's own page.";
+  "The writings and the books are listed above, and their full text is left out of this file. The full text of each writing, as this site has it, is on the writing's own page and in the feed at {feed}. The full text of each published edition of a book is on the edition's own page.";
 /** under a page whose words this file does not carry: its description stands above this line */
 export const ONLY_DESCRIPTION = "This file does not carry the words of this page. They are on the page itself.";

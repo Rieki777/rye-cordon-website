@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 // Import from the source to validate structure and content
 const blogPostsModule = await import("../client/src/data/blogPosts");
 const { blogPosts, getReadingTime, getBlogPostBySlug, categories } = blogPostsModule;
+const { writtenBy } = await import("../client/src/data/blogIndex");
+const { inline, plain, readPiece } = await import("../client/src/lib/blogHeadings");
 
 describe("blogPosts data integrity", () => {
   it("has the governance-without-hierarchy post as the first entry", () => {
@@ -23,7 +25,7 @@ describe("blogPosts data integrity", () => {
     const post = getBlogPostBySlug("governance-without-hierarchy");
     expect(post).toBeDefined();
     expect(post!.content).toContain("Hypha Handbook");
-    expect(post!.content).toContain("iKjnhQwWfucduwbb.pdf");
+    expect(post!.content).toContain("/downloads/hypha-handbook.pdf");
   });
 
   it("governance post has a hero image", () => {
@@ -134,8 +136,9 @@ describe("the archive is his words, without the leftovers of the import", () => 
     expect(others).toEqual(["governance-without-hierarchy", "designing-crypto-regenerative-lens", "neighbourgood-blueprint", "onc-new-coin"]);
   });
 
-  it("a piece its original credits to someone else says who", () => {
-    expect(blogPosts.filter((p) => p.by).map((p) => [p.slug, p.by])).toEqual([["pledge-global-regeneration", "Franz Josef Allmayer"]]);
+  it("a piece he wrote with somebody names them both, whatever its original says", () => {
+    expect(blogPosts.filter((p) => p.with).map((p) => [p.slug, writtenBy(p)])).toEqual([["pledge-global-regeneration", "Rye (Rieki) Cordon and Franz Josef Allmayer"]]);
+    expect(writtenBy(blogPosts[0])).toBe("Rye (Rieki) Cordon");
   });
 
   it("a cover says what it shows, and never only the title again", () => {
@@ -145,10 +148,37 @@ describe("the archive is his words, without the leftovers of the import", () => 
     }
   });
 
-  it("only a piece with an original elsewhere is cut short here", () => {
+  it("only the two that Medium keeps for its paying members are cut short here", () => {
+    expect(blogPosts.filter((p) => p.cut).map((p) => p.slug)).toEqual(["bitcoin-revolution", "join-hypha-going-long-on-civilization"]);
     for (const post of blogPosts) {
       if (post.cut) expect(post.sourceUrl, post.slug).toMatch(/^https:/);
       expect(post.source === "here", post.slug).toBe(!post.sourceUrl);
+    }
+  });
+
+  it("his own share link to an article Medium keeps for its members stays as he set it: it is what lets everyone read it", () => {
+    expect(getBlogPostBySlug("pledge-global-regeneration")!.content).toMatch(/\(https:\/\/medium\.com\/joinseeds\/cryptocurrency-a-solution-[\w-]+\?source=friends_link&sk=\w+\)/);
+  });
+
+  it("the six that the first import broke off at about 9,000 letters are whole, down to their last words", () => {
+    // his own words in each (without the title, the captions of its pictures and our lines), counted against the originals on
+    // Steemit and Medium in December 2026, and how each one ends there
+    const whole: Record<string, [number, string]> = {
+      "food-rediscoveries": [1517, "(Hack 3: Abracadabra From 1 to 24+)"],
+      "onc-new-coin": [2880, "Our NeighbourGood and The HEART Collaborative"],
+      "financing-regenerative-renaissance": [2678, "while best serving what this new economy needs to thrive."],
+      "pledge-global-regeneration": [7183, "Visit Joinseeds.com for more"],
+      "decentralizing-economies-gratitude": [2854, "Let\u2019s co-create a more generative economy!"],
+      "rainbow-seeds": [4216, "equal to the number of dSeeds and Staked Seeds of that account."],
+    };
+    for (const [slug, [words, end]] of Object.entries(whole)) {
+      const post = getBlogPostBySlug(slug)!;
+      const his = readPiece(post.content, post.title)
+        .flatMap((p) => (p.kind === "heading" ? [p.text] : p.kind === "para" ? (p.opens === "note" ? [] : [p.text]) : p.kind === "quote" ? [...p.paras, p.by ?? ""] : p.kind === "list" ? p.items : p.kind === "table" ? p.rows.flat() : []))
+        .map((s) => plain(inline(s)))
+        .join(" ");
+      expect(his.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length, slug).toBe(words);
+      expect(his.endsWith(end), `${slug} ends: ${his.slice(-60)}`).toBe(true);
     }
   });
 });

@@ -32,7 +32,7 @@ const OUT = path.join(PUBLIC, "downloads");
 
 const { outputFiles } = await esbuild.build({
   stdin: {
-    contents: `export { editions, readingMinutes } from "./client/src/data/books";
+    contents: `export { editions, readingMinutes, TERMS } from "./client/src/data/books";
       export { heartGuide, SIGNS } from "./client/src/data/heartGuide";
       export { at, everythingIn, HEADINGS, hoursOf, INSIDE, linesOf, paintingFor, plainWords, runsOf } from "./client/src/lib/bookPages";
       export { chapterOf } from "./client/src/lib/bookImage";
@@ -70,6 +70,8 @@ const clauses = (s) => set(s).split(/(?<=,) /).map((c) => `<span>${c}</span>`).j
 /** the inside of a string in CSS */
 const css = (s) => site.typeset(s).replace(/["\\]/g, "\\$&");
 const here = (to) => `<a href="https://multiplayer.earth${to}">multiplayer.earth${to}</a>`;
+/** what people may do with the book, its first sentence in bold */
+const terms = () => site.TERMS.replace(/^(.+?\.) (.+)$/, (_, free, ask) => `<b>${set(free)}</b> ${set(ask)}`);
 const json = (v) => esc(JSON.stringify(v));
 
 /** one paragraph of the book: plain, a note that starts with a star, a small heading, or a line and its list */
@@ -165,7 +167,7 @@ const goodnight = (doors) => `
   </div>
 </section>`;
 const DOORS = {
-  online: { to: "/book", name: "Open the book online", note: "Read it in the light of every hour, and wander the village." },
+  online: { to: "/book", name: "Open the book online", note: "Read it in the light of every hour, wander the village, and find the next volume, The Long Table." },
   write: { to: "/contact", name: "Write to me", note: "More days are being written. Want to write one?" },
   space: { to: "/space", name: "Space of Love", note: "Design the land you’ll love for life." },
 };
@@ -259,7 +261,7 @@ ${cover({ cloth: "canopy", book, src: first.image, focus: 0.64, alt: "A village 
   <p class="lede">${clauses(lede)}</p>
   ${sunPath(chapters, null, 346, 118)}
   <div class="small">
-    <p><b>Free to read.</b> The same book is online, in the light of every hour: ${here("/book/neighborgood")}</p>
+    <p>${terms()} The same book is online, in the light of every hour: ${here("/book/neighborgood")}</p>
   </div>
 </section>
 ${contents(chapters)}
@@ -537,7 +539,7 @@ ${cover({ cloth: "river", book, src: book.cover, focus: 0.82, alt: CUTS["v1-03-g
   <p class="by">${set(by)}</p>
   <p class="lede">${set(about)}</p>
   <div class="small">
-    <p><b>Free to read.</b> It’s online too, a page at a time: ${here("/book/neighborgood-illustrated")}</p>
+    <p>${terms()} It’s online too, a page at a time: ${here("/book/neighborgood-illustrated")}</p>
   </div>
 </section>
 ${contents(chapters)}

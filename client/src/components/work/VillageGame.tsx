@@ -198,7 +198,7 @@ export default function VillageGame() {
               </p>
             </>
           )}
-          <PriceTag price={OFFERS.village.price} line={`for ${OFFERS.village.length}`} />
+          <PriceTag price={OFFERS.village.price} line={`for ${OFFERS.village.length}, ${OFFERS.village.pay}`} />
           <Link href="/contact?path=village" className="mpe-btn mpe-btn-gold">
             {c.cta}
             <ArrowRight className="w-4 h-4" aria-hidden="true" />

@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=lake" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#efe4cc" />
-    <title>Rieki (Rye) Cordon | Game designer for ReGenerative Villages</title>
+    <title>Rye (Rieki) Cordon | Game designer for ReGenerative Villages</title>
     <meta name="description" content="Better &amp; Infinite Games for village economies and the people who co-create them." />
 
     <!-- Open Graph -->
@@ -21,7 +21,7 @@
     <style>html{background:#efe4cc;scrollbar-gutter:stable}body{margin:0}</style>
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://multiplayer.earth/" />
-    <meta property="og:title" content="Rieki (Rye) Cordon | Game designer for ReGenerative Villages" />
+    <meta property="og:title" content="Rye (Rieki) Cordon | Game designer for ReGenerative Villages" />
     <meta property="og:description" content="Better &amp; Infinite Games for village economies and the people who co-create them." />
     <meta property="og:image" content="https://multiplayer.earth/images/og/page-home.jpg?v=1" />
     <meta property="og:image:width" content="1200" />
@@ -34,7 +34,7 @@
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Rieki (Rye) Cordon | Game designer for ReGenerative Villages" />
+    <meta name="twitter:title" content="Rye (Rieki) Cordon | Game designer for ReGenerative Villages" />
     <meta name="twitter:description" content="Better &amp; Infinite Games for village economies and the people who co-create them." />
     <meta name="twitter:image" content="https://multiplayer.earth/images/og/page-home.jpg?v=1" />
     <!-- the site's own fonts (SIL Open Font License; see public/fonts/README.md): nothing is asked of Google, and the page's load event waits for no one else -->
@@ -64,8 +64,9 @@
       @font-face{font-family:"Plex Mono near";font-style:normal;font-weight:400 700;src:local("Courier New"),local("CourierNewPSMT");size-adjust:100%;ascent-override:102.5%;descent-override:27.5%;line-gap-override:0%}
       @font-face{font-family:"Caveat near";font-style:normal;font-weight:400 700;src:local("Georgia Italic"),local("Georgia-Italic");size-adjust:75.9%;ascent-override:126.6%;descent-override:39.5%;line-gap-override:0%}
     </style>
-    <!-- the first painted frame: the sky and the site bar, at the bar's own measures (styles/frame.css), so nothing moves when the app takes over -->
-    <style>.boot{position:relative;min-height:100vh;background:linear-gradient(180deg,#8687cc 0%,#a69ed5 26%,#d8b7ce 52%,#ebcbc9 76%,#e6d2c0 100%)}.boot::before{content:"";position:absolute;inset:0 0 auto;height:calc(4rem + 44px);background:linear-gradient(#f8f2e3f5 0%,#f8f2e3e6 38%,#f8f2e394 66%,#f8f2e333 86%,#f8f2e300 100%)}.boot div{position:relative;box-sizing:border-box;display:flex;align-items:center;gap:10px;height:4rem;max-width:79.5rem;margin:0 auto;padding:0 14px}.boot img{width:38px;height:38px;border-radius:50%;box-shadow:0 2px 4px rgba(58,47,107,.3)}.boot span{display:flex;flex-direction:column;line-height:1}.boot b{font:600 1.2rem/1 Newsreader,"Newsreader near",Georgia,serif;letter-spacing:-.02em;color:#24261d}.boot em{font-weight:500;color:#3d6429}.boot i{display:none;margin-top:4px;font:500 .75rem/1 "IBM Plex Mono","Plex Mono near",monospace;letter-spacing:.08em;text-transform:uppercase;color:#7a5230}@media(min-width:26.26em){.boot img{width:46px;height:46px}.boot b{font-size:1.45rem}}@media(min-width:32em){.boot i{display:block}}@media(min-width:640px){.boot div{padding:0 28px}}@media(min-width:768px){.boot div{height:5rem}.boot::before{height:calc(5rem + 44px)}}</style>
+    <!-- the first painted frame: the sky and the site bar, at the bar's own measures (styles/frame.css), so nothing moves when the app takes over.
+         A page with a painting of its own begins in that painting's colors: the server writes its name beside "boot" (injectMeta), and the home page keeps the sky. -->
+    <style>.boot{position:relative;min-height:100vh;background:linear-gradient(180deg,#8687cc 0%,#a69ed5 26%,#d8b7ce 52%,#ebcbc9 76%,#e6d2c0 100%)}.boot.is-golden{background:linear-gradient(180deg,#edcad1 0%,#f3dac6 26%,#d3bd98 52%,#bfab67 76%,#d5c880 100%)}.boot.is-coastal{background:linear-gradient(180deg,#9c9edb 0%,#cfb6d2 26%,#d4c3c1 52%,#9da5a3 76%,#839d90 100%)}.boot.is-cascadia{background:linear-gradient(180deg,#ceb3ca 0%,#dec6ce 26%,#86888e 52%,#6d757a 76%,#88908c 100%)}.boot.is-redwoods{background:linear-gradient(180deg,#85734c 0%,#a99161 26%,#a88f5f 52%,#a18b5f 76%,#a29472 100%)}.boot.is-valley{background:linear-gradient(180deg,#efe9d2 0%,#d3d1a3 26%,#b0ab73 52%,#a2a069 76%,#a6a270 100%)}.boot.is-village{background:linear-gradient(180deg,#b1ad7f 0%,#a69c63 26%,#988c56 52%,#a59760 76%,#a29e63 100%)}.boot.is-library{background:linear-gradient(180deg,#6b603d 0%,#8e7952 26%,#9b8358 52%,#897947 76%,#897d50 100%)}.boot::before{content:"";position:absolute;inset:0 0 auto;height:calc(4rem + 44px);background:linear-gradient(#f8f2e3f5 0%,#f8f2e3e6 38%,#f8f2e394 66%,#f8f2e333 86%,#f8f2e300 100%)}.boot div{position:relative;box-sizing:border-box;display:flex;align-items:center;gap:10px;height:4rem;max-width:79.5rem;margin:0 auto;padding:0 14px}.boot img{width:38px;height:38px;border-radius:50%;box-shadow:0 2px 4px rgba(58,47,107,.3)}.boot span{display:flex;flex-direction:column;line-height:1}.boot b{font:600 1.2rem/1 Newsreader,"Newsreader near",Georgia,serif;letter-spacing:-.02em;color:#24261d}.boot em{font-weight:500;color:#3d6429}.boot i{display:none;margin-top:4px;font:500 .75rem/1 "IBM Plex Mono","Plex Mono near",monospace;letter-spacing:.08em;text-transform:uppercase;color:#7a5230}@media(min-width:26.26em){.boot img{width:46px;height:46px}.boot b{font-size:1.45rem}}@media(min-width:32em){.boot i{display:block}}@media(min-width:640px){.boot div{padding:0 28px}}@media(min-width:768px){.boot div{height:5rem}.boot::before{height:calc(5rem + 44px)}}</style>
     <!-- the page's own words, written in by the server for whoever reads without scripts (server/plain.ts). They wait under the painted first frame, and the app takes their place. -->
     <style>.words{max-width:44rem;margin:0 auto;padding:2.5rem 1.25rem 5rem;background:#f8f2e3;color:#24261d;font:400 1.1rem/1.65 Newsreader,"Newsreader near",Georgia,serif}.words h1,.words h2,.words h3{font-weight:500;line-height:1.15}.words h1{font-size:2.1rem;margin:0 0 .5em}.words h2{font-size:1.5rem;margin:1.6em 0 .4em}.words h3{font-size:1.2rem;margin:1.3em 0 .3em}.words p,.words ul,.words ol,.words blockquote{margin:0 0 1em}.words ul,.words ol{padding-left:1.3em}.words ul{list-style:disc}.words ol{list-style:decimal}.words a{color:#2f5236;text-decoration:underline;text-underline-offset:3px}.words nav{margin-top:3rem;border-top:1px solid rgba(36,38,29,.3)}.words:empty{display:none}.late{position:absolute;top:35vh;left:1rem;right:1rem;margin:0 auto;max-width:26rem;padding:1rem 1.25rem;border:1.5px solid #24261d;border-radius:10px;background:#f8f2e3;color:#24261d;font:400 1.1rem/1.5 Newsreader,"Newsreader near",Georgia,serif;visibility:hidden;animation:late 0s 12s forwards}.late a{color:#2f5236}@keyframes late{to{visibility:visible}}</style>
     <noscript><style>.boot,.late{display:none}</style></noscript>

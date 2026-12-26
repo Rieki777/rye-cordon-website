@@ -38,6 +38,7 @@ export const PAGE_FILES: Array<[string, string]> = [
   ["/work-with-me", "WorkWithMe"],
   ["/contact", "Quest"],
   ["/inbox", "Inbox"],
+  ["/letters", "Letters"],
   ["/speaking", "Speaking"],
   ["/speaking/one-sheet", "OneSheet"],
   ["/reel", "Reel"],

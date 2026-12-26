@@ -1,6 +1,6 @@
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users, contactSubmissions, InsertContactSubmission, newsletterSubscribers } from "../drizzle/schema";
+import { InsertUser, users, contactSubmissions, InsertContactSubmission } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -98,6 +98,13 @@ export async function createContactSubmission(data: InsertContactSubmission) {
   return result;
 }
 
+/** the contact table's copy of a message that is deleted from the inbox: the same words from the same address */
+export async function deleteContactSubmission(email: string, message: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(contactSubmissions).where(and(eq(contactSubmissions.email, email), eq(contactSubmissions.message, message)));
+}
+
 export async function getContactSubmissions() {
   const db = await getDb();
   if (!db) return [];
@@ -108,24 +115,4 @@ export async function updateContactStatus(id: number, status: "new" | "reviewed"
   const db = await getDb();
   if (!db) return;
   await db.update(contactSubmissions).set({ status }).where(eq(contactSubmissions.id, id));
-}
-
-export async function subscribeNewsletter(email: string, name?: string) {
-  const db = await getDb();
-  if (!db) throw new Error("Database not available");
-
-  // Upsert: if email exists but unsubscribed, reactivate
-  await db.insert(newsletterSubscribers).values({
-    email,
-    name: name ?? null,
-    active: 1,
-  }).onDuplicateKeyUpdate({
-    set: { active: 1, unsubscribedAt: null, name: name ?? undefined },
-  });
-}
-
-export async function getNewsletterSubscribers() {
-  const db = await getDb();
-  if (!db) return [];
-  return db.select().from(newsletterSubscribers).where(eq(newsletterSubscribers.active, 1)).orderBy(desc(newsletterSubscribers.subscribedAt));
 }

@@ -8,12 +8,25 @@
 .fj-painting { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; direction: ltr; background: #efe4cc; }
 .fj-painting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(239, 228, 204, .08), rgba(239, 228, 204, .18)); }
 /* until a painting has arrived, its own colours stand in its place, so the sky is there from the first frame */
-.fj-track { position: relative; width: 100%; aspect-ratio: 1440 / 5494; will-change: transform; }
+/* each painting hangs in a frame of its own shape: --w how wide, --at which part of it a narrow screen sees (0 its left side, 1 its right) */
+.fj-track { --w: 100%; --at: .5; position: absolute; top: 0; left: calc((100% - var(--w)) * var(--at)); width: var(--w); aspect-ratio: 1440 / 5494; will-change: transform; }
 /* a phone stands closer: it sees the middle of a painting 1.4 screens wide, so each stop down the page is a place of its own */
-@media (max-width: 767.98px) { .fj-track { left: -20%; width: 140%; } }
+@media (max-width: 767.98px) { .fj-track { --w: 140%; } }
+/* the four shorter paintings: on a phone or an upright tablet as wide as the screen is tall, so there is a way to travel down them too */
+.fj-track:is(.is-redwoods, .is-valley, .is-village, .is-library) { --w: max(100%, 104vh); aspect-ratio: 1536 / 2752; }
+.fj-track.is-redwoods { --at: .62; }
+.fj-track.is-valley { --at: .5; }
+.fj-track.is-village { --at: .5; }
+.fj-track.is-library { --at: .7; }
 .fj-track.is-coastal { background: linear-gradient(#787fcc 0%, #9497db 4%, #ccb1d2 8%, #d9c5c4 12%, #9f9fac 15%, #7b8e8b 18%, #678377 22%, #526c45 27%, #9cb66e 34%, #786e45 42%, #55826f 52%, #859857 62%, #5a6e42 72%, #869f5b 79%, #452314 82%, #734524 86%, #57301d 93%, #3e2116 100%); }
 .fj-track.is-golden { background: linear-gradient(#908fcd 0%, #ada9d9 4%, #d6b6cd 8%, #efc9cd 12%, #f4d8c6 15%, #dbbfa7 18%, #bcab74 22%, #c6b96a 27%, #a6a766 34%, #9a9757 42%, #b2b765 52%, #897f47 62%, #a78b3f 72%, #452314 79%, #552e1a 82%, #7e4f2e 86%, #623825 93%, #381a12 100%); }
 .fj-track.is-cascadia { background: linear-gradient(#8484ca 0%, #aea2d3 4%, #e2bdc0 8%, #c8b6c8 12%, #666b70 15%, #4f5a67 18%, #737f81 22%, #535c3a 27%, #a7b676 34%, #747955 42%, #6a8b83 52%, #82975c 62%, #717957 72%, #a3b56f 79%, #738c4e 82%, #5c321c 86%, #6f513c 93%, #3f1e14 100%); }
+.fj-track.is-redwoods { background: linear-gradient(#7b6841 0%, #8a7342 4%, #a18853 8%, #9f8756 12%, #9d8451 16%, #a0854e 20%, #927a4a 25%, #8e7a50 30%, #918764 36%, #797544 42%, #93855b 48%, #524821 54%, #464923 60%, #545127 66%, #d9c79d 70%, #9b7d54 76%, #997c40 84%, #5e5834 92%, #262816 100%); }
+.fj-track.is-valley { background: linear-gradient(#ede7d5 0%, #faecb8 4%, #d1cf9d 8%, #c8c891 12%, #b5b477 16%, #a9a066 20%, #969859 25%, #929156 30%, #959a59 36%, #8c8c58 42%, #898758 48%, #969c68 54%, #919655 60%, #86844a 66%, #908653 70%, #919052 76%, #b0bb95 84%, #93b4b2 92%, #67939e 100%); }
+.fj-track.is-village { background: linear-gradient(#b3b081 0%, #b6ad7c 4%, #a59c5c 8%, #948352 12%, #917f43 16%, #918449 20%, #9f8f53 25%, #7d7440 30%, #969146 36%, #827b42 42%, #a79456 48%, #838040 54%, #888049 60%, #76753a 66%, #746935 70%, #6d5336 76%, #96754a 84%, #553c26 92%, #413326 100%); }
+.fj-track.is-library { background: linear-gradient(#58502e 0%, #725d35 4%, #887247 8%, #836d43 12%, #8a7145 16%, #836b41 20%, #776735 25%, #736229 30%, #8f8051 36%, #948553 42%, #84743e 48%, #6b5d34 54%, #917e49 60%, #616b34 66%, #7d7e41 70%, #828247 76%, #7a7846 84%, #4f5639 92%, #24362a 100%); }
+/* one that comes in over another has no ground of its own: the page before's painting is still there */
+.fj-track + .fj-track { background: none; }
 .fj-track img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s ease; user-select: none; }
 .fj-track img.is-in { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .fj-track img { transition-duration: .01s; } }
@@ -145,6 +158,9 @@ main:focus { outline: none; }
 .ft { position: relative; z-index: 10; isolation: isolate; color: #f1e7cf; background: linear-gradient(#38250f 0, #2a1b0e 9rem, #1c1209 100%); font-family: var(--sans); }
 /* the painted roots above melt into it */
 html:has(.fj-painting) .ft::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(100% - 1px); height: clamp(70px, 15svh, 150px); pointer-events: none; background: linear-gradient(to top, #38250f, rgba(56, 37, 15, 0)); }
+/* where the painting ends in a lake, a stream or a river valley, the bank is thinner, so its last scene stays whole */
+html.paint-bare .ft::after { height: clamp(40px, 7svh, 72px); }
+html:has(.fj-painting).paint-bare .ft-net { top: -2rem; -webkit-mask-image: linear-gradient(transparent, #000 4rem); mask-image: linear-gradient(transparent, #000 4rem); }
 /* a page too short for its roots ends in the meadow: the soil only touches it, and never covers the last card */
 html.paint-short .ft::after { height: 34px; }
 /* two nets of mycelium, breathing in turn */
@@ -279,7 +295,7 @@ a:focus-visible .brand-mark { transform: scale(1.07); }
 html:has(.fj-painting:not(.no-ground)) .lg-underground { display: flex; align-items: flex-end; justify-content: center; height: clamp(220px, 34svh, 340px); padding-bottom: 18px; }
 .lg-soil-hint { display: none; }
 html.paint-short .lg-underground { display: none !important; }
-html:has(.fj-painting):not(.lg-netted) .lg-soil-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 auto; pointer-events: none; font: 600 1.35rem/1 var(--hand); color: #fbe7b4; background: rgba(36,24,12,.86); padding: 10px 16px 9px; border-radius: 14px; }
+html:has(.fj-painting):not(.lg-netted, .paint-bare) .lg-soil-hint { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 auto; pointer-events: none; font: 600 1.35rem/1 var(--hand); color: #fbe7b4; background: rgba(36,24,12,.86); padding: 10px 16px 9px; border-radius: 14px; }
 .lg-soil-hint i { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #f6ce80; background: rgba(59,42,26,.55); position: relative; animation: ex-tap 1.8s ease-out infinite; }
 .lg-soil-hint i::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ffe7aa; animation: ex-ring 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .lg-soil-hint i, .lg-soil-hint i::after { animation: none; } }

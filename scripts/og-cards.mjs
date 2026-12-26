@@ -25,24 +25,24 @@ mkdirSync(OUT, { recursive: true });
 /** the stage photo, cut to the one who is speaking, from the waist up: the fire extinguisher ends where his sleeve begins (672 px across) */
 const STAGE = { src: "/images/rye-speaking.webp", box: "right:78px;top:76px;width:380px;height:478px", at: "width:1522px;height:auto;max-width:none;transform:translate(-710px,-206px)" };
 
-/** world: which painting, and how far down it (0 its sky, 1 its roots). art: pictures laid beside the card, photo: one of him cut to size, face: his portrait in its arch. name: a line over the eyebrow. */
+/** world: which painting (the one behind the page, components/living/world.ts), and how far down it (0 its sky, 1 its roots). art: pictures laid beside the card, photo: one of him cut to size, face: his portrait in its arch. name: a line over the eyebrow. */
 const CARDS = {
   home: { world: "golden", down: 0, eyebrow: "The field journal of Rye Cordon", title: "Earth is a <em>multiplayer game.</em>", line: "I help people design villages, and the games those villages use to share their money, decisions and work.", face: true },
   games: { world: "golden", down: 0.02, eyebrow: "The games in play", title: "Games that grow <em>real villages.</em>", line: "Amora, the ReGen Ship, ReGen Civics and Village OS. And one you can play right now.", art: ["/images/games/amora-sunset-1.webp", "/images/games/regencivics-board.webp"] },
   space: { world: "golden", down: 0.045, eyebrow: "Space of Love", title: "Design the land <em>you'll love for life.</em>", line: "A wedding and land designer, drawn from the books of Anastasia.", art: ["/images/space/sample-land.webp"] },
   library: { world: "golden", down: 0.3, eyebrow: "Space of Love", title: "The <em>shared library.</em>", line: "Plants for every climate, guilds that grow together, and the designs people chose to share.", art: ["/images/space/sample-land.webp"] },
   wedding: { world: "golden", down: 0.045, eyebrow: "Part of Space of Love", title: "The <em>wedding rite.</em>", line: "Design your land together, tree by tree. At dawn, everyone you love plants it at once.", art: ["/images/quest/seeker.webp"] },
-  speaking: { world: "golden", down: 0.02, name: "Rye Cordon", eyebrow: "Keynotes, workshops, podcasts", title: "Bring me to <em>your stage.</em>", line: "Infinite games, village economies, and governance without hierarchy.", photo: STAGE },
-  story: { world: "cascadia", down: 0.03, eyebrow: "The full story · 2014 to now", title: "How the Game <em>found me.</em>", line: "From the Marine Corps to SEEDS, Hypha, fatherhood and Amora.", face: true },
+  speaking: { world: "redwoods", down: 0.02, name: "Rye Cordon", eyebrow: "Keynotes, workshops, podcasts", title: "Bring me to <em>your stage.</em>", line: "Infinite games, village economies, and governance without hierarchy.", photo: STAGE },
+  story: { world: "village", down: 0.02, eyebrow: "The full story · 2014 to now", title: "How the Game <em>found me.</em>", line: "From the Marine Corps to SEEDS, Hypha, fatherhood and Amora.", face: true },
   media: { world: "golden", down: 0.05, eyebrow: "Watch and read", title: "Talks, courses, <em>latest videos.</em>", line: "My latest videos, alongside everything I've written.", photo: STAGE },
-  writings: { world: "coastal", down: 0.03, eyebrow: "Writings · 2017 to now", title: "A decade of <em>thinking in public.</em>", line: "Essays on village economies, governance that works, regenerative money and health.", art: ["/images/book/ch6-assembly-decision-w1280.webp"] },
-  book: { world: "coastal", down: 0.05, eyebrow: "The free book", title: "A day in a village <em>that works.</em>", line: "An illustrated day in a ReGen NeighborGood, from sunrise to fire.", art: ["/images/book/v1-cover-neighborgood-w1280.webp"] },
-  toolkit: { world: "cascadia", down: 0.04, eyebrow: "Toolkit · take what helps", title: "Game manuals <em>and blueprints.</em>", line: "Guides and handbooks from a decade of building regenerative economies.", art: ["/images/book/ch3-game-board-w1280.webp"] },
+  writings: { world: "redwoods", down: 0.05, eyebrow: "Writings · 2017 to now", title: "A decade of <em>thinking in public.</em>", line: "Essays on village economies, governance that works, regenerative money and health.", art: ["/images/book/ch6-assembly-decision-w1280.webp"] },
+  book: { world: "valley", down: 0.02, eyebrow: "The free book", title: "A day in a village <em>that works.</em>", line: "An illustrated day in a ReGen NeighborGood, from sunrise to fire.", art: ["/images/book/v1-cover-neighborgood-w1280.webp"] },
+  toolkit: { world: "library", down: 0.01, eyebrow: "Toolkit · take what helps", title: "Game manuals <em>and blueprints.</em>", line: "Guides and handbooks from a decade of building regenerative economies.", art: ["/images/book/ch3-game-board-w1280.webp"] },
   work: { world: "golden", down: 0.03, eyebrow: "Work with Rye Cordon", title: "Five ways to work <em>and play with me.</em>", line: "A talk, your village's game, a year of coaching, a role in my crew, or your wild idea.", art: ["/images/quest/village.webp", "/images/quest/stage.webp"] },
   roles: { world: "coastal", down: 0.04, eyebrow: "Open roles", title: "Find the role <em>that's yours.</em>", line: "A village in Costa Rica, a pirate ship in Cascadia, and the games that hold them together.", art: ["/images/quest/crew.webp"] },
   contact: { world: "cascadia", down: 0.05, eyebrow: "Start a conversation", title: "Write to me, <em>or talk.</em>", line: "Type, or leave me a voice note. I listen to every one myself.", art: ["/images/quest/wildcard.webp"] },
-  sources: { world: "golden", down: 0.31, eyebrow: "Sources", title: "The numbers, <em>and where they live.</em>", line: "SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.", art: ["/images/book/v1-10-community-center-w1280.webp"] },
-  anastasia: { world: "cascadia", down: 0.02, eyebrow: "The story behind the games", title: "The story that changed <em>what I thought was possible.</em>", line: "Anastasia, from Vladimir Megré's Ringing Cedars of Russia.", art: ["/images/book/v1-04-food-forest-w1280.webp"] },
+  sources: { world: "library", down: 0.01, eyebrow: "Sources", title: "The numbers, <em>and where they live.</em>", line: "SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.", art: ["/images/book/v1-10-community-center-w1280.webp"] },
+  anastasia: { world: "redwoods", down: 0.02, eyebrow: "The story behind the games", title: "The story that changed <em>what I thought was possible.</em>", line: "Anastasia, from Vladimir Megré's Ringing Cedars of Russia.", art: ["/images/book/v1-04-food-forest-w1280.webp"] },
   gift: { world: "golden", down: 0.05, eyebrow: "For you", title: "Someone made you <em>a gift.</em>", line: "Play a little game, earn your spins, and see what the wheel has for you.", art: ["/images/book/v1-11-food-circle-w1280.webp"] },
 };
 
@@ -83,6 +83,9 @@ ${c.face ? `<div class="arch"><img src="/images/rye-portrait.webp"></div>` : ""}
 <div class="brand"><img src="/images/brand/mark-192.webp"><b>multiplayer<i>.earth</i></b></div></div>
 </body></html>`;
 
+// the four shorter paintings are full of leaves: at 84 their cards weighed half as much again as the others
+const SCROLLS = ["golden", "coastal", "cascadia"];
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, bypassCSP: true });
@@ -97,7 +100,7 @@ try {
     // a font file that is gone would quietly draw the card in Times
     const lost = await page.evaluate(() => [...document.fonts].filter((f) => f.status === "error").map((f) => f.family));
     if (lost.length) throw new Error(`${name}: a font did not load (${lost.join(", ")}): see the file names in this script`);
-    await page.screenshot({ path: path.join(OUT, `page-${name}.jpg`), type: "jpeg", quality: 84 });
+    await page.screenshot({ path: path.join(OUT, `page-${name}.jpg`), type: "jpeg", quality: SCROLLS.includes(card.world) ? 84 : 76 });
     console.log(`page-${name}.jpg`);
   }
 } finally {

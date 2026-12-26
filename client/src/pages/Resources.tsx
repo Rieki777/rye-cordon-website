@@ -46,7 +46,7 @@ function Pressed({ id, w, h }: { id: string; w: number; h: number }) {
 
 function IndexCard({ card, tab }: { card: Card; tab: number }) {
   const shelf = SHELVES.find((s) => s.id === card.shelf);
-  // a file of ours is saved, under the name the server gives it; anything else is a page, here or on another site
+  // a file of ours is saved, under its own plain name; anything else is a page, here or on another site
   const file = isFile(card.href);
   const here = !file && card.href.startsWith("/");
   const Icon = file ? Download : ArrowUpRight;

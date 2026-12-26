@@ -22,7 +22,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { canAvif } from "./avif";
 import { BUILDINGS, LAYERS, PLANTS, PLANT_SHEET, SHIPS, VILLAGE_SHEET, paint, onPaint, type Building, type Plant, type Ship } from "./forest";
-import { loadZones, nearestOf, zoneOf, type Zone } from "./zones";
+import { loadZones, nearestOf, settle, zoneOf, type Zone } from "./zones";
+import { SHAPES, nearness, type PaintingId } from "./world";
 import { CLEARED_KEY, FOREST_KEY, bareGardens, clearForest, forestKey, forestSummary, forestTally, keeps, loadForest, saveForest, type SavedNet } from "./forestStore";
 import { FILM_COUNT, filmsSeen } from "./VideoZeppelin";
 import { canForestSound, forestSoundOn, keepForestSound, netNotes, plantNote, setForestLayers, setForestSound } from "./forestSound";
@@ -65,11 +66,10 @@ type Spot = { x: number; y: number };
 type Fly = { u: number; v: number; stops: Live[]; i: number; leg: number; rest: number; born: number; hue: 0 | 1; fu: number; fv: number; gone: boolean };
 const FLOWERS = new Set(["hibiscus", "comfrey", "tulsi", "nasturtium", "passionfruit", "lotus", "clover", "strawberry", "polebean", "coffee"]);
 
-// the top of the coastal painting is sky, then the sunset sea between two
-// green hillsides: nothing grows on the sky or the water
+// where the land lies on the three tall paintings, if their mask never comes: the top is sky, then
+// the sunset sea between two green hillsides. (The shorter ones have no such lines: there nothing grows without a mask)
 const SKY = 0.17;
 const isGround = (u: number, v: number, narrow = false) => v > (narrow ? 0.235 : 0.255) || (!narrow && v > SKY && (u < 0.2 || u > 0.8));
-const SKY_END = 0.235; // airships fly above this line
 const CONTROLS = "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[contenteditable]";
 const SKIP =
   "a,button,input,textarea,select,label,summary,[role=button],[role=slider],[role=dialog],[contenteditable],p,h1,h2,h3,h4,h5,h6,li,dt,dd,blockquote,img,video,figure,iframe,svg,canvas,table,.ex-card,.mpe-card,header,nav,footer,[data-no-sprout],.zep-screen";
@@ -188,7 +188,7 @@ export default function LivingGround({
   onFungus?: (news: FungusNews) => void;
   apiRef: React.MutableRefObject<ForestApi | null>;
   /** which scroll painting is behind the page; its zone mask says what a tap does */
-  painting?: string;
+  painting?: PaintingId;
   /** which page's garden this is: where it's saved, and whose trail it draws */
   garden?: string;
 }) {
@@ -260,12 +260,14 @@ export default function LivingGround({
     let spore: Spore | null = null;
     const SPORE_WAIT = 20000;
 
+    const shape = SHAPES[painting];
+    const scroll = !shape.near; // the three full scrolls
     // sleeping spores in the soil: they only show near the pointer
     const spores: Array<[number, number]> = [];
     while (spores.length < 70) {
       const u = Math.random();
       const v = SKY + Math.random() * (0.98 - SKY);
-      if (isGround(u, v)) spores.push([u, v]);
+      if (!scroll || isGround(u, v)) spores.push([u, v]);
     }
 
     // ---------- the atlas, loaded only when someone might plant ----------
@@ -305,6 +307,15 @@ export default function LivingGround({
           others = d.recent
             .map((o) => ({ p: PLANTS.find((x) => x.id === o.id)!, u: o.u, v: o.v, flip: Math.random() < 0.5 }))
             .filter((o) => o.p);
+          // Planted when this page still had another painting: they stand on its open ground too, never on a roof or in a river
+          if (!scroll) {
+            const stand: Array<[number, number]> = [];
+            others = others.flatMap((o) => {
+              const at = settle(painting, o.u, o.v, [0.01, 0.99], true, stand);
+              if (at) stand.push(at);
+              return at ? [{ ...o, u: at[0], v: at[1] }] : [];
+            });
+          }
           // a phone's meadow is small: the newest 40 on it (they come last), none standing in another
           if (W < 760) {
             const kept: typeof others = [];
@@ -461,9 +472,9 @@ export default function LivingGround({
     const zoneAtWorld = (u: number, v: number): Zone => {
       const z = zoneOf(painting, u, v);
       if (z) return z;
-      if (!mapped) return "blocked";
+      if (!mapped || !scroll) return "blocked";
       if (v > 0.7) return "soil";
-      return isGround(u, v, W < 760) ? "meadow" : v < SKY_END ? "sky" : "blocked";
+      return isGround(u, v, W < 760) ? "meadow" : v < shape.sky ? "sky" : "blocked";
     };
     const zoneAt = (x: number, y: number) => {
       const [u, v] = toWorld(x, y);
@@ -744,7 +755,7 @@ export default function LivingGround({
     const placeSky = () => {
       track.style.transform = `translate3d(${-paint.left}px, ${(-paint.offset).toFixed(1)}px, 0)`;
       // the fleet rests once the sky has scrolled away
-      sky.classList.toggle("is-away", paint.offset > ph() * SKY_END + 60);
+      sky.classList.toggle("is-away", paint.offset > ph() * shape.sky + 60);
     };
 
     // ---------- planting ----------
@@ -770,7 +781,7 @@ export default function LivingGround({
       const y = sy(mine.v);
       const name = y - mine.p.h * mine.size * mine.p.ground;
       const near = others
-        .map((o) => ({ o, x: sx(o.u), y: sy(o.v), name: sy(o.v) - o.p.h * k * 0.5 * o.p.ground }))
+        .map((o) => ({ o, x: sx(o.u), y: sy(o.v), name: sy(o.v) - o.p.h * k * 0.5 * nearness(painting, o.v) * o.p.ground }))
         // on screen, with open land where its name will stand, and clear of the name that has just come up
         .filter((q) => q.name > 130 && q.y < H - 30 && zoneAt(q.x, q.y) === "meadow" && (Math.abs(q.x - x) > 150 || Math.abs(q.name - name) > 50))
         .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
@@ -833,7 +844,7 @@ export default function LivingGround({
         p,
         u,
         v,
-        size: k * (0.9 + Math.random() * 0.22),
+        size: k * (0.9 + Math.random() * 0.22) * nearness(painting, v),
         flip: Math.random() < 0.5,
         born: now,
         dying: 0,
@@ -942,7 +953,7 @@ export default function LivingGround({
       const now = performance.now();
       const [u, v] = toWorld(x, y);
       for (const h of village) h.label = false;
-      const hut: Hut = { key: ++seq, b, u, v, size: k * (0.95 + Math.random() * 0.1), born: now, dying: 0, label: true };
+      const hut: Hut = { key: ++seq, b, u, v, size: k * (0.95 + Math.random() * 0.1) * nearness(painting, v), born: now, dying: 0, label: true };
       const kinds = kindsHere().length;
       village.push(hut);
       // the tenth of the ten kinds: one after another the whole village lights up
@@ -1259,7 +1270,7 @@ export default function LivingGround({
           if (zoneAtWorld(o.u, o.v) !== "meadow") continue;
           const x = sx(o.u);
           const y = sy(o.v);
-          const hh = o.p.h * k * 0.5;
+          const hh = o.p.h * k * 0.5 * nearness(painting, o.v);
           if (y - hh > bottom || y + hh < top) continue;
           const [rx, ry, rw, rh] = o.p.rect;
           const w = (rw / rh) * hh;
@@ -1427,7 +1438,7 @@ export default function LivingGround({
           const y = sy(v);
           if (Math.abs(y - ptr.y) > R || Math.abs(x - ptr.x) > R) continue;
           const d = Math.hypot(x - ptr.x, y - ptr.y);
-          if (d > R) continue;
+          if (d > R || (!scroll && zoneAtWorld(u, v) !== "meadow")) continue;
           reach(x, y, 0.55);
           ctx.globalAlpha = (1 - d / R) * fadeP;
           ctx.drawImage(sporeGlow, x - 10, y - 10);
@@ -1685,26 +1696,23 @@ export default function LivingGround({
       const old = performance.now() - 60000; // long since grown: no bounce, no ripple
       const drawn = W < 760 ? 34 : 72;
       held = s.plants.slice(0, Math.max(0, s.plants.length - drawn)) as typeof held;
-      // where a saved plant or building goes now: its own spot on the meadow;
-      // if the painting changed under it (a city or a grove where a meadow was),
-      // the nearest meadow. Anything that was in the sky or the roots, which
-      // earlier versions allowed on phones, quietly returns to the soil.
-      // (and if the mask never came, everything stays where you left it: a guess would throw good plants away)
       // On a phone the painting is wider than the screen, so a spot past its edge comes in to the nearest meadow in sight.
       const inSight: [number, number] = [(paint.left + 12) / pw(), (paint.left + W - 12) / pw()];
+      // where a saved plant or building goes now (zones.ts)
+      const standing: Array<[number, number]> = [];
       const home = (u: number, v: number): [number, number] | null => {
-        const z = zoneOf(painting, u, v);
-        if (!z) return [u, v];
-        if (z === "sky" || z === "soil") return null;
-        if (z === "meadow" && u >= inSight[0] && u <= inSight[1]) return [u, v];
-        return nearestOf(painting, u, v, "meadow", inSight);
+        const at = settle(painting, u, v, inSight, !scroll, standing);
+        if (at) standing.push(at);
+        return at;
       };
+      // on a painting with near and far land, what stands far off is no bigger than what is planted there
+      const fit = (size: number, v: number) => (scroll ? size : Math.min(size, 1.12 * nearness(painting, v)));
       // still good meadow, only out of this window's sight: that spot is where it lives
       const lives = (u: number, v: number): [number, number] | undefined => (zoneOf(painting, u, v) === "meadow" && (u < inSight[0] || u > inSight[1]) ? [u, v] : undefined);
       for (const sp of s.plants.slice(-drawn)) {
         const at = home(sp.u, sp.v);
         const p = PLANTS.find((x) => x.id === sp.id);
-        if (at && p) plants.push({ id: ++seq, p, u: at[0], v: at[1], was: lives(sp.u, sp.v), size: sp.s, flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
+        if (at && p) plants.push({ id: ++seq, p, u: at[0], v: at[1], was: lives(sp.u, sp.v), size: fit(sp.s, at[1]), flip: sp.f, born: old, dying: 0, sway: 0, swayV: 0, label: false });
       }
       // the mycelium finds its way back between neighbors, already grown and quiet
       plants.forEach((q, i) => thread(q, plants.slice(0, i), old, true));
@@ -1713,7 +1721,7 @@ export default function LivingGround({
       for (const sb of s.village) {
         const at = home(sb.u, sb.v);
         const b = BUILDINGS.find((x) => x.id === sb.id);
-        if (at && b) village.push({ key: ++seq, b, u: at[0], v: at[1], was: lives(sb.u, sb.v), size: sb.s, born: old, dying: 0, label: false });
+        if (at && b) village.push({ key: ++seq, b, u: at[0], v: at[1], was: lives(sb.u, sb.v), size: fit(sb.s, at[1]), born: old, dying: 0, label: false });
       }
       s.ships.forEach((id) => shipsFound.add(id));
       s.fungi.forEach((id) => fungiFound.add(id));
@@ -2229,7 +2237,7 @@ const NOTHING: ReturnType<typeof forestTally> = { plants: 0, buildings: 0, netwo
  * never covers a word: it steps away while you scroll and wherever a card, a
  * button or the footer is under it. A keyboard that reaches it always sees it.
  */
-export function FieldGuide({ painting = "coastal", garden = "home" }: { painting?: string; garden?: string }) {
+export function FieldGuide({ painting = "coastal", garden = "home" }: { painting?: PaintingId; garden?: string }) {
   const api = useRef<ForestApi | null>(null);
   // what you grew last time, so the count is right from the first paint
   const [boot] = useState(() => forestSummary(loadForest(garden)));
@@ -3158,9 +3166,19 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
               </ul>
               {FUNGI.map((f) => noteFor(f.id, `${f.name}: ${f.note}.`))}
               <p className="lg-small">
-                {fungi.length >= FUNGI.length
-                  ? "All three. Keep linking spots in the soil, and the networks pulse as you scroll."
-                  : `${touch ? "Tap" : "Click"} two spots in the soil at the bottom of the page, and a network grows between them.`}
+                {fungi.length >= FUNGI.length ? (
+                  "All three. Keep linking spots in the soil, and the networks pulse as you scroll."
+                ) : SHAPES[painting].soil ? (
+                  `${touch ? "Tap" : "Click"} two spots in the soil at the bottom of the page, and a network grows between them.`
+                ) : (
+                  <>
+                    This page ends at the water. The soil is at the end of{" "}
+                    <Link href="/journey" className="mpe-link" onClick={() => setOpen(false)}>
+                      my story
+                    </Link>
+                    : {tapWord} two spots there, and a network grows between them.
+                  </>
+                )}
               </p>
             </div>
             <div ref={villageRow} className={`lg-row lg-village${nearVillage ? " is-near" : ""}`}>

@@ -7,9 +7,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Lock, Mail, Check, Headphones, RotateCcw } from "lucide-react";
+import { Lock, Mail, Check, Headphones, RotateCcw, Trash2 } from "lucide-react";
 import { JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
 import { characters, smallImage, type PathId } from "@/components/quest/questData";
+import LetterList from "@/components/voice/LetterList";
 import NarrationStudio from "@/components/voice/NarrationStudio";
 import "@/styles/contact.css";
 
@@ -54,8 +55,11 @@ const when = (iso: string) => {
   return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(old ? { year: "numeric" as const } : {}) });
 };
 
-function Message({ m, onHeard }: { m: Msg; onHeard: (heard: boolean) => void }) {
+function Message({ m, onHeard, onDelete }: { m: Msg; onHeard: (heard: boolean) => void; onDelete: () => Promise<boolean> }) {
   const c = characters.find((x) => x.id === m.path);
+  /** deleting takes two presses: the second one is offered here */
+  const [sure, setSure] = useState<"no" | "asked" | "going" | "failed">("no");
+  const bin = useRef<HTMLButtonElement>(null);
   const total = m.clips.reduce((a, x) => a + x.seconds, 0);
   return (
     <article id={m.id} className="ib-msg" style={{ ["--c" as string]: c?.accent ?? "#2f5236" }}>
@@ -77,8 +81,43 @@ function Message({ m, onHeard }: { m: Msg; onHeard: (heard: boolean) => void }) 
               <Check className="w-4 h-4" aria-hidden="true" /> {m.heard ? "Mark new" : "Mark heard"}
             </button>
           )}
+          <button ref={bin} type="button" onClick={() => setSure(sure === "no" ? "asked" : "no")} aria-expanded={sure !== "no"} className="mpe-btn mpe-btn-ghost" aria-label={`Delete the message from ${m.name}`}>
+            <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete
+          </button>
         </div>
       </header>
+      {sure !== "no" && (
+        <div className="ib-sure">
+          <p role="status">
+            {sure === "failed"
+              ? "That didn't work, and the message is still here. Try again in a moment."
+              : "This deletes the words and the recordings for good. The email about it stays in your own mail until you delete it there."}
+          </p>
+          <div>
+            <button
+              type="button"
+              disabled={sure === "going"}
+              onClick={async () => {
+                setSure("going");
+                if (!(await onDelete())) setSure("failed");
+              }}
+              className="mpe-btn mpe-btn-gold"
+            >
+              {sure === "going" ? "Deleting" : "Delete it for good"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSure("no");
+                bin.current?.focus();
+              }}
+              className="mpe-btn mpe-btn-ghost"
+            >
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
       <p className="ib-from">
         <span>{m.email}</span>
         {m.place && <span>{m.place}</span>}
@@ -216,6 +255,20 @@ export default function Inbox() {
     if (!saved) mark(!heard); // it didn't stick, so the mark goes back to the truth
   };
 
+  const count = useRef<HTMLParagraphElement>(null);
+  const remove = async (id: string) => {
+    const gone = await fetch(`/api/inbox/${id}`, { method: "DELETE", credentials: "same-origin" })
+      .then((r) => r.ok || r.status === 404) // not there any more: deleted already, on another device
+      .catch(() => false);
+    if (gone) {
+      const without = (list: Msg[]) => list.filter((m) => m.id !== id);
+      setMsgs((list) => (list ? without(list) : null));
+      setHeld(without);
+      count.current?.focus(); // the button that was pressed is gone with its message
+    }
+    return gone;
+  };
+
   return (
     <JournalPage className="inbox">
       <JournalHead eyebrow="Private" title="Voice inbox" />
@@ -262,7 +315,7 @@ export default function Inbox() {
           <>
             <NarrationStudio />
             <div className="ib-bar">
-              <p>
+              <p ref={count} tabIndex={-1}>
                 {msgs.length} message{msgs.length === 1 ? "" : "s"} · {msgs.filter((m) => !m.heard).length} new
               </p>
               {(["all", "new", ...(held.length ? (["held"] as const) : [])] as const).map((f) => (
@@ -285,12 +338,17 @@ export default function Inbox() {
 
             <div className="ib-list">
               {shown.map((m) => (
-                <Message key={m.id} m={m} onHeard={(heard) => markHeard(m.id, heard)} />
+                <Message key={m.id} m={m} onHeard={(heard) => markHeard(m.id, heard)} onDelete={() => remove(m.id)} />
               ))}
             </div>
           </>
         )}
       </JournalCard>
+      {!locked && msgs && (
+        <JournalCard width={980} title="Your letters">
+          <LetterList />
+        </JournalCard>
+      )}
     </JournalPage>
   );
 }

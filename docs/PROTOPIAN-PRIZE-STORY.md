@@ -1,3 +1,10 @@
+> Kept for the record: the story as Rye left it here on 2026-07-31.
+>
+> Since 2026-12-25 it is on the site as Volume II, at /book/long-table, and it is edited in client/src/data/books.ts.
+> Those are these words, with three changes: fourteen open sites where eleven stood (130 families and fourteen make 144),
+> "babies" where "orphans" stood (Bear was saved from the fire with his mother, as A Day in the Life tells it), and a
+> space after "no surplus to give."
+
 # The Long Table at Ember Glen
 
 *A short story for Protopian Fiction Prize*

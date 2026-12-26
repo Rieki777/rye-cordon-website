@@ -201,12 +201,11 @@ describe("the page without JavaScript", () => {
     expect(served("/")).toContain("<h1>Earth is a multiplayer game.</h1>");
   });
 
-  it("names whoever wrote a piece, and what Rye builds today", () => {
-    const friend = blogPosts.find((b) => b.by)!;
-    expect(served(`/blog/${friend.slug}`)).toContain(`<meta name="author" content="${friend.by}" />`);
-    for (const p of ["/", `/blog/${blogPosts.find((b) => !b.by)!.slug}`]) expect(served(p), p).toContain('<meta name="author" content="Rye Cordon" />');
+  it("names Rye as the author of every page, and what he builds today", () => {
+    for (const p of ["/", ...blogPosts.map((b) => `/blog/${b.slug}`)]) expect(served(p), p).toMatch(/<meta name="author" content="Rye Cordon[^"]*" \/>/);
     const rye = JSON.parse(jsonLdFor("/", metaFor("/", lookups))!)["@graph"].find((n: { "@type": string }) => n["@type"] === "Person");
     expect(rye.worksFor.map((o: { name: string }) => o.name)).toEqual(["ReGen Civics", "Amora"]);
+    expect(served("/blog/pledge-global-regeneration")).toContain('<meta name="author" content="Rye Cordon and Franz Josef Allmayer" />');
   });
 
   it("holds every post whole, down to its last words, and every chapter of the book", () => {
@@ -269,18 +268,31 @@ describe("the page without JavaScript", () => {
     for (const s of pointed) expect(parts.has(s.href!), s.href).toBe(true);
   });
 
-  it("credits a piece someone else wrote to them, everywhere a reader or a search engine looks", () => {
-    const theirs = blogPosts.filter((b) => b.by);
-    expect(theirs.map((b) => b.slug)).toContain("pledge-global-regeneration");
-    for (const b of theirs) {
-      const html = served(`/blog/${b.slug}`);
-      expect(html).toContain(`<p>By ${b.by}, <time`);
-      expect(html).toContain(`"author":{"@type":"Person","name":"${b.by}"}`);
-      expect(html).not.toContain('property="article:author"');
-      expect(html).not.toContain("By Rye (Rieki) Cordon");
-      expect(feedXml()).toContain(`<dc:creator>${b.by}</dc:creator>`);
+  it("credits a piece he wrote with somebody to both, everywhere a reader or a search engine looks", () => {
+    const shared = blogPosts.filter((b) => b.with);
+    expect(shared.map((b) => b.slug)).toEqual(["pledge-global-regeneration"]);
+    for (const b of shared) {
+      const both = `Rye (Rieki) Cordon and ${b.with}`;
+      expect(served(`/blog/${b.slug}`)).toContain(`<p>By ${both}, <time`);
+      // two persons, and Rye is the one the whole site means
+      const article = JSON.parse(jsonLdFor(`/blog/${b.slug}`, metaFor(`/blog/${b.slug}`, lookups))!)["@graph"].find((n: { "@type": string }) => n["@type"] === "Article");
+      expect(article.author).toEqual([{ "@id": "https://multiplayer.earth/#rye-cordon" }, { "@type": "Person", name: b.with }]);
+      expect(feedXml()).toContain(`<dc:creator>${both}</dc:creator>`);
+      for (const list of ["/blog", "/reel"]) expect(served(list), list).toContain(`<a href="/blog/${b.slug}">${esc(b.title)}</a>, by ${both}`);
     }
-    expect(served(`/blog/${blogPosts.find((b) => !b.by)!.slug}`)).toContain('property="article:author"');
+    // every other piece is his alone
+    const alone = blogPosts.find((b) => !b.with)!;
+    expect(served(`/blog/${alone.slug}`)).toContain('"author":{"@id":"https://multiplayer.earth/#rye-cordon"}');
+    expect(feedXml().match(/<dc:creator>Rye \(Rieki\) Cordon<\/dc:creator>/g)).toHaveLength(blogPosts.length - shared.length);
+  });
+
+  it("sets a line of ours apart from his words, and gives his chart its rows", () => {
+    const onc = postBody("onc-new-coin")!;
+    expect(onc).toMatch(/<p><small>A table stood here, from <a href="https:\/\/www\.coindesk\.com\/markets\/2014\/05\/25\/[^"]+">an article on CoinDesk<\/a>/);
+    expect(onc).toContain('<tr><th scope="row">Living (L)</th><td>Living Resources</td><td>Soil, Plants, Water, Animals, Air, etc</td></tr>');
+    // only the two that Medium keeps for its members still say that they stop
+    for (const b of blogPosts) expect(postBody(b.slug)!.includes("My copy stops here."), b.slug).toBe(!!b.cut);
+    expect(postBody("bitcoin-revolution")).toMatch(/<p>My copy stops here\. <a href="https:\/\/rieki\.medium\.com\/[^"]+">The rest is on Medium<\/a>, for its members\.<\/p>$/);
   });
 
   it("keeps a dollar sign in a title a dollar sign", () => {
@@ -292,12 +304,11 @@ describe("the sitemap and the feed", () => {
   it("lists every public page, writing and readable book once, and nothing private", () => {
     const urls = [...sitemapXml().matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
     expect(new Set(urls).size).toBe(urls.length);
-    for (const p of ["/", "/journey", "/speaking", "/roles", "/space", "/space/library", ...blogPosts.map((b) => `/blog/${b.slug}`), "/book/neighborgood"]) expect(urls, p).toContain(p);
+    for (const p of ["/", "/journey", "/speaking", "/roles", "/space", "/space/library", ...blogPosts.map((b) => `/blog/${b.slug}`), ...editions.filter((e) => e.status === "published").map((e) => `/book/${e.slug}`)]) expect(urls, p).toContain(p);
     for (const u of urls) {
       expect(isRealPage(u, lookups), u).toBe(true);
       expect(isPrivatePage(u), u).toBe(false);
     }
-    expect(urls).not.toContain("/book/long-table");
   });
   it("feeds every writing whole, newest first", () => {
     const xml = feedXml();
