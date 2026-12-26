@@ -1,9 +1,10 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The first night on the land has two tellings in the books: a shelter the
- * village raises that evening, or a house and a table after two nights
- * apart. This lets the couple read the one that calls to them. The choice is
- * only for reading, and nothing is saved.
+ * Two ways to spend the first hours on the land: the house and the table the
+ * books tell of, after two nights apart, or a simple shelter that same evening,
+ * which is the app's own idea and says nothing of the books. This lets the
+ * couple read the one that calls to them. The choice is only for reading, and
+ * nothing is saved.
  */
 
 import { useState } from "react";
@@ -20,8 +21,8 @@ export function Tellings() {
       <Segmented
         label={FIRST_NIGHT.choose}
         options={[
-          { value: "shelter", label: FIRST_NIGHT.shelter.label },
           { value: "house", label: FIRST_NIGHT.house.label },
+          { value: "shelter", label: FIRST_NIGHT.shelter.label },
         ]}
         value={pick ?? undefined}
         onChange={setPick}

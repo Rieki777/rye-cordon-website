@@ -4,12 +4,14 @@
  * partners see everything of the plan and the circle, elders see the plan and
  * may leave suggestions, households and guests see the land, the gifts, their
  * own claims and the first names of the others (when the couple allows it).
+ * Who is coming is for the partners alone: a household is sent its own answer
+ * and no other, and a guest or an elder none.
  * Everyone but the partners gets a plan built from a list of named fields
  * (planForOthers), so a private field added later is never sent by default.
  */
 
 import { blurChild, isPlantWord } from "./commons";
-import { firstName, unwedItem } from "./terms";
+import { firstName, other, unwedItem } from "./terms";
 import { claimantKey, designName } from "./claimants";
 import { clockFromLon } from "./year";
 import type { Actor, After, CircleView, ClaimView, Day, Docs, Gathering, Household, Item, Journal, Land, LandFit, LandImage, Offer, Plan, Rhyme, Settings, Song, Suggestion, View } from "./types";
@@ -55,7 +57,7 @@ const LAND_FIELDS = ["mode", "widthM", "depthM", "hemisphere", "climate", "zone"
   "fit"] as const satisfies readonly (keyof Land)[];
 /** never who the land is for */
 const SETTINGS_FIELDS = ["showNames", "speakers", "crowning", "familyDay", "holidays"] as const satisfies readonly (keyof Settings)[];
-/** a seat's word, name and whether they joined: never their opening words or their part of our words */
+/** a seat's word, name and whether they joined: never their first words, their part of our words or anything of the rite */
 const SEAT_FIELDS = ["word", "name", "joined"] as const;
 
 /*
@@ -67,6 +69,8 @@ const IMAGE_FIELDS = ["id", "pxW", "pxH", "at", "mPerPx", "fade", "scaled"] as c
 const FIT_FIELDS = ["v", "lat0", "lon0", "mx", "my", "k", "theta", "sepM", "accM", "at"] as const satisfies readonly (keyof LandFit)[];
 const SUGGESTION_FIELDS = ["id", "at", "itemId", "name", "text", "createdAt", "decided"] as const satisfies readonly (keyof Suggestion)[];
 const HOUSEHOLD_FIELDS = ["id", "name", "praise", "wishItemId", "openedAt"] as const satisfies readonly (keyof Household)[];
+/** a household's own answer about coming, sent to that household alone (and to the partners, who are sent the whole circle) */
+const COMING_FIELDS = ["people", "day"] as const satisfies readonly (keyof NonNullable<Household["coming"]>)[];
 const OFFER_FIELDS = ["id", "guestId", "householdId", "name", "text", "createdAt", "placedItemId", "declinedAt"] as const satisfies readonly (keyof Offer)[];
 /** a rhyme's guest id is blanked unless it is the reader's own */
 const RHYME_FIELDS = ["id", "name", "text", "createdAt"] as const satisfies readonly (keyof Rhyme)[];
@@ -139,6 +143,12 @@ function baseView(docs: Docs, actor: Actor): View {
 
   if (actor.role === "partner") {
     const seat = actor.seat ?? "a";
+    // what the beloved will add to the land on the day is a surprise: this partner is told that there is one, and no more
+    const theirs = plan.couple.seats[other(seat)].rite;
+    if (theirs?.adds) {
+      delete theirs.adds;
+      theirs.hasAdds = true;
+    }
     const priv = docs.priv;
     const claims: ClaimView[] = live(docs.circle.claims).map((c) => {
       const v: ClaimView = {
@@ -214,7 +224,9 @@ function baseView(docs: Docs, actor: Actor): View {
 
   const households: Household[] =
     actor.role === "household" && actor.householdId
-      ? docs.circle.households.filter((h) => h.id === actor.householdId).map((h) => pick(h, HOUSEHOLD_FIELDS) as Household)
+      ? docs.circle.households
+          .filter((h) => h.id === actor.householdId)
+          .map((h) => ({ ...pick(h, HOUSEHOLD_FIELDS), ...(h.coming ? { coming: pick(h.coming, COMING_FIELDS) } : {}) }) as Household)
       : [];
   const offers: Offer[] = docs.circle.offers.filter(isMine).map((o) => pick(o, OFFER_FIELDS) as Offer);
   const rhymes: Rhyme[] = docs.circle.rhymes

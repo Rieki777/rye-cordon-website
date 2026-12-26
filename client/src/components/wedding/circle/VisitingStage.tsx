@@ -1,9 +1,10 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The visiting: the couple builds their circle one household at a time.
- * Three numbers at the top, then the households, each with its praise and
- * what it is doing. One household opens on a page of its own: its name, the
- * praise that opens its invitation, a quiet wish, and its own private link.
+ * Three numbers at the top and who is coming under them, then the households,
+ * each with its answer, its praise and what it is doing. One household opens
+ * on a page of its own: its name, the praise that opens its invitation, a
+ * quiet wish, whether it is coming, and its own private link.
  * The open guest link for a group chat sits at the foot of the list.
  * Partners only.
  */
@@ -19,6 +20,7 @@ import { leftToClaim, spotNumbers } from "@shared/wedding/land";
 import { LIMITS, type Household } from "@shared/wedding/types";
 import { giftLists, householdStatus, roundClock, visitingCounts, wishable } from "./helpers";
 import { AskFirst, LinkActions, Plain, useTry } from "./ui";
+import { ComingBeside, ComingSum, HouseholdReply } from "./Coming";
 import { WhatTheyWillSee } from "./WhatTheyWillSee";
 
 export default function VisitingStage() {
@@ -88,6 +90,7 @@ export default function VisitingStage() {
         <Card className="!px-2 !py-3 sm:!px-3">
           <Stat label="Bringing" value={counts.bringing} hint={w.land ? "something" : "a gift"} />
         </Card>
+        <ComingSum className="col-span-3 !px-2 !py-3 sm:!px-3" />
       </section>
 
       {id ? (
@@ -134,7 +137,7 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
   const { view } = useWedding();
   const { households, claims } = view.circle;
   const items = view.plan.items;
-  // how long is left until the day, and the books' note about telling every house six weeks before
+  // how long is left until the day, and a gentle note for a house not yet visited
   // lane TRUST: counted on the land's own clock
   const now = landNoon(view.clock);
   const notice = (h: Household) => visitingNotice(view.plan, view.day.date, !!h.openedAt, now);
@@ -181,6 +184,7 @@ function HouseholdList({ saved, onAdd, onOpen }: { saved: { id: string; name: st
                     </h3>
                     <Chip tone={st.tone === "bringing" ? "forest" : st.tone === "open" ? "river" : "plain"}>{st.tone === "bringing" ? "Bringing" : st.tone === "open" ? "Opened" : "Not yet opened"}</Chip>
                   </div>
+                  <ComingBeside household={h} />
                   <p className="wr-hand line-clamp-2" style={{ margin: "4px 0 0", fontSize: "1.25rem" }} data-praise>
                     <Plain>{h.praise}</Plain>
                   </p>
@@ -319,6 +323,7 @@ function HouseholdEditor({
 
       {household ? (
         <>
+          <HouseholdReply household={household} />
           <HouseholdLink household={household} />
           <div className="wr-btnrow">
             <Button onClick={onNext}>On to the next door</Button>
@@ -445,7 +450,7 @@ function GuestLinkBox() {
         One link for a group chat
       </h2>
       <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-        {`An open link lets anyone who has it see the land and choose ${w.land ? "something to bring" : "a gift"}, with no praise and no wish of their own. Households are warmer. Use this one when a chat is easier.`}
+        {`An open link lets anyone who has it see the land and choose ${w.land ? "something to bring" : "a gift"}, with no praise and no wish of their own, and it asks nobody whether they are coming. Households are warmer. Use this one when a chat is easier.`}
       </p>
       <div className="mt-3">
         <Check

@@ -1,9 +1,23 @@
 /*
- * The "See the direct canon" panels: how the books themselves frame each
- * teaching. Close paraphrase and a citation. The books are Vladimir Megré's
- * and under copyright, so a panel never carries a long passage: at most two
- * quotes, each one sentence and 25 words or fewer. Right now the only quote
- * is the single opening line of the kin rite.
+ * "What the books say": how the books themselves tell each teaching. Close
+ * paraphrase, with book, chapter and page. The books are Vladimir Megré's and
+ * under copyright, so a panel never carries a long passage. Right now there
+ * are no quotes in it.
+ *
+ * This file is the checked source for everything the app says about the books.
+ * Every line was read against the ten books in December 2026, and against the
+ * chapters added to Book 1 in 2021. The pages are the printed ones of the
+ * English edition. Book 10 has no printed page numbers in the copy that was
+ * read, and the added chapters have none at all, so those are named by their
+ * part. Before a line here changes, or a new one says "in the books", open the
+ * book at its page: summaries and condensed files add things no book tells.
+ * What no book tells, though it is often said: a wedding without words, or
+ * trees as the vow or the witness of a marriage; a list of conditions for love;
+ * a practice of forty days; eight holidays; a shelter raised on the evening of
+ * the wedding; words for taking a child into the kin. server/wedding/booksTrue.test.ts keeps those
+ * from coming back. What is the app's own idea is simply offered, without the
+ * books' name on it.
+ *
  * "The Vedruss" is the books' name for the ancient people. It may appear in
  * these panels and nowhere else on the site.
  * Left out on purpose: the animal breeding stories, any talk of resemblance
@@ -27,7 +41,7 @@ export interface CanonPanel {
   paraphrase: string[];
   /** optional short quotes, each one sentence */
   quotes?: string[];
-  /** book and chapter: "Book 8 part 2, Rites of Love: Why does love come and go?" */
+  /** book, chapter and page: "Book 8 part 2, Rites of Love: The wedding rite (page 146)" */
   source: string[];
 }
 
@@ -36,92 +50,117 @@ export const CANON_FOOT = "This is the teaching of the books, shared as they tel
 
 export const BOOKS_CREDIT = "The Ringing Cedars of Russia, by Vladimir Megré";
 
-const WHY = "Book 8 part 2, Rites of Love: Why does love come and go?";
-const DEEP = "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching";
-const UNION = "Book 6, The Book of Kin: A union of two, a wedding";
+/* The chapters cited most, each with the pages meant. */
+const kinBook = (pages: string) => `Book 6, The Book of Kin: The history of mankind, as told by Anastasia (${pages})`;
+/** the first telling of the wedding: a section of chapter 5 */
+const union = (pages: string) => kinBook(`A union of two: a wedding, ${pages}`);
+/** the second telling, chapter 11 */
+const rite = (pages: string) => `Book 8 part 2, Rites of Love: The wedding rite (${pages})`;
+/** the morning after the two nights apart, chapter 12 */
+const morning = (pages: string) => `Book 8 part 2, Rites of Love: Conception (${pages})`;
+const likeness = (pages: string) => `Book 4, Co-Creation: In His image and likeness (${pages})`;
+const angel = (pages: string) => `Book 8 part 1, The New Civilization: I am giving birth to you, my angel (${pages})`;
+const lifeAndPlants = (pages: string) => `Book 1, Anastasia: A helper and mentor for your child (${pages})`;
 
-const GRANDFATHER = "Book 7, The Energy of Life: A conversation with Anastasia's grandfather";
-const RECONCILING = "Book 10, Anasta: The reconciling with the dead";
+/** My Family Day, Svetlana and Ivan, and the plants of the Sun and the Moon stand here, and in none of the earlier editions. */
+const ADDED = "Book 1, Anastasia, the chapters added in 2021";
+/** a part of Book 10, which has no page numbers in the copy that was read */
+const GATHERER = "Book 10, Anasta: The gatherer of one's family line";
 
 export const PANELS: Record<AddonId, CanonPanel> = {
   "first-night": {
     paraphrase: [
-      "The books tell the end of the wedding day in two ways. In the first telling, once the planting is done, the people of the village raise a simple shelter on the new land before evening and then leave. The couple spend their first night there, with the young trees their circle has just planted all around them.",
-      "In the second telling, the two part after the planting and each spends two nights at a family home. Then they meet at dawn on the land and go into a house the village has built for them, where a table is laid.",
-      "In both tellings, the first night together is on the land the two of them designed.",
+      "In the books, the two part on the evening of the planting. Each goes home with their own family, and for two nights and the day between they do not see each other.",
+      "While they rest, the best craftsmen of two villages set up a little log house on the newly planted land. The women bring the best of their harvest, and the two mothers make the bed. By the second night everyone has gone.",
+      "At dawn the two meet on the land they designed and walk into that house together, with food on the table and dried flowers on the bed.",
+      "The books have a simple shelter too, and it comes earlier: the two make it for themselves out of branches while they are still designing the land, and often stay there overnight.",
     ],
-    source: [UNION, DEEP],
+    source: [union("pages 104 and 115 to 120"), rite("pages 137 and 144")],
   },
   remembrance: {
     paraphrase: [
-      "In the books, a person who has lived on their own land is laid to rest in it. There is no headstone. A young tree is planted over the place, and the tree is the remembrance.",
-      "The family gathers briefly and with gladness. They eat together, tell the stories of the one who has gone, and give thanks.",
-      "When his own father dies, Anastasia's grandfather says his father is still there, in the glade he tended and the trees he planted. The grandchildren, he says, will one day eat the fruit of the tree that grows over him.",
-      "Elsewhere the books say that a Space of Love does not die with the one who made it, and goes on greeting their children and their children's children.",
-      "The books also say one can speak with those who have gone at home, aloud and simply, and say their names to the children.",
+      "In the books, people are laid to rest on their own land, with no headstone. The small mound grows level with the years. What they planted and made is the memorial, and grass, flowers and trees come up there by themselves.",
+      "There is no mourning on the day of remembrance, at the beginning of June. In the morning the whole family comes together on its oldest land. The eldest leads the children from tree to tree and tells who planted each one, the others add what they remember, and all of them end at the family tree.",
+      "Elsewhere the books say that children who care for what their parents planted stay in touch with their parents' thoughts, and that the land takes care of them in turn.",
+      "In Book 10, Anastasia tells how one person can gather a whole family line. They plant a small grove of trees that live long, such as oaks and cedars. With each tree they call to mind someone who has gone, by name, with a kind word. Those who have gone feel it, she says, when they are thought of.",
     ],
-    source: [GRANDFATHER, "Book 2: The Space of Love", RECONCILING],
+    source: [
+      "Book 7, The Energy of Life: The marvelous Vedruss holidays (pages 178 to 180)",
+      "Book 4, Co-Creation: But who is to blame? (pages 203 to 205)",
+      "Book 6, The Book of Kin: An invitation to the future (pages 82 to 83)",
+      GATHERER,
+    ],
   },
   "slow-beginning": {
     paraphrase: [
-      "In the books, Anastasia describes a couple who spend their courtship looking for a place and designing it. During that time there is no physical closeness. She says the Vedruss, the books' name for the ancient people, knew that bodies coming together too early closes the gates of the soul.",
-      "The couple have a greater work to do first. They design, together, the Kin's Domain they will create. They work at it for a year or more, and when the design is complete in their thoughts, the wedding begins.",
-      "When Anastasia lists the seven conditions for love to stay, the second is a conscious beginning. The couple agree, before their bodies come together, on what they are beginning.",
+      "In the books, a couple spends the time before the wedding on finding a place and designing it. They sleep there under the stars or in a hut of branches, and they wait with their closeness. All their thought is with the land and the life they are making.",
+      "They work at it for months, sometimes for a year or two. When the design is complete in their thoughts, they go from house to house in both villages and invite everyone.",
+      "Anastasia says the Vedruss, the books' name for the ancient people, kept kisses and embraces for after the wedding, so that they would never become a routine, and because they wished to make a home for their children first.",
     ],
-    source: [UNION, WHY],
+    source: [union("pages 104 to 106"), rite("pages 136 to 138")],
   },
   conception: {
     paraphrase: [
-      "In the books, the wedding rite ends on the land. After the two nights apart, the couple meet at dawn and go into the house prepared for them. Anastasia says a child is sought from that first night, and is born on the same land nine months later.",
-      "She describes conception as a moment of shared awareness. Both partners are awake and present, and both hold the image of the child they have already talked about and pictured together.",
-      "The child's soul, she says, sees the welcome being prepared and arrives. Afterward one of them marks the moment on the windowsill with a ribbon or a small stone.",
-      "Anastasia says the Vedruss conceived only when they were ready, only on their own land, and only with full thought given to the future child. This is the sixth of her seven conditions for love to stay.",
+      "In the books, the two meet at dawn after the two nights apart and go into the house made ready for them. One asks what the other is thinking about, and the answer is the child they hope for.",
+      "Each of them sees their own child in the other. Their bodies, Anastasia says, only follow what both of them long for, which is to create together.",
+      "The child's soul, the books say, comes to the Earth barefoot, running among the stars. Afterward one of them lays a flaxen ribbon on the windowsill, on the line between light and shade, to mark the moment, and two trees are planted so that it is never forgotten.",
+      "Elsewhere Anastasia says that a child begins in the parents' thought, then in their love, in the place they have made, and that the same place is the best one to be born in.",
     ],
-    source: [DEEP, WHY],
+    source: [morning("pages 148 to 154"), likeness("pages 199 to 201")],
   },
   "forty-days": {
     paraphrase: [
-      "In the books, Anastasia teaches that a past union leaves an imprint on a person. She says the old peoples had a rite for clearing it, held by a wise elder, and that the full rite is asleep now.",
-      "For today's reader she gives a practice anyone can do, a woman or a man, whatever their past.",
-      "For forty days, spend time in silence and reflection. Each morning and each evening, picture each past love leaving and walking away. Ask their forgiveness for any harm done in those unions, and forgive yourself for any harm you did.",
-      "On the fortieth day, wash in spring water, or river water if there is no spring, and put on clothes you have not worn before. Anastasia says that from that day a person may consider the imprint cleared. She calls this less complete than the full rite, and the most a person can do today.",
-      "This is the books' teaching, told as the books tell it. It is not my claim, and it is not offered as science.",
+      "In the books, Anastasia tells of a rite for two people who wish to set down what came before them. The man makes a bed for them both in the open air, on the land where they live. They sleep there for three nights under the stars, and they do not come together in that time.",
+      "Each evening he washes them both with spring water. On the first night they forgive each other for everything that is past, and begin to picture the child they hope for.",
+      "When the three nights are over, he sets a garland on her head. At the wedding it is she who crowns him, and Anastasia names that difference herself.",
+      "She adds that two people who looked for their land together and have begun to live on it may hardly need this rite. The search itself, and the first days of work there, can do the same.",
+      "The books also have the two of them fast for the three days. That is part of the telling and no advice: whether to fast is for each body and its doctor to say.",
+      "This is the rite in short. What else the books say about it is left to the books.",
     ],
-    source: ["Book 8 part 2, Rites of Love: Conception involves more than flesh"],
+    source: ["Book 8 part 2, Rites of Love (chapter 13, pages 155 to 158)"],
   },
   "no-divorce": {
     paraphrase: [
-      "In the books, the wedding of the Vedruss has no priest and no rings. The wedding is complete when the planting is done. Anastasia says the trees are the vow.",
-      "The trees stand witness to the whole of the marriage. If the marriage falters, she says, the trees will not lie about it, and some of them will wither. If it flourishes, the trees show it in their abundance. The land they planted together is the bond.",
-      "A tree can also fail for plain reasons, such as frost, drought or poor soil, so read this as the books' picture and never as a verdict on anyone.",
-      "She says there was no divorce among the Vedruss. The marriage held because the conditions for love had been prepared so carefully, and the Energy of Love made her home in such a place.",
+      "In the books, no parent, no official and no priest marries the two. She sets the crown on his head herself, before everyone, and Anastasia says that in this way nobody stands between the two of them and God.",
+      "The witnesses are the people who came, the relatives of the whole area. What stays when the day is over is a house built with joy, a garden planted by family, friends and neighbors, and a living Space of Love.",
+      "The books also tell why the love lasted. Three loves had grown into one: for the land the two had made, for their child, and for each other. One love alone cannot live forever, the books say, and three together can.",
+      "Love tries to stay with everyone, Anastasia says, and our way of living frightens it away: a home of lifeless stone, separate work, separate friends, and no shared picture of what is to come.",
+      "Megré writes of the old family communities, where divorce was unknown, and the books show this couple again with gray hair, happier every year. It is a telling, and never a verdict on anyone.",
     ],
-    source: [UNION],
+    source: [
+      rite("pages 145 to 147"),
+      union("page 121"),
+      "Book 4, Co-Creation: The energy of Love (pages 195 to 197)",
+      "Book 8 part 2, Rites of Love: Into the depths of history (page 65)",
+      "Book 8 part 2, Rites of Love: Not Radomir's last battle (page 189)",
+    ],
   },
   "two-nights": {
     paraphrase: [
       "In the books, after the wedding day, the couple do not go straight to their new home. Each returns to a family home for two nights. They wash, they sleep deeply, and they think of each other from a small distance while the excitement settles.",
-      "On the morning of the third day, each wakes before dawn. One washes in a spring-fed stream and puts on a clean embroidered shirt. The other washes and puts on the wedding clothes not worn since the wedding day. They walk to the land through the forest from opposite sides.",
-      "They arrive in the first ray of dawn, and they see each other. One takes the other's hand, and they go into the house the villagers have built for them. Anastasia says almost no modern wedding includes the two nights apart.",
+      "Before the second night is over he wakes. Without a word he puts on his garland, washes in the stream by the light of the moon, and puts on the shirt his mother embroidered. Then he walks to the land and stands alone where everyone had celebrated.",
+      "With the first ray of the sun she comes running to him. They go into the house made ready for them, where a table is laid and dried flowers scent the bed.",
+      "Anastasia gives the reason. After a day so full, the two should rest before their first meeting as a married couple.",
     ],
-    source: [DEEP],
+    source: [morning("pages 148 to 149"), union("pages 115 to 120")],
   },
   "child-tree": {
     paraphrase: [
-      "In the books, each child has a tree of their own. Anastasia says it is usually a young cedar planted early, even before the child arrives, and that the child and the tree grow up side by side.",
-      "She also pictures the birth on the family's land. The mother goes to a place she has chosen, often under a tree, or to the warm bath house in winter. Her own mother and grandmother come to her, and the other parent waits nearby until called.",
-      "She moves as her body asks, walking, kneeling or leaning on the tree. The child is placed in the mother's arms, and is held for a moment against the other parent's chest.",
-      "After forty days the village comes. Each family brings something small, usually a sapling for the child's future orchard, and a blessing. The child is given a name, often a word from nature.",
+      "In the books, parents plant for their child. One telling has a cedar, planted before the child comes, for the grown child to rest under one day. In another, a young woman wants to tell her son that he and his fruit trees were small together and grew up together.",
+      "Soon after a conception, two trees are planted where the wedding stood, the second in the shadow of the first, to mark the day and the hour. The grown child comes back once a year to sleep there.",
+      "The birth itself is at home, in a wooden tub of warm spring water, turned to the rising sun. Only the father is in the room with the mother. Both families wait at the edge of the land by a fire he has lit, and the midwife waits with them in case she is needed.",
+      "All the while the mother speaks to her child. The father lifts the child from the water and lays it on her. When the families see smoke rise from the chimney, they know. They wish one another joy, share the food they have brought, and go home.",
     ],
-    source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
+    source: [likeness("page 200"), angel("page 131"), morning("pages 153 to 154"), "Book 8 part 2, Rites of Love: The Vedruss birth (pages 182 to 185)"],
   },
   kin: {
     paraphrase: [
-      "Anastasia describes a rite for a partner who comes to a marriage with children. The new parent takes each child by both hands, looks into the child's eyes, and says aloud the words that take the child into the Kin. A child old enough answers in the same way. She says the same rite applies to children of either partner.",
-      "She says that after the rite the children are full members of the new family, with its land and its ancestors. The books have no word for step-children, only children. The child keeps the one who gave life and gains the one who gave the heart, and she says the two do not contradict.",
+      "The books tell of a rite for a mother with a child and the man who joins them. She prepares the child long before, sometimes for years. While the child does not wish for it, Anastasia says, it is better that no one new comes into the home.",
+      "It is held at night under the stars, on the land that will be their home, beside a fire or three candles. The man wishes the family a happy life there, with a house and an orchard. Then he asks the child to agree that he marry the mother for always, and to become his own child. The child answers. The mother thanks the child, and gives her own yes.",
+      "The words may differ each time, because it is the thought that counts. All three drink from one wide cup, wet their hands and hair, and lie down in the grass with their heads together. Holding hands, they look up and ask the planets for a happy life, and for love to come and live there.",
+      "The boy is then the man's very own son, Anastasia says, and the man is the boy's very own father.",
     ],
-    quotes: ["I take you into my Kin."],
-    source: ["Book 8 part 2, Rites of Love: A nuptial rite for women with children"],
+    source: ["Book 8 part 2, Rites of Love: A nuptial rite for women with children (pages 220 to 226)"],
   },
 };
 
@@ -132,204 +171,164 @@ export const PANELS: Record<AddonId, CanonPanel> = {
  */
 export const WORDS_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books there are no vows, no rings and no priest. The couple have spent a year or more designing their land. On the wedding day the people of both villages come carrying saplings, seeds and young bushes, and the young man stands on the mound and names, one by one, where every plant will go.",
-    "When the last plant is named, he turns to everyone gathered and says that he did not create this Space of Love alone, and that she created it with him. She says the same of him. Then everyone plants quickly, all at once. The planting is the vow, and the trees are the witness.",
-    "In the second telling of the rite, she crowns him, and it is said that no priest does it. The words are few. The land they designed and planted together does the rest.",
+    "In the books nearly everything on this day is said out loud. At dawn the people of two villages stand around the edge of the land, with saplings and seeds in their hands. From a small mound in the middle the young man tells the whole land, plant by plant, and whoever brings a plant walks to its place when it is named. Then he leads the young woman up and tells everyone that she is the one who inspired it.",
+    "Her mother asks whether she sees what this land will become, and whether she likes all of it. She says yes, and adds an evergreen, a birch and flowers of her own. Asked who on the whole Earth shall wear the crown here, she sets a garland of sweet grasses on his head. Then his father asks who he is, what he will do with the crown, and where he will find the strength. He answers that he finds it in love, and that he sees that love in her.",
+    "He thanks everyone, and only now do they plant, all at once. On the mound the two say a last word to each other about what they will create together. There are songs and round dances, and toward evening each goes home with their own family, for two nights and a day.",
+    "Anastasia says that nobody stands between the two and God. She crowns him herself, and by doing so takes the care for their family on herself. The witnesses are all their relatives, from near and far, and what they put their hands to is alive.",
   ],
-  source: [UNION, DEEP],
+  source: [union("pages 107 to 115"), rite("pages 139 to 147")],
 };
 
 /* ---------------- the year, the days and the kin ---------------- */
 
 /**
- * Book and chapter lines for the practices on the living map. Each is shown
- * under its card, so a reader can go to the books. The chapters whose own
- * title names the ancient people are cited only inside a panel (below).
+ * Book, chapter and page for the practices on the living map. Each is shown
+ * under its card, so a reader can go to the books. A chapter whose own title
+ * names the ancient people, or a wedding (a land design never says the word),
+ * goes by its number or by what it is about. Book 2's title carries the name
+ * of a country the app leaves to the credit line, so it is simply "Book 2".
  */
 export const SOURCES = {
-  silence: "Book 6, The Book of Kin: A need to think",
-  silenceAlso: "Book 5, Who Are We?: Do we have freedom of thought?",
-  beloved: "Book 8 part 2, Rites of Love: Why does love come and go?",
-  belovedAlso: "Book 8 part 2, Rites of Love: Millennial encounter, the final teaching",
-  domain: "Book 8 part 1, The New Civilization: People power",
-  tending: "Book 4, Co-Creation: On what fertilizes",
-  tendingAlso: "Book 4, Co-Creation: What Man was made for",
-  ripe: "Book 7, The Energy of Life: Divine nutrition",
-  dawn: "Book 2: Why nobody can see God",
-  dawnAlso: "Book 8 part 1, The New Civilization: Rejuvenation",
-  sleep: "Book 10, Anasta: The dug-out",
-  kin: "Book 1, Anastasia: My Family Day",
-  forWhom: "Book 7, The Energy of Life: Give children their motherland",
-  names: "Book 4, Co-Creation: What Man was made for",
-  childCedar: "Book 4, Co-Creation: On the raising of children",
-  games: DEEP,
-  /** lane GROVE: speaking with those who have gone, and the tree over one laid to rest */
-  speaking: RECONCILING,
-  restingTree: GRANDFATHER,
+  silence: "Book 2: Dachnik Day and an All-Earth holiday (page 68)",
+  silenceAlso: "Book 2: The answer (page 58)",
+  beloved: morning("page 150"),
+  belovedAlso: "Book 4, Co-Creation (chapter 10, pages 55 to 57)",
+  domain: "Book 4, Co-Creation: Even today everyone can build a home (page 179), and In His image and likeness (page 200)",
+  domainAlso: "Book 5, Who Are We?: Making it come true (page 118)",
+  tending: "Book 4, Co-Creation: A fence (pages 186 to 191)",
+  tendingAlso: "Book 1, Anastasia: Advice from Anastasia (page 65)",
+  ripe: "Book 7, The Energy of Life: Divine nutrition (pages 74 to 76), and chapter 14 (page 85)",
+  dawn: "Book 1, Anastasia: Anastasia's morning (page 32)",
+  dawnAlso: "Book 4, Co-Creation: Three prayers (pages 63 to 64)",
+  sleep: "Book 10, Anasta: The Beginning",
+  sleepAlso: "Book 1, Anastasia: Sleeping under one's star (pages 75 to 76)",
+  /** the day itself, and the peoples who honor seven generations */
+  familyDay: ADDED,
+  kin: ADDED,
+  kinAlso: GATHERER,
+  forWhom: "Book 2: The anomaly (pages 171 to 172)",
+  forWhomAlso: angel("page 131"),
+  /** a family at its family tree */
+  names: "Book 7, The Energy of Life (the chapter on the holidays, page 180)",
+  childCedar: likeness("page 200"),
+  childCedarAlso: angel("page 131"),
+  games: "Book 8 part 2, Rites of Love (chapter 10, pages 129 to 131)",
+  /** lane GROVE: speaking of those who have gone, and trees planted in their memory */
+  speaking: GATHERER,
+  speakingAlso: "Book 4, Co-Creation: The old man at the dolmen (page 210)",
+  restingPlace: "Book 7, The Energy of Life (the chapter on the holidays, page 179)",
+  restingTree: GATHERER,
 };
 
-/** The eight holidays of the year, and the weekly gathering on the rest day. */
+/** The holidays the books do tell of. The wheel of eight days is the app's own, and YEAR_COPY says so. */
 export const HOLIDAYS_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, Anastasia says the Vedruss kept eight great holidays a year. Four follow the sun: the spring equinox, the summer solstice, the fall equinox and the winter solstice. Four come halfway between. Each one matched a stage of the year's work on the family's land.",
-    "At the spring equinox the planting began. Each family said what it would plant that year, those who would marry were named, and the babies born over the winter were carried by their fathers around the great fire and named before everyone.",
-    "At the summer solstice a great fire burned all night. Young people leaped over it in pairs, holding hands, and those choosing a partner made their choice known on either side of the flame, while the elders told stories.",
-    "At the fall equinox every family brought what it had grown, and the settlement ate together for three days, the old and the children served first. At the winter solstice the people sat in silence by the fire, each one thinking over the year closing and the year opening, and the elders spoke briefly at midnight.",
-    "Of the four between, the early spring day was for weaving wreaths, the late spring day for the bees and for planting trees, the late summer day for the children's races, and the late fall day for the ancestors, when families gathered at the trees of their dead and ate with them.",
-    "She adds smaller gatherings each week on the rest day, and the household's own birthdays and name days.",
+    "In the books, Anastasia says the Vedruss had many rituals, holidays and carnivals, and that each one was a school and an examination for everyone who took part. The books give no count of them and no calendar. They name three that live on in a changed form: New Year's, Shrovetide and Trinity Sunday.",
+    "As spring came near each year, the whole settlement gathered in its common hall, and the children showed what they had learned and made. One sang, one danced, and a child of six might speak like a philosopher.",
+    "At the beginning of June came the day of remembrance. The family gathered in the morning on its oldest land, and the eldest led the youngest from tree to tree and told who had planted each one. The others joined in with funny stories, and all of them ended at the family tree. Nobody mourned.",
+    "On certain days, girls who had not yet found love danced around a fire on the river bank and set small rafts afloat, with fruit from their own trees, a drink they had made and a little light. Far downstream a young man might swim out to one, bring it to shore, and set off to find the tree the fruit came from.",
+    "In summer almost the whole settlement went out to the haymaking dressed in its best, as much for the company as for the hay. In winter the children went to all their neighbors and sang songs whose words, tunes and dances they had made themselves.",
+    "Once a week three or four settlements met around a fire, to sing and to talk. And for the present day Megré thinks of a holiday of the whole Earth. Anastasia is delighted, names the twenty-third of July for it, and tells how it will be: people greet the dawn on their land, and the family from near and far shares one table.",
   ],
-  source: ["Book 7, The Energy of Life: The marvelous Vedruss holidays"],
+  source: [
+    "Book 7, The Energy of Life: The marvelous Vedruss holidays (pages 178 to 180)",
+    kinBook("pages 103, 129 and 133 to 135"),
+    "Book 8 part 2, Rites of Love: The Creator's greatest gift (pages 101, 102 and 120)",
+    "Book 8 part 2, Rites of Love (chapter 10, page 129)",
+    "Book 2: Dachnik Day and an All-Earth holiday (pages 65 to 69)",
+  ],
 };
 
-/** The welcome at forty days, told in the birth chapter. */
+/** What the books tell of the day a child is born, shown beside the app's own welcome at forty days. */
 export const WELCOME_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, the mother and child stay together for the first forty days, and the household carries everything else so she can rest and look at her child.",
-    "After the forty days the village comes. Each family brings something small, usually a sapling for the child's future orchard, and says a small blessing over the child. The child is given the family name and a personal name, often a word from nature, and the name stays for life.",
+    "In the books, the two families wait at the edge of the land while a child is born. When they see the smoke rise from the chimney, they know. They wish one another joy, share the food they have brought, and go home, so that the parents and the child are left in peace.",
+    "The books say that a birth was also a great celebration with a rite of its own, and they do not tell how it was held.",
   ],
-  source: ["Book 8 part 2, Rites of Love: The Vedruss birth"],
+  source: ["Book 8 part 2, Rites of Love: The Vedruss birth (pages 183 to 185)", kinBook("page 121")],
+};
+
+/** Where the line beside each of the seven questions stands (copy.CONDITIONS, by its id). */
+export const QUESTION_SOURCES: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, string> = {
+  1: "Book 8 part 2, Rites of Love: Soulmate gatherings (pages 213 to 214)",
+  2: union("page 104"),
+  3: union("pages 105 to 108"),
+  4: "Book 10, Anasta: Why does love go away?",
+  5: "Book 4, Co-Creation: The energy of Love (pages 196 to 197)",
+  6: likeness("pages 199 to 200"),
+  7: morning("page 150"),
 };
 
 /* ---------------- welcoming a child, learning on the land, and who I hope to meet ---------------- */
 
 /**
- * Book and chapter lines for the child cards, the solo page and the ruling
- * bodies of plants. They stay free of the books' own name for the ancient
- * people, so a screen can show them; the one chapter that carries that name in
- * its title is cited inside the school panel below.
+ * Book, chapter and page for the child cards, the solo page and the card of
+ * the plants and the sky. They stay free of the books' own name for the
+ * ancient people, so a screen can show them.
  */
 export const CHILD_SOURCES = {
-  thought: "Book 4, Co-Creation: On the raising of children",
-  /** the deep teaching chapter, named without "Wedding rites" so a land design can show it */
-  conceptionDay: "Book 8 part 2, Rites of Love: the deep teaching",
-  welcomePlaces: "Book 4, Co-Creation: On the raising of children",
+  thought: likeness("pages 199 to 200"),
+  conceptionDay: morning("page 153"),
+  welcomePlaces: angel("page 134"),
+  /** the cradle under the apple tree, in a parable */
+  welcomeCradle: "Book 6, The Book of Kin (chapter 7, page 178)",
   /** the birth chapter's own title carries the books' name for the ancient people, so a screen names it this way */
-  birthPlace: "Book 8 part 2, Rites of Love (the chapter on the birth)",
-  firstWalk: "Book 8 part 1, The New Civilization: I am giving birth to you, my angel",
-  watching: "Book 6, The Book of Kin: Who raises our children?",
-  school: "Book 8 part 2, Rites of Love (the chapter on the children's school)",
-  ownTree: "Book 6, The Book of Kin: Conversation with my son",
-  firstCondition: WHY,
-  ruling: "Book 4, Co-Creation: A secret science",
+  birthPlace: "Book 8 part 2, Rites of Love (the chapter on the birth, pages 182 to 185)",
+  /** a very small child shown the land from above */
+  firstLook: kinBook("page 126"),
+  helping: lifeAndPlants("pages 79 to 81"),
+  school: "Book 8 part 2, Rites of Love: The Creator's greatest gift (pages 119 to 128)",
+  /** looking for the right person */
+  search: "Book 8 part 2, Rites of Love: Why does love come and go? (page 18)",
+  searchDream: "Book 8 part 2, Rites of Love: Soulmate gatherings (pages 212 to 214)",
+  searchRafts: kinBook("pages 133 to 135"),
+  /** the plants and the sky: chapter 22 is cited by its number, because a land design reads this too */
+  sky: "Book 8 part 2, Rites of Love (chapter 22, page 224)",
+  skyStory: ADDED,
 };
 
 /** The children's school, and the wise visitors who came for a week or two. For the "learning on the land" card. */
 export const SCHOOL_PANEL: CanonPanel = {
   paraphrase: [
     "In the books, the children of the old peoples did not go to school the way most children do today. Their school was the village, the land, the festivals and the wise visitors who came and went.",
-    "Each festival needed preparation, and the children made their own songs, dances, costumes and verses for it, sometimes with a grandparent's help. Each visitor had a subject, such as herbs, the stars or songs. They stayed a week or two in a settlement, taught whoever wished to come, and moved on. No child was made to attend.",
+    "Each festival needed preparation, and the children made their own verses, songs and dances for it, sometimes with a grandparent's help. Each visitor had a subject, such as herbs, the stars or songs. They stayed a week or two in a settlement, taught whoever wished to come, and moved on. No child was made to attend.",
   ],
-  source: ["Book 8 part 2, Rites of Love: The Vedruss school", CHILD_SOURCES.watching],
+  source: ["Book 8 part 2, Rites of Love: The Creator's greatest gift (Love, too, was teaching in the Vedruss school, pages 119 to 128)", kinBook("pages 125 to 129")],
 };
 
 /**
- * The ruling bodies of plants, as the books list them. Each plant name is one
- * the books name. `match` holds the lower-case words a plan's plant name, Latin
- * name or label may carry to count as that plant, and `not` words that rule a
- * match out (black pepper is not the books' sharp, fiery pepper).
+ * What the books say about plants and the sky, for the optional card. The tags
+ * on the plants follow the story of 2021 where it names a plant, and an old
+ * herbal for the others (ruling.ts). Close paraphrase only.
  */
-export interface RulingPlant {
-  name: string;
-  match: string[];
-  not?: string[];
-}
-
-export interface RulingBody {
-  id: "sun" | "moon" | "venus" | "mars" | "mercury";
-  name: string;
-  /** what the books say its plants carry, in a few words */
-  gives: string;
-  plants: RulingPlant[];
-}
-
-export const RULING_BODIES: RulingBody[] = [
-  {
-    id: "sun",
-    name: "The Sun",
-    gives: "warmth and strong life",
-    plants: [
-      { name: "Sunflower", match: ["sunflower", "helianthus"] },
-      { name: "Dandelion", match: ["dandelion", "taraxacum"] },
-      { name: "Calendula", match: ["calendula"] },
-      { name: "St. John's wort", match: ["st. john's wort", "st john's wort", "hypericum"] },
-    ],
-  },
-  {
-    id: "moon",
-    name: "The Moon",
-    gives: "calm and rest",
-    plants: [
-      { name: "Lily", match: ["lily", "lilium"], not: ["lily of the valley"] },
-      { name: "Lily of the valley", match: ["lily of the valley", "convallaria"] },
-      { name: "Watermelon", match: ["watermelon", "citrullus"] },
-      { name: "Cucumber", match: ["cucumber", "cucumis sativus"] },
-      { name: "Cabbage", match: ["cabbage"] },
-    ],
-  },
-  {
-    id: "venus",
-    name: "Venus",
-    gives: "beauty and harmony",
-    plants: [
-      { name: "Rose", match: ["rose", "rosa"] },
-      { name: "Peony", match: ["peony", "paeonia"] },
-      { name: "Hibiscus", match: ["hibiscus", "roselle"] },
-    ],
-  },
-  {
-    id: "mars",
-    name: "Mars",
-    gives: "fire for work",
-    plants: [
-      { name: "Onion", match: ["onion", "allium cepa"] },
-      { name: "Garlic", match: ["garlic", "allium sativum"] },
-      { name: "Horseradish", match: ["horseradish", "armoracia"] },
-      { name: "Pepper", match: ["pepper", "capsicum", "chili", "chilli"], not: ["black pepper", "piper"] },
-      { name: "Cayenne", match: ["cayenne"] },
-    ],
-  },
-  {
-    id: "mercury",
-    name: "Mercury",
-    gives: "quickness",
-    plants: [
-      { name: "Mint", match: ["mint", "mentha"] },
-      { name: "Parsley", match: ["parsley", "petroselinum"] },
-      { name: "Dill", match: ["dill", "anethum"] },
-      { name: "Basil", match: ["basil", "ocimum"] },
-    ],
-  },
-];
-
-/** The books' teaching of the ruling bodies, for the optional card. Close paraphrase only. */
 export const RULING_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, Anastasia says every plant on the Earth belongs to one of the heavenly bodies. She names the plants of the Sun, the Moon, Venus, Mars and Mercury, and says that planting a family's land with care is arranging those bodies around the home.",
-    "She says the Sun's plants carry warmth and strong life, the Moon's carry calm and rest, Venus's carry beauty and harmony, Mars's carry fire for work, and Mercury's carry quickness. She calls it a science the ancients knew and says it has been forgotten, not disproved.",
-    "This is the books' teaching, told as the books tell it. It is not offered here as science.",
+    "In the books, Anastasia says that the planets far away in the sky are closely bound to the grass, the flowers and everything else that lives on the Earth. Two people who plan their land think of where the planets stand, too.",
+    "A story added to Book 1 in 2021 goes further. A boy reads from a computer that every plant has a planet of its own, and that Venus leads them all. His list gives the sunflower, the dandelion and the peony to the Sun, and the lily, the watermelon and the cabbage to the Moon. He adds that science does not confirm it.",
+    "The tags in this app follow that story where it names a plant. For the others they follow an English herbal of 1653. The two do not always agree: the herbal gives the dandelion to Jupiter, and the apple to Venus.",
   ],
-  source: [CHILD_SOURCES.ruling],
+  source: [CHILD_SOURCES.sky, kinBook("page 105"), ADDED],
 };
 
 /*
- * A settlement of many domains (lane SETTLE): the common clearing, the
- * common house and school, the work party for a neighbor's unfinished land,
- * and the open day. Told as the books tell it. Left out on purpose: what the
- * domains cost and who paid for what, the trade at the open day, and every
- * health claim in the same chapters.
+ * A settlement of many domains (lane SETTLE): the clearing, the common hall
+ * and the school, the friends who come to finish a neighbor's land, and the
+ * open day. Told as the books tell it. Left out on purpose: what the domains
+ * cost and who paid for what, the trade at the open day, the rumors and the
+ * politics around it, and every health claim in the same chapters.
  */
 export const SETTLEMENT_PANEL: CanonPanel = {
   paraphrase: [
-    "The books tell of family domains, each about a hectare, gathered side by side into settlements. Between them lies a common clearing, where the families of every domain meet on the holidays, with music and dancing in the evening.",
-    "In the books' telling of the first settlements, a school and a common house stand among the things the settlement shares.",
-    "The books tell the story of Svetlana, who had worked her domain alone for years and could not finish it, and on her family's holiday no one came. Then a friend from her school days arrived with thirty-two others, tools and a camp kitchen, and in two days they raised her house, widened her pond and planted her trees, a great cedar among them.",
-    "In the same story, one of the settlers proposes an open day, and the regional officials and the local press are invited to come and see the domains, with a concert and a round table.",
-    "The books say love opens out from one's own hectare to the neighbors' hectares and the common clearing, and from there to the whole Earth.",
+    "The books tell of family domains of a hectare or more, gathered into settlements, with paths between them and a school in the middle. On the evening of a holiday the neighbors come together in a clearing, to talk, to hear music and to dance.",
+    "Among the things the first settlements share, the books name a school, a club, a clinic, a store and roads. Of the old days they tell of a common hall, where everyone gathered in winter and before spring to listen and to learn.",
+    "The books tell the story of Svetlana, who had worked her hectare alone for almost ten years. Every summer the neighbors' families came for the day of the kin, and nobody came to her. Then a boy from her old class, whom she had asked for a little help, arrived with thirty-two others, tools and a camp kitchen. In two days they raised her house, widened her pond and planted her trees, a cedar from the taiga among them.",
+    "In the same story, one of the settlers speaks of an open day: the officials of the region and the local press are asked to come and walk through the domains, with a round table and a concert.",
+    "The books say that as such domains multiply, the whole Earth becomes one flowering garden.",
   ],
   source: [
-    "Book 1, Anastasia: My Family Day",
-    "Book 1, Anastasia: The story of Svetlana and Ivan",
-    "Book 4, Co-Creation: Take back your motherland, the full teaching",
-    "Book 5, Who Are We? (the chapter where she shows him the country of the future)",
+    ADDED,
+    "Book 4, Co-Creation: School, or the lessons of the gods (page 212)",
+    "Book 5, Who Are We? (chapter 7, pages 38 to 46)",
+    kinBook("pages 118, 128 and 129"),
   ],
 };

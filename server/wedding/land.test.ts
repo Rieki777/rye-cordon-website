@@ -248,7 +248,7 @@ describe("booksLayout", () => {
     expect(by(p, "pond")[0].area).toEqual({ w: 16, h: 16 });
     expect(by(p, "mound")[0].at).toEqual({ x: 50, y: 50 });
     expect(by(p, "work").map((i) => i.label)).toEqual(expect.arrayContaining(["cut the fence trench", "dig the pond"]));
-    expect(by(p, "craft").map((i) => i.label)).toEqual(expect.arrayContaining(["the crown", "the embroidered shirt or dress"]));
+    expect(by(p, "craft").map((i) => i.label)).toEqual(expect.arrayContaining(["the sweet-smelling grasses for the crown", "the embroidered shirt or dress"]));
     // an ordinary orchard: two apples, two pears, a cherry and a plum pair
     const orchard = by(p, "orchard").map((i) => i.plantId);
     expect(orchard.filter((x) => x === "apple")).toHaveLength(2);
@@ -934,7 +934,7 @@ describe("plantingWindow", () => {
 describe("eveList", () => {
   it("lists the eve's work with stable keys", () => {
     const keys = eveList(hectarePlan()).map((e) => e.key);
-    expect(keys).toEqual(["stakes", "holes", "trench", "water", "branches", "mound", "soak", "print"]);
+    expect(keys).toEqual(["stakes", "holes", "trench", "water", "branches", "mound", "soak", "garland", "print"]);
     for (const e of eveList(hectarePlan())) {
       expect(e.key).toMatch(/^[a-z][a-z0-9-]{1,30}$/);
       expect(e.text.endsWith(".")).toBe(true);
@@ -950,7 +950,19 @@ describe("eveList", () => {
     expect(keys).not.toContain("trench");
     expect(keys).not.toContain("mound");
     expect(keys).not.toContain("soak");
-    expect(keys).toEqual(["stakes", "holes", "water", "branches", "print"]);
+    expect(keys).toEqual(["stakes", "holes", "water", "branches", "garland", "print"]);
+  });
+
+  it("weaves a garland for each crown that is set, and none for a planting day, which prints its naming", () => {
+    const p = hectarePlan();
+    const said = (plan: typeof p) => eveList(plan).map((e) => e.text).join(" ");
+    const crowned = (crowning: "a" | "each") => said({ ...p, kind: "wedding", settings: { ...p.settings, crowning } });
+    expect(crowned("a")).toContain("Weave the garland for the crown");
+    expect(crowned("a")).toContain("the rite and the stake labels");
+    expect(crowned("each")).toContain("Weave the two garlands for the crowns");
+    const land = said({ ...p, kind: "land" });
+    expect(land).not.toMatch(/garland|crown|rite/);
+    expect(land).toContain("the naming and the stake labels");
   });
 });
 
@@ -1114,7 +1126,7 @@ describe("lines and places in the old rules", () => {
       expect(walkOrder(p), one.role).toEqual([]);
       expect(speechLines(p, emptyDay(), []), one.role).toEqual([]);
       expect(plantCounts(p), one.role).toEqual({ day: 0, later: 0, fence: 0 });
-      expect(eveList(p).map((e) => e.key), one.role).toEqual(["stakes", "holes", "water", "branches", "print"]);
+      expect(eveList(p).map((e) => e.key), one.role).toEqual(["stakes", "holes", "water", "branches", "garland", "print"]);
     }
   });
 
@@ -1910,8 +1922,10 @@ describe("no line: the old layout is unchanged, to the byte", () => {
             const layout = booksLayout(land);
             const last = layout[layout.length - 1];
             expect(last.role === "zone" && last.grove, `${w}x${d}: the grove comes last`).toBe(true);
-            all.push(JSON.stringify([layout.slice(0, -1), defaultGate(land)]));
-            whole.push(JSON.stringify([layout, defaultGate(land)]));
+            // the gift for the crown has a new name (the crown is woven by the one who sets it); under its old name every byte is the same
+            const asBefore = (v: unknown) => JSON.stringify(v).replace('"the sweet-smelling grasses for the crown"', '"the crown"');
+            all.push(asBefore([layout.slice(0, -1), defaultGate(land)]));
+            whole.push(asBefore([layout, defaultGate(land)]));
           }
         }
       }

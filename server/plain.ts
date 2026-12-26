@@ -14,6 +14,7 @@ import { SOURCES } from "../client/src/data/facts";
 import { GAMES, ROLES, VOYAGE } from "../client/src/data/roles";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
 import { games } from "../client/src/components/games/gamesData";
+import { GUILD } from "../client/src/components/games/guildWords";
 import { characters } from "../client/src/components/quest/questData";
 import { films, PINNED } from "../client/src/components/reel/films";
 import { FORMATS, SHORT_BIO, STAGE_TALK, TALKS } from "../client/src/components/speaking/speakerData";
@@ -160,7 +161,7 @@ const PAGES: Record<string, () => string> = {
     h(2, "Ways to work with me") +
     ul(characters.map((c) => `${a(`/contact?path=${c.id}`, c.name)}: ${esc(c.blurb)}`)),
   "/journey": story,
-  "/games": () => h(1, "Villages, ships and the engine underneath.") + p("Economic, governance and financial games that people play for real, to live in a civilization built on love, truth and freedom.") + gameList(),
+  "/games": () => h(1, "Villages, ships and the engine underneath.") + p("Economic, governance and financial games that people play for real, to live in a civilization built on love, truth and freedom.") + gameList() + h(2, GUILD.name) + p(`A small game to play right on this page. ${GUILD.line} ${GUILD.about}`),
   "/roles": () =>
     h(1, "Find the role that's yours.") +
     p("Every game I'm building needs players: a village in Costa Rica, a regenerative pirate ship in Cascadia, a civic game played across bioregions, and the open engine underneath them all.") +

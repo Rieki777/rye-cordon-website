@@ -25,7 +25,7 @@ const CIRCLE: Role[] = ["partner", "household", "guest"];
 
 export const STAGES: Stage[] = [
   { id: "story", title: "Choosing each other", roles: P, ring: "spine" },
-  { id: "conditions", title: "The seven conditions", roles: P, ring: "second" },
+  { id: "conditions", title: "Seven questions", roles: P, ring: "second" },
   { id: "place", title: "Finding the place", roles: P, ring: "spine" },
   { id: "design", title: "The design", roles: P, ring: "spine" },
   { id: "elders", title: "The elders", roles: ["partner", "elder"], ring: "spine" },

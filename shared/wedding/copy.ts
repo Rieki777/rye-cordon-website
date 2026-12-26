@@ -9,15 +9,17 @@
  * No em-dashes.
  */
 
-import { BOOKS_CREDIT, CHILD_SOURCES, PANELS, SOURCES, type CanonPanel } from "./canon";
+import { BOOKS_CREDIT, CHILD_SOURCES, PANELS, QUESTION_SOURCES, SOURCES, type CanonPanel } from "./canon";
 import type { StageId } from "./stages";
 import type { AddonId } from "./types";
 
 export interface ConditionCopy {
   id: "1" | "2" | "3" | "4" | "5" | "6" | "7";
   title: string;
-  /** the idea from the books, in one paraphrased line */
+  /** what the books tell near this question, in one paraphrased line. No book has the seven: they are this app's own */
   line: string;
+  /** the book, chapter and page of that line */
+  source: string;
   /** the question to sit with */
   question: string;
   /** shown as "a thing to consider", with this add-on's words and canon panel */
@@ -46,10 +48,10 @@ export interface StageCopy {
 export const DOOR = {
   eyebrow: "Part of Space of Love",
   title: "The wedding rite",
-  lead: "In the books I love most, a wedding takes a year. Two people find their land, design it down to the last apple tree, and at dawn everyone they love plants it with them. The trees are the vow. I built this so any couple can walk that year.",
+  lead: "In the books I love most, a wedding begins long before its day. Two people find their land and design it together, tree by tree, for months, sometimes for a year or two. Then the people of both their villages come at dawn, hear the whole land told, see one of the two crowned by the other, and plant it all with them. I built this so any couple can walk that way.",
   begin: "Begin your wedding",
   sample: "Walk through a sample wedding",
-  stepsTitle: "the year, in seven steps",
+  stepsTitle: "the way there, in seven steps",
   steps: [
     {
       title: "Choose each other",
@@ -57,7 +59,7 @@ export const DOOR = {
     },
     {
       title: "Find your place",
-      text: "Walk the land of both families and let one place call to you. If you have no land yet, design the place you are dreaming of.",
+      text: "Walk the land around both your homes, and choose one place together. If you have no land yet, design the place you are dreaming of.",
     },
     {
       title: "Design it together",
@@ -77,7 +79,7 @@ export const DOOR = {
     },
     {
       title: "Dawn",
-      text: "Everyone stands on the spot of the tree they brought. You name each one, and then all of you plant at once.",
+      text: "Everyone comes at first light and stands around the land. You name each plant, and whoever brought it walks to its spot. Then come your words and the crown, and after them all of you plant at once.",
     },
   ] as { title: string; text: string }[],
   /** every word here has to stay as true as PRIVACY_NOTE, which the door prints in full under it */
@@ -90,9 +92,9 @@ export const DOOR = {
   credit: `This rite comes from ${BOOKS_CREDIT}. The books are Vladimir Megré's, and this page is only a companion to them.`,
   /** a few paragraphs for "where this comes from" */
   source: [
-    "The wedding here is the one Anastasia describes in The Ringing Cedars of Russia, the book series by Vladimir Megré. In the books, the ancient people marry by designing one hectare together over a year, and then planting it with everyone they love. Anastasia says the trees are the vow.",
-    "I kept the shape and changed the frame. The books tell it for a man and a woman. Here each of you is God or Goddess, and any pairing is welcome. The rite is for any couple, on any land, in any country.",
-    "I also softened it. The deeper teachings, such as waiting before the wedding, welcoming a child on the land and forty days of letting go, are here as invitations. They are optional, only the two of you see them, and nothing in the rite depends on them.",
+    "The wedding here is the one Anastasia describes in The Ringing Cedars of Russia, the book series by Vladimir Megré. There, two people design a hectare or more together, for months, sometimes for a year or two. At dawn two villages come. They hear the whole land told from a small mound, see a garland of sweet grasses set on the head of the one who told it, and plant everything together. No priest marries the two. They marry each other, and everyone who came is a witness.",
+    "I kept the shape and changed the frame. The books tell it for a man and a woman. Here each of you is God or Goddess, and any pairing is welcome. The rite is for any couple, on any land, in any country. Some steps here are not in the books, such as showing the design to your elders before the day.",
+    "I also softened it. The deeper teachings, such as waiting before the wedding, three nights under the stars and welcoming a child on the land, are here as invitations. They are optional, only the two of you see them, and nothing in the rite depends on them.",
     "The books are copyrighted, so I paraphrase them and quote only a line or two. If a part of this speaks to you, read it in the books themselves.",
   ] as string[],
 };
@@ -105,12 +107,12 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   conditions: {
     title: "What lets love stay",
-    lead: "The books name seven conditions for love to stay. Each of you answers on your own, and you read each other's answers only when you both choose to. There is no score.",
+    lead: "In the books, love lasts where three loves become one: for the land two people made, for their child, and for each other. Here are seven questions for the two of you. Each of you answers on your own, and you read each other's answers only when you both choose to. There is no score.",
     hand: "Love stays where she has a place to live.",
   },
   place: {
     title: "Where will it be?",
-    lead: "Walk the land of both families, and give a place the chance to call you both. Look for somewhere your great grandchildren will remember you by. If you have no land yet, that is fine. Design the place you are dreaming of.",
+    lead: "Walk the land around both your homes, and give a place the chance to call you both. Look for somewhere your great grandchildren will remember you by. If you have no land yet, that is fine. Design the place you are dreaming of.",
     hand: "Give the land a chance to call you both.",
   },
   design: {
@@ -120,7 +122,7 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   elders: {
     title: "The elders",
-    lead: "Show the design to the elders of both families. They see what you cannot yet. When they have looked it over, you can mark it blessed and begin the visiting.",
+    lead: "In the books, the land is told for the first time on the day itself, before everyone. Here you can show it sooner, to the elders of both families. They see what you cannot yet. When they have looked it over, you can mark it blessed and begin the visiting.",
     hand: "Ask them what they would change.",
   },
   visiting: {
@@ -140,13 +142,13 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   festivities: {
     title: "The festivities",
-    lead: "In the two weeks before the wedding, friends make up chastushki: short, teasing rhymes about the two of you, said or sung aloud. The books' games for those days are below.",
+    lead: "The weeks before the wedding are a good time for chastushki: short, teasing rhymes about the two of you, which friends make up and say or sing aloud. There are games below too, and two of them are the books' own.",
     hand: "Let every doubt come out as laughter.",
   },
   words: {
     title: "Our words",
-    lead: "In the books there are no vows, no rings and no priest. The planting is the vow. Here each of us writes what we will say on the mound: to each other, to the land, to the life we will tend here, and to God as we see God.",
-    hand: "The trees are the vow, and the witness.",
+    lead: "These are the words of the day, in the order they are said: what each of us says, and what our families ask.",
+    hand: "Said out loud, before everyone we love.",
   },
   eve: {
     title: "The eve",
@@ -155,16 +157,16 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
   day: {
     title: "The wedding day",
-    lead: "At dawn everyone stands in a circle around the land. Each tree is named, each person walks to their spot, and then all of you plant at once.",
-    hand: "The trees are the vow.",
+    lead: "At dawn everyone stands around the edge of the land. The whole land is told, both families ask, the crown is set, and then everyone plants at once.",
+    hand: "First the land is told. Then everyone plants.",
   },
   print: {
     title: "Print",
-    lead: "Print what you need to carry to the land: the map, the speech, a card for each guest and a label for each stake.",
+    lead: "Print what you need to carry to the land: the map, the rite, a card for each guest and a label for each stake.",
   },
   living: {
     title: "The living map",
-    lead: "After the wedding the map keeps going. Add each tree's first spring, first fruit and first winter. The trees stand witness to the years.",
+    lead: "After the wedding the map keeps going. Add each tree's first spring, first fruit and first winter. The land keeps its own record of the years.",
     hand: "Watch them grow.",
   },
   settings: {
@@ -173,42 +175,53 @@ export const STAGE_COPY: Record<StageId, StageCopy> = {
   },
 };
 
+/**
+ * Seven questions for two people. No book has a list of seven, so none is told
+ * as one: each question is the app's own, beside a line the books do tell. The
+ * id "conditions" is kept in designs and addresses, so the name stays in code.
+ */
 export const CONDITIONS: ConditionCopy[] = [
   {
     id: "1",
     title: "The right partner",
-    line: "In the books, love stays with two people whose deepest hopes match, and it takes time to learn whether they do.",
+    line: "In the books, two people who dream of the same home and the same land have something to talk about from the first hour, and are already close.",
+    source: QUESTION_SOURCES[1],
     question: "What do you hope for most in your life, and where does your beloved's hope meet it?",
   },
   {
     id: "2",
     title: "A conscious beginning",
-    line: "In the books, a couple agrees together on what they are beginning before their bodies come together.",
+    line: "In the books, two people say at the very start what they are beginning: a Space of Love that lasts.",
+    source: QUESTION_SOURCES[2],
     question: "What do you want the two of you to begin on purpose?",
     consider: "slow-beginning",
   },
   {
     id: "3",
     title: "A shared design",
-    line: "The books ask for a picture of the life to come, detailed down to the last apple tree.",
+    line: "In the books, the two carry the whole land in their thoughts before the first tree goes in: every plant, the bees, the house and the wind.",
+    source: QUESTION_SOURCES[3],
     question: "When you picture your first spring on the land, what do you see that your beloved has not yet seen?",
   },
   {
     id: "4",
     title: "A place",
-    line: "The books say love needs a real piece of the earth that belongs to both of you, where it can put down roots.",
+    line: "The books say love needs a living place, made by the two people who love each other.",
+    source: QUESTION_SOURCES[4],
     question: "Which place already feels like it knows you both?",
   },
   {
     id: "5",
     title: "The planting",
-    line: "The books ask two people to plant trees together that will outlive them, so the trees can stand witness to the years.",
+    line: "In the books, two people plant an orchard together, and every spring each of them sees the other in its blossom.",
+    source: QUESTION_SOURCES[5],
     question: "Which tree do you want to be standing beside in thirty years, and who is with you?",
   },
   {
     id: "6",
     title: "Conscious conception",
-    line: "In the books, the welcome of children happens on the land, with full thought given to the child before the child arrives.",
+    line: "In the books, a child begins in the thoughts of two people, who picture that child happy in the place they are making.",
+    source: QUESTION_SOURCES[6],
     question:
       "If children are part of your hope, what do you want to have said to each other first? If they are not, what else are you creating together?",
     consider: "conception",
@@ -216,7 +229,8 @@ export const CONDITIONS: ConditionCopy[] = [
   {
     id: "7",
     title: "Seeing the divine in each other, every day",
-    line: "The books ask for a daily practice of looking past the daily faces, seeing who your beloved truly is, and speaking to that.",
+    line: "In the books, he closes his eyes and opens them again, to see her as if for the first time, and a goddess stands before him.",
+    source: QUESTION_SOURCES[7],
     question: "When did you last see your beloved at their deepest, and what did you say to them?",
   },
 ];
@@ -225,7 +239,7 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
   "slow-beginning": {
     id: "slow-beginning",
     title: "A slow beginning",
-    ours: "In the books, a couple waits. The year before the wedding goes into the land and the design, and the coming together of their bodies is kept for after the planting. If that calls to you, you are invited to try it. If your story began another way, begin from where you are.",
+    ours: "In the books, a couple waits. The months before the wedding go into the land and the design, and the coming together of their bodies is kept for after it. If that calls to you, you are invited to try it. If your story began another way, begin from where you are.",
     practice:
       "Choose one thing the two of you will put your closeness into this season, such as a walk to the land, an hour at the design, or a letter to read aloud. Say out loud what you are beginning, and say it once more on the eve.",
     canon: PANELS["slow-beginning"],
@@ -240,16 +254,16 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
   },
   "forty-days": {
     id: "forty-days",
-    title: "Forty days of letting go",
-    ours: "The books describe a practice for setting down what you carry from past loves. It is offered to anyone, any partner, whatever their past. It is a quiet way of setting the past down before you begin.",
+    title: "Three nights under the stars",
+    ours: "The books tell of a quiet rite for two people who wish to set down what came before them: three nights in a bed under the open sky, on their own land, and forgiveness on the first. It is offered here to any couple, whatever their past. Two people who found and prepared their land together may hardly need it, the books say.",
     practice:
-      "For forty days, take a quiet few minutes each morning and each evening. Picture each past love walking away in peace. Ask their forgiveness for any harm done between you, and forgive yourself for any harm you did. On the fortieth day, wash in spring or river water and put on clothes you have not worn before.",
+      "Choose three mild nights and make a bed outdoors, on your land or on any land you love. Each evening, wash in spring water, or in whatever clean water you have. On the first night, forgive each other everything that is past, and forgive yourself too. Keep your coming together for after. On the last morning, set a garland on your beloved's head.",
     canon: PANELS["forty-days"],
   },
   "no-divorce": {
     id: "no-divorce",
-    title: "The trees are the vow",
-    ours: "In the books there was no divorce, because the conditions for love had been prepared so carefully. The trees you plant stand witness to your marriage, year after year. This is a hope for the two of you, and it judges no one whose marriage ended.",
+    title: "A love that stays",
+    ours: "In the books, love lasted because three loves had grown into one: for the land the two of them made, for their child, and for each other. What everyone planted for you is still there when the day is over, and you can go on making it together. This is a hope for the two of you, and it judges no one whose marriage ended.",
     practice:
       "Each year on your wedding day, go to the land together and stand beside your trees. Tell each other how the year has been, and say what you hope for the next one.",
     canon: PANELS["no-divorce"],
@@ -259,13 +273,13 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
     title: "Two nights apart",
     ours: "After the wedding day, the books have the two of you rest apart for two nights, each in a family home. You wash, you sleep, and you think of each other from a small distance. On the third morning you meet at first light on the land.",
     practice:
-      "Decide where each of you will sleep. On the second night, lay out clean clothes to wear to the land. On the third morning, wake before dawn, wash, and walk to the land from opposite sides. Meet where the mound stood.",
+      "Decide where each of you will sleep. On the second night, lay out clean clothes to wear to the land. On the third morning, wake before dawn and wash. One of you goes first and waits where the mound stood, and the other comes with the first light.",
     canon: PANELS["two-nights"],
   },
   "child-tree": {
     id: "child-tree",
     title: "A tree for each child",
-    ours: "Each child grows up with a tree of their own on the land. In the books it is usually a young cedar, planted when the child is conceived or even before, so the child and the tree grow up side by side. The books also picture a birth at home, on the land. Your midwife or doctor is the one to talk with about the birth itself.",
+    ours: "Each child grows up with a tree of their own on the land. In the books a tree is planted when the child is conceived or even before, and in one telling it is a cedar. The books also tell of a birth at home, on the family's own land. Your midwife or doctor is the one to talk with about the birth itself.",
     practice:
       "Choose a place near the family tree for each child's tree, and give it a label. In the books the cedar goes in the ground when a child is first hoped for, so plant it then if you can, and add the child's name when they arrive. Stand them beside it every birthday.",
     canon: PANELS["child-tree"],
@@ -273,33 +287,42 @@ export const ADDONS: Partial<Record<AddonId, AddonCopy>> = {
   kin: {
     id: "kin",
     title: "Taking a beloved's children into your kin",
-    ours: "If your beloved has children, the books have words for taking them into your family. Any partner can say them, to each child, face to face. After that the children belong to your kin, and the books have no word for step-children, only children.",
+    ours: "If your beloved has children, the books tell of a rite for becoming one family, at night, under the stars, on your own land. It begins with a question to the child, and it goes on only with the child's yes. The books tell it for a mother, her child and the man who joins them. Here any partner can ask, and every child can be asked.",
     practice:
-      "Ask each child, in your own time, whether they would like to hear the words. Take them by both hands, look into their eyes, and say the words. A child who is old enough may answer.",
+      "Talk about it with each child long before, and wait until they want it too. Then choose a clear night on your land and light a fire, or three candles. Ask your question, and let the child answer in their own words. Drink from one cup, all of you, and wet your hands and hair. Then lie down in the grass with your heads together, hold hands, and look up at the stars for a while.",
     canon: PANELS.kin,
   },
   "first-night": {
     id: "first-night",
     title: "The first night on the land",
-    ours: "In the books, your first night together is on the land the two of you designed. They tell it two ways: a simple shelter the village raises that evening, or a house and a table waiting for you after two nights apart. If one of them calls to you, you are invited to try it. If your life together began another way, begin from where you are.",
+    ours: "In the books, the two part on the evening of the planting. After two nights they meet on their land at dawn, and walk into a house made ready for them, with a table laid and dried flowers on the bed. If you would rather stay on the land that same evening, a simple shelter among the young trees is a way of its own. If one of them calls to you, you are invited to try it. If your life together began another way, begin from where you are.",
     practice:
-      "Choose the telling that feels like yours. Then ask one or two people you trust to prepare it, a shelter at the edge of the planting or a table laid in the house, and keep the rest as a surprise to find.",
+      "Choose the way that feels like yours. Then ask one or two people you trust to prepare it, a table laid in the house or a shelter at the edge of the planting, and keep the rest as a surprise to find.",
     canon: PANELS["first-night"],
   },
   remembrance: {
     id: "remembrance",
     title: "Remembering those who have gone",
-    ours: "In the books, a person who has lived on their land is laid to rest in it, under a young tree and with no headstone. The family gathers briefly and gladly, eats together, tells the stories of the one who has gone, and says their names to the children. This is only something to think about, and nothing here asks you to decide.",
+    ours: "In the books, a person who has lived on their land is laid to rest in it, with no headstone, and what they planted is the memorial. On a day of remembering the family walks from tree to tree, and the eldest tells the children who planted each one. This is only something to think about, and nothing here asks you to decide.",
     practice:
       "Say the names of those you miss aloud, to your children or to the trees, perhaps on My Family Day.",
     canon: PANELS.remembrance,
   },
 };
 
-/** The words of the kin rite, written for any partner and any child. */
+/**
+ * The words of the rite for becoming one family, in our own words and close to
+ * the books (Book 8 part 2, page 223): the question to the child, the child's
+ * answer, and the parent's thanks and yes. Written for any partner and any
+ * child. The words may differ each time, the books say.
+ */
 export const KIN_WORDS = {
-  toChild: "I take you into my Kin. From this day you are my child, and all I have to pass on, the land and those who came before, is yours as well.",
-  fromChild: "I take you into my Kin. From this day you are my parent.",
+  toChild: {
+    who: "The one who joins the family, to the child",
+    words: "Here, on the land that will be our home, I wish our family a happy life. I ask for your yes: that I marry the one who loves you, for always, and that you become my own child.",
+  },
+  fromChild: { who: "The child, in their own words", words: "Yes. I will be glad if you live with us. What may I call you?" },
+  fromParent: { who: "The parent, to the child", words: "Thank you, my child, for helping me find them. I say yes too, and with your leave I will care for them with love." },
 };
 
 /** What an elder is asked, the first one first. */
@@ -312,7 +335,7 @@ export const ELDER_PROMPTS: string[] = [
 
 /** Who can see what, where it is kept, and how to delete it. Short paragraphs. */
 export const PRIVACY_NOTE: string[] = [
-  "Every wedding here is private. Only the two of you, and the people you send a link to, can see it, unless you choose to share a copy of the land, in the library or with a settlement of neighbors. Each link shows a person only what is meant for them. Nobody in your circle sees another household's words, and nobody but you sees an email address. If you both ask for a written reading of your charts and love story, the words it shows you first are sent to Anthropic's Claude to write it.",
+  "Every wedding here is private. Only the two of you, and the people you send a link to, can see it, unless you choose to share a copy of the land, in the library or with a settlement of neighbors. Each link shows a person only what is meant for them. Nobody in your circle sees another household's words or whether it is coming, and nobody but you sees an email address. If you both ask for a written reading of your charts and love story, the words it shows you first are sent to Anthropic's Claude to write it.",
   "Your private reflections stay in this browser until you share them with your beloved. Nobody else reads them.",
   "Your wedding is kept on multiplayer.earth's private storage. It is private, but it is not end to end encrypted. Search engines are told not to list it.",
   "You can download everything as one file, or delete everything, at any time from Settings. If your beloved has joined, a delete waits three days, so they can save a copy first. This is for adults planning their own wedding.",
@@ -321,21 +344,19 @@ export const PRIVACY_NOTE: string[] = [
 /** The invitation page: `{couple}`, `{date}` and `{place}` are filled in by the screen. */
 export const INVITE = {
   cameToTell: "We came to tell you.",
-  married: "We will be married at dawn",
+  married: "We will be married. Come at dawn",
   /** a couple already together marry a land, not each other */
-  together: "We will plant our land at dawn",
+  together: "We will plant our land. Come at dawn",
   welcome: "Come as you are, and bring what your hands can carry. We would love to plant this land with you.",
   how: "Look at the map. Every tree, tool and helping hand has a place on it. Tap one that calls to you and it becomes yours. You can also offer something that is not on the list.",
   wish: "A wish, if it feels right to you",
   noMoney: "Nothing here is bought or sold. Gifts are trees, tools and helping hands.",
 };
 
-/** The wedding day: words around the speech. */
+/** The wedding day: words around the rite. */
 export const DAY = {
   paperFirst: "Print the map and the cards the night before, and bring them with you. Paper still works when a phone does not.",
-  yourTurn: "Your turn",
-  plantNow: "Everyone plants now.",
-  afterPlanting: "The trees are the vow. They will stand witness to the years you share.",
+  afterPlanting: "What everyone planted here will grow with the two of you, year after year.",
 };
 
 /** The living map: the watering rhythm and the yearly round. */
@@ -343,58 +364,64 @@ export const LIVING = {
   watering:
     "For the first two summers, water each young tree deeply about once a week when it is dry, and keep the mulch topped up.",
   familyDay:
-    "Once a year, everyone who belongs to this land comes back. They come for no feast or funeral, only because they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
+    "Once a year, everyone who belongs to this land comes back. They need no occasion, only that they are kin. Tell each other how you are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The day in the books is the twenty-ninth of August, when Vladimir Megré's whole family used to come home to his grandparents. Your family can choose any day.",
   /** the same, for a land design: the books' words have no wedding in them here */
   familyDayLand:
-    "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. They tell how they are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The books name the twenty-ninth of August, and your family can choose any day.",
+    "Once a year, everyone who belongs to this land comes back, for no occasion but that they are kin. They tell how they are living, and help with the work. In the books the evening brings music and dancing with the neighbors. The day in the books is the twenty-ninth of August, when Vladimir Megré's whole family used to come home to his grandparents. Your family can choose any day.",
+  /*
+   * The app's own calendar of eight days, by the sun (YEAR_COPY.lead says so
+   * once). No book has it. Where a book tells of something near a day's season,
+   * its text says so after the first sentence. "Call a gathering for this" puts
+   * the first sentence into the gathering's note, so it has to stand alone.
+   */
   holidays: [
     {
       id: "planting",
       name: "The planting",
       when: "the spring equinox",
-      text: "In the books, planting begins. Each family says what it will plant this year, those who will marry are named, and the babies born over the winter are carried around the great fire and given their names before everyone.",
+      text: "Each household says what it will plant this year, and the first seeds go into the ground. In the books, as spring comes near, the whole settlement gathers in its common hall, and the children show what they have learned and made.",
     },
     {
       id: "bees",
       name: "The bees and the trees",
       when: "midway between spring and summer",
-      text: "In the books, a day for the bees and for planting trees.",
+      text: "A day for the bees and for planting trees. Look in on the hives, and see what is in blossom.",
     },
     {
       id: "long-fire",
       name: "The long fire",
       when: "the summer solstice",
-      text: "In the books, a great fire burns all night on the longest day. Young people leap over it in pairs, holding hands. Those choosing a partner make their choice known on either side of the flame, and the elders tell stories.",
+      text: "Light a fire on the longest day, sing, and stay up with the people you love. A note in the books tells of an old midsummer celebration on this day, when young people leaped over a bonfire in pairs.",
     },
     {
       id: "races",
       name: "The children's races",
       when: "midway between summer and fall",
-      text: "In the books, a day for the children, with their great races.",
+      text: "A day for the children, with races and games. Let them make the rules.",
     },
     {
       id: "harvest",
       name: "The harvest",
       when: "the fall equinox",
-      text: "In the books, every family brings what it grew and everyone eats together for three days. The old and the children are served first.",
+      text: "Bring what you grew and eat it together, with the old and the children served first.",
     },
     {
       id: "ancestors",
       name: "The ancestors",
       when: "midway between fall and winter",
-      text: "In the books, families gather at the trees of their dead and eat with them.",
+      text: "Gather at the family tree, and tell the children who planted each tree on the land. The books keep their day of remembrance at the beginning of June. Here it comes when the leaves are down.",
     },
     {
       id: "long-night",
       name: "The long night",
       when: "the winter solstice",
-      text: "In the books, the people sit in silence by the fire on the longest night, each one thinking over the year that is closing and the one that is opening. The elders speak briefly at midnight.",
+      text: "Sit by the fire on the longest night, and think over the year that is closing and the one that is opening. In the books, the children go to all their neighbors in winter and sing songs they have made themselves.",
     },
     {
       id: "wreaths",
       name: "The wreaths",
       when: "midway between winter and spring",
-      text: "In the books, a day for weaving wreaths.",
+      text: "Weave wreaths, and look for the first green. In the books, relatives come at Shrovetide, when winter ends, to eat pancakes together.",
     },
   ] as { id: string; name: string; when: string; text: string }[],
 };
@@ -402,13 +429,13 @@ export const LIVING = {
 /** The year with real dates, on the living map. */
 export const YEAR_COPY = {
   title: "The year, holiday by holiday",
-  lead: "In the books a year holds eight great holidays, four that follow the sun and four halfway between. Here are their dates on this land. Take the ones that call to you.",
+  lead: "This wheel is the app's own, and it follows the sun: four turning days, and four halfway between them. The books tell of many holidays and give no such list. Where one of theirs belongs near a day here, you can read about it there. These are the dates on this land. Take the ones that call to you.",
   next: "The next holiday",
   wheel: "The year's wheel, from today",
   callIt: "Call a gathering for this",
   southern: "This land is in the southern hemisphere, so the seasons turn the other way around. The planting holiday falls in September, and the long night in June.",
   dates: "The dates are worked out from the sun, and they can sit a day either way from where you are. If you have placed a pin on the land, the day is counted on its own clock.",
-  weekly: "The books also keep a smaller gathering each week on the rest day. I have not put it on your calendar. If it calls to you, choose the day your family rests and gather then.",
+  weekly: "The books also tell of a gathering once a week, when three or four settlements met around a fire to sing and to talk. I have not put it on your calendar. If it calls to you, choose your own day for it.",
   holidaysOff: "The eight holidays are not on this map. You can show them, and hide them again from Settings.",
   showThem: "Show the eight holidays",
   sheetLead: "This opens a gathering for everyone in your circle to see. Change anything you like before you add it.",
@@ -418,16 +445,16 @@ export const YEAR_COPY = {
 /** The days after: small practices from the books, on the living map. Partners only. */
 export const DAYS = {
   title: "The days after",
-  lead: "The books do not end at the planting. They ask for small things every day. Open any card that calls to you. Nothing here is a task, and nothing is counted.",
+  lead: "The books do not end at the planting. They offer small things for the days that follow. Open any card that calls to you. Nothing here is a task, and nothing is counted.",
   silence: {
-    title: "An hour of silent thought",
-    text: "In the books, Anastasia asks for one hour a day, alone and in silence, with nothing in your hands and nothing in your ears, outside if you can. She says the thoughts that come first are borrowed from the day's noise, and that your own come later. She says to listen to them, and not to hurry to act.",
+    title: "An hour of your own",
+    text: "In the books, Anastasia asks for an hour alone on the holiday of the Earth, wherever and however you like, to look within. She also speaks of a quarter of an hour at six in the morning, to think of something good, such as the people you love and how to make everyone happy. An hour of quiet is good on any day.",
   },
   beloved: {
     title: "Seeing my beloved as God or Goddess",
     alone: "Seeing someone I love as God or Goddess",
-    text: "In the books, the seventh condition for love to stay is to see each other, every day, as God sees: the God or the Goddess beneath the daily faces. Anastasia asks you to speak to that one, and call them forth.",
-    aloneText: "In the books, Anastasia asks you to look at the person closest to you today with fresh eyes, to see the God or the Goddess in them, and to say something that calls that one forth.",
+    text: "In the books, two people who choose each other say my god and my goddess. On their first morning together he closes his eyes and opens them again, and sees a goddess before him, as if for the first time. Look at your beloved that way today, and say what you see.",
+    aloneText: "In the books, Anastasia says that a goddess lives in every woman, whatever her work and her age, and comes forth for the one who sees her. Look at someone you love that way today, as God or Goddess, and say something that calls that one forth.",
     line: "One line to my beloved",
     lineAlone: "One line to someone I love",
     hint: "Say it aloud, or write it down. Nothing is saved unless you choose to keep it.",
@@ -442,33 +469,33 @@ export const DAYS = {
     warnAlone: "A line you keep here stays private to you, and is never shown to anyone you ask to the land.",
   },
   domain: {
-    title: "Thinking the domain every day",
-    text: "In the books, Anastasia asks readers to think, every day, of the land they will have: how it smells, each plant, each season, the children running through it. She says that thought is where a domain begins.",
+    title: "Picturing the land",
+    text: "In the books, Anastasia asks people to feel the land she describes, and to finish the whole design in their own minds. You can begin before you own any land, Megré adds, by thinking over what will stand in every corner. Thought, Anastasia says, is where everything begins.",
   },
   tending: {
     title: "Tending the books' way",
-    text: "In the books, the garden is a meadow and not cut beds. Anastasia asks you to mix the vegetables among the herbs and flowers, to leave the soil unturned for the worms, to leave off weeding and sprays, and to lay mulch from your own pruning.",
+    text: "In the books, the garden grows the way a forest does. Anastasia would have the vegetables stand among the herbs. She asks people to stop plowing the same ground year after year, to leave at least one weed of each kind, and to cut back the rest. Fallen leaves, small branches and worms feed the soil.",
   },
   ripe: {
     title: "Ripe now",
-    text: "In the books, people ate a few mouthfuls many times a day of whatever was ripening on their own land at that moment, with no fixed menu. This is how the books tell it. It is not advice about food.",
+    text: "In the books, people walk their own land in the morning and pick a berry or two of whatever has just ripened, when they feel like it and with no hour set for it. This is how the books tell it. It is not advice about food.",
     counts: "In this season, your design gives food from {n} plants, and {k} of them keep through the winter.",
     none: "Nothing in your design gives food in this season yet. Plants from the library say when they fruit, and the list will fill as you add them.",
     seasonLead: "Ripe on your land in",
   },
   care: {
     title: "Care cards",
-    lead: "Three more cards touch on rest, on the start of the day and on the plants and the heavens. They are how the books tell it, offered as something to consider and never as advice. They stay hidden until you turn them on, and the choice is kept in this browser only.",
+    lead: "Three more cards touch on rest, on the start of the day and on the plants and the heavens. Two of them are how the books tell it, and one follows a story in the books and an old herbal. They are something to consider and never advice. They stay hidden until you turn them on, and the choice is kept in this browser only.",
     toggle: "Show the care cards",
     toggleHint: "Off until you turn it on. Kept only in this browser, and nothing is sent anywhere.",
   },
   dawn: {
     title: "Greeting the day",
-    text: "In the books, Anastasia's grandfather and great-grandfather speak with God every morning when they wake. They look at the rising sun and speak, and they look at the cedar branches and listen. Elsewhere she lists silence at the start and at the end of each day. Say God as you see God, or simply be quiet with the morning.",
+    text: "In the books, Anastasia wakes with joy at the rising sun and greets all that has grown in the night. When she prays, she speaks as one speaks to someone very close, and gives thanks. Speak to God as you see God, or simply be quiet with the morning.",
   },
   sleep: {
     title: "How the books describe sleep",
-    text: "In the books, Anastasia says a person today can sleep on a clean wooden frame with a mattress of straw or wool, in a room with no electric wires, the windows open even in winter. She adds a few dry herbs in the bed, such as lavender or chamomile, and going to bed when sleepy and waking when rested. This is the books' telling. Ask your doctor before you change how you sleep.",
+    text: "In the books, Anastasia sleeps in a small dug-out on dry hay, with dried grasses and flowers in its walls, where no noise comes in. On a warm night she sleeps on the grass. She also invites you to spend a night alone under the stars, beside your own berry bushes. This is the books' telling. Ask your doctor before you change how you sleep.",
   },
   careChip: "Care",
   sourceLabel: "From the books",
@@ -478,7 +505,7 @@ export const DAYS = {
 /** Names remembered, and who the land is for. */
 export const KINFOLK = {
   title: "Our kin, remembered by name",
-  lead: "In the books, other peoples are said to remember their kin to the seventh knee, and Anastasia speaks of a domain made in memory of the ancestors. Write the names you know. This list is seen by the two of you only.",
+  lead: "In the books, Anastasia speaks of peoples who honor their kin back to the seventh generation, and of a land made in memory of those who came before. Write the names you know. This list is seen by the two of you only.",
   nameLabel: "A name",
   noteLabel: "Who they were to us, if you like",
   add: "Add to our kin",
@@ -486,7 +513,7 @@ export const KINFOLK = {
   /** the same card for one person designing a land on their own */
   alone: {
     title: "My kin, remembered by name",
-    lead: "In the books, other peoples are said to remember their kin to the seventh knee, and Anastasia speaks of a domain made in memory of the ancestors. Write the names you know. Only you see this list.",
+    lead: "In the books, Anastasia speaks of peoples who honor their kin back to the seventh generation, and of a land made in memory of those who came before. Write the names you know. Only you see this list.",
     noteLabel: "Who they were to me, if you like",
     add: "Add to my kin",
     remove: "from my kin",
@@ -495,14 +522,14 @@ export const KINFOLK = {
   onDay: "Remembered on My Family Day",
   forWhom: {
     title: "Who this land is for",
-    lead: "In the books, Anastasia says the most a parent can give a child is a small motherland: a piece of land that is theirs. She asks that it be said to them plainly. Say who this land is for, in your own words. Only the people designing this land read it here.",
+    lead: "In the books, Anastasia's grandfather says that parents ought to make a place for their child before the child comes, and give the child a piece of the motherland. Say who this land is for, in your own words. Only the people designing this land read it here.",
     label: "This land is for",
     save: "Save",
     clear: "Remove",
     empty: "Nothing said yet.",
   },
   names: {
-    text: "In the books, at the family tree you speak your own name, and the names of your children to come, to the soil where it is planted, and the tree stands as the witness of your line. You can stand there and do the same.",
+    text: "In the books, the family gathers around its family tree, and the eldest tells who planted it and why it stands just there. You can stand at yours too, and say your own names aloud, and the names of any children to come.",
     button: "We spoke our names here",
     buttonAlone: "I spoke my name here",
     done: "We spoke our names, and the names of any children to come, to the soil at the family tree.",
@@ -510,35 +537,41 @@ export const KINFOLK = {
   },
 };
 
-/** The games of the ten days before the wedding. */
+/**
+ * Games for the weeks before the wedding. The first two are the books' own and
+ * are told with their rules (Book 8 part 2, pages 129 to 131). There they belong
+ * to the evenings where young people look for each other. The other two are the
+ * app's, each with what the books do tell near it.
+ */
 export const GAMES = {
-  title: "The games of the ten days",
-  lead: "In the books the games begin two weeks before the wedding and run for ten days. Any doubt in the couple, and any tension in either village, gets its chance to come out as a joke or a song, so nothing is left unsaid by the day. Here is what the books name. Plan any of them as a gathering.",
+  title: "Games by the fire",
+  lead: "In the books, games are how the young people of several villages find each other, at evenings around a fire. Here they are for the weeks before the day, when your two circles meet. Plan any of them as a gathering.",
   plan: "Plan this",
-  planNote: "From the books' ten days of games.",
+  /** written into the gathering, for all four */
+  planNote: "A game for the weeks before the day.",
   items: [
     {
       id: "brook",
       name: "The brook game",
-      how: "The books call it the Rucheyok, which means the brook, and do not say how it is played. If your family knows a brook game, play that one, or give it a form of your own.",
+      how: "The books call it the Rucheyok, the little stream. Pairs stand in a line and hold their joined hands up as an arch. Whoever has no partner bends and goes under it with eyes down, taps an arm by chance, and leads that person to the head of the line. The one left alone goes next.",
       title: "The brook game",
     },
     {
       id: "rhymes",
       name: "Rhymes",
-      how: "The chastushki are the witty rhymes the young people make up about one another. The rhyme wall above is where they can be written, and an evening can be given to saying them aloud.",
+      how: "The books call it the Chastushka-govorushka. Two rows stand face to face. Someone dances and sings four teasing lines to the person across. Their own row stamps twice and claps three times, and by then the answer has to come, in verse. The rhyme wall above is a good place to practice.",
       title: "An evening of rhymes",
     },
     {
       id: "singing",
       name: "Singing contests",
-      how: "The books name singing competitions and do not give their rules. Sing in turns or in teams, and let every voice count.",
+      how: "Sing in turns or in teams, and let every voice count. In the books, people sing in a round dance around the new land once everything is planted, so learn one song that everyone will know by the day.",
       title: "Singing contest",
     },
     {
       id: "wrestling",
       name: "Friendly wrestling",
-      how: "The books name wrestling matches, between the young men. Keep it friendly, with room for whoever wishes to take part and for whoever would rather cheer.",
+      how: "Keep it friendly, with room for whoever wishes to take part and for whoever would rather cheer. The books tell of games of strength and skill too, at Shrovetide, when winter ends.",
       title: "Friendly wrestling",
     },
   ],
@@ -547,24 +580,24 @@ export const GAMES = {
 /** The welcome at forty days, as a gathering template. */
 export const WELCOME = {
   title: "The forty-day welcome",
-  lead: "In the books, forty days after a child is born the village comes. Each family brings a sapling for the child's future orchard, and a blessing. You can keep a gathering ready for it, and set its day when the child arrives.",
+  lead: "Forty days after a child is born is a good time for the circle to come, each family with a sapling for the child's future orchard, and a blessing. You can keep a gathering ready for it, and set its day when the child arrives.",
   button: "Plan the forty-day welcome",
   note: "Each family brings a sapling for the child's orchard, and a blessing.",
 };
 
-/** The two ways the books tell the first night. A reading aid: the choice is not saved. */
+/** Two ways to spend the first hours on the land: the house the books tell of, or a simple shelter, which is the app's own. A reading aid: the choice is not saved. */
 export const FIRST_NIGHT = {
-  choose: "Which telling calls to you?",
+  choose: "Which one calls to you?",
   hint: "This is only for reading, and nothing is saved.",
-  shelter: {
-    label: "A shelter that evening",
-    text: "In the Book 6 telling, once the planting is done the people of the village raise a simple shelter on the land before evening, and leave. The two of you spend your first night there among the young trees.",
-    try: "Ask a few people you trust to bring poles, boughs and cloth, and to be gone by dusk.",
-  },
   house: {
     label: "A house and a table",
-    text: "In the Book 8 telling, you have spent two nights apart, and you meet at dawn on the land and go into a house the village has built, where a table is laid.",
+    text: "In the books, you have spent two nights apart, and you meet at dawn on the land and go into a house that two villages have made ready, where a table is laid.",
     try: "Ask a few people you trust to ready the house, and to lay a table in it before you arrive.",
+  },
+  shelter: {
+    label: "A shelter that evening",
+    text: "If there is no house yet, a few friends can raise a simple shelter on the land once the planting is done, and leave before dark. The two of you spend your first night there among the young trees.",
+    try: "Ask a few people you trust to bring poles, boughs and cloth, and to be gone by dusk.",
   },
 };
 
@@ -584,7 +617,7 @@ export const REMEMBRANCE = {
   /** on the tree's own page, partners only */
   treeTitle: "A remembrance tree",
   treeLine: "This tree stands in remembrance. To anyone else who sees this design it is an ordinary tree.",
-  treeBooks: "The books tell of a young tree as the remembrance of someone who lived on the land, and of a family who gathers by it to tell their stories and say their names to the children.",
+  treeBooks: "The books tell of a grove planted in memory of a family line. With each tree, someone who has gone is called to mind by name, with a kind word.",
   nameLabel: "Their name",
   wordsLabel: "A few words, if you like",
   keep: "Keep this here",
@@ -628,7 +661,7 @@ export const SPACE = {
     {
       id: "wedding",
       title: "Planning a wedding",
-      text: "The whole rite, over a year: the land, the design, your elders, the circle of people who will plant with you, and the dawn.",
+      text: "The whole rite, in your own time: the land, the design, the visiting, the circle of people who will plant with you, and the day itself.",
       href: "/w/new?way=wedding",
     },
     {
@@ -651,7 +684,7 @@ export const SPACE = {
   sampleNote: "A whole wedding, already begun. Nothing you do there is saved.",
   todayTitle: "What is here today",
   today: [
-    "The wedding rite, from the first words to the dawn planting.",
+    "The wedding rite, from the first words to the planting.",
     "The design map, where you place trees, water and buildings on your land.",
     "Plant guilds: small groups of plants set around a tree, each one helping the others.",
     "The wild neighbors of your region, and the homes they need.",
@@ -711,7 +744,6 @@ export const TOGETHER_STORY = {
   title: "Two people who chose each other",
   lead: "You are already together, and you are marrying a land. Each of you picks the word you are called by here. Every page after this will use it.",
   hand: "Years of choosing each other are the best seed a land can have.",
-  wordsHint: "Each of you says one line to the other at the start of the day, the way you speak after all these years.",
   metTitle: "How we found each other",
   metLabel: "In a few lines, if you like",
   metHint: "Where you began, what you have built, and what you now want to plant. Only the two of you see this.",
@@ -751,13 +783,13 @@ export const LAND_COPY = {
   /** the festivities, for a land design that has called its people: gatherings the land can hold through the year */
   festivities: {
     title: "Gatherings",
-    lead: "These are gatherings the land can hold through the year: an evening of rhymes and songs, one of the books' games, a work party, a holiday. Everyone asked to the planting day can read them and add a rhyme.",
+    lead: "These are gatherings the land can hold through the year: an evening of rhymes and songs, a game by the fire, a work party, a holiday. Everyone asked to the planting day can read them and add a rhyme.",
     hand: "Let the land hold its people.",
   },
   games: {
-    title: "The books' games",
-    lead: "In the books, people play these games together, and any doubt or tension between them gets its chance to come out as a joke or a song. Here is what the books name. Hold any of them as a gathering on the land, at any time of year.",
-    planNote: "One of the books' games.",
+    title: "Games by the fire",
+    lead: "In the books, games are how the young people of several villages come to know one another, at evenings around a fire. Hold any of them as a gathering on the land, at any time of year.",
+    planNote: "A game for a gathering on the land.",
   },
   calendar: "On the calendar",
   hiddenChip: "Hidden from the circle",
@@ -852,7 +884,7 @@ export const CHILD = {
   onWhat: "On",
   first: {
     title: "The day a child was first welcomed in thought",
-    text: "In the books, a child is first conceived in thought, long before the body, as the parents picture who the child will be and where the child will live. The books also say the moment of conception is marked, with a ribbon or a small stone on the windowsill, and that its date is kept more carefully than a birthday.",
+    text: "In the books, a child is first conceived in thought, long before the body, as the parents picture who the child will be and where the child will live. The books also tell of a flaxen ribbon laid on the windowsill to mark the moment of conception, and of two trees planted so that the day is never forgotten.",
     source: [CHILD_SOURCES.thought, CHILD_SOURCES.conceptionDay],
     prefix: "The day we first welcomed a child in thought:",
     dateLabel: "The day",
@@ -860,8 +892,8 @@ export const CHILD = {
   },
   places: {
     title: "The child's welcome places, thought through first",
-    text: "In the books, the parents decide ahead of time where the child's cot will stand, and they prepare the small place under the apple tree where the child will play.",
-    source: [CHILD_SOURCES.welcomePlaces],
+    text: "In the books, a mother-to-be works out where the crib and the pram will stand, and has a small lawn made where she can walk with her child. In a parable the books tell, a cradle stands under an apple tree in blossom.",
+    source: [CHILD_SOURCES.welcomePlaces, CHILD_SOURCES.welcomeCradle],
     which: "Which place",
     cot: "Where the cot will stand",
     play: "The play place under a tree",
@@ -872,7 +904,7 @@ export const CHILD = {
   },
   birth: {
     title: "A place held ready for the birth",
-    text: "In the books, the mother goes to a place she has chosen on the family's own land, often a cleared spot under a tree, with her own mother and grandmother beside her and the other parent waiting close until called.",
+    text: "In the books, the birth is at home on the family's own land, and only the father is in the room with the mother. Both families wait at the edge of the land beside a fire, and the midwife waits with them in case she is needed.",
     care: "This is how the books tell it. It is one voice among the many a family listens to, and I give no medical advice. Your midwife or doctor is the one to talk with about the birth itself.",
     source: [CHILD_SOURCES.birthPlace],
     prefix: "A place held ready for the birth:",
@@ -882,8 +914,8 @@ export const CHILD = {
   },
   walk: {
     title: "The first walk, to show the newborn the plants",
-    text: "In the books, the father carries the newborn out and shows the child to every plant and every animal on the land. The books say the plants and animals greet the child as a relation they were expecting.",
-    source: [CHILD_SOURCES.firstWalk],
+    text: "In the books, a very small child is shown the family's land from above: from a hilltop, a tall tree or a tower built for it. A walk from plant to plant, with the child in your arms, is another way to begin.",
+    source: [CHILD_SOURCES.firstLook],
     prefix: "The first walk to show the newborn the plants:",
     which: "On which tree",
     noTree: "There is no tree for a child in your design yet. You can add one in the design, or keep this on the whole land.",
@@ -898,7 +930,7 @@ export const LEARN = {
   skills: {
     title: "Watching, helping and visiting teachers",
     text: "In the books, a child learns the world from the things themselves, by watching and helping on the land. Wise visitors come for a week or two to share what they know, and the children prepare songs and verses for each festival.",
-    source: [CHILD_SOURCES.watching, CHILD_SOURCES.school],
+    source: [CHILD_SOURCES.helping, CHILD_SOURCES.school],
     skillPrefix: "A skill we hope to share:",
     teacherPrefix: "A person who might teach:",
     skillLabel: "A skill we hope to share",
@@ -917,8 +949,8 @@ export const LEARN = {
   },
   show: {
     title: "Plants to show first",
-    text: "In the books, a child comes to know the land by being walked out among it, plant by plant, and the child plants a tree of their own. Here are plants in your design to walk a child to, in no order.",
-    source: [CHILD_SOURCES.firstWalk, CHILD_SOURCES.ownTree],
+    text: "In the books, a child is asked in earnest to help with the planting, looks each morning for the first shoots, and the next year is given a bed of their own. Here are plants in your design to walk a child to, in no order.",
+    source: [CHILD_SOURCES.helping],
     familyTree: "The family tree",
     childTree: "A tree for a child",
     nearestFruit: "The nearest fruit",
@@ -934,9 +966,9 @@ export const WHO_MEET = {
   title: "Who I hope to meet",
   chip: "For one person",
   lead: "I made this page for someone designing a land on their own. It is not a way to find anyone. Nobody is matched, and nothing here is shared.",
-  text: "In the books, the first condition for love to stay is that two people are the right ones for each other. Anastasia says this is not chemistry or a first attraction. It is a match of what two souls hope for, and it takes years: many gatherings, long talks, and listening for what answers in you.",
-  text2: "She says people used to wait until they were sure. You can use this page to say, in your own words, what you hope for and what you hope someone else hopes for.",
-  source: [CHILD_SOURCES.firstCondition],
+  text: "In the books, the search for the right person is worth every effort. The young look for each other at festivals, at games by the fire and over shared work. People who come with the same dream of a home and a land have something to talk about from the first hour, and are already close.",
+  text2: "One telling has a girl who met no one at the festivals. She set a small raft on the river, with a light and fruit from her own trees, and waited in hope for the one who would find it. You can use this page to say, in your own words, what you hope for and what you hope someone else hopes for.",
+  source: [CHILD_SOURCES.search, CHILD_SOURCES.searchDream, CHILD_SOURCES.searchRafts],
   label: "What I hope to share, and what I hope someone hopes for",
   hint: "Write what you would want to say in one of those long talks.",
   privacy: "This is kept in your design and never shown on a page to anyone else. If you give someone a link for other eyes, keep in mind that it opens the design.",
@@ -960,17 +992,16 @@ export const TAKEN_DOWN = "This design is no longer shared. If you wonder why, w
 /** the same note as it was first worded, so a design taken down before the change still finds it */
 export const TAKEN_DOWN_BEFORE = "This design is no longer shared. Write to Rye if you wonder why.";
 
-/** The ruling bodies of plants: a care card under the days after. Optional, and the books' teaching only. */
+/** Plants and the sky: a care card under the days after. An old belief, told as that: a story of the books first, then an old herbal. */
 export const RULING = {
   title: "Plants and their ruling bodies",
   chip: "Care",
-  text: "The books name plants of the Sun, the Moon, Venus, Mars and Mercury, and tell of arranging them around the home as a way of calling the heavens onto the land. These are the plants the books name, and the ones in your design.",
-  care: "This is the books' teaching, told as the books tell it. It is a matter of belief, and I make no claim about plants or about anyone's body.",
-  namedHead: "The books name",
+  text: "In a story added to Book 1 in 2021, a boy reads out plants of the Sun and of the Moon. An English herbal of 1653 gives most of its plants to one of them or to a planet. Here are some, with the ones in your design.",
+  care: "This is a matter of belief. No claim is made here about plants or about anyone's body.",
+  namedHead: "Among them",
   yoursHead: "In your design",
   none: "None yet.",
-  anyNone: "Nothing in your design is a plant the books name yet. Nothing needs to be.",
-  source: [CHILD_SOURCES.ruling],
+  anyNone: "Nothing in your design is a plant that the story or the old herbal names yet. Nothing needs to be.",
 };
 
 /* ---------------- lane GROVE: the family grove, a birth and a death ---------------- */
@@ -993,7 +1024,7 @@ export const GROVE = {
   paletteHint: "A clearing around the family tree, with room for a tree for each birth and for each one remembered. Tap where it should be.",
   page: {
     lead: "The family tree stands at the heart, and the ground around it is held for the trees to come: a tree for each child, and a tree for each one remembered.",
-    books: "In the books, the family tree is planted at the heart of the land, in soil that has heard the names of the family, and it stands as the witness of the line.",
+    books: "In the books, the family tree stands at the heart of the land, most often a cedar or an oak. Once a year the family gathers around it, and the eldest tells the children who planted it.",
     source: [SOURCES.names],
     center: "At its heart",
     trees: "The trees that stand here",
@@ -1036,7 +1067,7 @@ export const GROVE = {
     button: "A tree for a birth",
     title: "A tree for a birth",
     lead: "A tree planted for a child who has come, or who is on the way. It stands in the family grove unless another spot is chosen, and the circle can be asked to gather for the planting.",
-    books: "In the books, each child has a tree of their own, planted for them, and the child grows up beside it.",
+    books: "In the books, parents plant a cedar for their child before the child comes, so that the grown child can rest in its shade one day.",
     source: [SOURCES.childCedar],
     which: "Which tree",
     newTree: "A new tree",
@@ -1057,8 +1088,8 @@ export const GROVE = {
     title: "A tree in remembrance",
     lead: "A tree for someone you love who has gone. It can stand over their ashes, or, where the law allows, over their body. It stands in the family grove unless another spot is chosen.",
     gentle: "There is no hurry in this. It can wait until the family is ready.",
-    books: "In the books, there is no headstone: a young tree is planted over the place, and the tree is the remembrance.",
-    source: [SOURCES.restingTree],
+    books: "In the books there is no headstone. What someone planted in life is their memorial, and Anastasia tells of a grove planted in memory of the family, with a name and a kind word for each tree.",
+    source: [SOURCES.restingPlace, SOURCES.restingTree],
     nameHint: "The name and the words stay with the tree, and only the people designing this land see them. Everyone else simply sees a tree.",
     make: "Stand the tree",
     made: "The remembrance tree stands in the design.",
@@ -1076,8 +1107,8 @@ export const GROVE = {
   },
   speak: {
     title: "Speaking with those who have gone",
-    text: "The books tell of speaking with those who have gone, aloud and simply, at home or by their tree, and of saying their names to the children.",
-    source: [SOURCES.speaking],
+    text: "In the books, Anastasia says that those who have gone feel it when someone thinks of them and speaks well of them, and a man whose father has died says that he still talks with him every day. You can say their names aloud, at home or by their tree, and tell the children something good about each one.",
+    source: [SOURCES.speaking, SOURCES.speakingAlso],
     kin: "Names from your kin, to say aloud",
     noKin: "Their names can be said here without writing anything down.",
     nothing: "Nothing on this card is kept. It is a practice, not a record.",
@@ -1129,8 +1160,7 @@ export const GROVE = {
     saplingsDone: "The saplings are open for the circle to bring.",
     round: "The forty-day welcome",
     name: "A place for the child's name",
-    nameBooks: "The books tell that after the forty days the child is given the family name and a name of their own, often a word from nature, such as birch or sun.",
-    source: [CHILD_SOURCES.birthPlace],
+    nameLead: "This is a good time to give the child's full name: the family's, and one of the child's own, perhaps a word from nature such as birch or sun.",
     nameLabel: "The child's name",
     nameSave: "Keep the name on the child's tree",
     nameKept: "The name is on the child's tree.",

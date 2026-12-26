@@ -519,8 +519,8 @@ export function SpaceStory() {
         </figure>
         <div className="gm-text">
           <p>
-            Plan a wedding that ends with everyone you love planting your land at dawn, marry a land with the person you already
-            love, or design a piece of land on your own.
+            Plan a wedding where everyone you love comes at dawn and plants your land with you, marry a land with the person you
+            already love, or design a piece of land on your own.
           </p>
           <p>I built it from the books I love most.</p>
           <div className="jr-actions">

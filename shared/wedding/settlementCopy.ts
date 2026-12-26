@@ -9,7 +9,7 @@ export const SETTLE_COPY = {
   eyebrow: "A settlement of many domains",
   newTitle: "Begin a settlement",
   newLead:
-    "A settlement is a few family domains side by side, around a common clearing with a common house and a school. I keep it as private as a design: only the people who hold its links can see it, and it never reads your design. It holds only the copies its neighbors choose to hand it.",
+    "A settlement here is a few family domains side by side, around a common clearing with a common house and a school. I keep it as private as a design: only the people who hold its links can see it, and it never reads your design. It holds only the copies its neighbors choose to hand it.",
   fromDesign: "Which design begins it?",
   fromDesignHint: "A settlement is begun from one of your designs. It does not join on its own: you can join with it, or with another one, once it is made.",
   noDesignHere: "I do not know any of your designs in this browser yet. Open one with its private link, and I will remember it here.",
@@ -73,7 +73,7 @@ export const SETTLE_COPY = {
   never: "What it never holds",
   neverList: [
     "The names in your design, your notes, the words you wrote, your kin and emails",
-    "Your circle, and who is bringing what",
+    "Your circle, who is coming and who is bringing what",
     "Where exactly your land is, unless someone writes it in a gathering",
     "The picture under your map, unless you tick it",
   ],

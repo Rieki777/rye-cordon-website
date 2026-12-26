@@ -2445,7 +2445,8 @@ export function FieldGuide({ painting = "coastal", garden = "home" }: { painting
     const hintWords = () => {
       const { touch, hover, ships } = live.current;
       const land = api.current?.landOpen() ?? false;
-      const sky = !LITE && (api.current?.skyOpen() ?? false);
+      // looking for open sky takes a moment, so it is only asked for where the words depend on it
+      const sky = !LITE && (touch ? !ships : hover && !land) && (api.current?.skyOpen() ?? false);
       if (touch) return sky && !ships ? "Tap the sky, then the land" : land ? "Tap the land to plant" : null;
       if (hover) return land || sky ? "Move your mouse and things grow" : null;
       return land ? "Click the land to plant" : null;

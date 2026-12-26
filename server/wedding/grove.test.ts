@@ -474,11 +474,13 @@ describe("the words", () => {
   });
 
   it("tells the books' parts as the books' telling, each with a book and chapter", () => {
-    for (const c of [copy.GROVE.page, copy.GROVE.birth, copy.GROVE.remember, copy.GROVE.speak, copy.GROVE.welcome]) {
+    for (const c of [copy.GROVE.page, copy.GROVE.birth, copy.GROVE.remember, copy.GROVE.speak]) {
       expect(c.source.length).toBeGreaterThan(0);
       for (const s of c.source) expect(s).toMatch(/^Book \d/);
     }
-    for (const t of [copy.GROVE.page.books, copy.GROVE.birth.books, copy.GROVE.remember.books, copy.GROVE.speak.text, copy.GROVE.welcome.nameBooks]) expect(t).toMatch(/^(In the books|The books tell)/);
+    for (const t of [copy.GROVE.page.books, copy.GROVE.birth.books, copy.GROVE.remember.books, copy.GROVE.speak.text]) expect(t).toMatch(/^(In the books|The books tell)/);
+    // no book tells of a naming, so the place for the child's name is simply offered
+    expect(copy.GROVE.welcome.nameLead).not.toMatch(/books/i);
   });
 });
 

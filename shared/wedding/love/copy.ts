@@ -8,14 +8,14 @@
 
 import type { CanonPanel } from "../canon";
 
-/** How the books tell a courtship's beginning, the three days among it. Close paraphrase, with book and chapter. */
+/** How the books tell one courtship's beginning. Close paraphrase, with book, chapter and page. */
 export const MEETING_CANON: CanonPanel = {
   paraphrase: [
-    "In the books' telling of one courtship, two young people see each other at a great summer festival where many villages have come together. They speak for an hour at the edge of the dancing, then each goes home and thinks of the other for a month.",
-    "Some time later the young man travels to her village and stays three days. He brings a small carved object he made with his own hands, not as a gift to give, but something to be seen, as evidence of his hands.",
+    "In the books' telling of one courtship, a boy of eight pulls a small girl out of a puddle at the haymaking, rinses her dress in the lake, and gives her a ride on the hay. She loves him from that day, and he does not look back.",
+    "In the years after, she learns all she can: the herbs, the stars, how to weave and to make verses. One day at a fair he comes to see a shirt she has made, and then he sees her. At an evening of games he walks up to her and says that with her he could make a Space of Love that lasts. She says she is ready, and only then does he know her as the little girl from the haymaking.",
     "It is a story the books tell, and not a rule. Your own meeting is yours.",
   ],
-  source: ["Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
+  source: ["Book 8 part 2, Rites of Love (chapter 9, pages 101 to 119)", "Book 8 part 2, Rites of Love: Pre-wedding festivities (pages 133 to 134)"],
 };
 
 export const LOVE = {
@@ -36,8 +36,8 @@ export const LOVE = {
   handsTheirs: (call: string) => `What ${call}'s hands made`,
   handsWaiting: (call: string) => `${call} writes this with their own link.`,
   handsNotYet: (call: string) => `Not written yet. ${call} writes this with their own link.`,
-  daysTitle: "The three days",
-  daysLead: "The books tell of a visit of three days, with something made by hand brought along to be seen. If you had days like these, keep them here.",
+  daysTitle: "Our first days together",
+  daysLead: "Perhaps the two of you had a few days early on that you both remember: a visit, a walk, a place where you stayed. Keep them here.",
   daysFrom: "When they began",
   daysTo: "When they ended, if you like",
   daysWords: { label: "A few words about those days", hint: "Where you stayed, what you made, what you talked about." },
@@ -53,7 +53,7 @@ export const LOVE = {
     hour: "The hour we first talked",
     hands: (who: string) => `What ${who}'s hands made`,
     handsMine: "What my hands made",
-    days: "The three days",
+    days: "Our first days together",
     knew: (place: string) => `The day we both knew, at ${place}`,
   },
   date: {
@@ -219,8 +219,8 @@ export const CHARTS = {
   practiceLeadSolo: "Pick a topic. Each card is drawn from your chart, for making your space of love.",
   bothOfYou: "The two of you",
   yesTogether: "Two kinds of clear yes live in one design. Before a choice is made, ask each other: has your yes had what it needs?",
-  tieCondition: (id: string, title: string) => `Condition ${id}, ${title}, asks:`,
-  tieMeeting: "Keep what you make in How we met, under The three days.",
+  tieCondition: (id: string, title: string) => `Question ${id}, ${title}, asks:`,
+  tieMeeting: "Keep what you make in How we met, under Our first days together.",
   tieDesign: "Try it in the design: open it side by side.",
   ideaOf: (i: number, n: number) => `Idea ${i} of ${n}`,
   another: "Another idea",

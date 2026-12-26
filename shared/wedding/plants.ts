@@ -79,12 +79,16 @@ export interface Plant {
   light: "sun" | "part";
   /** it spreads by its roots or seed hard enough to take over a small patch, so a mixed garden leaves it out */
   spreads?: boolean;
-  /** the heavenly body the books say rules it. Filled only for the plants the books name (see RULED_BY); never from astrology tradition. */
+  /** the heavenly body it is given to, and by whom: a story in the books, or else an old English herbal (see STORY and RULES) */
   ruling?: RulingId;
+  ruledIn?: RulingFrom;
 }
 
-/** The five bodies the books name for plants. */
-export type RulingId = "sun" | "moon" | "venus" | "mars" | "mercury";
+/** Who gives a plant to its body: the story added to Book 1 in 2021, or Culpeper's herbal. */
+export type RulingFrom = "story" | "herbal";
+
+/** The bodies plants are given to: the seven that the people of the herbal's time saw moving in the sky. */
+export type RulingId = "sun" | "moon" | "mercury" | "venus" | "mars" | "jupiter" | "saturn";
 
 export type Life = "annual" | "biennial" | "perennial";
 
@@ -133,7 +137,7 @@ const PAIR = "Bring a different variety than its neighbor so both can fruit.";
 const FAMILY = ["wild-strawberry", "comfrey", "chives"];
 
 const CORE: CorePlant[] = [
-  /* ---- great and family trees of the cold and temperate north (the books' own list first) ---- */
+  /* ---- great and family trees of the cold and temperate north ---- */
   { id: "siberian-cedar", name: "Siberian cedar", latin: "Pinus sibirica", roles: ["family-tree", "great-tree"], climates: ["cold", "temperate"], zones: [1, 6], heightM: 35, crownM: 10, growth: "slow", spacingM: 8, needsPartner: false, companions: FAMILY, bareRoot: false, evergreen: true, colors: { leaf: "#2f5236" }, care: "Plant it with its soil and keep it watered through its first two summers. It grows slowly and lives for centuries." },
   { id: "oak", name: "Oak", latin: "Quercus robur", roles: ["great-tree", "family-tree"], climates: ["cold", "temperate"], zones: [4, 8], heightM: 30, crownM: 20, growth: "slow", spacingM: 12, needsPartner: false, companions: FAMILY, bareRoot: true, evergreen: false, colors: { leaf: "#4f7a3a", autumn: "#a8742e" }, care: "Keep the roots damp until it is in the ground." }, // unsure: sources give zone 3 to 5 for the cold edge, so 4 is the cautious middle
   { id: "elm", name: "Elm", latin: "Ulmus laevis", roles: ["great-tree", "family-tree"], climates: ["temperate"], zones: [5, 7], heightM: 25, crownM: 15, growth: "medium", spacingM: 10, needsPartner: false, companions: FAMILY, bareRoot: true, evergreen: false, colors: { leaf: "#5f8a42", autumn: "#cdb046" }, care: "Ask the nursery for a European white elm. Keep the roots damp until it is in the ground." }, // unsure: zones 4 to 7 in some lists, 5 to 7 in others. European white elm is chosen over other elms because it is less hurt by elm disease; ask a local nursery.
@@ -635,34 +639,52 @@ function familyOf(id: string, latin: string | undefined): string {
 }
 
 /**
- * The plants the books name for a ruling body, by plant id. Source: Book 4,
- * Co-Creation, the chapter "A secret science" (the plants of the Sun are
- * sunflowers, dandelions, calendula and St. John's wort; of the Moon, lilies,
- * lily of the valley, watermelon, cucumber and cabbage; of Venus, roses,
- * peonies and hibiscus; of Mars, onions, garlic, horseradish, peppers and
- * cayenne; of Mercury, mints, parsley, dill and basil). Only plants the books
- * name are listed: this library has no lily, rose, peony, horseradish or
- * St. John's wort, and a plant that merely shares a family (bunching onion,
- * garlic chives, black pepper) is left untagged. Roselle is a hibiscus.
+ * The plants that the books themselves give to the Sun and the Moon. In the
+ * chapters added to Book 1 in 2021 a boy reads two lists from a computer, and
+ * says that science does not confirm them. Where these lists name a plant they
+ * count, and the herbal below is only asked about the others. (His pine is our
+ * stone pine. The Siberian cedar is a tree of its own in the books.)
  */
-export const RULING_SOURCE = "Book 4, Co-Creation: A secret science";
-export const RULED_BY: Record<string, RulingId> = {
-  sunflower: "sun",
-  dandelion: "sun",
-  calendula: "sun",
-  watermelon: "moon",
-  cucumber: "moon",
-  cabbage: "moon",
-  roselle: "venus",
-  onion: "mars",
-  garlic: "mars",
-  pepper: "mars",
-  mint: "mercury",
-  parsley: "mercury",
-  dill: "mercury",
-  "sweet-basil": "mercury",
-  "holy-basil": "mercury",
+export const RULING_STORY = "Book 1, Anastasia, the chapters added in 2021";
+const STORY: Partial<Record<RulingId, string[]>> = {
+  sun: ["sunflower", "dandelion", "calendula", "mint", "walnut", "orange", "stone-pine"],
+  moon: ["watermelon", "melon", "cabbage", "purslane", "apple", "sweet-violet", "sea-buckthorn", "lotus"],
 };
+
+/**
+ * The body that rules each plant, by plant id, as Nicholas Culpeper wrote it in
+ * his Complete Herbal of 1653 (public domain; Project Gutenberg number 49513,
+ * checked entry by entry in December 2026). He differs from the story about
+ * four of its plants, and there the story counts: he gives the mint, the apple
+ * and the violet to Venus, and the dandelion to Jupiter. Under each herb he says whose
+ * "dominion" it stands in. A plant is here only when he names that same plant:
+ * one he does not know (pepper, roselle, holy basil), one he leaves without a
+ * body (raspberry, currant), and one that only shares a family with a plant of
+ * his (bunching onion, garlic chives, sugar maple) has no tag. His names
+ * for some of them: marigold is our calendula, cives are chives, coleworts are
+ * kale, balm is lemon balm, succory is chicory, blue-bottle
+ * is the cornflower, woodbine is honeysuckle, meadow trefoil is clover, French
+ * beans are the pole, bush and runner beans, wild marjoram is oregano, and the
+ * red beet is Saturn's while the white one is Jupiter's.
+ */
+export const RULING_SOURCE = "Nicholas Culpeper, The Complete Herbal, 1653";
+const RULES: Record<RulingId, string[]> = {
+  sun: ["bay-laurel", "rosemary", "creeping-rosemary", "lovage", "grape"],
+  moon: ["kale", "cucumber", "lettuce", "watercress"],
+  mercury: ["parsley", "dill", "oregano", "lavender", "hazel", "black-mulberry", "honeysuckle", "white-clover", "winter-savory"],
+  venus: [
+    "thyme", "yarrow", "sorrel", "wild-strawberry", "gooseberry", "elderberry", "birch",
+    "pear", "peach", "sweet-cherry", "sour-cherry", "european-plum",
+    "parsnip", "globe-artichoke", "wheat", "chickpea", "fava-bean", "pole-bean", "bush-bean", "runner-bean",
+  ],
+  mars: ["garlic", "onion", "chives", "radish", "sweet-basil", "hawthorn", "rhubarb"],
+  jupiter: ["oak", "sweet-chestnut", "fig", "sage", "lemon-balm", "borage", "chicory", "asparagus"],
+  saturn: ["comfrey", "elm", "beet", "barley", "cornflower", "heartsease"],
+};
+const byPlant = (lists: Partial<Record<RulingId, string[]>>) => Object.fromEntries((Object.entries(lists) as [RulingId, string[]][]).flatMap(([body, ids]) => ids.map((id) => [id, body]))) as Record<string, RulingId>;
+/** the books' own plants first, then the herbal's */
+export const RULED_IN_STORY = byPlant(STORY);
+export const RULED_BY: Record<string, RulingId> = { ...byPlant(RULES), ...RULED_IN_STORY };
 
 /** The whole library: the first plants of each climate, then the food forest additions, then the annuals. */
 export const PLANTS: Plant[] = [
@@ -682,7 +704,7 @@ export const PLANTS: Plant[] = [
     family: familyOf(p.id, p.latin),
     light: PART_SHADE.has(p.id) ? "part" : "sun",
     ...(SPREADS.has(p.id) ? { spreads: true } : {}),
-    ...(RULED_BY[p.id] ? { ruling: RULED_BY[p.id] } : {}),
+    ...(RULED_BY[p.id] ? { ruling: RULED_BY[p.id], ruledIn: RULED_IN_STORY[p.id] ? ("story" as const) : ("herbal" as const) } : {}),
   };
 });
 
@@ -692,7 +714,7 @@ export const NITROGEN_FIXERS = new Set([
 ]);
 
 /**
- * The books' own plants first, then the rest. `plantsFor` sorts by the place
+ * The plants closest to the books first, then the rest. `plantsFor` sorts by the place
  * an id has in its climate's list; anything unlisted follows in library order.
  */
 export const CLIMATE_FIRST: Record<Climate, string[]> = {

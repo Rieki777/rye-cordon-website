@@ -100,7 +100,7 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/games": {
     title: "Games for regenerative villages, by Rye Cordon",
     description:
-      "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, and a 60-second one you can play.",
+      "Amora, the ReGen Ship, ReGen Civics and Village OS: the regenerative village games Rye Cordon is playing right now, and two small ones you can play.",
     ...card("games", "Games that grow real villages."),
   },
   "/space": {
@@ -115,8 +115,8 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   },
   "/games/wedding": {
     title: "The wedding rite · Space of Love",
-    description: "Design your land together, tree by tree. Everyone you love brings a piece of it, and at dawn you all plant at once. Drawn from The Ringing Cedars of Russia.",
-    ...card("wedding", "The wedding rite."),
+    description: "Design your land together, tree by tree. Everyone you love comes at dawn with a piece of it and plants it with you. Drawn from The Ringing Cedars of Russia.",
+    ...card("wedding", "The wedding rite.", 2),
   },
   "/journey": {
     title: "Rye (Rieki) Cordon's story: SEEDS, Hypha, Amora",

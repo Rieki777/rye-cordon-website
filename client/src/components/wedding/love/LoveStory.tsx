@@ -4,7 +4,7 @@
  * and a couple already together, and a fold in Settings for two people on a
  * land design. A gentle timeline in date order (undated things after), then
  * each part to fill: how we met, the hour we first talked, what each one's
- * hands made, the three days the books tell of, the day we both knew (read
+ * hands made, their first days together, the day we both knew (read
  * from Finding the place, never kept twice), and our story in our own words.
  * Every part keeps itself as it is typed. Partners only: nobody else is ever
  * sent any of it (shared/wedding/view.ts), and this renders nothing for them.
@@ -33,7 +33,7 @@ export function callOf(plan: Plan, seat: Seat): string {
 }
 
 /** The meeting's telling, cited; a land design cites the chapter without the word it never says. */
-const LAND_CANON = { ...MEETING_CANON, source: ["Book 8 part 2, Rites of Love"] };
+const LAND_CANON = { ...MEETING_CANON, source: ["Book 8 part 2, Rites of Love (chapter 9, pages 101 to 119)"] };
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -199,11 +199,11 @@ export function LoveStory() {
         <Check label="We have children" checked={!!plan.couple.children} onChange={(e) => void act({ step: "couple.story", children: e.target.checked })} />
         {plan.couple.children && !land ? (
           <p className="wr-hint m-0">
-            The books have words for taking a beloved&apos;s children into your family. You will find them in{" "}
+            The books have a rite for becoming one family with a beloved&apos;s children. You will find it in{" "}
             <Link className="underline underline-offset-4" href={href("conditions")}>
-              the seven conditions
+              your seven questions
             </Link>
-            , under the kin rite.
+            , under the name Taking a beloved&apos;s children into your kin.
           </p>
         ) : null}
       </Part>

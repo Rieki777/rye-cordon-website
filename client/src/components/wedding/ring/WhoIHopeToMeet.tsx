@@ -1,9 +1,8 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * "Who I hope to meet": a gentle page for one person designing a land alone.
- * It retells the books' first condition for love to stay (years, many
- * gatherings, long talk, and a match of what two souls hope for) and keeps
- * one free text. The design has one story field, `couple.story`'s howWeMet,
+ * It tells how the young look for each other in the books (festivals, games,
+ * shared work, a small raft on the river) and keeps one free text. The design has one story field, `couple.story`'s howWeMet,
  * and a land design never shows it on a page, so this page uses it, worded for
  * this case. It is never matchmaking, and nothing here goes to anyone.
  */

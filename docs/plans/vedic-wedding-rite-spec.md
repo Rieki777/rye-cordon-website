@@ -1,5 +1,7 @@
 # The Vedic Civilization Wedding Rite: product spec
 
+> What this document says about the books was read against the books in December 2026, and parts of it stand in no book. The checked source, with chapters and pages, is `shared/wedding/canon.ts`.
+
 Status: **built on `claude/wedding-rite-2de556`.** Section 13 lists where the build differs from this spec. Written 2026-11-25 from the brief
 (`docs/plans/vedic-wedding-rite-fable-brief.md`), the canon sections it lists, and the site's code.
 
@@ -96,8 +98,8 @@ in seven steps, "Begin our wedding", "Walk through a sample wedding", and the cr
 Megré's books. A feature card on /games links here.
 
 **S1. Choosing each other** [S1]. The first screen of a new wedding.
-- Each partner is **God or Goddess**: a two way choice per seat. One seat starts on Goddess and the
-  other on God. Any pairing is one tap away, and the screen calls none of them unusual.
+- Each partner is **God or Goddess**: a two way choice per seat. Both start empty (Rye, December
+  25, 2026). Any pairing is one tap away, and the screen calls none of them unusual.
 - Names are optional.
 - Opening words: the books' words (with God and Goddess placed to match the couple) or their own.
   Each partner sets theirs.

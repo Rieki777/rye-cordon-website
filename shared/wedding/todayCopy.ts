@@ -1,7 +1,7 @@
 /*
  * The words of "Today": the one calm card a partner meets first on a design
  * they have begun. One thing to consider today, the two quiet daily
- * companions (the hour of silence and thinking the domain), and the weekly
+ * companions (an hour of one's own and picturing the land), and the weekly
  * rest day. Rye's first person where the site speaks; "you" to the person
  * reading. Never "we", "us" or "our" (a person may be designing alone), never
  * a count of things to do, never a streak, a score or a guilt word. A test
@@ -9,7 +9,7 @@
  * No em or en dashes.
  */
 
-import { HOLIDAYS_PANEL, type CanonPanel } from "./canon";
+import { type CanonPanel } from "./canon";
 
 /** Words this card never uses, on top of the site's own banned list. */
 export const TODAY_BANNED = ["task", "tasks", "to-do", "todo", "streak", "score", "overdue", "missing", "incomplete", "must", "should"];
@@ -29,7 +29,7 @@ export const TODAY = {
   closeLanding: "Close",
   landingLabel: "Today, for this design",
   companions: "Every day",
-  silence: "An hour of silent thought, as the books tell it",
+  silence: "An hour alone with your own thoughts",
   domain: "Picture the land: each plant, each season, everyone it will hold",
   restChoose: "Choose a rest day for the week",
   restIs: (day: string) => `Your rest day: ${day}`,
@@ -39,19 +39,20 @@ export const TODAY = {
 
 export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** The weekly rest day, as the books tell it. A paraphrase with book and chapter, never our own claim. */
+/** The weekly gathering the books tell of, beside the app's own rest day. A paraphrase with book, chapter and page. */
 export const REST_PANEL: CanonPanel = {
   paraphrase: [
-    "In the books, Anastasia tells of eight great gatherings in the year. Beside them, each settlement met in a smaller way every week, on its rest day, and the households kept their own birthdays and name days too.",
-    "She says the people of that time were seldom alone for long, and were almost always gathering for something.",
+    "In the books, Anastasia tells how the young people of a settlement met around a fire in the evenings. Once a week, three or four settlements came together at a place they loved, to sing and to talk.",
+    "She says there were many holidays and carnivals in those days, and that each one was a school for the people who took part.",
   ],
-  source: HOLIDAYS_PANEL.source,
+  // a land design reads this too, so chapter 10 goes by its number: its title has a wedding in it
+  source: ["Book 8 part 2, Rites of Love (chapter 10, page 129)", "Book 6, The Book of Kin: The history of mankind, as told by Anastasia (page 103)"],
 };
 
 export const REST = {
   title: "Your rest day",
-  lead: "The books tell of a small gathering each week, on the day a settlement rests. Choose the day of the week that is yours, if one calls to you. It is kept with this design and seen only by the people designing it.",
-  leadAlone: "The books tell of a small gathering each week, on the day a settlement rests. Choose the day of the week that is yours, if one calls to you. It is kept with this design and seen only by you.",
+  lead: "The books tell of a gathering once a week, when neighboring settlements met around a fire to sing and to talk. Choose a day of the week for rest, if one calls to you. It is kept with this design and seen only by the people designing it.",
+  leadAlone: "The books tell of a gathering once a week, when neighboring settlements met around a fire to sing and to talk. Choose a day of the week for rest, if one calls to you. It is kept with this design and seen only by you.",
   field: "Rest day",
   none: "No rest day",
   /** said once the choice is kept */
@@ -59,14 +60,14 @@ export const REST = {
   keptNone: "Kept: no rest day.",
   /** the nudge itself, on that day */
   today: "It is your rest day",
-  whyTwo: "The books tell of a small gathering each week on the rest day. Call one, or simply rest.",
-  whyOne: "The books tell of a small gathering each week on the rest day. Ask a friend or two over, or simply rest.",
+  whyTwo: "The books tell of neighbors meeting once a week around a fire. Call a gathering, or simply rest.",
+  whyOne: "The books tell of neighbors meeting once a week around a fire. Ask a friend or two over, or simply rest.",
   call: "Call a gathering for today",
   callOne: "Ask someone over today",
   rest: "Simply rest",
   rested: "Rest well. The card will be back tomorrow.",
   gatheringTitle: "Rest day gathering",
-  gatheringNote: "A small gathering on the rest day, as the books tell it.",
+  gatheringNote: "A small gathering on the rest day, with songs and talk around a fire.",
   sheetTitle: "A gathering for the rest day",
   sheetLead: "Change anything you like before it goes on the calendar.",
   added: (title: string) => `${title} is on the calendar.`,
@@ -150,12 +151,12 @@ export const NUDGE = {
   }),
   holiday: (name: string, away: string) => ({
     text: `${name} is ${away}.`,
-    why: "One of the eight holidays the books tell of. Think how you would like to keep it.",
+    why: "One of the eight days of the sun's year. Think how you would like to keep it.",
     go: "See the year",
   }),
   ripe: (label: string) => ({
     text: `${label} may be ripe now. Go and taste it.`,
-    why: "The books tell of eating a few mouthfuls of whatever the land gives that day.",
+    why: "The books tell of picking a berry or two the very moment they ripen.",
     go: "Open its page",
   }),
   groveNone: {
@@ -165,7 +166,7 @@ export const NUDGE = {
   },
   kin: {
     text: "Write down the name of someone in your family.",
-    why: "The books tell of peoples who remember their kin by name, back to the seventh generation.",
+    why: "The books tell of peoples who honor their kin back to the seventh generation.",
     go: "Open kin",
   },
   forWhom: {
@@ -195,12 +196,12 @@ export const NUDGE = {
   },
   festivities: {
     text: "Think about the days of games before the day.",
-    why: "In the books, ten days of games and songs begin two weeks before the day, so nothing is left unsaid.",
+    why: "In the books, games by the fire are how the young people of several villages meet, laugh and find each other.",
     go: "Open the festivities",
   },
   words: {
-    text: "Write a first line of your words for the day.",
-    why: "Four parts: to each other, to the land, to the life you will tend, and to God however you see God.",
+    text: "Read the words of the day together, and say one of your lines your way.",
+    why: "The whole rite stands ready, in the order it is said. You can leave every line as it is.",
     go: "Open the words",
   },
   visit: {

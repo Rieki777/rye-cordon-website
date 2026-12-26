@@ -316,7 +316,7 @@ describe("the love story on the first stage", () => {
     expect(entries).toEqual([
       ["summer 2019", "We met: the midsummer fire at Velden"],
       ["summer 2019", "The hour we first talked"],
-      ["September 12, 2019 to September 14, 2019", "The three days"],
+      ["September 12, 2019 to September 14, 2019", "Our first days together"],
       ["April 2, 2020", "The day we both knew, at Hill Farm"],
       ["", "What my hands made"],
       ["", "What Sarah's hands made"],

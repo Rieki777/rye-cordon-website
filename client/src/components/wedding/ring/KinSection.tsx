@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * Kin, and who the land is for. The two partners keep a list of their kin by
- * name, as the books ask (the household, guests and elders never receive it),
+ * name (the household, guests and elders never receive it),
  * and say in their own words who this land is for. Remembrance, the
  * optional teaching on those who have gone, sits here too, with one plain
  * line to check what the law allows where they live, and a way to place a
@@ -93,7 +93,7 @@ export function KinCard() {
         {error ? <p className="wr-error m-0">{TROUBLE[error]}</p> : null}
       </form>
       <div className="mt-3">
-        <From lines={[SOURCES.kin]} />
+        <From lines={[SOURCES.kin, SOURCES.kinAlso]} />
       </div>
     </Card>
   );
@@ -150,7 +150,7 @@ export function ForWhom() {
         </ButtonRow>
       </form>
       <div className="mt-3">
-        <From lines={[SOURCES.forWhom]} />
+        <From lines={[SOURCES.forWhom, SOURCES.forWhomAlso]} />
       </div>
     </Card>
   );

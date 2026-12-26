@@ -13,7 +13,9 @@ import { Button, Check, Notice } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { DAY_PAGE, LOCK_FIRST, PLANTING_PRINT, dayWords } from "@shared/wedding/dayWords";
-import { LAND_PRINT } from "@shared/wedding/wordsCopy";
+import { riteRoles } from "@shared/wedding/rite";
+import { other, toldOf } from "@shared/wedding/terms";
+import { LAND_PRINT, RITE_PRINT } from "@shared/wedding/wordsCopy";
 import KeepsakeBook from "./KeepsakeBook";
 import KeepsakeOptions from "./KeepsakeOptions";
 import { keepsakeOn, keepsakeSections, type KeepsakeId } from "./KeepsakeParts";
@@ -78,6 +80,8 @@ function PackPrintStage() {
   const none = !packOn && !bookHas;
   // paper cannot follow a number that moves later, so the numbers are locked first
   const loose = view.role === "partner" && !view.day.spots && NUMBERED.some((id) => on[id]) && dayLines(view.plan, view.day, []).length > 0;
+  // the one who tells the land reads from this paper on the mound, so the one with a surprise is told before it is printed
+  const secret = view.seat && !w.land && on.speech && riteRoles(view.plan.settings).crowner === view.seat && !!view.plan.couple.seats[view.seat].rite?.adds;
   const [locked, setLocked] = useState(false);
   const lockLine = useRef<HTMLParagraphElement>(null);
   const lock = async () => {
@@ -127,6 +131,11 @@ function PackPrintStage() {
         <p ref={lockLine} tabIndex={-1} role="status" className="m-0 mt-3 empty:mt-0" data-numbers-locked>
           {locked && view.day.spots ? DAY_PAGE.locked : ""}
         </p>
+        {secret && view.seat ? (
+          <p className="m-0 mt-3" data-surprise-on-paper>
+            {RITE_PRINT.twoPapers(toldOf(view.plan, other(view.seat)))}
+          </p>
+        ) : null}
         <div className="wr-btnrow">
           <Button size="large" disabled={none || waiting} onClick={() => window.print()}>
             <Printer aria-hidden size={18} />

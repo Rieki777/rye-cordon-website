@@ -15,8 +15,10 @@ import { useState } from "react";
 import { Button, Card, Notice } from "@/components/wedding/kit";
 import { useStage } from "@/components/wedding/nav";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
+import { asksWhoComes, comingCount } from "@shared/wedding/coming";
 import { PLANTING_CALL, callOffBlocked } from "@shared/wedding/dayWords";
 import { designingAlone } from "@shared/wedding/terms";
+import { landToday } from "@shared/wedding/year";
 import { AskFirst, useTry } from "./ui";
 import { WhatTheyWillSee } from "./WhatTheyWillSee";
 
@@ -32,6 +34,9 @@ export default function PlantingDayCall({ className }: { className?: string }) {
   const held = callOffBlocked(view.circle.claims);
   // one person designing alone is never "we"
   const alone = designingAlone(view.plan);
+  // somebody who said they are coming holds no plant and so does not hold the day, but they are to be told first. Once
+  // the day has gone by there is nobody left to tell
+  const people = asksWhoComes(view.plan, view.day, landToday(view.clock)) ? comingCount(view.circle.households, view.day.date).people : 0;
 
   return (
     <Card as="section" tone={called ? "selected" : "gold"} className={className} aria-labelledby="planting-call-h" data-planting-call={called ? "called" : "open"}>
@@ -56,6 +61,11 @@ export default function PlantingDayCall({ className }: { className?: string }) {
       {called && held && !refused && !why ? (
         <p className="m-0 mt-3 text-[0.95rem]" style={{ color: "var(--wr-soft)" }} data-call-held>
           {PLANTING_CALL.holds}
+        </p>
+      ) : null}
+      {called && !held && people ? (
+        <p className="m-0 mt-3 text-[0.95rem]" style={{ color: "var(--wr-soft)" }} data-call-coming>
+          {PLANTING_CALL.coming(people)}
         </p>
       ) : null}
       {refused || why ? (

@@ -49,7 +49,7 @@ const RUN = new Date().toISOString().replace(/[:.]/g, "-");
 export const SHOTS = fileURLToPath(new URL(`../e2e-failures/${SCRIPT}/${RUN}/`, import.meta.url));
 const SHOTS_SHOWN = `e2e-failures/${SCRIPT}/${RUN}/`;
 export const STAGE_TITLES = {
-  story: "Choosing each other", conditions: "The seven conditions", place: "Finding the place", design: "The design",
+  story: "Choosing each other", conditions: "Seven questions", place: "Finding the place", design: "The design",
   elders: "The elders", visiting: "The visiting", invitation: "Your invitation", circle: "The circle",
   festivities: "The festivities", words: "Our words", eve: "The eve", day: "The wedding day", print: "Print", living: "The living map", settings: "Settings",
 };
@@ -421,14 +421,18 @@ export const sidOf = (page) => page.url().match(/\/w\/([^/#?]+)/)?.[1];
 
 /* ---------------------------------------------------------- shared moves */
 
-/** The new-wedding form: pick words, give names, wait out the bot timer, submit. `way` is "wedding" or "together". */
+/** One of the two words on the first page of a wedding ("You are", "Your beloved is"): both start empty, so whoever fills in the page chooses each. */
+export const wordOf = (page, whose, word) => page.getByRole("group", { name: whose }).getByRole("button", { name: word, exact: true });
+
+/** The new-wedding form: choose both words, give names, wait out the bot timer, submit. `way` is "wedding" or "together". */
 export async function createWedding(page, { a, b, nameA, nameB, way = "wedding" }) {
+  must(a && b, "a wedding is begun with a word for each of them: neither is chosen for anyone");
   await page.goto(`${BASE}/w/new?way=${way}`);
   // the button rests for its first seconds ("Getting ready"): its Begin name only shows once it works
   const begin = page.getByRole("button", { name: /Begin, and invite your beloved/ });
   await restThenBegin(page, "Getting ready", /^Begin, and invite/, { mustRest: false });
-  if (a) await press(page, page.getByRole("group", { name: "You are" }).getByRole("button", { name: a, exact: true }));
-  if (b) await press(page, page.getByRole("group", { name: "Your beloved is" }).getByRole("button", { name: b, exact: true }));
+  await press(page, wordOf(page, "You are", a));
+  await press(page, wordOf(page, "Your beloved is", b));
   await page.getByLabel("Your name, if you like").fill(nameA);
   await page.getByLabel("Their name, if you like").fill(nameB);
   await press(page, begin);
@@ -517,6 +521,22 @@ export async function keepLink(page, wait = 3000) {
   await press(page, card.getByRole("button", { name: "Done, it is kept", exact: true }));
   await card.first().waitFor({ state: "detached", timeout: 5000 });
   return true;
+}
+
+/** The reply slip "Will you be there?" on a household's invitation, or "Are they coming?" on the couple's page of that household. */
+export const replySlip = (page) => page.locator("section[data-coming]");
+
+/** Answer the slip on this page: how many of them are coming, or 0 for a no. It is kept as it is pressed, so this waits until it says so. */
+export async function sayComing(page, people) {
+  const slip = replySlip(page);
+  await slip.waitFor({ timeout: 15000 });
+  await press(page, slip.getByRole("button", { name: people ? /^Yes/ : /^(Sadly, )?no$/i }));
+  if (people) {
+    const now = async () => Number(await slip.locator("output").innerText());
+    for (let i = 0; i < 40 && (await now()) !== people; i++) await press(page, slip.getByRole("button", { name: (await now()) < people ? "One more" : "One fewer", exact: true }));
+  }
+  await until(async () => (await slip.getAttribute("data-coming")) === String(people) && /Saved\./.test(await slip.locator("[role=status]").innerText()), 8000, `the answer ${people} to be saved`);
+  return slip;
 }
 
 /** The Share locations sheet of the partners' day page: open it, and return the sheet. */

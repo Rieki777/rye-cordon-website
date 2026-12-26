@@ -13,11 +13,10 @@ import { type Choice, type DesignKind, type PaletteEntry, type PaletteGroup } fr
 import Glyph from "./Glyph";
 import { PlantRulingChip, RulingFilter, RulingGlyph } from "./ruling";
 import { PLANTS, plantById, suitsHere, type RulingId } from "@shared/wedding/plants";
-import { RULING_TAG, rulingLabel, rulingName } from "@shared/wedding/ruling";
+import { RULING_TAG, rulingGroup, rulingName } from "@shared/wedding/ruling";
 
-/** The ruling body of a palette choice that is one of our plants the books name. */
 /**
- * "By ruling body": one group of the plants the books name for that body (the
+ * "By ruling body": one group of the plants given to that body (the
  * ones that suit this land, or all of them when the land is not known), each
  * placed already named as a plant of its own layer.
  */
@@ -26,7 +25,7 @@ export function ruledGroups(body: RulingId, all: PaletteGroup[], land?: Land): P
   const entries: PaletteEntry[] = PLANTS.filter((p) => p.ruling === body && (!land || suitsHere(p, land)))
     .sort((a, b) => a.layer - b.layer || a.name.localeCompare(b.name))
     .map((p) => ({ key: `ruled:${p.id}`, name: p.name, color: colors.get(p.layer) ?? "#7a9a5a", hint: LAYERS.find((l) => l.id === p.layer)?.name, choice: { kind: "layer", role: "layer-plant", layer: p.layer, plantId: p.id } as Choice }));
-  return entries.length ? [{ id: `ruled-${body}`, title: rulingLabel(body), entries }] : [];
+  return entries.length ? [{ id: `ruled-${body}`, title: rulingGroup(body), entries }] : [];
 }
 const plantIdOf = (c: Choice) => (c.kind === "plant" || c.kind === "layer" ? c.plantId : undefined);
 
@@ -53,7 +52,7 @@ export interface PaletteProps {
   kind?: DesignKind;
   /** a next step asked for this group: open it (a tab on a phone) and bring it into view. `n` changes on every ask. */
   show?: { id: string; n: number } | null;
-  /** show the books' ruling tag on the plants it names (a choice in the View controls) */
+  /** show the tag of its ruling body on each plant that has one (a choice in the View controls) */
   ruling?: boolean;
   /** the land: "By ruling body" offers the plants of a body that suit it */
   land?: Land;
@@ -63,7 +62,7 @@ export default function Palette({ groups: allGroups, choice, onChoose, onGift, l
   // every design opens on the food forest: we lean toward food that grows like a forest
   const [tab, setTab] = useState((allGroups.find((g) => g.id === "forest") ?? allGroups[0])?.id ?? "");
   const [own, setOwn] = useState(false);
-  // "By ruling body": only the plants the books name for one body
+  // "By ruling body": only the plants given to one body
   const [body, setBody] = useState<RulingId | null>(null);
   const [filtering, setFiltering] = useState(false);
   const groups = body ? ruledGroups(body, allGroups, land) : allGroups;

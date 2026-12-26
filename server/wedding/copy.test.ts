@@ -85,15 +85,19 @@ describe("the rite's words", () => {
     }
   });
 
-  it("quotes nothing but the one line of the kin rite", () => {
-    const quoted = Object.entries(canon.PANELS).flatMap(([id, p]) => (p.quotes ?? []).map((q) => `${id}: ${q}`));
-    expect(quoted).toEqual(["kin: I take you into my Kin."]);
+  it("quotes nothing: every panel is a paraphrase", () => {
+    expect(Object.entries(canon.PANELS).flatMap(([id, p]) => (p.quotes ?? []).map((q) => `${id}: ${q}`))).toEqual([]);
   });
 
-  it("keeps the animal stories and the rest out of the forty days", () => {
+  it("tells the three nights under the stars, and keeps the animal stories and the rest out of them", () => {
     const forty = [...under(ALL, /^copy\.ADDONS\.forty-days\./), ...under(ALL, /^canon\.PANELS\.forty-days/)];
     expect(forty.length).toBeGreaterThan(5);
-    expect(hits(forty, ["zebra", "mare", "breed", "pigeon", "skin", "dark", "white", "resembl", "virgin", "telegony", "children born", "later children", "earlier partners"])).toEqual([]);
+    expect(hits(forty, ["zebra", "mare", "breed", "pigeon", "skin", "dark", "white", "resembl", "virgin", "telegony", "children born", "later children", "earlier partners", "past union", "imprint"])).toEqual([]);
+    expect(copy.ADDONS["forty-days"]!.title).toBe("Three nights under the stars");
+    expect(canon.PANELS["forty-days"].source).toEqual(["Book 8 part 2, Rites of Love (chapter 13, pages 155 to 158)"]);
+    // the fast is told as what the books tell, and left to each body and its doctor
+    expect(copy.ADDONS["forty-days"]!.practice).not.toMatch(/\bfast/i);
+    expect(canon.PANELS["forty-days"].paraphrase.find((p) => /\bfast\b/.test(p))).toMatch(/no advice.*doctor/);
   });
 
   it("keeps hospital advice, medical claims and the placenta out of the birth and conception", () => {
@@ -115,12 +119,13 @@ describe("the rite's words", () => {
     expect(copy.GROVE.birth.care).toContain("Ask your midwife or doctor about anything to do with health.");
   });
 
-  it("has all seven conditions, in order, with the two considerations attached", () => {
+  it("has all seven questions, in order, each beside a line from a named page, with the two considerations attached", () => {
     expect(copy.CONDITIONS.map((c) => c.id)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
     for (const c of copy.CONDITIONS) {
       expect(c.title.length).toBeGreaterThan(0);
       expect(c.line.length).toBeGreaterThan(0);
       expect(c.question.endsWith("?")).toBe(true);
+      expect(c.source).toMatch(/^Book \d/);
     }
     expect(copy.CONDITIONS[1].consider).toBe("slow-beginning");
     expect(copy.CONDITIONS[5].consider).toBe("conception");
@@ -185,16 +190,18 @@ describe("the rite's words", () => {
     expect(`${cedar.ours} ${cedar.practice}`).not.toMatch(/when a child comes/i);
   });
 
-  it("tells the eight holidays as the books' own, one for each of the sun's four days and the four between", () => {
+  it("tells the eight days as the app's own calendar by the sun, and says so once", () => {
     const h = copy.LIVING.holidays;
     expect(h.map((x) => x.id)).toEqual(["planting", "bees", "long-fire", "races", "harvest", "ancestors", "long-night", "wreaths"]);
     expect(h.filter((x) => /equinox|solstice/.test(x.when)).length).toBe(4);
     expect(h.filter((x) => /midway/.test(x.when)).length).toBe(4);
-    for (const x of h) expect(x.text.startsWith("In the books")).toBe(true);
-    expect(h[0].text).toContain("given their names");
-    expect(h[2].text).toContain("leap over it in pairs");
-    expect(h[4].text).toContain("three days");
-    expect(h[6].text).toContain("elders speak");
+    // "Call a gathering for this" puts the first sentence in the note, so it is the app's own and stands alone
+    for (const x of h) expect(x.text.split(/(?<=\.)\s/)[0], x.id).not.toMatch(/\bbooks?\b/i);
+    expect(copy.YEAR_COPY.lead).toContain("This wheel is the app's own");
+    expect(copy.YEAR_COPY.lead).toContain("give no such list");
+    // the day of remembrance is the one with a date in the books, and it is told with that date
+    expect(h[5].text).toContain("at the beginning of June");
+    expect(canon.HOLIDAYS_PANEL.paraphrase.join(" ")).toContain("At the beginning of June came the day of remembrance");
     expect(canon.HOLIDAYS_PANEL.source[0]).toContain("Book 7");
   });
 
@@ -212,10 +219,16 @@ describe("the rite's words", () => {
     expect(copy.DAYS.care.toggleHint).toContain("this browser");
   });
 
-  it("names the books' four games and the ten days", () => {
+  it("tells the books' two games with their rules, and offers two more beside them", () => {
     expect(copy.GAMES.items.map((g) => g.id)).toEqual(["brook", "rhymes", "singing", "wrestling"]);
-    expect(copy.GAMES.lead).toContain("ten days");
-    expect(copy.GAMES.items[0].how).toContain("do not say how it is played");
+    const [brook, rhymes, ...ours] = copy.GAMES.items;
+    expect(brook.how).toContain("The books call it the Rucheyok");
+    expect(brook.how).toMatch(/arch.*eyes down.*head of the line/);
+    expect(rhymes.how).toContain("The books call it the Chastushka-govorushka");
+    expect(rhymes.how).toMatch(/four teasing lines.*stamps twice and claps three times/);
+    for (const g of ours) expect(g.how, g.id).not.toMatch(/books (name|call)/);
+    // the note goes into the gathering for all four, so it says nothing of the books
+    expect(`${copy.GAMES.planNote} ${copy.LAND_COPY.games.planNote}`).not.toMatch(/books/i);
     expect(copy.WELCOME.lead).toContain("sapling");
   });
 
@@ -234,8 +247,10 @@ describe("the rite's words", () => {
     expect(copy.PRIVACY_NOTE.length).toBe(4);
     expect(copy.PRIVACY_NOTE.join(" ")).toContain("not end to end encrypted");
     expect(copy.LIVING.holidays.length).toBe(8);
-    expect(copy.KIN_WORDS.toChild.startsWith("I take you into my Kin.")).toBe(true);
-    expect(copy.KIN_WORDS.fromChild.startsWith("I take you into my Kin.")).toBe(true);
+    // the rite for becoming one family asks the child for a yes, and the parent gives a yes too
+    expect(copy.KIN_WORDS.toChild.words).toContain("I ask for your yes");
+    expect(copy.KIN_WORDS.fromChild.words).toMatch(/^Yes\./);
+    expect(copy.KIN_WORDS.fromParent.words).toContain("I say yes too");
   });
 });
 
@@ -254,7 +269,6 @@ describe("welcoming a child, learning, who I hope to meet and the ruling bodies"
       for (const s of c.source) expect(s).toMatch(/^Book \d/);
     }
     expect(copy.WHO_MEET.source[0]).toContain("Why does love come and go?");
-    expect(copy.RULING.source[0]).toBe(canon.CHILD_SOURCES.ruling);
   });
 
   it("makes no health claim and no claim about a child's growth, and never calls the cards advice", () => {
@@ -272,7 +286,7 @@ describe("welcoming a child, learning, who I hope to meet and the ruling bodies"
 
   it("keeps the books' name for the ancient people inside the canon panels, and the school chapter cited there", () => {
     expect(hits(ALL.filter((s) => !inPanel(s.path)), ["vedruss"])).toEqual([]);
-    expect(canon.SCHOOL_PANEL.source[0]).toContain("The Vedruss school");
+    expect(canon.SCHOOL_PANEL.source[0]).toContain("in the Vedruss school");
     expect(copy.LEARN.skills.source.join(" ")).not.toMatch(/vedruss/i);
   });
 
@@ -286,15 +300,15 @@ describe("welcoming a child, learning, who I hope to meet and the ruling bodies"
     expect(copy.SETTINGS_MORE.report).toContain("I read each report");
   });
 
-  it("lists the books' plants under each ruling body, from the canon file, and not a plant more", () => {
-    const names = (id: string) => canon.RULING_BODIES.find((b) => b.id === id)!.plants.map((p) => p.name);
-    expect(names("sun")).toEqual(["Sunflower", "Dandelion", "Calendula", "St. John's wort"]);
-    expect(names("moon")).toEqual(["Lily", "Lily of the valley", "Watermelon", "Cucumber", "Cabbage"]);
-    expect(names("venus")).toEqual(["Rose", "Peony", "Hibiscus"]);
-    expect(names("mars")).toEqual(["Onion", "Garlic", "Horseradish", "Pepper", "Cayenne"]);
-    expect(names("mercury")).toEqual(["Mint", "Parsley", "Dill", "Basil"]);
-    expect(canon.RULING_PANEL.source[0]).toContain("A secret science");
-    // no claims of effect are repeated from the chapter: no light measured, no marriage kept loving
-    expect(canon.RULING_PANEL.paraphrase.join(" ")).not.toMatch(/ten times|marriage|frequency|medicine/i);
+  it("tells what the books say of plants and the sky, and names the story and the herbal the tags come from", () => {
+    const t = canon.RULING_PANEL.paraphrase.join(" ");
+    // the story added in 2021 gives plants to the Sun and the Moon; no book gives any to another body
+    expect(t).toContain("science does not confirm it");
+    expect(t).toContain("an English herbal of 1653");
+    expect(t).toContain("The tags in this app follow that story where it names a plant.");
+    expect(copy.RULING.text).toContain("In a story added to Book 1 in 2021");
+    expect(copy.RULING.text).toContain("An English herbal of 1653");
+    // no claims of effect are repeated from any chapter: no light measured, no marriage kept loving, no cure
+    expect(t).not.toMatch(/ten times|marriage|frequency|medicine|heal|cure|tonic|energy/i);
   });
 });

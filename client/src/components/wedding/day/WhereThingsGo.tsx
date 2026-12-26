@@ -162,6 +162,7 @@ export default function WhereThingsGo() {
       <Page title={WHERE.title} lead={lead}>
         {error === "offline" || !online ? <OfflineLine /> : null}
         <Empty action={<Button href={href("circle")}>{w.land ? WHERE.seeWhat : WHERE.seeGifts}</Button>}>{WHERE.none}</Empty>
+        <Morning lines={w.guest.morning} />
       </Page>
     );
   }
@@ -281,6 +282,8 @@ export default function WhereThingsGo() {
             </section>
           ) : null}
 
+          <Morning lines={w.guest.morning} />
+
           {things.later.length ? (
             <section aria-labelledby="where-later" className="mt-8" data-where-later>
               <h2 id="where-later" className="m-0 text-[1.5rem] font-medium">
@@ -309,6 +312,23 @@ export default function WhereThingsGo() {
         </div>
       </div>
     </Page>
+  );
+}
+
+/** How the morning of a wedding goes, for someone who comes to it. Nothing at all for a planting day. */
+function Morning({ lines }: { lines: string[] }) {
+  if (!lines.length) return null;
+  return (
+    <section aria-labelledby="where-morning" className="mt-8" data-morning>
+      <h2 id="where-morning" className="m-0 text-[1.5rem] font-medium">
+        {WHERE.morningTitle}
+      </h2>
+      <ol className="m-0 mt-2 flex list-decimal flex-col gap-2 pl-6 text-[1.05rem] leading-snug">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

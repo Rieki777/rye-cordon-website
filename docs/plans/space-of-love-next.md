@@ -1,5 +1,7 @@
 # Space of Love: what to build next
 
+> What this document says about the books was read against the books in December 2026, and parts of it stand in no book. The checked source, with chapters and pages, is `shared/wedding/canon.ts`.
+
 Rye's answers of 2026-11-26 to the open rows of the canon list (`space-of-love-canon-gaps.md`). Numbers in brackets are the rows of the canon list.
 
 ## Where it stands (2026-11-26, after the second build)
@@ -69,7 +71,7 @@ Rye's words: have the "love story" section where they get to put all this, inclu
 
 ## E. Plants (built)
 
-- **Ruling bodies as a tag on each plant** in the library and in the design (sun, moon, Venus, Mars, Mercury), told as the books' teaching. Today there is one card that lists them. [4]
+- **Ruling bodies as a tag on each plant** in the library and in the design. A story added to Book 1 in 2021 names plants of the Sun and the Moon; for the others the tag follows Nicholas Culpeper's herbal of 1653, and it says so. [4]
 
 ## Waiting on Rye (not built)
 

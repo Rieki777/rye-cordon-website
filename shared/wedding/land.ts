@@ -947,7 +947,7 @@ export function booksLayout(land: Land): ItemIn[] {
   };
   const garden = (line && place(gw, gh, gardenPref, open, 1, false, [], undefined, sunClear)) || place(gw, gh, gardenPref, open, 1, true);
   if (garden) {
-    // the books ask for a garden with no cut beds, planted like a meadow: a mixed polyculture of annuals and perennials
+    // in the books vegetables grow among the herbs, the way a forest grows: a mixed polyculture of annuals and perennials
     const mix = polycultureFor(land, { areaM2: garden.w * garden.h, seed: "garden" }).ids;
     push({ role: "garden", label: "the garden", at: garden.c, area: { w: garden.w, h: garden.h }, style: "polyculture", mix, qty: 1, when: "day", gift: { open: false } });
     marks.push({ rect: rectAt(garden.c, garden.w, garden.h), word: "garden" });
@@ -1173,7 +1173,8 @@ export function booksLayout(land: Land): ItemIn[] {
   out.push(plain({ role: "work", label: "dig the pond", qty: { large: 8, medium: 6, small: 3, tiny: 2 }[tier], when: "day", gift: { open: true, note: "A work party before the wedding. Bring a spade and a friend." } }));
   out.push(plain({ role: "feast", label: "the wedding feast", qty: 1, when: "day", gift: { open: true, note: "A dish to share after the planting." } }));
   out.push(plain({ role: "music", label: "music for the day", qty: 1, when: "day", gift: { open: true } }));
-  out.push(plain({ role: "craft", label: "the crown", qty: 1, when: "day", gift: { open: true } }));
+  // the crown itself is woven by the one who sets it (rite.ts), from what someone brings
+  out.push(plain({ role: "craft", label: "the sweet-smelling grasses for the crown", qty: 1, when: "day", gift: { open: true } }));
   out.push(plain({ role: "craft", label: "the embroidered shirt or dress", qty: 1, when: "day", gift: { open: true } }));
 
   /* --- keep the wedding day to a morning --- */
@@ -2735,7 +2736,7 @@ export function landNotes(plan: Plan): LandNote[] {
 
   // things left out
   if (!byRole("family-tree").length) add2(8, { id: "family", tone: "ask", text: "Which tree will stand at the heart, as your family tree?" });
-  if (!byRole("mound").length) add2(9, { id: "mound", tone: "ask", text: "Where will you stand to speak? The wedding mound belongs at the heart, near the family tree." });
+  if (!byRole("mound").length) add2(9, { id: "mound", tone: "ask", text: "Where will you stand to speak? In the books it is a small mound in the middle of the land, with flowers on it." });
   if (land.windFrom) {
     const wv = compassVector(land.windFrom, land.upIs);
     // how far the land reaches from its center toward the wind
@@ -2755,9 +2756,9 @@ export function landNotes(plan: Plan): LandNote[] {
       add2(10, { id: "wind", tone: "ask", text: `The wind comes from the ${WORD[land.windFrom]}. Is there a windbreak on that side? A row of tall evergreens, or a thick fence of mixed trees, can slow it.` });
     }
   }
-  if (!byRole("hives").length) add2(11, { id: "bees", tone: "ask", text: "Where will the bees live? Log hives in a clearing, a little away from the paths, are in the books' design." });
+  if (!byRole("hives").length) add2(11, { id: "bees", tone: "ask", text: "Where will the bees live? Two or three log hives among the trees are in the books' design." });
   if (!byRole("child-tree").length && plan.couple.children !== false) {
-    add2(12, { id: "child", tone: "ask", text: "Which tree will each child call their own? In the books it is planted when a child is first hoped for, or before." });
+    add2(12, { id: "child", tone: "ask", text: "Which tree will each child call their own? In the books it is planted when a child is first hoped for." });
   }
 
   // anything standing outside the property line they drew
@@ -3127,6 +3128,8 @@ export function eveList(plan: Plan): { key: string; text: string }[] {
   if (plan.items.some((i) => i.role === "mound")) out.push({ key: "mound", text: "Shape the mound." });
   const bare = plan.items.some((i) => ROLE_KIND[i.role] === "plant" && i.when === "day" && (i.size ? i.size === "bare-root" : !!plantById(i.plantId)?.bareRoot));
   if (bare) out.push({ key: "soak", text: "Soak the bare root trees in water overnight." });
-  out.push({ key: "print", text: "Print the pack: the map, a card for each person bringing something, the speech and the stake labels." });
+  // the crown is a garland woven by the one who sets it (rite.ts); a planting day has none
+  if (plan.kind !== "land") out.push({ key: "garland", text: plan.settings.crowning === "each" ? "Weave the two garlands for the crowns, from sweet-smelling grasses." : "Weave the garland for the crown from sweet-smelling grasses." });
+  out.push({ key: "print", text: `Print the pack: the map, a card for each person bringing something, the ${plan.kind === "land" ? "naming" : "rite"} and the stake labels.` });
   return out;
 }

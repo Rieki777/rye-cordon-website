@@ -14,7 +14,7 @@ export const other = (seat: Seat): Seat => (seat === "a" ? "b" : "a");
 export interface Who {
   word: Word;
   name?: string;
-  /** how to refer to them in a sentence: "Sarah", or "the Goddess" when no name was given */
+  /** how to refer to them in a sentence: "Sarah", or "the Goddess" when no name was given ("the first Goddess" when that word would mean both of them) */
   call: string;
   /** how they are named where there is room for one name: "Sarah", or "Goddess" when no name was given */
   full: string;
@@ -23,8 +23,14 @@ export interface Who {
 export function who(plan: Couple, seat: Seat): Who {
   const s = plan.couple.seats[seat];
   const name = s.name?.trim() || undefined;
-  return { word: s.word, name, call: name ?? `the ${s.word}`, full: name ?? s.word };
+  const o = plan.couple.seats[other(seat)];
+  // two people with the same word and no name yet: "the Goddess takes the Goddess by the hand" would tell nobody who does what
+  const which = !name && o?.word === s.word && !o.name?.trim() ? (seat === "a" ? "first " : "second ") : "";
+  return { word: s.word, name, call: name ?? `the ${which}${s.word}`, full: name ?? s.word };
 }
+
+/** How one of the two is told of the other: "John", or "your beloved" while no name is given. */
+export const toldOf = (plan: Couple, seat: Seat): string => who(plan, seat).name ?? "your beloved";
 
 /**
  * One person designing a land on their own: nobody has joined them yet. Every
@@ -152,8 +158,9 @@ export function designTitle(plan: Pick<Plan, "couple" | "kind" | "name">): strin
 export const beloved = (plan: Couple, seat: Seat) => `my beloved ${who(plan, seat).word}`;
 
 /**
- * The opening words from the books, with God and Goddess placed to match the
- * couple. Seat a speaks first and seat b answers.
+ * The first words from the books, with God and Goddess placed to match the
+ * couple: what two people say when they choose each other, long before the
+ * day. Seat a speaks first and seat b answers.
  */
 export function booksWords(plan: Couple, seat: Seat): string {
   const to = who(plan, other(seat)).word;
@@ -167,11 +174,12 @@ export function openingWords(plan: Couple, seat: Seat): string {
   return plan.couple.seats[seat].ownWords?.trim() || booksWords(plan, seat);
 }
 
-/** Spoken on the mound after the last plant is named, by `seat` about the other. */
+/** Said on the mound once the land is told, by the one who told it, about the one who inspired it. */
 export function togetherWords(plan: Couple, seat: Seat): string {
   const o = who(plan, other(seat));
   const named = o.name ? `${beloved(plan, other(seat))}, ${o.name}` : beloved(plan, other(seat));
-  return `I did not create this Space of Love alone. Here is ${named}, who created it with me.`;
+  // a couple already together has years behind them, and the line says so
+  return `I did not create this Space of Love alone. Here beside me${plan.couple.together ? ", as in all our years," : ""} is the one who inspired it: ${named}.`;
 }
 
 /** "Sarah crowns John." or "Sarah and John crown each other." */

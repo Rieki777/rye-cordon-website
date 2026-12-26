@@ -4,7 +4,8 @@
  * saved when typing rests (about a second), when they leave the field, when
  * the page is hidden (a phone switching apps, a tab closing) and when the
  * screen goes away. Words that arrive from the other phone replace the text
- * only while nobody is typing in it here.
+ * only while nobody is typing in it here. A phone that lost its line tries again
+ * by itself when the line is back.
  *
  * `createKeeper` is the pure timing part, so it can be tested without a page.
  * `useKept` wraps it for a field, and `KeptField` and `KeptTextArea` are the
@@ -35,6 +36,8 @@ export interface Keeper {
   flush: () => Promise<void>;
   /** true while there is typing that is not yet kept */
   readonly dirty: boolean;
+  /** what was typed last */
+  readonly text: string;
   /** stop the timer without saving */
   dispose: () => void;
 }
@@ -101,16 +104,27 @@ export function createKeeper(opts: { save: KeepSave; rest?: number; onState?: (s
     get dirty() {
       return dirty;
     },
+    get text() {
+      return text;
+    },
     dispose: stop,
   };
 }
 
 /**
+ * Words that could not be sent before their field went away, for as long as
+ * this tab is open: a phone without a line that looks at another page finds
+ * them again in the field they were typed in.
+ */
+export const unsent = new Map<string, string>();
+
+/**
  * A field's text that keeps itself. `saved` is what the design holds now;
  * `save` sends the text (it may tidy it, and may answer false when refused).
+ * `as` is a name of its own for a field that can go away while its words wait.
  */
-export function useKept(saved: string, save: KeepSave, rest = KEEP_REST_MS) {
-  const [value, setValue] = useState(saved);
+export function useKept(saved: string, save: KeepSave, { rest = KEEP_REST_MS, as }: { rest?: number; as?: string } = {}) {
+  const [value, setValue] = useState(() => (as !== undefined && unsent.get(as)) || saved);
   const [state, setState] = useState<KeepState>(undefined);
   const focused = useRef(false);
   const saveRef = useRef(save);
@@ -132,16 +146,30 @@ export function useKept(saved: string, save: KeepSave, rest = KEEP_REST_MS) {
     const vis = () => {
       if (document.visibilityState === "hidden") hide();
     };
+    const left = as === undefined ? undefined : unsent.get(as);
+    if (as !== undefined && left !== undefined) {
+      unsent.delete(as);
+      setValue(left);
+      k.write(left);
+    }
     window.addEventListener("pagehide", hide);
+    window.addEventListener("online", hide);
     document.addEventListener("visibilitychange", vis);
     return () => {
       window.removeEventListener("pagehide", hide);
+      window.removeEventListener("online", hide);
       document.removeEventListener("visibilitychange", vis);
-      // leaving this screen keeps it too
-      hide();
+      // leaving this screen keeps it too, and what cannot be sent now waits for the field to come back
+      if (k.dirty) {
+        const text = k.text;
+        if (as !== undefined) unsent.set(as, text);
+        void k.flush().then(() => {
+          if (as !== undefined && !k.dirty && unsent.get(as) === text) unsent.delete(as);
+        });
+      }
       k.dispose();
     };
-  }, []);
+  }, [as]);
 
   return {
     value,
@@ -159,6 +187,8 @@ export function useKept(saved: string, save: KeepSave, rest = KEEP_REST_MS) {
       if (k.dirty) void k.flush();
       else setValue(saved);
     },
+    /** keep what is waiting at once: a press on a button is whole by itself, and a save that failed can be tried again */
+    keepNow: () => void keeper.current!.flush(),
   };
 }
 

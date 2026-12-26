@@ -1,10 +1,12 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The seven conditions: a private reflection for each partner. Answers are
+ * Seven questions: a private reflection for each partner. No book has such a
+ * list, so each question stands beside a line the books do tell, with its page.
+ * The stage's id is still "conditions", because it is kept in designs. Answers are
  * kept on this phone while typing and only leave it when the partner presses
  * "Share with your beloved". Until both have shared, each sees only their own
  * words. Then they read each other side by side, with no score. The deeper
- * teachings appear as invitations: conditions 2 and 6 carry "a thing to
+ * teachings appear as invitations: questions 2 and 6 carry "a thing to
  * consider", and the rest wait under "More from the books". Their words come
  * from copy.ts and canon.ts exactly as written. This page is for the two
  * partners only.
@@ -26,7 +28,7 @@ const MORE: AddonId[] = ["forty-days", "no-divorce", "two-nights", "first-night"
 export default function ConditionsStage() {
   const { view } = useWedding();
   if (view.role !== "partner" || !view.seat) {
-    return <Page title="This page is for the couple" lead="The seven conditions are private to the two partners." />;
+    return <Page title="This page is for the couple" lead="These seven questions are private to the two partners." />;
   }
   return <Conditions seat={view.seat} />;
 }
@@ -81,7 +83,7 @@ function Conditions({ seat }: { seat: Seat }) {
   const reflections = couple?.reflections;
 
   const standing = reflections
-    ? "You have both shared. Each condition shows your words side by side."
+    ? "You have both shared. Each question shows your words side by side."
     : iShared
       ? `You have shared. ${cap(you.call)} has not yet.`
       : theyShared
@@ -99,7 +101,7 @@ function Conditions({ seat }: { seat: Seat }) {
         </p>
       ) : null}
 
-      <h2 className="sr-only">The seven conditions</h2>
+      <h2 className="sr-only">The seven questions</h2>
       <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
         {CONDITIONS.map((cond) => {
           const isOpen = open === cond.id;
@@ -136,7 +138,10 @@ function Conditions({ seat }: { seat: Seat }) {
                 </h3>
                 {isOpen ? (
                   <div id={panel} className="flex flex-col gap-3 px-3.5 pb-4">
-                    <p className="m-0">{cond.line}</p>
+                    <div>
+                      <p className="m-0">{cond.line}</p>
+                      <p className="wr-hint m-0 mt-1">{cond.source}</p>
+                    </div>
                     <TextArea
                       className="!mt-0"
                       label={cond.question}
@@ -237,10 +242,16 @@ function Conditions({ seat }: { seat: Seat }) {
                         keepLabel={keepLabel}
                         extra={
                           id === "kin" ? (
-                            <div>
-                              <Hand>{KIN_WORDS.toChild}</Hand>
-                              <Hand>{KIN_WORDS.fromChild}</Hand>
-                            </div>
+                            <dl className="m-0 flex flex-col gap-4">
+                              {[KIN_WORDS.toChild, KIN_WORDS.fromChild, KIN_WORDS.fromParent].map((k) => (
+                                <div key={k.who}>
+                                  <dt className="wr-label">{k.who}</dt>
+                                  <dd className="m-0">
+                                    <Hand>{k.words}</Hand>
+                                  </dd>
+                                </div>
+                              ))}
+                            </dl>
                           ) : id === "first-night" ? (
                             <Tellings />
                           ) : id === "remembrance" ? (

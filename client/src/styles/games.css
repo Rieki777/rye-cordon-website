@@ -2,7 +2,7 @@
  * /games: a board you walk across. Every game is a wooden piece; it stands
  * on the title card's board, on its card in the hand, and on the edge of its
  * own chapter, with a few spaces to step across in between.
- * Prefix gm- (the page) and kw- (the playable village).
+ * Prefix gm- (the page), kw- (the playable village) and gg- (Guild Builder).
  * Breakpoints in em follow the reader's own font size, so words stay whole.
  * ===================================================================== */
 
@@ -379,6 +379,125 @@
 @media (max-width: 389px), (min-width: 960px) and (max-width: 1023px) { .kw .kw-story { min-height: 8.75rem; } }
 @media (min-width: 600px) and (max-width: 959px) { .kw .kw-story { min-height: 5.3rem; } }
 
+/* ---------- Guild Builder: a small puzzle among the big games ---------- */
+/* Closed it is a painting and a button. Open, the round land of the painting is the board, and the words beside it are the game. The board, the
+   plants and the pips are drawn by gift.css, which comes with the game's code; here is how they stand in the chapter. */
+/* (--px and --pb: the card's own padding. --pad: the room the page keeps under the site bar when it scrolls to something, styles/index.css and frame.css) */
+.gg { --edge: 1.5px solid #24261d; --board: min(100%, 21rem); --px: 1.25rem; --pb: 1.9rem; --pad: 5.5rem; }
+@media (max-height: 480px) and (orientation: landscape) { .gg { --pad: 4rem; } }
+.gg .gf-board { scroll-margin-top: calc(var(--bar) + .75rem - var(--pad)); }
+.gg .gm-ch-line { margin-bottom: 0; }
+.gg :is(.gg-painting, .gf-board) { display: block; width: var(--board); height: auto; aspect-ratio: 1; margin: 1.4rem auto 0; border: var(--edge); border-radius: 50%; background-color: #dcebb8; }
+.gg-words { margin-top: 1.5rem; }
+.gg .gm-text > p:first-child { text-wrap: balance; }
+/* its place is kept, so nothing moves when there is something to say */
+.gg .gg-line { min-height: 1.5rem; margin: .8rem 0 -.4rem; font-size: .95rem; line-height: 1.5; }
+.gg-deal[aria-disabled] { opacity: .75; cursor: progress; }
+.gg-close { position: absolute; z-index: 6; top: .95rem; right: .95rem; display: grid; place-items: center; width: 44px; height: 44px; border: var(--edge); border-radius: 50%; background: #fffdf6; color: #24261d; cursor: pointer; transition: background-color .2s; }
+.gg-close svg { width: 1.25rem; height: 1.25rem; }
+@media (hover: hover) { .gg-close:hover { background: #e7efd9; } }
+.gg-close:active { transform: translate(1px, 2px); }
+
+/* the board: the tree, sharp, on the same meadow, and what came by itself around a tree that thrives */
+.gg .gf-crown { width: 40%; height: 40%; margin: -20% 0 0 -20%; }
+.gg .gf-crown img { width: 100%; height: 100%; filter: drop-shadow(3px 5px 4px rgba(46, 58, 28, .34)); }
+.gg .gf-crown svg { position: relative; width: 92%; height: 92%; }
+.gg .gf-crown.is-thriving { transform: scale(1.1); }
+/* a name of two words stands in two lines, clear of the round edge, and no word is ever broken */
+.gg .gf-spot-name { width: min-content; max-width: none; overflow-wrap: normal; }
+.gg .gf-board::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: center / cover; opacity: 0; transition: opacity 1.5s ease .15s; }
+.gg .gf-board:has(.is-3.is-full)::before { background-image: url("/images/games/guild-grown.webp"); }
+.gg .gf-board:has(.is-thriving)::before { opacity: 1; }
+.gg-bees, .gg-bees i { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+.gg-bees svg { position: absolute; left: 47%; top: 27%; width: 5.6%; height: auto; }
+.gg-bees i:nth-child(1) { transform: rotate(38deg); } .gg-bees i:nth-child(2) { transform: rotate(142deg); } .gg-bees i:nth-child(3) { transform: rotate(-52deg); }
+.gg-bees i:nth-child(1) svg { top: 13%; } .gg-bees i:nth-child(2) svg { transform: scaleX(-1); } .gg-bees i:nth-child(3) svg { top: 20%; }
+
+/* the words of a round, set like the page's own */
+.gg .gf-say { margin: .85rem 0 0; font-size: 1.0625rem; line-height: 1.6; }
+.gg .gf-rules { max-width: 40rem; margin: 1rem 0 0; font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+.gg .gf-small { margin: .9rem 0 0; font-size: .95rem; }
+.gg .gf-more { max-width: 40rem; margin: .5rem 0 0; font-size: 1rem; text-wrap: pretty; }
+.gg .gf-more summary { justify-content: flex-start; text-wrap: balance; }
+.gg-hand { margin-top: 1rem; }
+.gg .gf-plant { scroll-margin: 0 0 9rem; }
+
+/* the tally: the land, what your cards say they do, and the next step. It stays at the foot of the window while the hand is there,
+   unless the letters are so large (or the window so low) that it would leave too little of the hand to see */
+.gg-bar { position: relative; z-index: 5; bottom: 0; display: grid; gap: .4rem; margin: 1.3rem calc(var(--px) * -1) calc(var(--pb) * -1); padding: .6rem var(--px) calc(.75rem + env(safe-area-inset-bottom, 0px)); border-top: var(--edge); border-radius: 0 0 8px 8px; background: #efe4cc; }
+.gg-land { margin: 0; font: 500 1.15rem/1.25 var(--serif); }
+.gg-land strong { margin-left: .3rem; font: 600 .95rem/1 var(--sans); }
+.gg-long { display: none; }
+/* each word gets the room it needs */
+.gg-bar .gf-pips { grid-template-columns: repeat(6, auto); }
+.gg-bar .gf-pips.is-layers { grid-template-columns: repeat(4, auto); }
+.gg-go { width: 100%; margin-top: .15rem; }
+.gg-go.is-waiting { border: 1.5px dashed rgba(36, 38, 29, .6); background: transparent; color: #24261d; box-shadow: none; cursor: default; }
+.gg-go.is-waiting:is(:hover, :active) { transform: none; }
+/* very large letters: the jobs in two rows, so no word breaks */
+@media (max-width: 20em) { .gg-bar .gf-pips.gg-jobs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* what became of the guild. Its nine points fill plant by plant, like the bars of the playable village */
+.gg-points { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; max-width: 40rem; margin-top: .75rem; }
+.gg-points i { height: 10px; border: 1.5px dashed rgba(36, 38, 29, .45); border-radius: 3px; }
+.gg-points i.is-on { border: 1.5px solid #24261d; background: #6b9a4a; }
+.gg-points.is-full i { background: #e8b04a; }
+.gg .gf-verdicts { max-width: 40rem; margin: 1rem 0 0; text-wrap: pretty; }
+.gg .gf-verdicts li:not(.is-told), .gg-end:not(.is-told) { visibility: hidden; }
+.gg-score { max-width: 40rem; margin: 1.1rem 0 0; font: 400 1.22rem/1.42 var(--serif); color: #24261d; text-wrap: pretty; }
+.gg-on { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem 1.2rem; max-width: 40rem; margin: 1.1rem 0 0; padding-top: .9rem; border-top: 1px dashed rgba(36, 38, 29, .34); font-size: 1.0625rem; line-height: 1.5; color: var(--ink-soft); }
+.gg-on .mpe-link { padding-block: 10px; }
+.gg-on .mpe-link::after { bottom: 7px; }
+
+@media (min-height: 34em), (min-width: 40em) and (min-height: 20em), (max-height: 480px) and (min-width: 30em) and (min-height: 20em) { .gg-bar { position: sticky; } }
+@media (min-width: 640px) { .gg { --px: 2.25rem; --pb: 2.1rem; } }
+@media (min-width: 860px) { .gg { --px: 3.1rem; --pb: 3rem; } }
+/* room for two: the board beside the words, and the tally in two rows */
+@media (min-width: 40em), (max-height: 480px) and (min-width: 30em) {
+  .gg-bar { grid-template: "land go" auto "say go" auto "jobs layers" auto / minmax(0, 3fr) minmax(0, 2fr); gap: .15rem .8rem; }
+  .gg-land { grid-area: land; }
+  .gg-bar .gf-bar-say { grid-area: say; }
+  .gg-bar .gg-jobs { grid-area: jobs; margin-top: .35rem; }
+  .gg-bar .is-layers { grid-area: layers; margin-top: .35rem; }
+  .gg-go { grid-area: go; align-self: center; margin: 0; }
+  .gg .gf-plant { scroll-margin-bottom: 5rem; }
+  /* --rise: how far the board stands above the words beside it, in the room the piece leaves free */
+  .gg { --board: min(44%, 21rem); --rise: 1.6rem; }
+  .gg-in { display: grid; grid-template: "head side" auto "words side" 1fr "table table" auto / minmax(0, 1fr) var(--board); column-gap: 2rem; scroll-margin-top: calc(var(--bar) + 1rem + var(--rise) - var(--pad)); }
+  .gg-in > header { grid-area: head; }
+  .gg-words { grid-area: words; }
+  .gg :is(.gg-table, .gg-end) { grid-area: table; }
+  .gg :is(.gg-painting, .gf-board) { grid-area: side; align-self: start; width: 100%; margin: calc(var(--rise) * -1) 0 0; }
+  /* in the corner the round board leaves free, and it stays with the board */
+  .gg-close { grid-area: side; position: relative; top: auto; right: auto; place-self: start end; margin: calc(var(--rise) * -1) -.6rem 0 0; }
+  .gg .gf-hand { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.25rem), 1fr)); }
+}
+@media (min-width: 860px) and (min-width: 40em) { .gg { --rise: 2.7rem; } }
+/* room for more: the board and the tally stay beside the hand, so every choice is seen landing */
+@media (min-width: 60em) and (min-height: 42.5em) {
+  .gg { --board: min(25rem, 34vw, 100svh - var(--bar) - 18.25rem); --stick: calc(var(--bar) + 1rem); --tally: 15.25rem; }
+  .gg-in { grid-template: "head side" auto "words side" auto "hand side" 1fr / minmax(0, 1fr) var(--board); column-gap: 2.75rem; }
+  .gg-table { display: contents; }
+  .gg :is(.gg-hand, .gg-end) { grid-area: hand; }
+  .gg :is(.gf-board, .gg-close) { position: sticky; top: var(--stick); }
+  /* at the end of the hand the board leaves with the tally under it, and the cross (44px of the board's height) leaves with the board: it never slides over a spot */
+  .gg-in:has(.gg-bar) { --under: calc(var(--tally) + .9rem); }
+  .gg .gf-board { margin-bottom: var(--under, 0rem); }
+  .gg .gg-close { margin-bottom: calc(var(--board) - 44px + var(--under, 0rem)); }
+  .gg-bar { grid-area: side; align-self: start; top: calc(var(--stick) + var(--board) + .9rem); bottom: auto; grid-template: none; align-content: space-between; gap: 0; min-height: var(--tally); margin: calc(var(--board) + .9rem - var(--rise)) 0 0; padding: .7rem .8rem .8rem; border: var(--edge); border-radius: 8px; }
+  .gg-bar > * { grid-area: auto !important; margin-block: 0 !important; }
+  .gg-bar .gf-pips.gg-jobs { grid-template-columns: 1fr 1fr; }
+  .gg-bar .gg-short { display: none; }
+  .gg-bar .gg-long { display: inline; }
+  .gg .gf-spot-name { font-size: .8rem; }
+  .gg .gf-spot .gf-sprite { margin-bottom: 4px; transform: scale(1.25); }
+  .gg .gf-plant { scroll-margin-bottom: 0; }
+}
+/* a phone held sideways: an open game needs the height more than its heading does */
+@media (max-height: 480px) and (min-width: 30em) { .gg.is-open .gm-ch-title h2 { font-size: 2rem; } .gg.is-open .gm-ch-line { display: none; } }
+/* the way back up to the sky waits while the tally stands at the foot of the window */
+@media not all and (min-width: 60em) and (min-height: 42.5em) { html:has(.gg-bar) .to-top { visibility: hidden; opacity: 0; } }
+
 /* ---------- arriving ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* the pieces are set down on the board, one after another */
@@ -390,17 +509,40 @@
   /* what was left is counted out, one by one */
   .kw-pips .is-on { transform-origin: left; animation: kw-count .28s ease calc(.35s + var(--i) * 90ms) backwards; }
   @keyframes kw-count { from { transform: scaleX(0); } }
+  /* the finished guild of the painting gives way to a tree on its own, and the hand is dealt */
+  .gg .gf-board::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--was) center / cover; pointer-events: none; animation: gg-was .8s ease both; }
+  @keyframes gg-was { from { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+  .gg-words > :is(h3, .gf-say, .gf-rules, .gf-small, .gf-more) { animation: gg-in .45s ease backwards; }
+  @keyframes gg-in { from { opacity: 0; } }
+  .gg .gf-hand li { animation: gg-deal .45s cubic-bezier(.2, .9, .3, 1) backwards; }
+  .gg .gf-hand li:nth-child(2) { animation-delay: 50ms; } .gg .gf-hand li:nth-child(3) { animation-delay: .1s; } .gg .gf-hand li:nth-child(4) { animation-delay: .15s; } .gg .gf-hand li:nth-child(5) { animation-delay: .2s; } .gg .gf-hand li:nth-child(6) { animation-delay: .25s; } .gg .gf-hand li:nth-child(n + 7) { animation-delay: .3s; }
+  @keyframes gg-deal { from { opacity: 0; transform: translateY(18px) rotate(1.2deg); } }
+  .gg-points .is-on { transform-origin: left; animation: kw-count .3s ease backwards; }
+  .gg .gf-verdicts li { animation: none; }
+  .gg .gf-verdicts li.is-told, .gg-end.is-told { animation: gg-tell .45s cubic-bezier(.2, .8, .3, 1) backwards; }
+  @keyframes gg-tell { from { opacity: 0; transform: translateY(12px); } }
+  .gg .gf-spot.is-full .gf-sprite > span { animation: gg-set .4s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+  @keyframes gg-set { from { opacity: 0; transform: scale(.4) rotate(-14deg); } }
+  .gg-line span { animation: gg-in .3s .3s backwards; }
+  /* each bee flies its own circles, and ends them where it would have been standing */
+  .gg-bees i { animation: gg-fly 8s cubic-bezier(.3, .1, .3, 1) both; }
+  .gg-bees i:nth-child(1) { --round: 758deg; animation-duration: 9s; } .gg-bees i:nth-child(2) { --round: -938deg; animation-duration: 11s; animation-delay: .5s; } .gg-bees i:nth-child(3) { --round: 668deg; animation-delay: 1.1s; }
+  @keyframes gg-fly { from { opacity: 0; transform: rotate(0deg) scale(1.35); } 12% { opacity: 1; } 40% { transform: rotate(calc(var(--round) * .5)) scale(1.02); } to { transform: rotate(var(--round)); } }
+  .gg-bees svg { animation: gg-hum .5s ease-in-out 22 alternate; }
+  @keyframes gg-hum { to { translate: 0 14%; } }
+  .gg-go.mpe-btn-gold { animation: gg-ready .4s cubic-bezier(.2, 1.5, .4, 1); }
+  @keyframes gg-ready { from { transform: scale(.96); } }
   @supports (animation-timeline: view()) {
     .gm-stand .gm-piece, .is-yours .gm-piece { animation: gm-set linear both; animation-timeline: view(); animation-range: entry 0% entry 190%; }
     @keyframes gm-set { 0% { transform: translateY(var(--drop, -22px)) rotate(8deg); } 78% { transform: translateY(0) rotate(0); } 88% { transform: translateY(-5px) rotate(-3deg); } 100% { transform: none; } }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gm-piece, .gm-card, .gm-land img, .kw-stage::before, .kw-threads path, .kw-threads .kw-weave, .kw-line, .kw-body, .kw-gone, .kw-player svg, .kw-practices li { transition: none !important; animation: none !important; }
+  .gm-piece, .gm-card, .gm-land img, .kw-stage::before, .kw-threads path, .kw-threads .kw-weave, .kw-line, .kw-body, .kw-gone, .kw-player svg, .kw-practices li, .gg .gf-crown, .gg .gf-crown svg, .gg .gf-board::before { transition: none !important; animation: none !important; }
   .is-away .kw-body { transform: none; }
 }
 @media (forced-colors: active) {
-  .kw-bar i, .kw-pips i, .kw-practices li > i, .kw-threads, .kw-book-art, .kw-player svg, .kw-spark, .gm-board-way { forced-color-adjust: none; }
+  .kw-bar i, .kw-pips i, .gg-points i, .kw-practices li > i, .kw-threads, .kw-book-art, .kw-player svg, .kw-spark, .gm-board-way { forced-color-adjust: none; }
   .kw-modes button[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .gm-board, .kw-stage { background-image: none; }
   .kw-stage::before { display: none; }
@@ -412,7 +554,7 @@
 @media print {
   html:has(.gm) { page: games; }
   html:has(.gm), html:has(.gm) body { background: #fff !important; }
-  .gm-play, .gm-walk, .gm-stand, .gm-hand, .gm-status, .gm-table, .gm .jr-head-art, .gm-head .jr-actions, .gm .lg-clearing, .gm .mpe-btn svg, .gm .mpe-link svg { display: none !important; }
+  .gm-play, .gm .gg, .gm-walk, .gm-stand, .gm-hand, .gm-status, .gm-table, .gm .jr-head-art, .gm-head .jr-actions, .gm .lg-clearing, .gm .mpe-btn svg, .gm .mpe-link svg { display: none !important; }
   .gm.jr > * + * { margin-top: 9mm; }
   .gm .gm-ch, .gm-head { padding: 0 !important; }
   .gm, .gm * { animation: none !important; color: #1b1c16 !important; }

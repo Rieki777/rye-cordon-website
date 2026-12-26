@@ -73,7 +73,7 @@ export function readmeText(view: Pick<View, "plan">, files: ZipFileNote[], at: n
     "What each file is:",
     "",
     "design.json",
-    `  The whole design in one file: the map with every plant and place, ${land && !plan.plantingDay ? "your notes and your settings" : "the circle and who is bringing what, the day, your notes and your settings"}. Any program that reads JSON can open it.`,
+    `  The whole design in one file: the map with every plant and place, ${land && !plan.plantingDay ? "your notes and your settings" : "the circle, who is coming and who is bringing what, the day, your notes and your settings"}. Any program that reads JSON can open it.`,
   ];
   for (const f of files) lines.push("", f.name, `  ${f.what}`);
   const where = (plan.land as { fit?: unknown }).fit !== undefined;

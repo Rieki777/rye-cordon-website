@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The "story" stage: choosing each other. Each partner's word (God or
- * Goddess) and name, the words each will say on the day, how the two met,
+ * Goddess) and name, the first words they say to each other, how the two met,
  * and whether there are children. Either partner may change either seat, and
  * the other phone follows within a few seconds. When the beloved has not
  * joined yet, their invitation link is shown here with Copy and Share.
@@ -33,6 +33,7 @@ import { linkFor, useWedding } from "@/components/wedding/store";
 import { NEW_WAY, STAGE_COPY, TOGETHER_STORY, WHO_MEET } from "@shared/wedding/copy";
 import { openingWords, other, who } from "@shared/wedding/terms";
 import { type Seat, type Word } from "@shared/wedding/types";
+import { FIRST_WORDS } from "@shared/wedding/wordsCopy";
 
 /* ---------------- how we met: the old prompts' lines, read back ---------------- */
 
@@ -225,13 +226,14 @@ export default function StoryStage() {
       ) : null}
 
       <Card className="mt-6">
-        <h2 className="m-0 text-[1.3rem] font-medium">Your opening words</h2>
-        <p className="wr-hint">{together ? TOGETHER_STORY.wordsHint : "Each of you says one line to the other at the start of the day."}</p>
+        <h2 className="m-0 text-[1.3rem] font-medium">{FIRST_WORDS.title}</h2>
+        <p className="wr-hint">{together ? FIRST_WORDS.together : FIRST_WORDS.when}</p>
         <Segmented
-          label="Your words"
+          label={FIRST_WORDS.label}
+          className="mt-4"
           options={[
             { value: "books", label: "The words from the books" },
-            { value: "own", label: "We will write our own" },
+            { value: "own", label: "Words of my own" },
           ]}
           value={writing ? "own" : "books"}
           onChange={(v) => {
@@ -256,7 +258,7 @@ export default function StoryStage() {
           />
         ) : null}
 
-        <h3 className="mb-0 mt-6 font-mono text-[0.8rem] font-medium uppercase tracking-[0.1em] text-[var(--wr-label)]">As each of you will say them</h3>
+        <h3 className="mb-0 mt-6 font-mono text-[0.8rem] font-medium uppercase tracking-[0.1em] text-[var(--wr-label)]">{FIRST_WORDS.asSaid}</h3>
         {(["a", "b"] as Seat[]).map((seat) => (
           <figure key={seat} className="m-0 mt-3">
             <figcaption className="text-[0.95rem] text-[var(--wr-soft)]">

@@ -111,12 +111,11 @@ function page(path: string, who: keyof typeof ACTORS, El: ComponentType): string
 
 const WEDDING = /.{0,50}\bwedding\b.{0,50}/gi;
 /**
- * Left for now, each for a reason: the map's own spoken names come from the
- * map's files (another lane: LandMap passes plan.kind to itemName, where
- * namingKind(plan) gives "The mound"), and the books' panel on Our words tells
- * the books' own wedding, in the books' words.
+ * Left for now: the map's own spoken names come from the map's files (another
+ * lane: LandMap passes plan.kind to itemName, where namingKind(plan) gives
+ * "The mound").
  */
-const ELSEWHERE = [/The wedding mound, planting \d+/, /On the wedding day the people of both villages/];
+const ELSEWHERE = [/The wedding mound, planting \d+/];
 
 describe("a couple already together, marrying a land", () => {
   it("never says wedding on any stage, for the couple or the people they ask", () => {

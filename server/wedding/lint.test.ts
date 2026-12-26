@@ -263,8 +263,8 @@ const WEDDING_ONLY: [string, string][] = [
   ["pages/SharedDesign.tsx", "A design from a wedding, shared"],
   ["pages/SharedDesign.tsx", "Only the land is shared. Nothing of the wedding or its peopl"],
   // the books' own chapter titles
-  ["journey/PlaceStage.tsx", "Book 6, The Book of Kin: A union of two, a wedding"],
-  ["journey/PlaceStage.tsx", "Book 8 part 2, Rites of Love: Wedding rites, the deep teachi"],
+  ["journey/PlaceStage.tsx", "Book 6, The Book of Kin: The history of mankind, as told by"],
+  ["journey/PlaceStage.tsx", "Book 8 part 2, Rites of Love: The wedding rite (pages 13"],
 ];
 
 const short = (p: string) => p.replace(/^client\/src\/components\/wedding\//, "").replace(/^client\/src\/pages\/wedding\//, "pages/");

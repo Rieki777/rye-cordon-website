@@ -420,19 +420,19 @@ describe("the day page for the people putting it on", () => {
     expect(text).toContain(DAY_PAGE.holdsTitle);
     expect(text).toContain(SHARE_LOC.title);
     expect(text).toContain(DAY_PAGE.print);
-    expect(text).toContain("The speech is read from paper");
-    expect(text).toContain("Everyone plants at once.");
+    expect(text).toContain("The rite is read from paper");
+    expect(text).toContain("everyone plants at once");
     expect(text).toContain("Lock the stake numbers");
     expect(text).not.toContain("Fix the stake numbers");
     expect(text).toContain(DAY_PAGE.close);
     for (const gone of ["Begin the speech", "Next plant", "Pass to", "I am on my spot", "Your turn", "The screen stays awake"]) expect(text).not.toContain(gone);
   });
-  it("says the stake numbers follow the order of the speech only while they are not locked", () => {
+  it("says the stake numbers follow the order of the telling only while they are not locked", () => {
     const d = richDay();
-    expect(textOf(drawWith(h(DayStage), PARTNER, d))).toContain("The printed speech and the stake numbers follow this order.");
+    expect(textOf(drawWith(h(DayStage), PARTNER, d))).toContain("The printed telling and the stake numbers follow this order.");
     d.day.spots = spotNumbers(d.plan, d.day);
     const text = textOf(drawWith(h(DayStage), PARTNER, d));
-    expect(text).toContain("The printed speech follows this order. The stake numbers are locked, so they stay as they are.");
+    expect(text).toContain("The printed telling follows this order. The stake numbers are locked, so they stay as they are.");
     expect(text).not.toContain("the stake numbers follow this order");
   });
   it("shows a design stored mid-speech, in the words or the planting, as the same page", () => {
@@ -493,6 +493,9 @@ describe("Where your things go, on each person's phone", () => {
     expect(vb && vb[2]).toBeLessThanOrEqual(d.plan.land.widthM);
     // nothing of anyone else's choices beyond the circle: no other person's name
     expect(text).not.toContain("Rosa Marchetti");
+    // and how the morning goes, in the order of the rite
+    expect(html).toContain("data-morning");
+    expect(text).toContain(WHERE.morningTitle);
     // no dot, no Google, until the design keeps a fit
     expect(text).not.toContain(WHERE.meSwitch);
     expect(html).not.toContain("google.com/maps");
@@ -505,6 +508,9 @@ describe("Where your things go, on each person's phone", () => {
     const land = richDay("land");
     const lt = textOf(drawWith(h(DayStage), { role: "guest", guestId: "t-nobody" }, land));
     expect(lt).toContain(WHERE.seeWhat);
+    // someone who brings nothing comes too, and reads how the morning goes. A planting day has no rite
+    expect(text).toContain(WHERE.morningTitle);
+    expect(lt).not.toContain(WHERE.morningTitle);
   });
   it("shows an open-link guest their own pear and nobody else's", () => {
     const d = richDay();
@@ -584,12 +590,12 @@ describe("the print pack keeps the speech, and the cards and map gain the gate",
       swap.ctx = null;
     }
   };
-  it("prints the whole speech for a wedding, to the crowning and everyone planting at once", () => {
+  it("prints the whole rite for a wedding, with the crown and everyone planting at once", () => {
     const html = drawPack(richDay());
     const text = textOf(html);
-    expect(text).toContain("The speech");
-    expect(text).toContain("Before the first plant");
-    expect(text).toContain("The crowning");
+    expect(text).toContain("The rite");
+    expect(text).toContain("The land is told");
+    expect(text).toContain("The crown");
     expect(html).toContain("data-plant-at-once");
     expect(html).toContain("data-gate-name");
     expect(text).toContain("The gate is named on the map.");
