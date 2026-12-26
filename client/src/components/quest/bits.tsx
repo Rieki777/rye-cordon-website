@@ -195,9 +195,9 @@ export function WhatNext({ c }: { c: Character }) {
       {c.offer && (
         <p>
           <b>
-            {c.offer.price} for {c.offer.length}.
+            {c.together ? `From ${c.offer.price.replace("+", "")}, custom for each couple.` : `${c.offer.price} for ${c.offer.length}.`}
           </b>{" "}
-          After our call {c.together ? "we write you a plan made for the two of you" : "I write you a plan with clear deliverables, a timeline and the investment"}, so you know all of it before you say yes.
+          After our call {c.together ? "we decide together if it's a good fit, and then you get a proposal made for the two of you" : "I write you a plan with clear deliverables, a timeline and the investment"}, so you know all of it before you say yes.
         </p>
       )}
       {c.promise && <p>{c.promise}</p>}

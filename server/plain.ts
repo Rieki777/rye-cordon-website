@@ -198,7 +198,7 @@ const PAGES: Record<string, () => string> = {
     COUPLES.who.map((w) => h(2, w.name) + p(w.text)).join("") +
     p(COUPLES.clergy) +
     h(2, COUPLES.priceTitle) +
-    p(`${COUPLES.offer.price}, ${COUPLES.offer.length}.`) +
+    p(`From ${COUPLES.offer.from}, ${COUPLES.offer.length} for each couple.`) +
     p(COUPLES.priceText) +
     p(COUPLES.free) +
     h(2, COUPLES.faqTitle) +
