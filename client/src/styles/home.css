@@ -249,10 +249,8 @@ svg.hm-ba-pic { display: none; border: 1.5px dashed rgba(122, 82, 48, .55); bord
 .hm-end { margin: 1.75rem 0 0; font-size: 1.45rem; }
 .hm-cast { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 0; padding: 0; list-style: none; text-align: left; }
 .hm-cast li { position: relative; }
-.hm-cast li:first-child { grid-column: 1 / -1; }
 .hm-cast a { display: flex; flex-direction: column; height: 100%; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 8px; background: #fffdf6; color: var(--ink); text-decoration: none; box-shadow: 4px 5px 0 rgba(201, 184, 143, .95); transition: transform .22s ease, box-shadow .22s ease; }
 .hm-cast-art { display: block; aspect-ratio: 4 / 3; overflow: hidden; border-bottom: 1.5px solid var(--ink); background: #f8f2e3; }
-.hm-cast li:first-child .hm-cast-art { aspect-ratio: 16 / 8; }
 /* scaled past the painting's torn white edges */
 .hm-cast-art img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.08); transition: transform .7s cubic-bezier(.2, .7, .2, 1); }
 .hm-cast-words { flex: 1; display: flex; flex-direction: column; padding: .7rem .8rem .85rem; }
@@ -263,13 +261,9 @@ svg.hm-ba-pic { display: none; border: 1.5px dashed rgba(122, 82, 48, .55); bord
 @media (hover: hover) { .hm-cast a:hover { transform: translateY(-3px); box-shadow: 6px 9px 0 rgba(201, 184, 143, .95); } .hm-cast a:hover img { transform: scale(1.13); } }
 .hm-cast a:active { transform: translate(1px, 2px); box-shadow: 2px 3px 0 rgba(201, 184, 143, .95); }
 @media (min-width: 640px) and (max-width: 1023px) {
-  .hm-cast { grid-template-columns: repeat(6, 1fr); }
-  .hm-cast li, .hm-cast li:first-child { grid-column: span 2; }
-  .hm-cast li:nth-child(n+4) { grid-column: span 3; }
-  .hm-cast li:first-child .hm-cast-art { aspect-ratio: 4 / 3; }
-  .hm-cast li:nth-child(n+4) .hm-cast-art { aspect-ratio: 16 / 9; }
+  .hm-cast { grid-template-columns: repeat(3, 1fr); }
 }
-@media (min-width: 1024px) { .hm-cast { grid-template-columns: repeat(5, 1fr); } .hm-cast li:first-child { grid-column: auto; } .hm-cast li:first-child .hm-cast-art { aspect-ratio: 4 / 3; } }
+@media (min-width: 1024px) { .hm-cast { grid-template-columns: repeat(6, 1fr); } }
 
 /* ---------- base camp ---------- */
 .ex-wrap.hm-camp { padding-top: 0; }

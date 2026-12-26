@@ -142,7 +142,7 @@ function Station({ id, name, calling, live, onSaved }: { id: string; name: strin
     <li className="narr">
       <div className="narr-head">
         <div>
-          <p className="mpe-hand text-lg leading-none m-0">me as</p>
+          <p className="mpe-hand text-lg leading-none m-0">{id === "couple" ? "us as" : "me as"}</p>
           <p className="mpe-display text-2xl leading-tight m-0">{name}</p>
           <p className="mpe-soft text-sm m-0">{calling}</p>
         </div>

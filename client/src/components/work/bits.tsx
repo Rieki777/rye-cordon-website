@@ -5,16 +5,16 @@
  */
 
 import type { CSSProperties, ReactNode } from "react";
-import { characters, smallImage, type Character, type PathId } from "@/components/quest/questData";
+import { asWho, characters, smallImage, type Character, type PathId } from "@/components/quest/questData";
 import { OFFERS } from "@/data/facts";
 
-const NUMERALS = ["I", "II", "III", "IV", "V"];
+const NUMERALS = ["I", "II", "III", "IV", "V", "VI"];
 
 /** where a character stands on the trail: the order is questData's, on every page */
 export const numeral = (id: PathId) => NUMERALS[characters.findIndex((c) => c.id === id)];
 
-/** the two characters with a price on them */
-const PRICED: Partial<Record<PathId, { price: string; length: string }>> = { village: OFFERS.village, seeker: OFFERS.guide };
+/** the characters with a price on them */
+const PRICED: Partial<Record<PathId, { price: string; length: string }>> = { village: OFFERS.village, seeker: OFFERS.guide, couple: OFFERS.couple };
 
 /** a character's painting at its two sizes */
 export const srcSet = (c: Character) => `${smallImage(c)} 560w, ${c.image} 1100w`;
@@ -34,7 +34,7 @@ export function Tag({ c }: { c: Character }) {
 export function MeAs({ c }: { c: Character }) {
   return (
     <h2 className="ww-meas" id={`${c.id}-title`}>
-      <span className="mpe-hand ww-meas-hand">me as</span> <span className="mpe-display ww-meas-name">{c.name}</span>
+      <span className="mpe-hand ww-meas-hand">{asWho(c)}</span> <span className="mpe-display ww-meas-name">{c.name}</span>
     </h2>
   );
 }

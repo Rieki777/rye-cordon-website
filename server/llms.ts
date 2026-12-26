@@ -150,7 +150,7 @@ const leftOut = (words: string) => leftOutBy(heldBack())(words);
  * someone has read its section in the printed file. Any other page is told by
  * its description alone, however many words server/plain.ts holds for it.
  */
-export const CARRIED_PAGES = ["/", "/roles", "/anastasia", "/sources", "/reel", "/games", "/space", "/games/wedding", "/journey", "/blog", "/book", "/resources", "/speaking", "/work-with-me", "/contact"];
+export const CARRIED_PAGES = ["/", "/roles", "/anastasia", "/sources", "/reel", "/games", "/space", "/games/wedding", "/journey", "/blog", "/book", "/resources", "/speaking", "/work-with-me", "/couples", "/contact"];
 
 /** every address the data holds whole, as a value of its own */
 function addressesHeld(data: unknown, found = new Set<string>(), seen = new Set<unknown>()): Set<string> {

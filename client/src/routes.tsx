@@ -43,6 +43,7 @@ export const PAGES = [
   page("/book", () => import("./pages/Book")),
   page("/book/:slug", () => import("./pages/BookReader")),
   page("/resources", () => import("./pages/Resources")),
+  page("/couples", () => import("./pages/Couples")),
   page("/work-with-me", () => import("./pages/WorkWithMe")),
   page("/contact", () => import("./pages/Quest")),
   page("/inbox", () => import("./pages/Inbox")),

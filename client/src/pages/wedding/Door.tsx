@@ -12,7 +12,7 @@
 
 import { Link } from "wouter";
 import { ArrowRight, ChevronDown } from "lucide-react";
-import { DOOR, PRIVACY_NOTE } from "@shared/wedding/copy";
+import { DOOR, PRIVACY_NOTE, SPACE } from "@shared/wedding/copy";
 import "@/styles/journal.css";
 import "@/styles/wedding.css";
 
@@ -175,6 +175,14 @@ export default function Door() {
             </ol>
           </div>
         </section>
+
+        <p className="sd-back">
+          <span>{SPACE.withUs.title}</span>
+          <Link href={SPACE.withUs.href} className="mpe-link mpe-link-solo">
+            {SPACE.withUs.link}
+          </Link>
+          <span>{SPACE.withUs.text}</span>
+        </p>
 
         <section aria-labelledby="door-source" className="sd-part sd-source">
           <h2 id="door-source" className="mpe-display jr-h2">

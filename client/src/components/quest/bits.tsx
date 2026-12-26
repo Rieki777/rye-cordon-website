@@ -127,6 +127,8 @@ const answer = (c: Character) =>
   `${
     c.id === "stage"
       ? "I read every booking request myself and write back within a few business days."
+      : c.together
+      ? "I read or listen to this myself and share it with Maggie, and we write back within a few business days. If it feels aligned, we set up a call with both of us. That call is free."
       : `I read or listen to this myself and write back within a few business days.${c.offer || c.id === "wildcard" ? " If it feels aligned, we set up a call. That call is free." : ""}`
   } Ask me at any time and I'll delete your message.`;
 
@@ -195,7 +197,7 @@ export function WhatNext({ c }: { c: Character }) {
           <b>
             {c.offer.price} for {c.offer.length}.
           </b>{" "}
-          After our call I write you a plan with clear deliverables, a timeline and the investment, so you know all of it before you say yes.
+          After our call {c.together ? "we write you a plan made for the two of you" : "I write you a plan with clear deliverables, a timeline and the investment"}, so you know all of it before you say yes.
         </p>
       )}
       {c.promise && <p>{c.promise}</p>}

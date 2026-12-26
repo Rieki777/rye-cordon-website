@@ -8,7 +8,7 @@
 
 export const GARDENS = [
   "home", "games", "work-with-me", "contact", "roles", "sources", "anastasia", "reel", "inbox", "lost",
-  "journey", "speaking", "blog", "book", "resources",
+  "journey", "speaking", "blog", "book", "resources", "couples",
 ] as const;
 export type GardenId = (typeof GARDENS)[number];
 
