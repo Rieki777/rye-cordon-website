@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * What the couple's registry offers beyond the plants: the first shelter and
- * table (the books' first night on the land), gifts of care for after a
+ * table (for the first night on the land), gifts of care for after a
  * birth, and the later planting rounds, each its own list with a day that
  * can be called. The first two are optional teachings, off until the
  * partners turn them on, and only the partners see these offers. Nothing
@@ -32,7 +32,7 @@ export function RoundDate({ round }: { round: string }) {
   );
 }
 
-/** The books' line for the first shelter and table, wherever that gift is shown. */
+/** What the books tell of the house made ready on the new land, wherever the first shelter and table is shown. */
 export function FirstNightLine({ className }: { className?: string }) {
   const { view } = useCircleData();
   const night = firstNightFor(view.plan);
@@ -130,9 +130,6 @@ function CareOffer() {
         <span id="care-h">{CARE.title}</span>
       </Eyebrow>
       <p className="m-0 mt-2">{CARE.lead}</p>
-      <p className="wr-hint" style={{ margin: "6px 0 0" }}>
-        {CARE.source}
-      </p>
       {opened ? (
         <p className="m-0 mt-3" role="status" style={{ color: "var(--wr-forest)" }}>
           {CARE.opened}

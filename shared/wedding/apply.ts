@@ -7,6 +7,7 @@
  * copied first.
  */
 
+import { asksWhoComes, dateOnLand } from "./coming";
 import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
@@ -16,6 +17,7 @@ import { who } from "./terms";
 import {
   LIMITS,
   ROLE_KIND,
+  RITE_LINES,
   VOW_PARTS,
   type Actor,
   type Claim,
@@ -24,6 +26,7 @@ import {
   type Item,
   type Land,
   type Point,
+  type RiteWords,
   type Seat,
   type Word,
   isLine,
@@ -171,7 +174,8 @@ function freshDocs(wid: string, now: string): Docs {
       items: [],
       notes: [],
       elders: { suggestions: [] },
-      settings: { showNames: true, speakers: ["a"], crowning: "a", familyDay: "08-29", holidays: false },
+      // in the books one of the two tells the land, and the other sets the crown
+      settings: { showNames: true, speakers: ["a"], crowning: "b", familyDay: "08-29", holidays: false },
     },
     circle: { v: 1, households: [], claims: [], offers: [], rhymes: [], songs: [], gatherings: [] },
     day: { v: 1, order: [], phase: "before", at: 0, arrived: [], planted: [], eve: {} },
@@ -483,6 +487,26 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
         if (Object.keys(vows).length) s.vows = vows;
         else delete s.vows;
       }
+      if (step.rite) {
+        // the rite's lines, who asks for their family and what they will add are each partner's own too
+        if (step.seat !== seat()) throw new StepError("not-allowed", "their own words");
+        const { lines, asks, adds } = step.rite;
+        const kept = { ...(s.rite?.lines ?? {}) };
+        for (const key of RITE_LINES) {
+          const v = lines?.[key];
+          if (v === undefined) continue;
+          if (v?.trim()) kept[key] = v.trim();
+          else delete kept[key];
+        }
+        const rite: RiteWords = {};
+        if (Object.keys(kept).length) rite.lines = kept;
+        const by = asks === undefined ? s.rite?.asks : asks?.trim();
+        if (by) rite.asks = by;
+        const more = adds === undefined ? s.rite?.adds : adds?.trim();
+        if (more) rite.adds = more;
+        if (Object.keys(rite).length) s.rite = rite;
+        else delete s.rite;
+      }
       break;
     }
     case "couple.story": {
@@ -501,7 +525,12 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       if (!step.on && docs.circle.claims.some(isLive)) throw new StepError("has-claims", "planting day");
       const plan = mut("plan");
       if (step.on) plan.plantingDay = true;
-      else delete plan.plantingDay;
+      else {
+        delete plan.plantingDay;
+        // every choice was let go before the day could be called off, and what people said about coming goes with the day
+        // too: a day called again asks everyone afresh
+        if (docs.circle.households.some((h) => h.coming)) for (const h of mut("circle").households) delete h.coming;
+      }
       break;
     }
     case "gifts.openFirst": {
@@ -899,6 +928,23 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       for (const c of live) releaseClaim(c.id);
       out.circle.households = out.circle.households.filter((h) => h.id !== step.id);
       if (owns(docs.priv.gens.households, step.id)) delete mut("priv").gens.households[step.id];
+      break;
+    }
+    case "household.coming": {
+      // a household answers for itself and no other, whatever id it sends
+      if (!isPartner && step.id !== actor.householdId) throw new StepError("not-yours", "household");
+      const was = docs.circle.households.find((h) => h.id === step.id);
+      if (!was) throw new StepError("not-found", "household");
+      // the question is there once the day has a date, until that day has gone by
+      const date = docs.day.date;
+      if (!date || !asksWhoComes(docs.plan, docs.day, dateOnLand(docs.plan.land.facts?.lon, ctx.now))) throw new StepError("not-found", "nobody is asked about the day now");
+      // a day that moved while their page was open: what they said is of the day they read, so they are asked about the new one
+      const day = step.day ?? date;
+      const had = was.coming;
+      // the same answer again is no change, so a second tap or a step sent twice moves nothing; and an answer to the day as
+      // it is stands, whatever another phone still says of the earlier one
+      if (had && (had.day === day ? had.people === step.people : had.day === date)) break;
+      mut("circle").households.find((h) => h.id === step.id)!.coming = { people: step.people, day };
       break;
     }
 

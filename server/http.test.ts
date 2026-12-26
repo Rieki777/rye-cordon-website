@@ -199,6 +199,8 @@ describe("the page without JavaScript", () => {
       expect(words, p).toContain('<a href="/work-with-me">');
     }
     expect(served("/")).toContain("<h1>Earth is a multiplayer game.</h1>");
+    // the small game on /games is named there too, in the words its chapter shows
+    expect(served("/games")).toContain("<h2>Guild Builder</h2>");
   });
 
   it("names Rye as the author of every page, and what he builds today", () => {

@@ -1,0 +1,91 @@
+/*
+ * Who is coming (components/wedding/circle/Coming.tsx): the reply slip on a
+ * household's invitation, the same slip on the couple's page of that
+ * household, and the line beside each household on their list. A slip nobody
+ * has answered has a dashed edge, like paper still to be torn off a letter;
+ * once it is answered its edge is whole.
+ */
+
+/* the layers in the order wedding.css names them, whichever of the two files comes first */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* (named with the kit's own class where the two set the same thing, so it does not matter which file comes first) */
+  .wr-card.wr-reply {
+    border-color: var(--wr-line-strong);
+  }
+  .wr-card.wr-reply[data-coming="unsaid"] {
+    border-style: dashed;
+  }
+  /* the answer, and how many beside it where there is room: on a phone it comes under it. The two are of one size and one
+     height, so the number arriving never moves the button that was just pressed */
+  .wr-reply-says {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 32px;
+    margin-top: 12px;
+  }
+  .wr-reply-says > * {
+    flex: 0 1 21rem;
+    min-width: 0;
+  }
+  /* two answers of one width, each wide enough for a thumb */
+  .wr-reply .wr-seg-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .wr-reply .wr-seg-btn {
+    min-height: 56px;
+    padding-inline: 8px;
+    font-size: 1.15rem;
+  }
+  .wr-reply-many {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .wr-reply-many .wr-hint {
+    display: block;
+  }
+  .wr-reply .wr-hand {
+    margin-top: 10px;
+  }
+  /* what the couple says back is written as the answer comes, the way the vow's first line is (wedding.css) */
+  @media (prefers-reduced-motion: no-preference) {
+    .wr-reply-many,
+    .wr-reply .wr-hand {
+      animation: wr-written 0.4s ease-out;
+    }
+  }
+  .wr-hint.wr-reply-foot {
+    margin-top: 10px;
+  }
+  .wr-reply-foot [role="status"] {
+    font-weight: 600;
+    color: var(--wr-forest);
+  }
+
+  /* the sum: the number as large as the three above it, and its words on the same line */
+  .wr-coming-from {
+    font-size: 1.125rem;
+    font-weight: 500;
+  }
+  .wr-coming-sum .wr-stat-hint {
+    margin-top: 4px;
+    font-size: 0.95rem;
+    line-height: 1.4;
+  }
+
+  .wr-coming-beside {
+    margin: 2px 0 0;
+    font-weight: 500;
+  }
+  .wr-coming-beside[data-coming-beside="unsaid"] {
+    font-weight: 400;
+    color: var(--wr-soft);
+  }
+}

@@ -86,7 +86,7 @@ describe("what a reading sends", () => {
     for (const s of ["Write the reading for John and Sarah.", "## John", "## Sarah", "## The two of them together", "Profile ", "Authority, how a clear yes comes", "The six lines"]) expect(m.user, s).toContain(s);
     for (const s of ["the apple market in Hollin", "September 2019", "bees until the stalls closed", "What John's hands made: a small ash spoon", "What Sarah's hands made: a basket of willow", "October 4, 2019 to October 6, 2019", "broken bicycle"]) expect(m.user, s).toContain(s);
     // the books as this app holds them, with book and chapter, never a quote
-    for (const s of ["The Ringing Cedars of Russia", "Book 8 part 2, Rites of Love", "Book 6, The Book of Kin", "The planting is the vow"]) expect(m.user, s).toContain(s);
+    for (const s of ["The Ringing Cedars of Russia", "Book 8 part 2, Rites of Love", "Book 6, The Book of Kin", "nobody stands between the two and God"]) expect(m.user, s).toContain(s);
     expect(m.user).not.toMatch(/Conscious conception/);
   });
 

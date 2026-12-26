@@ -37,6 +37,7 @@ import { designingAlone, who } from "./terms";
 import { daysBetween, nextHoliday, seasonOn, awayWords, type DayAt } from "./year";
 import { NUDGE, REST, livingGo } from "./todayCopy";
 import { VISITING_WEEKS } from "./dayWords";
+import { wordsBegun } from "./rite";
 import { ROLE_KIND, type Climate, type Season, type View } from "./types";
 import type { GaugeGo } from "./wholeness";
 
@@ -135,7 +136,7 @@ function riteNext(v: TodayView, land: boolean): Nudge | null {
     { stage: "day", begun: !!v.day.date, words: NUDGE.dayDate },
     { stage: "visiting", begun: v.circle.households.length > 0, words: NUDGE.visiting },
     { stage: "festivities", begun: v.circle.gatherings.length > 0 || v.circle.songs.length > 0, words: NUDGE.festivities },
-    { stage: "words", begun: Object.values(p.couple.seats[seat].vows ?? {}).some((t) => !!t?.trim()), words: NUDGE.words },
+    { stage: "words", begun: wordsBegun(p, seat), words: NUDGE.words },
   ];
   for (const s of steps) {
     if (s.begun || !has.has(s.stage)) continue;
@@ -175,7 +176,7 @@ export function todayNudges(v: TodayView, today: string): Nudge[] {
     if (days <= 1 && stages.has("eve")) add(0, { id: "eve", kind: "eve", ...said(NUDGE.eve), go: { stage: "eve" } });
     if (days <= 14 && stages.has("print")) add(0, { id: "print", kind: "print", ...said(NUDGE.print), go: { stage: "print" } });
     if (days <= VISITING_WEEKS * 7 && stages.has("visiting") && v.circle.households.some((h) => !h.openedAt)) add(0, { id: "visit", kind: "visit", ...said(NUDGE.visit), go: { stage: "visiting" } });
-    if (days <= VISITING_WEEKS * 7 && stages.has("words") && !Object.values(plan.couple.seats[seat].vows ?? {}).some((t) => !!t?.trim())) add(0, { id: "words", kind: "words", ...said(NUDGE.words), go: { stage: "words" } });
+    if (days <= VISITING_WEEKS * 7 && stages.has("words") && !wordsBegun(plan, seat)) add(0, { id: "words", kind: "words", ...said(NUDGE.words), go: { stage: "words" } });
   }
 
   /* ---- 1: the land first ---- */

@@ -611,6 +611,7 @@ const BODIES: Record<StepName, Record<string, unknown>> = {
   "household.add": { name: "n", praise: "p" },
   "household.update": { id: Z, name: "n2" },
   "household.remove": { id: Z },
+  "household.coming": { id: Z, people: 2 },
   "claim.add": { itemId: Z, qty: 1, name: "n" },
   "claim.release": { id: Z },
   "claim.confirm": { id: Z, yes: true },
@@ -783,7 +784,8 @@ const CIRCLE_EXTRA = [
   "circle.gatherings[]", ...["id", "date", "time", "title", "where", "note"].map((f) => `circle.gatherings[].${f}`),
   "after.journal[]", ...["id", "itemId", "name", "by", "seat", "guestId", "text", "createdAt", "photo", "photo.id", "photo.w", "photo.h"].map((f) => `after.journal[].${f}`),
 ];
-ALLOWED.household = new Set([...ALLOWED_COMMON, ...CIRCLE_EXTRA]);
+// whether a household is coming is sent to that household alone: a guest is not even sent the field
+ALLOWED.household = new Set([...ALLOWED_COMMON, ...CIRCLE_EXTRA, "circle.households[].coming", ...["people", "day"].map((f) => `circle.households[].coming.${f}`)]);
 ALLOWED.guest = new Set([...ALLOWED_COMMON, ...CIRCLE_EXTRA]);
 
 /** every path in a value, arrays as [] (the keys of a record of ids, like day.spots, are not paths) */
@@ -820,6 +822,8 @@ function everything(): { docs: Docs; hhA: string } {
   go({ step: "gathering.add", date: "2027-04-01", time: "10:00", title: "Spring supper", where: "the mound", note: "bring a dish" });
   go({ step: "song.add", title: "A song", url: "https://example.org/song" });
   go({ step: "day.set", date: "2027-05-01", time: "10:00", placeName: "Hill Farm" });
+  go({ step: "household.coming", id: ids.hhA, people: 3 }, hh(ids.hhA, "gA"));
+  go({ step: "household.coming", id: ids.hhB, people: 17 }, hh(ids.hhB, "gB"));
   go({ step: "eve.check", key: "abc", done: true });
   go({ step: "journal.add", text: "Shared with a photo", photo: { id: "photo00000001", w: 10, h: 10 } });
   go({ step: "journal.add", text: "Kept with a pin", private: true, at: { x: 2, y: 2 } });
@@ -845,6 +849,9 @@ describe("every field a non-partner is sent is on the allow-list", () => {
       for (const secret of ["Lakeside", "a spoon", "Opa Ruedi", "Kept with a pin", "A place we visited", "a place note", "abc", "private couple note", "my private answer", "john@example.com", "rosa@guest.example"]) {
         expect(text, `${role}: ${secret}`).not.toContain(secret);
       }
+      // the household reads its own answer; nobody is sent another's
+      expect(v.circle.households.map((h) => h.coming), role).toEqual(role === "household" ? [{ people: 3, day: "2027-05-01" }] : []);
+      expect(text, role).not.toMatch(/"people":17\b/);
     }
   });
 
@@ -866,7 +873,10 @@ describe("every field a non-partner is sent is on the allow-list", () => {
     add(d.plan.settings);
     add(d.plan.elders);
     for (const s of d.plan.elders.suggestions) add(s);
-    for (const h of d.circle.households) add(h);
+    for (const h of d.circle.households) {
+      add(h);
+      add(h.coming!);
+    }
     for (const c of d.circle.claims) add(c);
     for (const o of d.circle.offers) add(o);
     for (const r of d.circle.rhymes) add(r);

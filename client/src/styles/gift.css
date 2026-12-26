@@ -397,5 +397,6 @@
 @media (forced-colors: active) {
   .gf-accent, .gf-prize-name { color: CanvasText; }
   .gf-pips .is-on, .gf-plant.is-on, .gf-seed.is-won { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  .gf-plant.is-on * { color: inherit; }
   .gf-wrap { display: none; }
 }

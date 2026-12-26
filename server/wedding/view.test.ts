@@ -9,7 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../shared/wedding/land", () => ({ spotNumbers: () => ({}), defaultLand: () => ({ widthM: 100, depthM: 100, gate: { x: 50, y: 100 } }) }));
 
 import { viewFor } from "../../shared/wedding/view";
-import { ELDER, GUEST, GUEST2, hh, PA, PB, seededWedding } from "./testkit";
+import type { Actor, Docs } from "../../shared/wedding/types";
+import { ELDER, GUEST, GUEST2, hh, PA, PB, run, seededWedding } from "./testkit";
 
 const { docs, ids } = seededWedding();
 const text = (v: unknown) => JSON.stringify(v);
@@ -200,5 +201,65 @@ describe("elders, households and guests", () => {
     expect(v.day.planted).toEqual([ids.pear]);
     expect(v.after.journal).toHaveLength(1);
     expect(v.after.journal[0].text).toBe("First leaves today");
+  });
+});
+
+/*
+ * Who is coming is for the partners alone. Two households have said so, one with a number that stands nowhere else in
+ * the design and one with a no, and a third has not. Every role's view is searched for any trace of an answer that is
+ * not its own, and compared with the view it would have had if nobody had ever been asked.
+ */
+describe("who is coming", () => {
+  const DAY = "2027-05-01";
+  const go = (d: Docs, step: Record<string, unknown>, actor: Actor) => run(d, step, actor).docs;
+  let asked = go(docs, { step: "day.set", date: DAY }, PA);
+  const third = run(asked, { step: "household.add", name: "The Petrovs", praise: "They read a field like a book." }, PA);
+  asked = third.docs;
+  const hhC = third.id!;
+  // the same wedding before anyone was asked
+  const before = asked;
+  asked = go(asked, { step: "household.coming", id: ids.hhA, people: 17 }, hh(ids.hhA, "gA"));
+  asked = go(asked, { step: "household.coming", id: ids.hhB, people: 0 }, hh(ids.hhB, "gB"));
+  /** a view with the one number that counts every change of the circle set aside */
+  const sameBut = (v: ReturnType<typeof viewFor>) => ({ ...v, v: { ...v.v, circle: 0 } });
+
+  it("both partners read every household's answer, and that a household has not said", () => {
+    for (const p of [PA, PB]) {
+      expect(viewFor(asked, p).circle.households.map((h) => [h.name, h.coming])).toEqual([
+        ["The Larsens", { people: 17, day: DAY }],
+        ["The Okafors", { people: 0, day: DAY }],
+        ["The Petrovs", undefined],
+      ]);
+    }
+  });
+
+  it("a household reads its own answer, on any phone that holds its link, and no other household's", () => {
+    for (const phone of ["gA", "another-phone"]) {
+      expect(viewFor(asked, hh(ids.hhA, phone)).circle.households.map((h) => h.coming)).toEqual([{ people: 17, day: DAY }]);
+    }
+    const b = viewFor(asked, hh(ids.hhB, "gB"));
+    expect(b.circle.households.map((h) => h.coming)).toEqual([{ people: 0, day: DAY }]);
+    expect(text(b)).not.toContain("17");
+    const c = viewFor(asked, hh(hhC, "gC"));
+    expect(c.circle.households.map((h) => h.coming)).toEqual([undefined]);
+    expect(text(c)).not.toMatch(/"coming"|"people"|17/);
+  });
+
+  it("a guest, an elder and a household that has not said are sent exactly what they would be if nobody had been asked", () => {
+    const others: [string, Actor][] = [["guest", GUEST], ["the guest whose gift waits", GUEST2], ["elder", ELDER], ["the household that has not said", hh(hhC, "gC")], ["a household that was taken out", hh("gone1", "gX")]];
+    for (const [who, actor] of others) {
+      const v = viewFor(asked, actor);
+      expect(text(v), who).not.toMatch(/"coming"|"people"|17/);
+      expect(sameBut(v), who).toEqual(sameBut(viewFor(before, actor)));
+    }
+    // and what one household says changes nothing in another's but its own line
+    const b = viewFor(asked, hh(ids.hhB, "gB"));
+    delete b.circle.households[0].coming;
+    expect(sameBut(b)).toEqual(sameBut(viewFor(before, hh(ids.hhB, "gB"))));
+  });
+
+  it("a wedding kept from before the question reads as it did, for everyone", () => {
+    for (const actor of [PA, PB, ELDER, GUEST, hh(ids.hhA, "gA")]) expect(text(viewFor(docs, actor))).not.toMatch(/"coming"/);
+    expect(viewFor(docs, hh(ids.hhA, "gA")).circle.households).toEqual([{ id: ids.hhA, name: "The Larsens", praise: "They share their harvest with everyone." }]);
   });
 });

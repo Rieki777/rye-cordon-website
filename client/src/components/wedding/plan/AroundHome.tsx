@@ -1,20 +1,29 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * "Around the home, as the books tell it": in the Grow tab, the plants of this
- * design that the books name for a ruling body, grouped by body, with the side
- * of the house each stands on as the design has it. The books say planting a
- * family's land with care is arranging these bodies around the home; they do
- * not say which side each belongs on, so the card says so and never invents a
- * direction. It stores nothing.
+ * "The sky around the home": in the Grow tab, the plants of this design that
+ * a story of the books or an old English herbal gives to the Sun, the Moon or
+ * a planet, grouped by body, with the side of the house each stands on as the
+ * design has it. Neither gives them a side of a home, so the card says so and
+ * never invents a direction. It stores nothing.
  */
 
 import { useId } from "react";
 import { ChevronDown } from "lucide-react";
 import { Card } from "@/components/wedding/kit";
-import { AROUND, aroundTheHome } from "@shared/wedding/ruling";
+import { AROUND, aroundTheHome, type AroundEntry } from "@shared/wedding/ruling";
 import type { Plan } from "@shared/wedding/types";
 import { useFold } from "./hooks";
 import { RulingChip } from "./ruling";
+
+/** One line for each kind of plant, with every side of the house it stands on. */
+function byKind(entries: AroundEntry[]): [string, AroundEntry[]][] {
+  const kinds = new Map<string, AroundEntry[]>();
+  for (const e of entries) kinds.set(e.name, [...(kinds.get(e.name) ?? []), e]);
+  return Array.from(kinds);
+}
+
+/** ", north (15)", or only the number while the design has no house to stand beside */
+const placeWords = (e: AroundEntry) => `${e.side ? `, ${e.side}` : ""}${e.qty > 1 ? ` (${e.qty.toLocaleString("en-US")})` : ""}`;
 
 /** The same fold head as its siblings on the Grow tab ("How whole is it?", "Sun, wind and water"): closed until opened. */
 export default function AroundHome({ plan, defaultOpen = false }: { plan: Plan; defaultOpen?: boolean }) {
@@ -50,11 +59,10 @@ export default function AroundHome({ plan, defaultOpen = false }: { plan: Plan; 
                   <RulingChip id={g.id} />
                 </p>
                 <ul className="m-0 mt-1 list-none p-0 text-[15px]">
-                  {g.entries.map((e) => (
-                    <li key={`${e.name}-${e.side ?? ""}`}>
-                      {e.name}
-                      {e.qty > 1 ? ` (${e.qty})` : ""}
-                      {e.side ? <span className="text-[var(--wr-soft)]">{`, ${e.side}`}</span> : null}
+                  {byKind(g.entries).map(([name, places]) => (
+                    <li key={name}>
+                      {name}
+                      <span className="text-[var(--wr-soft)]">{places.map(placeWords).join("")}</span>
                     </li>
                   ))}
                 </ul>
@@ -63,7 +71,7 @@ export default function AroundHome({ plan, defaultOpen = false }: { plan: Plan; 
           </ul>
         </>
       )}
-      <p className="m-0 text-[13px] text-[var(--wr-soft)]">From the books: {AROUND.source[0]}.</p>
+      <p className="m-0 text-[13px] text-[var(--wr-soft)]">From {AROUND.source.join(", and ")}.</p>
       </div>
       ) : null}
     </Card>

@@ -183,8 +183,8 @@ describe("a couple already together, who marry a land", () => {
     const d = together();
     expect(placeItem("mound", { x: 5, y: 5 }, d.plan).label).toBe("the mound");
     expect(placeItem("mound", { x: 5, y: 5 }, freshWedding().plan).label).toBe("the wedding mound");
-    expect(dayWords(d.plan).invitation.heading).toBe("We will plant our land at dawn");
-    expect(dayWords(freshWedding().plan).invitation.heading).toBe("We will be married at dawn");
+    expect(dayWords(d.plan).invitation.heading).toBe("We will plant our land. Come at dawn");
+    expect(dayWords(freshWedding().plan).invitation.heading).toBe("We will be married. Come at dawn");
   });
   it("says Space of Love, never wedding, when a delete is waiting", () => {
     const w = deleteWaitWords({ by: "a", at: "2026-11-26T10:00:00.000Z" }, "b", "Your beloved", false, true);

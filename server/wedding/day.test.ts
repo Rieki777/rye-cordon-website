@@ -23,10 +23,11 @@ import { hasWords, partsFor } from "../../client/src/components/wedding/day/Prin
 import PrintStage from "../../client/src/components/wedding/day/PrintStage";
 import { clockTime, dayChanges, dayLines, draftWith, lineCounts, countWords, guestCards, longDate, moveLine, plantList, plantsByLayer, printName, scrub, scrubLines, seasonOf, stretchText, whenText } from "../../client/src/components/wedding/day/logic";
 import { SampleProvider, type SampleAs } from "../../client/src/components/wedding/store";
-import { demoDocs } from "../../shared/wedding/demo";
+import { demoDocs, sampleDocs } from "../../shared/wedding/demo";
 import { areaWords, landArea } from "../../shared/wedding/geometry";
 import { plantCounts, speechLines, spotNumbers } from "../../shared/wedding/land";
 import { isOtherDay } from "../../shared/wedding/whereGo";
+import { riteLines } from "../../shared/wedding/rite";
 import { designTitle, openingWords } from "../../shared/wedding/terms";
 import { ROLE_KIND, type Actor, type Claim, type Docs, type Item, type Layer, type View } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -143,7 +144,7 @@ describe("guest cards", () => {
     pond.gift.date = docs.day.date;
     expect(cards()).toHaveLength(1);
     // an object still goes to the gate
-    const crown = docs.plan.items.find((i) => i.label === "the crown")!;
+    const crown = docs.plan.items.find((i) => i.label === "the sweet-smelling grasses for the crown")!;
     expect(guestCards(docs.plan, docs.day, docs.circle.claims).find((c) => c.itemId === crown.id)!.walk).toBe("It has no spot on the land, so bring it to the gate.");
   });
 
@@ -186,11 +187,28 @@ describe("the print pack in the sample wedding", () => {
     expect(html).not.toContain("@");
   });
 
-  it("prints each partner's opening words before the first plant, and the closing words after the last", () => {
-    const t = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    expect(t).toContain("Before the first plant");
-    for (const seat of ["a", "b"] as const) expect(html).toContain(esc(openingWords(docs.plan, seat)));
-    expect(t.indexOf("Before the first plant")).toBeLessThan(t.indexOf("After the last plant"));
+  it("prints the whole rite in the order of the day: the telling, both families, the crown, the thanks, and only then the planting", () => {
+    const rite = html.slice(html.indexOf('aria-labelledby="wp-speech-h"'), html.indexOf('aria-labelledby="wp-eve-h"'));
+    expect(Array.from(rite.matchAll(/data-line="([^"]+)"/g), (m) => m[1])).toEqual(riteLines(sampleDocs().plan).map((l) => l.id));
+    for (const l of riteLines(sampleDocs().plan)) expect(rite).toContain(esc(l.text));
+    const at = (s: string) => rite.indexOf(s);
+    expect(at('class="wp-speech"')).toBeGreaterThan(at('data-beat="telling"'));
+    expect(at('class="wp-speech"')).toBeLessThan(at('data-line="ask-see"'));
+    expect(at("-thanks")).toBeLessThan(at("data-plant-at-once"));
+    expect(at("data-plant-at-once")).toBeLessThan(at("-creatures"));
+  });
+
+  it("leaves the first words off the day: they belong to when the two chose each other", () => {
+    for (const seat of ["a", "b"] as const) expect(html).not.toContain(esc(openingWords(docs.plan, seat)));
+  });
+
+  it("gives the two who ask a card each, with their questions and no answer", () => {
+    const cards = html.slice(html.indexOf('aria-labelledby="wp-asks-h"'), html.indexOf('aria-labelledby="wp-stakes-h"'));
+    expect((cards.match(/data-ask="/g) ?? []).length).toBe(2);
+    for (const l of riteLines(sampleDocs().plan)) {
+      if (l.key) expect(cards).not.toContain(esc(l.text));
+      else expect(cards).toContain(esc(l.text));
+    }
   });
 
   it("lists every speech line", () => {
@@ -217,7 +235,6 @@ describe("the print pack in the sample wedding", () => {
     expect(html).toContain("The eve checklist");
     expect((html.match(/class="wp-stake"/g) ?? []).length).toBe(lineList(docs).length);
     expect((html.match(/class="wp-box"/g) ?? []).length).toBeGreaterThan(4);
-    expect(html).toContain("crown each other");
   });
 
   it("names the gate once on the map", () => {
@@ -374,10 +391,30 @@ describe("the print pack: Our words", () => {
     expect(page).toContain('data-words-of="a"');
     expect(page).toContain('data-words-of="b"');
     expect(page).not.toContain(PART_COPY.life.short);
-    expect(partsFor(viewFor(demoDocs(), PARTNER_A)).length).toBe(6);
+    expect(partsFor(viewFor(demoDocs(), PARTNER_A)).length).toBe(7);
   });
 
-  it("starts the pack with the plant list before the cards and puts Our words after the speech", () => {
+  it("prints first words they wrote themselves as what they said when they chose each other, and the books' own never", () => {
+    const own = drawFor(h(PrintStage), PARTNER_A, (d) => void (d.plan.couple.seats.b.ownWords = "You, and a spade, and me."));
+    const page = own.slice(own.indexOf("data-our-words"), own.indexOf('aria-labelledby="wp-eve-h"'));
+    expect(page).toContain("When we chose each other");
+    expect(page).toContain("You, and a spade, and me.");
+    expect(own.slice(0, own.indexOf("data-our-words"))).not.toContain("You, and a spade, and me.");
+    expect(count(own, "data-first-words")).toBe(1);
+  });
+
+  it("prints the surprise on the paper of the one who wrote it, and on the other's only that there is one", () => {
+    const adds = (d: Docs) => void (d.plan.couple.seats.a.rite = { adds: "A plum by the well." });
+    expect(drawFor(h(PrintStage), PARTNER_A, adds)).toContain("A plum by the well.");
+    // the one who wrote it is told that this paper carries it, before the other reads the telling from it
+    expect(textOf(drawFor(h(PrintStage), PARTNER_A, adds))).toContain("Your surprise stands on the paper you print here. John can print one");
+    const theirs = drawFor(h(PrintStage), { role: "partner", seat: "b", guestId: "t-b" }, adds);
+    expect(theirs).not.toContain("A plum by the well.");
+    expect(textOf(theirs)).toContain("Here Sarah adds something to the land. It is a surprise.");
+    expect(textOf(theirs)).not.toContain("Your surprise stands on the paper");
+  });
+
+  it("starts the pack with the plant list before the cards and puts Our words after the rite", () => {
     const html = drawFor(h(PrintStage), PARTNER_A, writeWords);
     const at = (s: string) => html.indexOf(s);
     expect(at('aria-labelledby="wp-map-h"')).toBeLessThan(at('aria-labelledby="wp-plants-h"'));
@@ -610,7 +647,7 @@ const OPEN_GUEST: Actor = { role: "guest", guestId: "t-open" };
 
 
 
-describe("the seed held between the lips, on the day", () => {
+describe("the seed held before it is planted, on the day", () => {
   /** the household's claimed plants get a seed, a bare root and a pot */
   function seededDay(phase: Docs["day"]["phase"]) {
     return landDay({
@@ -629,8 +666,8 @@ describe("the seed held between the lips, on the day", () => {
     const seeds = kinds.filter((s) => s === "seed" || s === "bare-root").length;
     expect(seeds).toBeGreaterThan(0);
     expect((html.match(/data-seed-line=/g) ?? []).length).toBe(seeds);
-    expect(textOf(html)).toContain("between the lips");
-    expect(textOf(html)).toContain("Book 1, What she said about the dachniks");
+    expect(textOf(html)).toContain("held in the mouth before it is planted");
+    expect(textOf(html)).toContain("Book 1, Anastasia: Advice from Anastasia (pages 64 to 65)");
     // the same line sits on the card before the day
     const before = drawLand(h(DayStage), HOUSEHOLD, seededDay("before"));
     expect((before.match(/data-seed-line=/g) ?? []).length).toBe(seeds);
@@ -653,7 +690,7 @@ describe("the planting day pack", () => {
     expect(text).toContain("The plants, by layer");
     expect(text).toContain("Hill Farm");
     expect(text).toContain("the map, the plant list, a card for each person bringing a plant and a label for each stake");
-    for (const gone of ["The speech", "The crowning", "After the last plant", "Our words", "The eve checklist", "The wedding day map", "did not create this Space of Love alone"]) expect(text).not.toContain(gone);
+    for (const gone of ["The rite", "The crown", "Cards for the two who ask", "Our words", "The eve checklist", "The wedding day map", "did not create this Space of Love alone"]) expect(text).not.toContain(gone);
     expect(html).not.toContain("wp-eve");
     expect(html).not.toContain("wp-words");
     expect(found(html)).toBeUndefined();
@@ -673,7 +710,7 @@ describe("the planting day pack", () => {
   it("leaves the wedding's pack as it was", () => {
     const html = drawFor(h(PrintStage), PARTNER_A);
     expect(textOf(html)).toContain("The wedding day map");
-    expect(textOf(html)).toContain("The speech");
+    expect(textOf(html)).toContain("The rite");
     expect(textOf(html)).toContain("The eve checklist");
     expect(textOf(html)).not.toContain("The planting day map");
   });
@@ -697,8 +734,8 @@ describe("the planting day pack", () => {
     }
     const html = drawLand(h(PrintStage), PARTNER_A, docs, "/w/test/print");
     expect(count(html, "data-card-seed")).toBe(seeded.length);
-    expect(textOf(html)).toContain("Books 1, 2 and 4");
-    expect(textOf(html)).toContain("between the lips");
+    expect(textOf(html)).toContain("Book 1, page 64");
+    expect(textOf(html)).toContain("a seed is held for a while before it is planted");
     // the same line sits on a wedding's card
     const wedding = drawFor(h(PrintStage), PARTNER_A, (d) => {
       const first = d.circle.claims.find((c) => d.plan.items.find((i) => i.id === c.itemId && i.when === "day" && ROLE_KIND[i.role] === "plant"));
@@ -740,8 +777,6 @@ describe("the day for a later round", () => {
 
   it("words every round string for a planting day and a wedding the same way", () => {
     expect(ROUNDS.title).toBe("The next planting days");
-    expect(dayWords(demoDocs().plan).reader.backTo).toBe("words");
-    expect(dayWords(landDay().plan).reader.backTo).toBe("speech");
   });
 });
 
@@ -842,6 +877,12 @@ describe("the keepsake book: only what is ticked", () => {
     // our words come in only when they are ticked
     expect(partsIn(bookHtml(docs, { words: true }))).toContain("words");
     expect(bookHtml(docs, { words: true })).toContain("OURWORDSTEXT");
+  });
+
+  it("keeps first words of their own with Our words, as what they said when they chose each other", () => {
+    const docs = keepsakeDocs((d) => void (d.plan.couple.seats.a.ownWords = "Come, let us plant."));
+    expect(keepsakeSections(bookView(docs)).map((x) => x.id)).toContain("words");
+    expect(textOf(bookHtml(docs, { words: true }))).toMatch(/When we chose each other Come, let us plant\./);
   });
 
   it("puts the cover, the map and the story in the right words", () => {

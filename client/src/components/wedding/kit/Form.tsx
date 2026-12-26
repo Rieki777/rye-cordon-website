@@ -3,7 +3,7 @@
  * The form pieces. Field, TextArea and Select share one shell that links the
  * label, the hint and the error to the control with real ids, so a screen
  * reader reads all three. Segmented is a short row of choices, each a button
- * that says whether it is pressed.
+ * that says whether it is pressed, and none of them has to be.
  */
 
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
@@ -133,18 +133,25 @@ export interface SegmentedProps<T extends string> {
   /** names the group, such as "Each of you is" */
   label: string;
   options: SegmentedOption<T>[];
+  /** undefined while nothing is chosen */
   value: T | undefined;
   onChange: (value: T) => void;
   /** keep the label for screen readers only */
   hideLabel?: boolean;
+  /**
+   * Said under the row when a choice is missing. A form sent without it takes the focus to the row itself, never to
+   * one of its choices, so a second Enter chooses nothing for anyone.
+   */
+  error?: ReactNode;
   className?: string;
 }
 
 /** Two to five choices in a row. Each is a button with aria-pressed. */
-export function Segmented<T extends string>({ label, options, value, onChange, hideLabel, className }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, hideLabel, error, className }: SegmentedProps<T>) {
   const id = useId();
+  const errId = error ? `${id}-err` : undefined;
   return (
-    <div className={cx("wr-seg", className)} role="group" aria-labelledby={id}>
+    <div className={cx("wr-seg", className)} role="group" aria-labelledby={id} aria-describedby={errId} aria-invalid={error ? true : undefined} tabIndex={error ? -1 : undefined}>
       <span id={id} className={cx("wr-seg-legend", hideLabel && "sr-only")} style={{ flexBasis: "100%" }}>
         {label}
       </span>
@@ -156,6 +163,11 @@ export function Segmented<T extends string>({ label, options, value, onChange, h
           </button>
         ))}
       </div>
+      {error ? (
+        <p className="wr-error" id={errId} role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

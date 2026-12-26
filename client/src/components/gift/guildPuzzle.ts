@@ -282,5 +282,10 @@ export function scoreLine(r: GuildResult): string {
   return `${sum}${r.harm ? `, less ${r.harm} for the harm done` : ""}: ${r.score}\u00a0of\u00a0${MAX_SCORE}\u00a0points.`;
 }
 
+/** the jobs nobody took on */
+export const missingLine = (r: GuildResult) => `Missing: ${JOBS.filter((j) => !r.jobs.has(j.job)).map((j) => j.title.toLowerCase()).join(", ")}.`;
+
+export const perfectLine = (tree: Plant) => `A perfect guild: all six jobs, three layers, and every plant at home on the land. The ${tree.name.toLowerCase()} will thrive for decades.`;
+
 export const climateLabel = (c: Climate) => (c === "mediterranean" ? "Mediterranean" : c[0].toUpperCase() + c.slice(1));
 export const layerLabel = layerName;

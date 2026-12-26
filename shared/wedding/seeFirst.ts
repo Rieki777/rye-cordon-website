@@ -68,7 +68,7 @@ export function seeWords(o: { land: boolean; alone: boolean; open: number; notes
     withPhoto: "with a photo",
     never: o.land
       ? `They never see your email, your links, the place you looked up, ${o.alone ? "your birth details" : "your love story and birth details"}, or a note kept just for ${mine}.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`
-      : `They never see your email, your links, the words you will say to each other, the seven conditions, your love story and birth details, or a note kept just for the two of you.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`,
+      : `They never see your email, your links, the words you will say to each other, your seven questions, your love story and birth details, or a note kept just for the two of you.${o.clock ? " They do get the land's time zone, so everyone counts the same days." : ""}`,
     later: "Anything here can be changed later, from the note itself in Living on it.",
   };
 }

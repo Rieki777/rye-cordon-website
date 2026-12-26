@@ -13,7 +13,8 @@ import { Router } from "wouter";
 import { describe, expect, it, vi } from "vitest";
 import { demoDocs } from "../../shared/wedding/demo";
 import { applyStep } from "../../shared/wedding/apply";
-import { RULING_BODIES, RULING_PANEL } from "../../shared/wedding/canon";
+import { RULING_BODIES, RULING_ORDER } from "../../shared/wedding/ruling";
+import { RULING_SOURCE, RULING_STORY } from "../../shared/wedding/plants";
 import { ADDONS, CHILD, CONDITIONS, GAMES, KINFOLK, LEARN, LIVING, RULING, WHO_MEET } from "../../shared/wedding/copy";
 import { plantById } from "../../shared/wedding/plants";
 import { daysBetween, holidaysOf } from "../../shared/wedding/year";
@@ -505,7 +506,7 @@ describe("the year on the living map", () => {
     for (const h of LIVING.holidays) expect(html).toContain(esc(h.name));
     expect(html).toContain("My Family Day");
     expect(html).toContain("What the books say");
-    expect(html).toContain("smaller gathering each week on the rest day");
+    expect(html).toContain("a gathering once a week, when three or four settlements met around a fire");
   });
 
   it("shows households and guests the dates and the words, with no way to call a gathering", () => {
@@ -548,7 +549,7 @@ describe("Call a gathering for this", () => {
     const draft = gatheringFromHoliday(holiday);
     expect(draft.date).toBe(holiday.date);
     expect(draft.title).toBe("The long fire");
-    expect(draft.note).toBe("In the books, a great fire burns all night on the longest day.");
+    expect(draft.note).toBe("Light a fire on the longest day, sing, and stay up with the people you love.");
   });
 
   it("makes exactly the gathering the form would add, with the right date", () => {
@@ -567,7 +568,7 @@ describe("Call a gathering for this", () => {
 });
 
 describe("the days after", () => {
-  const cards = ["An hour of silent thought", "Seeing my beloved as God or Goddess", "Thinking the domain every day", "Tending the books&#x27; way", "Ripe now"];
+  const cards = ["An hour of your own", "Seeing my beloved as God or Goddess", "Picturing the land", "Tending the books&#x27; way", "Ripe now"];
 
   it("gives partners the five cards, closed, with the care toggle", () => {
     const html = render(stages.living, "partner");
@@ -582,7 +583,7 @@ describe("the days after", () => {
     for (const who of ["household", "guest"] as const) {
       const html = render(stages.living, who);
       expect(html).not.toContain("The days after");
-      expect(html).not.toContain("An hour of silent thought");
+      expect(html).not.toContain("An hour of your own");
       expect(html).not.toContain("Show the care cards");
     }
   });
@@ -668,7 +669,7 @@ describe("kin and who the land is for", () => {
     expect(html).toContain("Remove Ivar from our kin");
     expect(html).toContain("Add to our kin");
     expect(html).toContain("Remembered on My Family Day");
-    expect(html.indexOf("Remembered on My Family Day")).toBeLessThan(html.indexOf("The books name the twenty-ninth of August"));
+    expect(html.indexOf("Remembered on My Family Day")).toBeLessThan(html.indexOf("The day in the books is the twenty-ninth of August"));
   });
 
   it("never gives the kin to a household or a guest, and the view does not even carry them", () => {
@@ -726,7 +727,7 @@ describe("the optional teachings that are new", () => {
     };
     const mine = render(stages.living, "partner", kept);
     expect(mine).toContain(ADDONS["first-night"]!.ours);
-    expect(mine).toContain("Which telling calls to you?");
+    expect(mine).toContain("Which one calls to you?");
     expect(mine).toContain("A shelter that evening");
     expect(mine).toContain("A house and a table");
     expect(mine).toContain("What the books say");
@@ -766,16 +767,16 @@ describe("names at the family tree", () => {
     const note = out.docs.after.journal.at(-1)!;
     expect(note.itemId).toBe(tree.id);
     expect(note.text).toBe(KINFOLK.names.done);
-    expect(KINFOLK.names.text).toContain("names of your children to come");
+    expect(KINFOLK.names.text).toContain("the names of any children to come");
   });
 });
 
-describe("the games of the ten days", () => {
-  it("lists the books' four games for everyone and says there are ten days", () => {
+describe("games by the fire", () => {
+  it("lists the books' two games and two more for everyone, and says whose games they are in the books", () => {
     for (const who of everyone) {
       const html = render(stages.festivities, who);
-      expect(html).toContain("The games of the ten days");
-      expect(html).toContain("ten days");
+      expect(html).toContain("Games by the fire");
+      expect(html).toContain("how the young people of several villages find each other");
       for (const g of GAMES.items) expect(html).toContain(g.name);
     }
   });
@@ -786,8 +787,8 @@ describe("the games of the ten days", () => {
     expect(render(stages.festivities, "guest")).not.toContain("Plan this");
   });
 
-  it("says plainly when the books do not say how a game is played", () => {
-    expect(render(stages.festivities, "partner")).toContain("do not say how it is played");
+  it("tells how the books' brook game is played", () => {
+    expect(render(stages.festivities, "partner")).toContain("hold their joined hands up as an arch");
   });
 });
 
@@ -1318,48 +1319,53 @@ describe("every note the child cards keep is private", () => {
 describe("the ruling bodies of plants", () => {
   const plant = (over: Partial<Item>): Item => ({ id: "x", role: "companion", label: "a plant", qty: 1, when: "day", gift: { open: true }, touchedBy: "a", touchedAt: "", ...over }) as Item;
 
-  it("finds the plants the books name, by name, Latin name or label, and nothing the books do not", () => {
+  it("finds the plants the story and the herbal name, by name, Latin name or label, and nothing they do not", () => {
     const got = ruledPlants([
       plant({ id: "1", plantId: "mint", label: "the mint", qty: 2 }),
       plant({ id: "2", plantId: "garlic", label: "garlic by the gate" }),
       plant({ id: "3", plantId: "dandelion", label: "dandelion" }),
-      plant({ id: "4", custom: { name: "Climbing rose", crownM: 1, heightM: 2 }, label: "Climbing rose" }),
+      plant({ id: "4", custom: { name: "Damask rose", crownM: 1, heightM: 2 }, label: "Damask rose" }),
       plant({ id: "5", custom: { name: "Lily of the valley", crownM: 1, heightM: 1 }, label: "Lily of the valley" }),
       plant({ id: "6", custom: { name: "Calendula", crownM: 1, heightM: 1 }, label: "Calendula" }),
-      plant({ id: "7", plantId: "rosemary", label: "rosemary" }),
+      plant({ id: "7", plantId: "sunflower", label: "sunflower" }),
       plant({ id: "8", plantId: "black-pepper", label: "black pepper" }),
       plant({ id: "9", plantId: "holy-basil", label: "holy basil" }),
       plant({ id: "10", plantId: "roselle", label: "roselle" }),
     ]);
-    expect(got.mercury.map((r) => [r.name, r.qty])).toEqual([["the mint", 2], ["holy basil", 1]]);
-    expect(got.mars.map((r) => r.name)).toEqual(["garlic by the gate"]);
-    expect(got.sun.map((r) => r.name).sort()).toEqual(["Calendula", "dandelion"]);
-    expect(got.venus.map((r) => r.name).sort()).toEqual(["Climbing rose", "roselle"]);
-    // the one lily is the lily of the valley, once
+    // the story gives the Sun its mint, dandelion, calendula and sunflower, whether or not the plant is of our library
+    expect(got.sun.map((r) => [r.name, r.qty])).toEqual([["the mint", 2], ["dandelion", 1], ["Calendula", 1], ["sunflower", 1]]);
+    // the one lily is the lily of the valley, once, and it is not taken for the white lily
     expect(got.moon.map((r) => [r.name, r.as])).toEqual([["Lily of the valley", "Lily of the valley"]]);
-    // rosemary is not a rose, and black pepper is not the books' fiery pepper
-    expect(Object.values(got).flat().map((r) => r.name)).not.toContain("rosemary");
-    expect(Object.values(got).flat().map((r) => r.name)).not.toContain("black pepper");
+    // the herbal has the others
+    expect(got.venus.map((r) => r.name)).toEqual(["Damask rose"]);
+    expect(got.mars.map((r) => r.name)).toEqual(["garlic by the gate"]);
+    for (const empty of ["mercury", "jupiter", "saturn"] as const) expect(got[empty], empty).toEqual([]);
+    // neither names black pepper, holy basil or roselle
+    for (const none of ["black pepper", "holy basil", "roselle"]) expect(Object.values(got).flat().map((r) => r.name)).not.toContain(none);
   });
 
-  it("is built from a clear list in the canon file: five bodies and the plants the books name under each", () => {
-    expect(RULING_BODIES.map((b) => b.id)).toEqual(["sun", "moon", "venus", "mars", "mercury"]);
-    expect(RULING_BODIES.map((b) => b.plants.length)).toEqual([4, 5, 3, 5, 4]);
-    expect(RULING_BODIES[0].plants.map((p) => p.name)).toEqual(["Sunflower", "Dandelion", "Calendula", "St. John's wort"]);
-    expect(RULING_PANEL.source[0]).toContain("Book 4");
+  it("does not take a wild plant for its namesake in the story or the herbal", () => {
+    const names = ["Mock orange", "Screw pine", "Siberian pine", "Bitter melon", "African violet", "Pineapple", "Catmint", "Bird cherry", "Cherry tomato", "May apple", "Oregon grape", "Miner's lettuce", "Mountain mint", "Boston ivy", "Sea holly", "Cabbage palm"];
+    const got = ruledPlants(names.map((name, i) => plant({ id: `w${i}`, custom: { name, crownM: 1, heightM: 1 }, label: name })));
+    expect(Object.values(got).flat().map((r) => r.name)).toEqual([]);
   });
 
-  it("shows as a care card under the days after, tells the teaching as the books' own, and names this design's plants", () => {
+  it("is built from one clear list: seven bodies, and some of the plants given to each", () => {
+    expect(RULING_BODIES.map((b) => b.id)).toEqual(RULING_ORDER);
+    for (const b of RULING_BODIES) expect(b.plants.length, b.id).toBeGreaterThanOrEqual(8);
+  });
+
+  it("shows as a care card under the days after, tells it as an old belief with its two sources, and names this design's plants", () => {
     const html = render(() => h(RulingCard, { open: true }), "partner", (d) => {
       d.plan.items.push(plant({ id: "r1", plantId: "mint", label: "the mint", qty: 3, at: { x: 5, y: 5 } }));
     });
     const t = text(html);
     expect(t).toContain(RULING.title);
-    expect(t).toContain(esc("This is the books' teaching"));
-    expect(t).toContain(esc("I make no claim about plants or about anyone's body"));
+    expect(t).toContain("This is a matter of belief.");
+    expect(t).toContain(esc("No claim is made here about plants or about anyone's body"));
     for (const b of RULING_BODIES) expect(t).toContain(b.name);
-    expect(t).toContain("the mint (3)");
-    expect(t).toContain("Book 4, Co-Creation: A secret science");
+    expect(t).toContain("Mint (3)");
+    expect(t).toContain(`From ${RULING_STORY}, and ${RULING_SOURCE}.`);
     expect(t).toContain("What the books say");
     expect(t).not.toMatch(/[–—]/);
     // it sits under the care toggle, which is off until a partner turns it on
@@ -1369,7 +1375,7 @@ describe("the ruling bodies of plants", () => {
     for (const who of ["household", "guest"] as const) expect(render(stages.living, who)).not.toContain(RULING.title);
   });
 
-  it("says so kindly when nothing in the design is a plant the books name", () => {
+  it("says so kindly when nothing in the design is a plant that either names", () => {
     const html = render(() => h(RulingCard, { open: true }), "partner", (d) => {
       d.plan.items = d.plan.items.filter((i) => ROLE_KIND[i.role] !== "plant");
     });
@@ -1383,13 +1389,12 @@ describe("who I hope to meet", () => {
     d.plan.couple.seats.b.joined = false;
   };
 
-  it("retells the books' first condition, keeps one private text, and is never matchmaking", () => {
+  it("tells how the young look for each other in the books, keeps one private text, and is never matchmaking", () => {
     const html = render(() => h(WhoIHopeToMeet, { open: true }), "partner", alone);
     const t = text(html);
     expect(t).toContain(WHO_MEET.title);
-    expect(t).toContain("many gatherings, long talks");
-    expect(t).toContain("a match of what two souls hope for");
-    expect(t).toContain("takes years");
+    expect(t).toContain("at festivals, at games by the fire and over shared work");
+    expect(t).toContain("a small raft on the river");
     expect(t).toContain("It is not a way to find anyone");
     expect(t).toContain("Nobody is matched, and nothing here is shared");
     expect(t).toContain("Book 8 part 2, Rites of Love: Why does love come and go?");

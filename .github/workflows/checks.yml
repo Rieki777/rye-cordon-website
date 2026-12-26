@@ -51,6 +51,8 @@ jobs:
             run: node scripts/phone-pages.mjs http://localhost:3000
           - name: Phone tap map (every tap plants, launches or rests as it should)
             run: node scripts/tapmap.mjs http://localhost:3000
+          - name: Guild Builder, on the games page and inside a gift
+            run: node scripts/guild-game.mjs http://localhost:3000
           - name: The main pages in Safari's and Firefox's engines
             browsers: webkit firefox
             run: node scripts/engines.mjs http://localhost:3000

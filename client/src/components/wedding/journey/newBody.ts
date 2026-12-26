@@ -11,7 +11,7 @@ import { COMMONS_ID, type PublicDesign, type PublicItem } from "@shared/wedding/
 import { defaultGate, defaultLand } from "@shared/wedding/land";
 import { starterById, starterItems, starterLand, type Starter, type StarterId, type StarterKind, starterLandFields } from "@shared/wedding/starters";
 import type { ItemIn, Step } from "@shared/wedding/steps";
-import { LIMITS, type Climate, type Land, type Word } from "@shared/wedding/types";
+import { LIMITS, SEATS, type Climate, type Land, type Seat, type Word } from "@shared/wedding/types";
 
 export type Way = "wedding" | "together" | "land";
 
@@ -23,8 +23,9 @@ export function wayFrom(search: string): Way {
 
 export interface NewForm {
   way: Way;
-  wordA: Word;
-  wordB: Word;
+  /** each word is absent until the person filling in the page has chosen it: nobody is told who they are */
+  wordA?: Word;
+  wordB?: Word;
   nameA: string;
   nameB: string;
   /** true when they chose to write their own opening words */
@@ -41,6 +42,9 @@ export interface NewForm {
 /** The two seats of a land design. Never shown, only needed by the server. */
 export const QUIET_WORDS: { a: Word; b: Word } = { a: "Goddess", b: "God" };
 
+/** The seats whose word is still to be chosen, the first one first. A land design never asks for one. */
+export const wordsToChoose = (f: Pick<NewForm, "way" | "wordA" | "wordB">): Seat[] => (f.way === "land" ? [] : SEATS.filter((s) => !(s === "a" ? f.wordA : f.wordB)));
+
 export function buildCreateBody(f: NewForm): NewWeddingInput {
   const email = f.email.trim();
   const common = { ...(email ? { email } : {}), company: f.company, startedAt: f.startedAt };
@@ -56,6 +60,8 @@ export function buildCreateBody(f: NewForm): NewWeddingInput {
     };
   }
   const nameB = f.nameB.trim();
+  // the page asks for both before it sends (wordsToChoose), so a word nobody chose can never be sent for them
+  if (!f.wordA || !f.wordB) throw new Error("a word is still to be chosen");
   return {
     ...(f.way === "together" ? { together: true } : {}),
     a: { word: f.wordA, ...(nameA ? { name: nameA } : {}) },

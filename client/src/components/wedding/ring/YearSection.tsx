@@ -1,11 +1,11 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The year on the living map: the next of the eight holidays and how far
+ * The year on the living map, by the sun: the next of the app's eight days and how far
  * away it is, the year as a wheel and a list with real dates for this land's
  * hemisphere, and on each holiday a way to call a gathering that starts with
  * its day and name filled in. When the holidays are switched off, a partner
- * is offered a button to show them. The weekly gathering on the rest day is
- * told as a note and never put on the calendar. A land design that has called
+ * is offered a button to show them. The weekly gathering the books tell
+ * of is a note and never put on the calendar. A land design that has called
  * no one yet has no circle to gather, so it is offered no gathering to call.
  */
 

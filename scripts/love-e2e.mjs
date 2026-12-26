@@ -265,7 +265,7 @@ async function walkPractice(page, charts, tag, them) {
       const said = await panel.locator("[role='tabpanel']").innerText();
       must(said.length > 120, `${name}: only "${said}"`);
       cleanWords(said, `${tag} ${name}`);
-      if (name === "Deciding about the land") must(/Condition 3, A shared design, asks:/.test(said), "the land topic is not tied to condition 3");
+      if (name === "Deciding about the land") must(/Question 3, A shared design, asks:/.test(said), "the land topic is not tied to question 3");
       if (name === "A clear yes") must(said.includes(them), `the clear yes does not speak of ${them}`);
     }
     await shot(page, "practice", panel);

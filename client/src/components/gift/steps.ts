@@ -12,6 +12,7 @@ export const useCalm = () =>
       return () => m.removeEventListener("change", tell);
     },
     () => window.matchMedia(QUERY).matches,
+    () => false, // drawn without a browser (the tests)
   );
 
 /**

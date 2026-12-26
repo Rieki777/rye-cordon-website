@@ -22,7 +22,7 @@ export interface YearHoliday {
   name: string;
   /** "the spring equinox", "midway between summer and autumn" */
   when: string;
-  /** what the books say is done then */
+  /** what the day is for, and what the books tell near its season */
   text: string;
   /** "sun" for an equinox or solstice, "between" for the four midpoints */
   kind: "sun" | "between";

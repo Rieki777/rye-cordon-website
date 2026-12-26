@@ -55,7 +55,7 @@ export interface DesignWords {
 const WEDDING_WORDS: DesignWords = {
   land: false,
   years: "Years from the wedding",
-  nameHint: "The words the speech will use.",
+  nameHint: "The words used when it is named aloud.",
   first: "Planted on the wedding day",
   firstThing: "For the wedding day",
   later: "A later season",
@@ -66,7 +66,7 @@ const WEDDING_WORDS: DesignWords = {
   smallAdd: "Add plants at its feet",
   smallGroup: "Plants at the trees' feet",
   mound: "Wedding mound",
-  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a garden where vegetables grow among the herbs, the family tree at the heart and the wedding mound. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "on the wedding day", "in later seasons"),
   shapeLead: "Pick the shape of the land the wedding grows on. You can change it whenever you like.",
 };
@@ -77,7 +77,7 @@ const TOGETHER_WORDS: DesignWords = {
   first: "Planted on the day",
   firstThing: "For the day",
   mound: "Mound",
-  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a garden where vegetables grow among the herbs, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "on the day", "in later seasons"),
   shapeLead: "Pick the shape of your land to begin with. You can change it whenever you like.",
 };
@@ -94,7 +94,7 @@ const LAND_WORDS: DesignWords = {
   smallAdd: "Add plants at its feet",
   smallGroup: "Plants at the trees' feet",
   mound: "Mound",
-  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a mixed garden that grows like a meadow, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
+  booksHint: "A living fence around the edge, forest across most of it, a pond, the house and a garden where vegetables grow among the herbs, the family tree at the heart and a mound beside it. Scaled to your land. Move anything.",
   counts: (c) => countsFor(c, "in the first planting", "in later seasons"),
   shapeLead: "Pick the shape of your land to begin with. You can change it whenever you like.",
 };

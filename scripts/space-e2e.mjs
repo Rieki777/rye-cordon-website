@@ -40,6 +40,7 @@
  */
 
 import {
+  sayComing,
   FRESH,
   noCspRefusal, BASE, beginReady, closeShare, fromMapFit, KNOWN_FIT, keepLink, openShare, closeDetails, detailSheet, layersGroup, openDetails, openTab, showTabOf, DESK, PHONE, addHousehold, axeScan, browser, check, claim, defer, finish, goStage, lane, makeJpeg, mainText, mapSvg, must, noSideways, openGift, openLandPanel, opened, paletteGroup,
   person, press, ready, sidOf, tapMap, text, until, viewOf, waitText, waitNoText,
@@ -869,6 +870,18 @@ async function hectare() {
     await closeShare(pg);
     claimedItem = (await items()).find((i) => i.label === claimed);
   });
+  await check("the household is asked whether it will be there on the planting day, in the words of the one who asks, and only she reads the answer", pg, async () => {
+    await goStage(hh.page, "invitation");
+    const slip = await sayComing(hh.page, 3);
+    const said = (await slip.innerText()).replace(/\s+/g, " ");
+    must(/I will look for 3 of you at the gate\./.test(said) && /Only I see your answer, and you can change it until the day\./.test(said), `the slip says "${said}"`);
+    must(!/wedding|bride|groom|beloved|couple|\b(we|us|our)\b/i.test(said), `the slip speaks for a couple: "${said}"`);
+    await scan(hh.page, "hectare household invitation, answered");
+    await goStage(pg, "visiting");
+    must((await pg.getByRole("article", { name: HOUSEHOLD }).locator("[data-coming-beside]").innerText()) === "3 people are coming", "Who I ask does not say that they are coming");
+    must(/3 people from 1 household/.test((await pg.locator("[data-coming-sum]").innerText()).replace(/\s+/g, " ")), "Who I ask does not add it up");
+    must(!/wedding/i.test(await mainText(pg)), "Who I ask says wedding");
+  });
   await check("the household's own page: ?to=day opens Where your things go with its one spot numbered, the gate named, the walk in landmark words then meters, and no wedding word", pg, async () => {
     await hh.page.goto(hh.link.replace("/w#", "/w?to=day#"));
     await hh.page.waitForURL(/\/w\/[^/]+\/day/, { timeout: 15000 });
@@ -1083,7 +1096,7 @@ async function hectare() {
   await check("the days after: cards open, Ripe now lists plants, and one line to someone I love is kept privately", pg, async () => {
     const days = pg.locator("section[aria-labelledby=days-after]");
     await days.waitFor();
-    await press(pg, days.getByRole("button", { name: /^An hour of silent thought/ }));
+    await press(pg, days.getByRole("button", { name: /^An hour of your own/ }));
     await press(pg, days.getByRole("button", { name: /^Ripe now/ }));
     must(/In this season, your design gives food from \d+ plants/.test(await days.innerText()), "Ripe now has no counts");
     await press(pg, days.getByRole("button", { name: /^Seeing / }));
@@ -1690,7 +1703,7 @@ async function hectare() {
     }
     for (const [who, body] of views) {
       for (const secret of [PRIVATE_LINE, CHILD_NOTE, KIN, "my grandmother's mother", "A private picture", "Hold my hand", "Isolde", "Ottilie", "south window", "Fennimore", "first pear", "before anyone was asked in", "the week before we planted"]) must(!body.includes(secret), `"${secret}" is in ${who}'s view`);
-      must(!/"couple"[^}]*"howWeMet"/.test(body) && !body.includes('"vows"'), `${who}'s view carries Our words or how we met`);
+      must(!/"couple"[^}]*"howWeMet"/.test(body) && !body.includes('"vows"') && !body.includes('"rite"'), `${who}'s view carries Our words or how we met`);
       must(!body.includes('"kin"') || !/Okafor/.test(body), `${who}'s view carries the kin`);
     }
     const own = await raw(ctx, sid);
@@ -1724,7 +1737,7 @@ async function pot() {
     await group.waitFor();
     const names = await group.getByRole("radio").evaluateAll((rs) => rs.map((r) => r.closest("label")?.querySelector("span.font-semibold, span[class*=font-semibold]")?.textContent?.trim()));
     must(JSON.stringify(names) === JSON.stringify(["One tree in a pot", "A small yard", "A quarter acre", "A full hectare", "Bare land"]), `the starters are ${JSON.stringify(names)}`);
-    must(/smallest true beginning is one tree planted this weekend, even in a pot on a balcony/.test(await text(pg)), "the page does not say what the books say about beginning small");
+    must(/The books say you can begin at once, even without land: plant the seed of your family tree in a clay pot/.test(await text(pg)), "the page does not say what the books say about beginning small");
     await scan(pg, "/w/new?way=land with its starters");
   });
   await check("a starter: One tree in a pot begins a small map whose items stand inside it", pg, async () => {

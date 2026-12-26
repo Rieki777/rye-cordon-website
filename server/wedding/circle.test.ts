@@ -364,11 +364,11 @@ describe("what each role sees", () => {
     expect(draw(guest, at("circle", gift.id), "circle", docs)).toContain("Small gifts that help this tree");
   });
 
-  it("tells a household what it holds and where to stand", () => {
+  it("tells a household what it holds, and where to walk when it is named", () => {
     const apples = docs.circle.claims.find((c) => c.householdId === h1.id)!;
     const html = draw(household(h1.id), at("circle", apples.itemId), "circle", docs);
     expect(html).toContain("You are bringing this");
-    expect(html).toMatch(/At dawn you will stand on spot \d+, holding it/);
+    expect(html).toMatch(/At dawn, when it is named, you will walk to spot \d+ and stand there with what you bring\./);
     expect(html).toContain("I can no longer bring this");
     expect(draw(household(h1.id), at("circle"), "circle", docs)).toContain("Your gifts");
   });
@@ -467,7 +467,7 @@ describe("the sample keeps whose eyes you look through", () => {
   it("ends every part of the path with the way to the next one", () => {
     const next = (as: SampleAs, path: string) => /data-next-stage="true"><a href="([^"]*)"[^>]*>([^<]*)</.exec(page(as, path))?.slice(1, 3) ?? null;
     // the couple's path skips nothing: the story leads to the conditions
-    expect(next("partner", "story")).toEqual([`${root}/conditions`, "On to the seven conditions"]);
+    expect(next("partner", "story")).toEqual([`${root}/conditions`, "On to seven questions"]);
     expect(next("partner", "festivities")).toEqual([`${root}/words`, "On to our words"]);
     expect(next("household", "circle")).toEqual([`${root}/festivities?as=household`, "On to the festivities"]);
     expect(next("household", "day")).toEqual([`${root}/living?as=household`, "On to the living map"]);
@@ -490,6 +490,8 @@ describe("the sample a visitor walks through", () => {
       { step: "love.set", hands: hands!.b },
       { step: "couple.set", seat: "a", vows: seats.a.vows },
       { step: "couple.set", seat: "b", vows: seats.b.vows },
+      { step: "couple.set", seat: "a", rite: seats.a.rite },
+      { step: "couple.set", seat: "b", rite: seats.b.rite },
       { step: "reflect.share", answers: docs.priv.reflections.a!.answers },
       { step: "reflect.share", answers: docs.priv.reflections.b!.answers },
     ]) {
@@ -509,6 +511,8 @@ describe("the sample a visitor walks through", () => {
     delete back.plan.couple.love;
     delete back.plan.couple.seats.a.vows;
     delete back.plan.couple.seats.b.vows;
+    delete back.plan.couple.seats.a.rite;
+    delete back.plan.couple.seats.b.rite;
     delete back.plan.land.places[0].knewOn;
     back.priv.reflections = {};
     expect(back).toEqual(demoDocs());
@@ -517,7 +521,7 @@ describe("the sample a visitor walks through", () => {
   it("shows none of it to a household, a guest or an elder", () => {
     for (const actor of [household("h001"), guest, { role: "elder", guestId: "e" } as Actor]) {
       const seen = JSON.stringify(viewFor(docs, actor));
-      for (const said of [docs.plan.couple.love!.hour!, docs.plan.couple.love!.daysWords!, docs.plan.couple.seats.a.vows!.you!, docs.plan.couple.seats.b.vows!.god!, docs.priv.reflections.a!.answers["1"], docs.priv.reflections.b!.answers["5"]]) {
+      for (const said of [docs.plan.couple.love!.hour!, docs.plan.couple.love!.daysWords!, docs.plan.couple.seats.a.vows!.you!, docs.plan.couple.seats.b.vows!.god!, docs.plan.couple.seats.a.rite!.adds!, docs.plan.couple.seats.b.rite!.lines!.thanks!, docs.priv.reflections.a!.answers["1"], docs.priv.reflections.b!.answers["5"]]) {
         expect(seen, `${actor.role}: ${said.slice(0, 30)}`).not.toContain(said);
       }
     }
@@ -552,7 +556,7 @@ describe("what a household reads is written to them", () => {
   it("in a couple already together's words, without the word wedding, and in a land design's", () => {
     const docs = docsWithEmails();
     docs.plan.couple.together = true;
-    expect(dayWords(docs.plan).guest.festivities).toContain("In the two weeks before the day, friends make up");
+    expect(dayWords(docs.plan).guest.festivities).toContain("The weeks before the day are a good time for chastushki");
     expect(JSON.stringify(dayWords(docs.plan).guest)).not.toMatch(/wedding/i);
     expect(JSON.stringify(dayWords(landDocs().plan).guest)).not.toMatch(NOT_A_PLANTING_DAY);
   });
@@ -809,7 +813,6 @@ import {
   visitingNotice,
 } from "../../shared/wedding/dayWords";
 import { DAY, INVITE, STAGE_COPY } from "../../shared/wedding/copy";
-import { PANELS } from "../../shared/wedding/canon";
 import { stepSchema } from "../../shared/wedding/steps";
 import { ROLE_KIND, type Docs } from "../../shared/wedding/types";
 
@@ -902,12 +905,12 @@ describe("a planting day: every screen of the circle speaks of a planting day", 
     expect(list).toContain("Trees and plants for the planting day");
     const one = draw(household(h1.id), at("circle", gift.id), "circle", docs);
     expect(one).toContain("I will bring this");
-    // a household that has chosen a plant is told where to stand, on the day and not at dawn
+    // a household that has chosen a plant is told where to walk, on the day and not at dawn
     const mineClaim = docs.circle.claims.find((c) => c.householdId === h1.id && !c.pending)!;
     const held = draw(household(h1.id), at("circle", mineClaim.itemId), "circle", docs);
-    expect(held).toContain("On the day you will stand on spot");
+    expect(held).toContain("On the day, when it is named, you will walk to spot");
     expect(held).not.toContain("At dawn");
-    expect(draw(household(h1.id), at("circle", mineClaim.itemId), "circle", docs.plan.kind === "land" ? { ...docs, plan: { ...docs.plan, kind: "wedding" } } : docs)).toContain("At dawn you will stand on spot");
+    expect(draw(household(h1.id), at("circle", mineClaim.itemId), "circle", docs.plan.kind === "land" ? { ...docs, plan: { ...docs.plan, kind: "wedding" } } : docs)).toContain("At dawn, when it is named, you will walk to spot");
   });
 
   it("names the people of the design when it has no name of its own, and never God or Goddess", () => {
@@ -925,7 +928,7 @@ describe("a planting day: every screen of the circle speaks of a planting day", 
 describe("a wedding keeps its own words", () => {
   const wedding = demoDocs().plan;
   const w = dayWords(wedding);
-  it("gives the words the screens always used", () => {
+  it("gives a wedding's own words", () => {
     expect(w.land).toBe(false);
     expect(w.dayName).toBe("The wedding day");
     expect(w.host).toBe("Sarah and John");
@@ -937,7 +940,7 @@ describe("a wedding keeps its own words", () => {
     expect(w.day.paperFirst).toBe(DAY.paperFirst);
     expect(w.day.afterPlanting).toBe(DAY.afterPlanting);
     expect(w.dawn).toBe("at dawn");
-    expect(w.reader.whoLine(["a", "b"])).toBe("Sarah and John take turns reading the speech. Sarah and John crown each other.");
+    expect(w.reader.whoLine(["a", "b"])).toBe("Sarah and John tell the land in turns. Sarah crowns John.");
   });
   it("draws the wedding's circle with its wedding words", () => {
     const docs = docsWithEmails();
@@ -948,7 +951,7 @@ describe("a wedding keeps its own words", () => {
   });
 });
 
-describe("the seed held between the lips", () => {
+describe("the seed held before it is planted", () => {
   /** four plants on the land: a seed, a bare root plant, a potted one, and one with no size that a nursery sells bare root */
   function seeded(docs: Docs) {
     const [seed, root, pot] = plants(docs).filter((i) => i.qty === 1);
@@ -974,17 +977,16 @@ describe("the seed held between the lips", () => {
       const b = draw(guest, at("circle", root.id), "circle", docs);
       const c = draw(guest, at("circle", pot.id), "circle", docs);
       expect(a).toContain('data-seed-line="seed"');
-      expect(a).toContain("a seed is held between the lips before it is planted");
-      expect(a).toContain("or hold it in your closed hand");
-      expect(a).toContain("the plant comes to know the one who plants it");
-      expect(a).toContain("Book 1, What she said about the dachniks");
-      expect(a).toContain("Book 2, The Space of Love. Book 4, Co-Creation: The Space of Love");
+      expect(a).toContain("a seed is held in the mouth before it is planted");
+      expect(a).toContain("so hold yours in your closed hand");
+      expect(a).toContain("it comes to know the one who plants it");
+      expect(a).toContain("Book 1, Anastasia: Advice from Anastasia (pages 64 to 65)");
       expect(b).toContain('data-seed-line="root"');
       expect(c).not.toContain("data-seed-line");
-      expect(c).not.toContain("between the lips");
+      expect(c).not.toContain("held in the mouth");
       // a gift that is not a plant never carries it
       const work = docs.plan.items.find((i) => i.role === "work")!;
-      expect(draw(guest, at("circle", work.id), "circle", docs)).not.toContain("between the lips");
+      expect(draw(guest, at("circle", work.id), "circle", docs)).not.toContain("held in the mouth");
       // told as the books' teaching, and nothing about what it does for anyone's health
       for (const html of [a, b]) expect(said(html)).not.toMatch(/\b(heal|heals|healing|cure|cures|medicine|prevent|prevents|illness|disease)\b/i);
       if (kind === "land") expect(said(a)).not.toMatch(NOT_A_PLANTING_DAY);
@@ -1004,16 +1006,15 @@ describe("the first shelter and table", () => {
     const on = draw(partner, at("circle"), "circle", withTeaching(docsWithEmails()));
     expect(on).toContain(FIRST_NIGHT.title);
     expect(on).toContain(FIRST_NIGHT.open);
-    // with a line from its canon panel, and where it comes from
-    expect(on).toContain("The books tell the end of the wedding day in two ways.");
-    expect(on).toContain(PANELS["first-night"].paraphrase[0].slice(0, 60));
-    expect(on).toContain("Book 6, The Book of Kin: A union of two, a wedding");
+    // with what the books tell of the house, and the pages of its canon panel
+    expect(on).toContain("the best craftsmen of two villages build a little log house on the newly planted land while the two rest apart");
+    expect(on).toContain("A union of two: a wedding, pages 104 and 115 to 120");
   });
-  it("is offered in a planting day's own words, from the first telling", () => {
+  it("is offered in a planting day's own words, with the house the books tell of", () => {
     const html = draw(partner, at("circle"), "circle", withTeaching(landDocs()));
     expect(html).toContain(FIRST_NIGHT.title);
-    expect(html).toContain("raise a simple shelter on the new land before evening");
-    expect(html).toContain("Book 6, The Book of Kin: A union of two");
+    expect(html).toContain("build a little log house on the newly planted land");
+    expect(html).toContain("Book 6, The Book of Kin: The history of mankind, as told by Anastasia (pages 115 to 116)");
     expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);
   });
   it("is a work and materials gift the whole circle can claim together", () => {
@@ -1035,7 +1036,7 @@ describe("the first shelter and table", () => {
     const page = draw(household(after.circle.households[0].id), at("circle", made.id), "circle", after);
     expect(page).toContain("Our first shelter and table");
     expect(page).toContain("From the books");
-    expect(page).toContain("raise a simple shelter on the new land before evening");
+    expect(page).toContain("build a little log house on the newly planted land");
     expect(page).toContain("I will bring this");
     expect(said(page)).not.toMatch(NOT_A_PLANTING_DAY);
   });
@@ -1056,7 +1057,8 @@ describe("gifts of care for after a birth", () => {
     const on = draw(partner, at("circle"), "circle", withTeaching(docsWithEmails()));
     expect(on).toContain(CARE.title);
     expect(on).toContain(CARE.open);
-    expect(on).toContain("Book 8 part 2, Rites of Love (the chapter on the birth)");
+    // care after a birth is the app's own offer, so it names no book
+    expect(on).not.toMatch(/Book \d[^<]*birth/);
     expect(on).not.toContain("Vedruss");
     expect(on).toContain("Nobody sees it until you open it.");
     // an invitation, never a rule, and no claim about health
@@ -1134,15 +1136,15 @@ describe("the visiting notice: how many weeks remain", () => {
     expect(visitingNotice(wedding, "2027-01-01", true, now)).toBeNull();
     expect(visitingNotice(wedding, undefined, false, now)).toBeNull();
   });
-  it("adds the books' note at six weeks, for a house that has not been told", () => {
+  it("adds a gentle note at six weeks, for a house that has not been told", () => {
     const six = visitingNotice(wedding, "2027-03-13", false, now);
     expect(six?.weeks).toBe("6 weeks to go");
-    expect(six?.note).toContain("visit every house six weeks before the day");
+    expect(six?.note).toContain("the couple go to every door themselves in the last weeks before the day");
     expect(six?.note).toContain("Book 8 part 2, Rites of Love");
     expect(visitingNotice(wedding, "2027-03-14", false, now)?.note).toBeUndefined();
     expect(visitingNotice(wedding, "2027-03-13", true, now)?.note).toBeUndefined();
     const landNote = visitingNotice(land, "2027-03-13", false, now)?.note ?? "";
-    expect(landNote).toContain("the people visit every house six weeks before the day");
+    expect(landNote).toContain("the people go to every door themselves in the last weeks before the day");
     expect(landNote).not.toMatch(NOT_A_PLANTING_DAY);
   });
   it("says the weeks once over the list, and the note on each unopened household's card, for a wedding and for a planting day", () => {
@@ -1263,7 +1265,7 @@ describe("calling a planting day, and calling it off", () => {
     expect(html).toContain("Call a planting day");
     expect(html).toContain('data-planting-call="open"');
     expect(html).toContain("Who we ask, The circle, Gatherings and The planting day");
-    expect(html).toContain("Book 3, Put your vision of happiness into practice");
+    expect(html).toContain("Book 5, Who Are We?: Making it come true (page 118)");
     expect(said(html)).not.toMatch(NOT_A_PLANTING_DAY);
     expect(render(guest, docs)).toBe("");
     expect(render(household(docs.circle.households[0].id), docs)).toBe("");

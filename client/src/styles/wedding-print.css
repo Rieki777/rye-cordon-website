@@ -138,9 +138,6 @@
 .wp-rh > tbody .wp-plantgroup {
   margin-top: 0;
 }
-.wp-rh > tbody .wp-words {
-  margin-top: 2mm;
-}
 .wp-rh-head {
   padding: 0 0 4mm;
   text-align: left;
@@ -266,7 +263,7 @@
   font-size: 8.5pt;
 }
 
-/* the speech */
+/* the telling of the land, and a planting day's naming */
 .wp-speech {
   margin: 4mm 0 0;
   padding: 0;
@@ -302,17 +299,47 @@
   display: block;
   height: 7mm;
 }
-.wp-words {
-  margin-top: 8mm;
+/* the rite: what happens, small and light; who speaks, small capitals; the line itself, large enough to read at arm's length */
+.wp-beat > .wp-h2,
+.wp-rh > tbody .wp-beat > .wp-h2 {
+  margin: 0;
+  padding: 7mm 0 1mm;
+  font-family: var(--wr-serif, var(--serif));
+  font-size: 15pt;
+  letter-spacing: 0;
+  text-transform: none;
+  border-bottom: 0.75pt solid #000;
+}
+.wp-pack .wp-do {
+  padding-top: 2.5mm;
+  font-size: 13pt;
+  font-style: italic;
+  line-height: 1.3;
+}
+/* what happens stays with the line it leads to */
+.wp-do:has(+ .wp-say) {
+  break-after: avoid;
+}
+.wp-pack .wp-say {
+  padding-top: 3.5mm;
+  font-size: 17pt;
+  font-weight: 600;
+  line-height: 1.22;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   break-inside: avoid;
 }
-.wp-pack .wp-words-line {
-  margin-top: 4mm;
-  font-size: 20pt;
-  font-weight: 600;
-  line-height: 1.2;
+/* a question is set lighter than its answer, so the two who are asked find their own lines at a glance, and nobody turns the page between them */
+.wp-pack .wp-say.is-asked {
+  font-weight: 400;
+  break-after: avoid;
 }
-.wp-words-line small {
+/* words of their own may run from right to left, each in its own direction */
+.wp-say span {
+  display: block;
+  text-align: start;
+}
+.wp-say small {
   display: block;
   font-family: var(--wr-mono, var(--mono));
   font-size: 10pt;
@@ -320,9 +347,78 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-.wp-crown {
-  padding-top: 3mm;
-  border-top: 2px solid #000;
+.wp-pack .wp-say em {
+  display: block;
+  margin-top: 1mm;
+  font-size: 11pt;
+  font-weight: 400;
+}
+.wp-pack .wp-plant {
+  margin: 6mm 0 3mm;
+  padding: 4mm 0;
+  border-block: 2px solid #000;
+  text-align: center;
+  font-size: 22pt;
+  font-weight: 600;
+  line-height: 1.1;
+}
+/* the evening stays whole, and its last line with it, so no page holds one line alone */
+.wp-beat[data-beat="evening"] {
+  break-inside: avoid;
+  break-after: avoid;
+}
+.wp-pack .wp-witness {
+  break-before: avoid;
+  margin-top: 7mm;
+  text-align: center;
+  font-size: 15pt;
+  font-style: italic;
+}
+/* the cards for the two who ask */
+.wp-asks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4mm;
+  margin-top: 4mm;
+}
+.wp-ask {
+  padding: 5mm;
+  border: 1.5pt dashed #000;
+  border-radius: 2mm;
+  break-inside: avoid;
+}
+.wp-ask-name {
+  margin: 0;
+  font-size: 18pt;
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.wp-pack .wp-ask-for,
+.wp-pack .wp-ask-when {
+  font-size: 12pt;
+  line-height: 1.3;
+}
+.wp-pack .wp-ask-when {
+  margin-top: 2mm;
+  font-style: italic;
+}
+.wp-ask ol {
+  margin: 3mm 0 0;
+  padding: 0 0 0 6mm;
+  list-style: decimal;
+}
+.wp-ask li {
+  margin-top: 3mm;
+  font-size: 15pt;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.wp-ask-cue {
+  display: block;
+  font-size: 12pt;
+  font-style: italic;
+  font-weight: 400;
 }
 
 /* stake labels: 20 to a page, four across and five down, the numbers large enough to find at first light */
@@ -484,6 +580,9 @@
   .wp-stakepage {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .wp-asks {
+    grid-template-columns: 1fr;
+  }
   .wp-when {
     text-align: left;
   }
@@ -575,12 +674,13 @@
     break-before: auto;
     margin-top: 12mm;
   }
-  /* these go to different hands, so each starts a page of its own: the speech is held up at the mound, our words
-     are read by the two of them, the eve checklist is carried round the land, and the cards and the stake labels are cut */
+  /* these go to different hands, so each starts a page of its own: the rite is held up at the mound, our words
+     are read by the two of them, the eve checklist is carried round the land, and the cards, the two askers' cards and the stake labels are cut */
   html.wr-on .wp-part[aria-labelledby="wp-speech-h"],
   html.wr-on .wp-part[aria-labelledby="wp-ourwords-h"],
   html.wr-on .wp-part[aria-labelledby="wp-eve-h"],
   html.wr-on .wp-part[aria-labelledby="wp-cards-h"],
+  html.wr-on .wp-part[aria-labelledby="wp-asks-h"],
   html.wr-on .wp-part[aria-labelledby="wp-stakes-h"] {
     break-before: page;
     margin-top: 0;

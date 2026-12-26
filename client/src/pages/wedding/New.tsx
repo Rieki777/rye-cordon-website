@@ -1,9 +1,10 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * /w/new: the first screen of a new wedding, on one sheet of paper. Each
- * partner picks God or Goddess (one starts on each, as Rye decided, and any
- * pairing is one tap away), the first partner chooses their opening words, and
- * one button makes the wedding. The server answers with two private links,
+ * partner is called God or Goddess, in any pairing. Both words start empty, as
+ * Rye decided: the page never guesses who anyone is, and the first line of the
+ * vow waits until both are chosen. The first partner picks their first words,
+ * and one button makes the wedding. The server answers with two private links,
  * shown here in full: the first partner's own link, and the invitation for the
  * beloved. A phone may drop the page while the invitation is being pasted
  * somewhere else, so this tab remembers which wedding it made (sessionStorage,
@@ -23,16 +24,17 @@ import { useLocation, useSearch } from "wouter";
 import { Apart, Button, ButtonRow, Card, ErrorBoundary, Field, Notice, Page, Segmented, Select, TextArea, useTitle } from "@/components/wedding/kit";
 import { call } from "@/components/wedding/api";
 import { LinkBox } from "@/components/wedding/journey/parts";
-import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom } from "@/components/wedding/journey/newBody";
+import { buildCreateBody, fromParam, fromSteps, startParam, starterSteps, wayFrom, wordsToChoose } from "@/components/wedding/journey/newBody";
 import { firstViews, linkFor, TROUBLE, useWedding, weddingApi, WeddingProvider, type Trouble } from "@/components/wedding/store";
 import { LAND_COPY, NEW_WAY, PRIVACY_NOTE, STAGE_COPY } from "@shared/wedding/copy";
 import type { Step } from "@shared/wedding/steps";
 import { starterById, starterItems, starterLand, STARTERS, type Starter, type StarterId } from "@shared/wedding/starters";
 import StarterPicture from "@/components/wedding/journey/StarterPicture";
 import { booksWords, designTitle } from "@shared/wedding/terms";
+import { FIRST_WORDS } from "@shared/wedding/wordsCopy";
 import { thumbOf, type PublicDesign, type Thumb } from "@shared/wedding/commons";
 import { deviceKind, JUST_MADE, rememberDesign } from "@/components/wedding/journey/linkMemory";
-import { LIMITS, type Climate, type Links, type Word } from "@shared/wedding/types";
+import { LIMITS, type Climate, type Links, type Seat, type Word } from "@shared/wedding/types";
 import { LITE } from "@/lib/lite";
 import { getDesign } from "./commonsApi";
 import { preloadStage } from "./registry";
@@ -46,11 +48,18 @@ const WORDS = [
   { value: "God" as Word, label: "God" },
 ];
 
+/** While a word is still to be chosen: under each row that waits for one, once Begin was pressed, and in place of the vow's first line. */
+export const CHOOSE = {
+  a: "Choose the word you are called by.",
+  b: "Choose the word for your beloved.",
+  line: "Choose a word for each of you, and the first line you will say appears here.",
+};
+
 interface Made {
   sid: string;
   /** whose it is, when they gave their names */
   names: string;
-  /** the opening words the first partner chose */
+  /** the first words the first partner chose */
   words: string;
 }
 
@@ -123,8 +132,8 @@ const CLIMATES: { value: Climate; label: string }[] = [
 
 /** What the books say about beginning small. Close paraphrase, with book and chapter. */
 export const BEGIN_SMALL = {
-  line: "The books say the smallest true beginning is one tree planted this weekend, even in a pot on a balcony, and that basil on a windowsill counts too.",
-  source: "Book 3, Put your vision of happiness into practice. Book 8 part 1, A fine state of affairs.",
+  line: "The books say you can begin at once, even without land: plant the seed of your family tree in a clay pot on the windowsill, and design the rest in your thoughts.",
+  source: "Book 5, Who Are We?: Making it come true, page 118.",
 };
 
 /**
@@ -253,8 +262,10 @@ function NewInner() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const alertRef = useRef<HTMLDivElement>(null);
   const emailRef = useRef<HTMLDivElement>(null);
-  const [wordA, setWordA] = useState<Word>("Goddess");
-  const [wordB, setWordB] = useState<Word>("God");
+  const [wordA, setWordA] = useState<Word>();
+  const [wordB, setWordB] = useState<Word>();
+  // Begin was pressed before both words were chosen: each one that is missing says so until it is
+  const [early, setEarly] = useState(false);
   const [nameA, setNameA] = useState("");
   const [nameB, setNameB] = useState("");
   const [own, setOwn] = useState(false);
@@ -335,8 +346,10 @@ function NewInner() {
   const starter = starterById(starterId);
   const from = shared.state === "ok" ? shared.design : null;
 
-  /** the first partner's line from the books, as they will say it to their beloved */
-  const booksLine = booksWords({ couple: { seats: { a: { word: wordA, joined: true }, b: { word: wordB, joined: false } } } }, "a");
+  /** the first partner's line from the books, as they will say it to their beloved, once both words are chosen */
+  const booksLine = wordA && wordB ? booksWords({ couple: { seats: { a: { word: wordA, joined: true }, b: { word: wordB, joined: false } } } }, "a") : "";
+  const toChoose = wordsToChoose({ way, wordA, wordB });
+  const missing = (seat: Seat) => (early && toChoose.includes(seat) ? CHOOSE[seat] : undefined);
 
   async function begin() {
     if (busy) return;
@@ -411,6 +424,9 @@ function NewInner() {
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    // said at once, whether or not the form is ready: the kit takes the focus to the first word that is missing (kit/Form.tsx)
+    setEarly(toChoose.length > 0);
+    if (toChoose.length) return;
     if (!ready) {
       setQueued(true);
       return;
@@ -595,24 +611,25 @@ function NewInner() {
             <>
               <div className="wr-two">
                 <Card className="wr-choice">
-                  <Segmented label="You are" options={WORDS} value={wordA} onChange={setWordA} />
+                  <Segmented label="You are" options={WORDS} value={wordA} onChange={setWordA} error={missing("a")} />
                   <Field label="Your name, if you like" value={nameA} onChange={(e) => setNameA(e.target.value)} maxLength={80} autoComplete="given-name" />
                 </Card>
                 <Card className="wr-choice">
-                  <Segmented label="Your beloved is" options={WORDS} value={wordB} onChange={setWordB} />
+                  <Segmented label="Your beloved is" options={WORDS} value={wordB} onChange={setWordB} error={missing("b")} />
                   <Field label="Their name, if you like" value={nameB} onChange={(e) => setNameB(e.target.value)} maxLength={80} autoComplete="off" />
                 </Card>
               </div>
               <p className="wr-hint mt-3">Any pairing of the two words is at home here. You can change them later.</p>
 
               <Card className="mt-6">
-                <h2 className="m-0 text-[1.4rem] font-medium">Your opening words</h2>
+                <h2 className="m-0 text-[1.4rem] font-medium">{FIRST_WORDS.title}</h2>
+                <p className="wr-hint mt-1">{together ? FIRST_WORDS.together : FIRST_WORDS.when}</p>
                 <Segmented
-                  label="The words you will say first"
-                  className="mt-2"
+                  label={FIRST_WORDS.label}
+                  className="mt-4"
                   options={[
                     { value: "books", label: "The words from the books" },
-                    { value: "own", label: "We will write our own" },
+                    { value: "own", label: "Words of my own" },
                   ]}
                   value={own ? "own" : "books"}
                   onChange={(v) => setOwn(v === "own")}
@@ -626,8 +643,10 @@ function NewInner() {
                     maxLength={600}
                     rows={4}
                   />
-                ) : (
+                ) : booksLine ? (
                   <p className="wr-hand wr-vow">{booksLine}</p>
+                ) : (
+                  <p className="wr-vow-waits">{CHOOSE.line}</p>
                 )}
                 <p className="wr-hint mt-3">Your beloved chooses their own words once they join.</p>
               </Card>

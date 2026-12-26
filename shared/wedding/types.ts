@@ -442,9 +442,10 @@ export interface Settings {
 }
 
 /**
- * "Our words": what each partner will say on the mound, in four parts. The
- * books have no vows, no rings and no priest: the planting is the vow. These
- * words are the couple's own, and only the two of them see them before the day.
+ * The four parts of "Our words": what each partner may want to say beyond the
+ * rite. The books tell a spoken rite of their own (shared/wedding/rite.ts),
+ * and these parts are no part of it. Only the two of them see them before the
+ * day.
  */
 export interface Vows {
   /** to each other */
@@ -458,6 +459,22 @@ export interface Vows {
 }
 export const VOW_PARTS = ["you", "land", "life", "god"] as const;
 export type VowPart = (typeof VOW_PARTS)[number];
+
+/** The lines of the rite that one of the two says, by what they answer or tell. Which of the two says each follows from who tells and who crowns. */
+export const RITE_LINES = ["inspired", "see", "like", "whole", "crown", "child", "task", "strength", "love", "thanks", "creatures", "everyone", "mothers", "together", "dreams"] as const;
+export type RiteLineId = (typeof RITE_LINES)[number];
+
+/** What one partner made their own in the rite. Private to the two of them, like the four parts. */
+export interface RiteWords {
+  /** the lines they say their own way. A line that is not here is said as it is given. */
+  lines?: Partial<Record<RiteLineId, string>>;
+  /** who asks for this partner's family: a mother, a father, or whoever speaks for them */
+  asks?: string;
+  /** what this partner will add to the land on the day, when they set the crown: a surprise, never sent to the other partner */
+  adds?: string;
+  /** only in a view, never stored: the other partner has something to add, and that is all this one is told */
+  hasAdds?: true;
+}
 
 /**
  * A design its people chose to share with everyone. What is public is a copy
@@ -501,7 +518,7 @@ export interface Plan {
   createdAt: string;
   updatedAt: string;
   couple: {
-    seats: Record<Seat, { word: Word; name?: string; joined: boolean; ownWords?: string; vows?: Vows }>;
+    seats: Record<Seat, { word: Word; name?: string; joined: boolean; ownWords?: string; vows?: Vows; rite?: RiteWords }>;
     /** already a couple, now marrying a land: the story stage speaks to them as they are */
     together?: boolean;
     howWeMet?: string;
@@ -596,6 +613,16 @@ export interface Household {
   praise: string;
   wishItemId?: string;
   openedAt?: string;
+  /** what this household said about coming (shared/wedding/coming.ts). Absent until it has said; every design made before the question has none. */
+  coming?: Coming;
+}
+
+/** Whether a household will be there. Only the partners are sent it, and the household its own. */
+export interface Coming {
+  /** how many of them, children counted; 0 means they cannot come */
+  people: number;
+  /** the day it was said of, YYYY-MM-DD: when the day moves, the household is asked again */
+  day: string;
 }
 
 export interface Claim {
@@ -892,6 +919,8 @@ export const LIMITS = {
   photosPerGuest: 5,
   /** replies on one map note */
   replies: 100,
+  /** the most people one household can say are coming */
+  coming: 20,
 } as const;
 
 /* ---------------- lane TRUST: so nobody is lost or surprised ---------------- */

@@ -16,9 +16,9 @@ import { useDesignAct } from "./undo";
 import type { Plan } from "@shared/wedding/types";
 import { cleanChildName, cornerItem, freeCornerSpot, cornerTreeItem, cornersOf, possessive, standingIn, treeOf } from "./corner";
 
-/** Where the idea comes from, with book and chapter. Close paraphrase, not our own claim. */
+/** Where the idea comes from, with book, chapter and page. Close paraphrase, not our own claim. */
 export const CORNER_SOURCE =
-  "In the books, each child has a tree of their own and grows up learning on the land by tending it, and the berry bushes among the great trees are for the children (Book 4, Co-Creation: The dialogue about the fence, and On the raising of children; Book 8 part 2, Rites of Love (the chapter on the birth)). The books say a grown child later designs a domain of their own. A corner of their own is my way of holding that here.";
+  "In the books, a child who has helped with the planting is given a bed of their own the next year (Book 1, Anastasia: A helper and mentor for your child, pages 79 to 80), and a girl named Sonia is given a hectare, draws it, plants it and sleeps beside its birch (Book 7, The Energy of Life: Give children their motherland, pages 203 to 208). A corner of their own is my way of holding that here.";
 
 export const CORNER_NAME_HINT = "A first name or a pet name is enough. Everyone who can open this design will see it. I ask nothing else about a child.";
 
