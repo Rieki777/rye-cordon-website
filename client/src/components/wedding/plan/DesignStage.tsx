@@ -440,7 +440,24 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   useEffect(() => {
     if (mode !== "map") setFull(false);
   }, [mode]);
-  const [tool, setTool] = useState<Tool>("select");
+  const [tool, setToolOn] = useState<Tool>("select");
+  /**
+   * Each tool taken up or put down is a turn, and so is the same tool taken up again and each new choice from the palette.
+   * On a slow phone the server's answer can come after the person has gone on: what ends with its answer (Set the scale, a
+   * line closed or finished, a remembrance tree, the family grove, a child's corner, a shape drawn again) asks for its turn
+   * before it sends, and ends only that turn. The name of the tool is not enough: the one on may be the same one, opened
+   * again, with new points of its own.
+   */
+  const turn = useRef(0);
+  const setTool = useCallback((t: Tool) => {
+    turn.current++;
+    setToolOn(t);
+  }, []);
+  /** asked now, answered later: whether the person is still at what they were doing now */
+  const thisTurn = useCallback(() => {
+    const mine = turn.current;
+    return () => turn.current === mine;
+  }, []);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [season, setSeason] = useState<Season>("spring");
@@ -1062,18 +1079,23 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       if (c.kind === "shape") return false;
       // lane 4: a home of a chosen look (Custom features) is a house that looks so from the start
       const item = c.kind === "place" ? placeChoiceItem(c, at, p) : singleItem(c, at, p);
-      const r = await addItem(item);
+      const still = thisTurn();
+      const r = await addItem(item, () => !still());
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {
-        setChoice(null);
-        setTool("select");
+        if (still()) {
+          setChoice(null);
+          setTool("select");
+        }
         setSaid(p.kind === "land" ? REMEMBRANCE.doneLand : REMEMBRANCE.done);
         return true;
       }
       // lane GROVE: a design has one family grove, so the palette lets it go once it is placed
       if (r && c.kind === "place" && c.grove) {
-        setChoice(null);
-        setTool("select");
+        if (still()) {
+          setChoice(null);
+          setTool("select");
+        }
         setSaid("Placed the family grove.");
         return true;
       }
@@ -1081,7 +1103,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       if (r?.id && c.kind === "place" && c.role === "garden") setGrowsHere(r.id);
       return !!r;
     },
-    [addItem],
+    [addItem, setTool, thisTurn],
   );
 
   const onMapLand = useCallback(
@@ -1122,10 +1144,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         const item = cornerItem(live.current.cornerName, at, p.land);
         if (!item) return setSaid("Type their name first, then tap the map.");
         return guard([at], async () => {
-          const r = await addItem(item);
+          const still = thisTurn();
+          const r = await addItem(item, () => !still());
           if (r) {
-            setTool("select");
-            setCornerName("");
+            if (still()) {
+              setTool("select");
+              setCornerName("");
+            }
             setSaid(`${item.label} is on the map. Drag it to move it, or change its size in its details.`);
           }
         });
@@ -1249,13 +1274,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     setSaid("");
     setDropAsk(false);
   };
-  /**
-   * A tool that ends once the server has answered ends only if it is still the one on: on a slow phone the answer can come
-   * after the person has already chosen another tool (Set the scale, then Edit the line), and that one must stay on.
-   */
-  const stillOn = (t: Tool) => live.current.tool === t;
   const choose = (c: Choice) => {
     asked.current = null;
+    turn.current++;
     setChoice(c);
     clearDrawing();
     let words = "";
@@ -1419,9 +1440,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const land = live.current.plan.land;
     const { step, said: words } = scaleStep(land, plan.id, r);
     rememberLandBefore(plan.id, land);
+    const still = thisTurn();
     const done = await designAct(step, "Set the scale of the picture.");
     if (done) {
-      if (stillOn("scale")) endTool();
+      if (still()) endTool();
       setSaid(words);
     }
   };
@@ -1437,10 +1459,14 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (pts.length < 3) return;
     const trouble = lineTroubleWords(pts);
     if (trouble) return void setSaid(trouble);
+    const still = thisTurn();
     const r = await designAct(tracedLineStep(pts), "Set the property line.");
     if (r) {
-      setDraw([]);
-      setFresh(false);
+      // a tool taken up while the line was being kept has its own points: they stay
+      if (still()) {
+        setDraw([]);
+        setFresh(false);
+      }
       setSaid("The property line is set. Its corners are handles now: drag one to move it.");
     }
   };
@@ -1471,10 +1497,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (!c || c.kind !== "line") return;
     const item = lineItem(c.role, pts, p);
     if (!item) return;
-    const r = await addItem(item);
+    const still = thisTurn();
+    const r = await addItem(item, () => !still());
     if (r) {
-      // a tool chosen while the line was being kept has its own points: they stay
-      if (stillOn("line")) {
+      if (still()) {
         setDraw([]);
         setTool("select");
       }
@@ -1559,8 +1585,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (old?.at) {
       // the new shape goes where it was drawn: its spot and its offsets travel together, whatever the server holds now
       const s = toOutline(ring);
+      const still = thisTurn();
       const r = await designAct({ step: "item.update", id: old.id, patch: { at: s.at, outline: s.outline } }, `Drew ${old.label} again.${reachesPast(ring)}`);
-      if (r) {
+      if (r && still()) {
         setTool("select");
         setRedrawId(null);
         setShapeTaps([]);
@@ -1624,16 +1651,17 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /** "Done": a line with enough points is kept, a property line with enough corners is closed, and one too short to keep is asked about, never thrown away silently */
   const doneTool = () => {
     const { tool: t, draw: pts, plan: p } = live.current;
+    const still = thisTurn();
     // lane 4: points tapped for a shape are kept on Done when there are enough of them
     if (t === "shape") {
       const taps = live.current.shapeTaps;
       const open = live.current.choice?.kind === "shape" && live.current.choice.role === "swale";
-      if (open ? taps.length >= 2 : taps.length >= 3) return void keepShape(taps, false).then(endTool);
+      if (open ? taps.length >= 2 : taps.length >= 3) return void keepShape(taps, false).then(() => still() && endTool());
       return endTool();
     }
     const means = doneMeans(t, pts.length, !!p.land.boundary && !live.current.fresh);
     if (means === "finish") return void finishLine();
-    if (means === "close") return void closeBoundary().then(() => stillOn("boundary") && setTool("select"));
+    if (means === "close") return void closeBoundary().then(() => still() && setTool("select"));
     if (means === "ask") return setDropAsk(true);
     endTool();
   };
