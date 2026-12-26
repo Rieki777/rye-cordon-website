@@ -1437,8 +1437,10 @@ async function weddingX() {
     await pa.waitForTimeout(600);
     must(((await viewOf(A.ctx, sid)).day.date ?? null) === before, "the date was sent before Keep this day was pressed");
     await press(pa, pa.getByRole("button", { name: "Keep this day", exact: true }));
-    await waitText(pa, "May", 4000);
+    // the fields close once the answer is back, and then the new day stands there in words
+    await change.waitFor({ timeout: 6000 });
     must((await pa.getByLabel("The day", { exact: true }).count()) === 0, "the date fields stay open after the day is kept");
+    must(/May 14, 2027/.test(await pa.locator("#wd-when-words").innerText()), "the day that was kept is not on the page");
     await until(async () => change.evaluate((b) => b === document.activeElement), 4000, "focus back on Change the day");
     for (const h of ["When and where", "What the day holds", "Share locations", "After the day"]) await pa.getByRole("heading", { name: h, exact: true }).waitFor({ timeout: 5000 });
     must(await pa.getByRole("button", { name: "Share locations", exact: true }).isVisible(), "no Share locations button on the partners' day page");
