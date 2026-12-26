@@ -44,7 +44,8 @@ describe("the key in the link", () => {
     const key = await makeYesKey(ADA);
     expect(await readYesKey(key)).toEqual({ email: ADA, old: false });
     const seen = [key, decodeURIComponent(key), ...key.split(".").map((part) => Buffer.from(part, "base64url").toString("latin1"))].join("\n");
-    expect(seen).not.toMatch(/ada|lovelace|example/i);
+    // her surname and the host, not "ada": a key is random, and three letters turn up in one by chance
+    expect(seen).not.toMatch(/lovelace|example/i);
     expect(key).toMatch(/^[\w.-]+$/); // nothing a mail program would change on the way
   });
   it("runs out, and still says whose it was", async () => {
