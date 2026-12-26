@@ -438,10 +438,12 @@ export const sizeLine = (e: Pick<IndexEntry, "counts" | "climate">) => `${areaWo
 /** Names of fields that must never appear anywhere in a public record. */
 const FORBIDDEN_FIELDS = new Set([
   "lat", "lon", "facts", "places", "gift", "claims", "claim", "touchedBy", "touchedAt", "childName", "variety", "households",
-  "couple", "seats", "emails", "email", "notes", "elders", "journal", "kin", "vows", "reflections", "priv", "circle", "day", "after",
+  "couple", "seats", "emails", "email", "notes", "elders", "journal", "kin", "vows", "rite", "reflections", "priv", "circle", "day", "after",
   "findIt", "partnerOf", "companionOf", "round", "remembrance",
   // lane LOC: the kept tie between the map and the earth says exactly where the land is
   "fit", "lat0", "lon0",
+  // who is coming, and how many of them, is for the partners alone
+  "coming",
 ]);
 
 function strings(v: unknown, out: string[], keys: string[], path = ""): void {
@@ -547,6 +549,9 @@ export interface PrivateString {
   typed?: boolean;
 }
 
+/** what a share that gives a surprise away is told: that there is one, and nothing of what it is */
+export const SURPRISE = "something one of you is keeping as a surprise for the day";
+
 /** Every private string of a design, with a note of what it is. The signature the couple chose frees their own names, and nothing else. */
 export function privateStrings(src: Source, signature = ""): PrivateString[] {
   const out: PrivateString[] = [];
@@ -586,6 +591,9 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
     const s = plan.couple.seats[seat];
     add(s.ownWords, "their own words");
     for (const v of Object.values(s.vows ?? {})) add(v, "our words");
+    for (const v of Object.values(s.rite?.lines ?? {})) add(v, "our words", 12);
+    // who asks for a family is a person's name, looked for in the words typed for the share ("Mama" and "Papa" are nobody's)
+    if (telling(s.rite?.asks ?? "")) add(s.rite?.asks, "a name from our words", 3, true);
   }
   add(plan.couple.howWeMet, "how we met");
   // lane LOVE: the love story and the birth details never reach a shared copy
@@ -672,6 +680,15 @@ export function privateStrings(src: Source, signature = ""): PrivateString[] {
   }
   // the telling words of the most private words, looked for in what the couple types for the share
   for (const seat of ["a", "b"] as const) for (const v of Object.values(plan.couple.seats[seat]?.vows ?? {})) addWords(v, "a word from our vows");
+  for (const seat of ["a", "b"] as const) for (const v of Object.values(plan.couple.seats[seat]?.rite?.lines ?? {})) addWords(v, "a word from our vows");
+  // what one of them will add on the day is kept from the other as well: a share that gives it away is stopped, and the words themselves are not said back
+  for (const seat of ["a", "b"] as const) {
+    const adds = plan.couple.seats[seat]?.rite?.adds;
+    const from = out.length;
+    if (adds) add(adds, SURPRISE, 12, true);
+    addWords(adds, SURPRISE);
+    for (const p of out.slice(from)) p.shown = SURPRISE;
+  }
   addWords(plan.couple.howWeMet, "a word from how we met");
   // lane LOVE
   for (const t of [plan.couple.love?.metPlace, plan.couple.love?.hour, plan.couple.love?.daysWords, ...Object.values(plan.couple.love?.hands ?? {})]) addWords(t, "a word from our love story");
@@ -784,7 +801,7 @@ export const SHARE_PUBLIC = [
 
 export const SHARE_PRIVATE = [
   "Your names, unless you sign with one",
-  "The circle, the households and who is bringing what",
+  "The circle, the households, who is coming and who is bringing what",
   "The day, the journal, our words and the family you remember",
   "Emails, links, notes and where exactly the land is",
 ] as const;

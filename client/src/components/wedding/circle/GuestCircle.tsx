@@ -16,7 +16,7 @@ import { Button, Card, Chip, Empty, Field, Notice, Page, TextArea } from "@/comp
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
-import { WHERE } from "@shared/wedding/dayWords";
+import { WHERE, walkToSpot } from "@shared/wedding/dayWords";
 import { STAGE_COPY } from "@shared/wedding/copy";
 import { leftToClaim, rowShares } from "@shared/wedding/land";
 import { LIMITS, type Item, type Offer } from "@shared/wedding/types";
@@ -119,7 +119,7 @@ export default function GuestCircle() {
                       {spots[it.id] !== undefined ? <SpotDisc n={spots[it.id]} small /> : null}
                     </p>
                     <p className="m-0 mt-1" style={{ color: "var(--wr-soft)" }}>
-                      {cl.pending ? w.bring.waitingAnswer : spots[it.id] !== undefined ? `${cap(w.dawn)} you will stand on spot ${spots[it.id]}.` : bringTo(it, view.day, w)}
+                      {cl.pending ? w.bring.waitingAnswer : spots[it.id] !== undefined ? walkToSpot(w.dawn, spots[it.id], !!(it.row && share)) : bringTo(it, view.day, w)}
                       {it.row && share ? ` Your stretch is plants ${share.from} to ${share.to}.` : ""}
                     </p>
                     <div className="wr-btnrow" style={{ marginTop: 10 }}>

@@ -2,24 +2,25 @@
  * The words of the circle and the day, for a wedding and for a planting day.
  * A wedding walks the whole rite. A land design that has called a planting
  * day gathers its people the same way, but it is not a wedding: no couple, no
- * beloved, no God or Goddess, no crown and no vow. Everything in the circle
+ * beloved, no God or Goddess, no crown and no rite. Everything in the circle
  * and day folders that differs between the two is asked of dayWords(plan),
  * so a screen never has to decide for itself.
- * For a wedding every string here is the string the screens always used.
- * Also here, because they are new and belong to these two folders: the seed
- * held between the lips, the first shelter and table, gifts of care for after
- * a birth, the visiting notice, and the later planting rounds. Each teaching
- * from the books is told in close paraphrase with book and chapter, never as
- * our own claim, and none of it says what a practice does for health.
+ * Also here, because they belong to these two folders: the seed held in the
+ * mouth, the first shelter and table, gifts of care for after a birth, the
+ * visiting notice, and the later planting rounds. What the books tell is a
+ * close paraphrase with book, chapter and page; what is the app's own is
+ * offered without their name; and none of it says what a practice does for
+ * health.
  * Pure: no React, no browser. No em dashes.
  */
 
-import { CHILD_SOURCES, PANELS } from "./canon";
+import { PANELS } from "./canon";
 import { DAY, INVITE, LAND_COPY, STAGE_COPY } from "./copy";
 import { plantById } from "./plants";
-import { coupleFull, coupleTitle, crownLine, designTitle, togetherWords, who } from "./terms";
+import { familyName, riteRoles } from "./rite";
+import { coupleFull, coupleTitle, crownLine, designTitle, who } from "./terms";
 import type { ItemIn } from "./steps";
-import { ROLE_KIND, type Item, type Plan, type Seat } from "./types";
+import { LIMITS, ROLE_KIND, type Item, type Plan, type Seat } from "./types";
 
 /** What dayWords needs from a plan. The items are only read to find the mound. */
 export type WordsPlan = Pick<Plan, "couple" | "kind" | "name"> & Partial<Pick<Plan, "items" | "settings">>;
@@ -103,6 +104,23 @@ export interface DayWords {
   };
   /** the invitation, in the voice of the people of this design */
   invite: { cameToTell: string; welcome: string; comeOn: string; tellYou: string };
+  /** the one question on it: will this household be there, and how many of them (shared/wedding/coming.ts) */
+  coming: {
+    ask: string;
+    /** the two answers. They fit one person as well as a family: an invitation goes to both */
+    yes: string;
+    no: string;
+    howMany: string;
+    counted: string;
+    /** once the number has gone as far as it goes */
+    most: string;
+    /** what the people of this design say back, in their own hand, to so many of them, or to a no (0) */
+    heard: (people: number) => string;
+    /** who sees the answer, and until when it can be changed */
+    sees: string;
+    /** when the day has moved since they answered */
+    moved: string;
+  };
   /** what a household or a guest reads where the people of this design read their own instructions */
   guest: {
     circle: { lead: string; hand: string };
@@ -110,6 +128,8 @@ export interface DayWords {
     festivities: string;
     /** at the foot of "Where your things go": they have no print page, so their paper is a picture */
     keepPage: string;
+    /** how the morning goes, for someone who comes to a wedding: short, on their own page of the day. Empty for a planting day. */
+    morning: string[];
     /** a gift whose day is not set yet: "Sarah and John will tell you when." by name, and in their own voice while no name is given */
     tellWhen: string;
   };
@@ -133,31 +153,17 @@ export interface DayWords {
   declined: (host: string) => string;
   day: {
     notSet: string;
-    onTheMorning: string;
     paperFirst: string;
-    calmTitle: string;
-    calmLead: string;
     afterPlanting: string;
-    /** the label over a guest's gold "your turn" screen */
-    turnLabel: string;
-    justSaid: (speaker: string, text: string) => string;
   };
   reader: {
-    /** "The speech" or "The naming" */
+    /** "The rite" or "The naming" */
     name: string;
     lead: string;
     intro: string;
-    begin: string;
     whoTitle: string;
     whoLine: (speakers: Seat[]) => string;
     whoHint: string;
-    speaks: (speaker: string) => string;
-    speaker: (seat: Seat) => string;
-    last: string;
-    lastButton: string;
-    empty: string;
-    back: string;
-    backTo: "words" | "speech";
   };
   print: {
     mapTitle: string;
@@ -167,10 +173,49 @@ export interface DayWords {
   };
 }
 
+/** What is asked about coming, in the voice of the people who ask: "we", or "I" for one person. */
+const comingWordsOf = (v: { we: string; us: string }): DayWords["coming"] => ({
+  ask: "Will you be there?",
+  yes: "Yes, gladly",
+  no: "Sadly, no",
+  howMany: "How many of you?",
+  counted: "Children counted",
+  most: `More than ${LIMITS.coming} of you? Tell ${v.us} when ${v.we} see you.`,
+  heard: (people) => (people < 1 ? `Thank you for telling ${v.us}.` : `${cap(v.we)} will look for ${people === 1 ? "you" : `${people} of you`} at the gate.`),
+  sees: `Only ${v.we === "I" ? "I" : "the two of us"} see your answer, and you can change it until the day.`,
+  moved: `The day has moved since you answered, so ${v.we} ask again.`,
+});
+
 const GUEST_HAND = "Choose with your heart.";
 const GUEST_KEEP = "Take a picture of this page before you leave home, in case there is no signal at the gate.";
 
-/* ---------------- a wedding: the words as they always were ---------------- */
+/**
+ * Where the person who brings something goes, and when: on the day they walk to
+ * its spot when it is named, and nobody stands there before. `row` is for a
+ * share of a hedge or a row, where they walk to a stretch of it.
+ */
+export function walkToSpot(dawn: string, spot: number, row = false): string {
+  return `${cap(dawn)}, when it is named, you will walk to ${row ? `your own stretch of row ${spot}` : `spot ${spot}`} and stand there with what you bring.`;
+}
+
+/** The same while a yes is still awaited. */
+export const walkToSpotIf = (spot: number, row = false): string =>
+  ` If they say yes, you will walk to ${row ? `your own stretch of row ${spot}` : `spot ${spot}`} when it is named, and stand there with what you bring.`;
+
+/** How the morning goes, as a household or a guest needs to know it. In the order of the rite (shared/wedding/rite.ts). */
+function guestMorning(plan: WordsPlan): string[] {
+  if (!plan.settings) return [];
+  const { teller, listener, both, crowned, each } = riteRoles(plan.settings);
+  const n = (s: Seat) => who(plan, s).call;
+  return [
+    "Everyone stands around the edge of the land with what they bring. Nobody plants yet.",
+    `${cap(n(teller))} ${both ? `and ${n(listener)} tell` : "tells"} the whole land, plant by plant. When yours is named, walk to its place and stay there.`,
+    `Then both families ask, and ${each ? "the two of them crown each other" : `${n(crowned)} is crowned`}. You are a witness to it.`,
+    "After the thanks everyone plants at once. If you have no place of your own, walk around the edge with the others and sow seeds.",
+  ];
+}
+
+/* ---------------- a wedding ---------------- */
 
 function weddingWords(plan: WordsPlan): DayWords {
   const together = !!plan.couple.together;
@@ -215,13 +260,15 @@ function weddingWords(plan: WordsPlan): DayWords {
       dayMany: "Your gifts",
     },
     invite: { cameToTell: INVITE.cameToTell, welcome: INVITE.welcome, comeOn: "We would love you to come.", tellYou: "We will tell you as soon as it is." },
+    coming: comingWordsOf({ we: "we", us: "us" }),
     guest: {
       circle: {
         lead: "Everything on this land can be brought by someone: a tree, a tool, a day of work, a dish for the feast. Choose what is yours, and your spot on the map lights up with your name.",
         hand: GUEST_HAND,
       },
-      festivities: `In the two weeks before the ${together ? "day" : "wedding"}, friends make up chastushki: short, teasing rhymes about ${who(plan, "a").call} and ${who(plan, "b").call}, said or sung aloud. Add yours to the wall. The books' games for those days are below.`,
+      festivities: `The weeks before the ${together ? "day" : "wedding"} are a good time for chastushki: short, teasing rhymes about ${who(plan, "a").call} and ${who(plan, "b").call}, said or sung aloud. Add yours to the wall. There are games below too, and two of them are the books' own.`,
       keepPage: GUEST_KEEP,
+      morning: guestMorning(plan),
       tellWhen: `${namesOf(plan) || "We"} will tell you when.`,
     },
     // a couple already together marries a land, not each other: their day is just the day
@@ -248,30 +295,17 @@ function weddingWords(plan: WordsPlan): DayWords {
     declined: (host) => `${host} thank you, and cannot place this one right now.`,
     day: {
       notSet: "The couple have not set the day yet.",
-      onTheMorning: "On the morning, this page will tell you when it is your turn.",
       paperFirst: DAY.paperFirst,
-      calmTitle: "The speech has begun",
-      calmLead: "The couple are about to begin.",
       afterPlanting: DAY.afterPlanting,
-      turnLabel: coupleTitle(plan),
-      justSaid: (s, text) => `${s} just said: “${text}”`,
     },
     reader: {
-      name: "The speech",
-      lead: "Set the day, then read through the speech. When the light comes, begin it from the mound.",
+      name: "The rite",
+      lead: "Set the day, then read through the rite together. When the light comes, it is told from the mound.",
       intro: "",
-      begin: "Begin the speech",
-      whoTitle: "Who speaks and who crowns",
+      whoTitle: "Who tells the land, and who crowns",
       whoLine: (speakers) =>
-        `${speakers.length === 2 ? `${speaker(speakers[0])} and ${speaker(speakers[1])} take turns reading the speech.` : `${speaker(speakers[0] ?? "a")} reads the speech.`} ${plan.settings ? crownLine({ couple: plan.couple, settings: plan.settings }) : ""}`.trim(),
+        `${speakers.length === 2 ? `${speaker(speakers[0])} and ${who(plan, speakers[1]).call} tell the land in turns.` : `${speaker(speakers[0] ?? "a")} tells the land.`} ${plan.settings ? crownLine({ couple: plan.couple, settings: plan.settings }) : ""}`.trim(),
       whoHint: "Change this in settings",
-      speaks: (s) => `${s} speaks`,
-      speaker,
-      last: "That is the last plant. Your words come next.",
-      lastButton: "Now our words",
-      empty: "Nothing has a place on the land yet, so there is no speech to read. Go on to your words when you are ready.",
-      back: "Go back to the words",
-      backTo: "words",
     },
     print: {
       mapTitle: together ? "The map for the day" : "The wedding day map",
@@ -347,7 +381,8 @@ function landWords(plan: WordsPlan): DayWords {
       comeOn: `${We} would love you to come.`,
       tellYou: `${We} will tell you as soon as it is.`,
     },
-    guest: { circle: { lead: LAND_COPY.circle.lead, hand: GUEST_HAND }, festivities: LAND_COPY.festivities.lead, keepPage: GUEST_KEEP, tellWhen: `${namesOf(plan) || We} will tell you when.` },
+    coming: comingWordsOf(v),
+    guest: { circle: { lead: LAND_COPY.circle.lead, hand: GUEST_HAND }, festivities: LAND_COPY.festivities.lead, keepPage: GUEST_KEEP, morning: [], tellWhen: `${namesOf(plan) || We} will tell you when.` },
     dayName: "The planting day",
     host,
     hostTitle: designTitle({ ...plan, kind: "land" }),
@@ -371,29 +406,16 @@ function landWords(plan: WordsPlan): DayWords {
     declined: (h) => `Thank you from ${h}. This one cannot be placed right now.`,
     day: {
       notSet: "The day has not been set yet.",
-      onTheMorning: "On the day, this page will tell you when it is your turn.",
       paperFirst: "Print the map and the cards the night before, and bring them with you. Paper still works when a phone does not.",
-      calmTitle: "The naming has begun",
-      calmLead: "The naming is about to begin.",
-      afterPlanting: "The trees will stand witness to the years ahead.",
-      turnLabel: designTitle({ ...plan, kind: "land" }),
-      justSaid: (_s, text) => `Just now: “${text}”`,
+      afterPlanting: "What everyone planted here today will grow with the years.",
     },
     reader: {
       name: "The naming",
       lead: `Set the day, then read through the naming. When everyone is gathered, begin it from ${where}.`,
       intro: `Stand at ${where} and say where each plant will go. Then everyone plants at once.`,
-      begin: "Begin the naming",
       whoTitle: "Who reads",
       whoLine: (speakers) => (solo ? "You name the plants." : speakers.length === 2 ? `${reader(speakers[0])} and ${reader(speakers[1])} take turns naming the plants.` : `${reader(speakers[0] ?? "a")} names the plants.`),
       whoHint: "Change this in settings",
-      speaks: (s) => `${s} reads`,
-      speaker: reader,
-      last: "That is the last one. Then everyone plants.",
-      lastButton: "Now we plant",
-      empty: "Nothing has a place on the land yet, so there is no naming to read. Go on to the planting when you are ready.",
-      back: "Go back to the naming",
-      backTo: "speech",
     },
     print: {
       mapTitle: "The planting day map",
@@ -409,10 +431,7 @@ export function dayWords(plan: WordsPlan): DayWords {
   return plan.kind === "land" ? landWords(plan) : weddingWords(plan);
 }
 
-/** What a wedding says after the last plant is named. A planting day has no such page. */
-export const afterLastPlant = (plan: Plan, seat: Seat) => (plan.kind === "land" ? "" : togetherWords(plan, seat));
-
-/* ---------------- the seed held between the lips (item 1) ---------------- */
+/* ---------------- the seed held in the mouth (item 1) ---------------- */
 
 export type SeedKind = "seed" | "root";
 
@@ -426,14 +445,14 @@ export function seedKind(item: Pick<Item, "role" | "size" | "plantId">): SeedKin
 
 export const SEED = {
   /** on the gift page and in the planting step */
-  seed: "In the books, a seed is held between the lips before it is planted, so the plant comes to know the one who plants it. You can do the same, or hold it in your closed hand for a moment.",
-  root: "In the books, a seed is held between the lips before it is planted, so the plant comes to know the one who plants it. With a bare root plant, you may hold it close to you for a moment before it goes in.",
+  seed: "In the books, a seed is held in the mouth before it is planted, and then between the palms, so that it comes to know the one who plants it. A bought seed may be treated, so hold yours in your closed hand for a moment.",
+  root: "In the books, a seed is held in the mouth before it is planted, so that it comes to know the one who plants it. With a bare root plant, you may hold it close to you for a moment before it goes in.",
   /** on a printed card, where room is short */
-  cardSeed: "In the books, a seed held between the lips, or in a closed hand, comes to know the one who plants it.",
-  cardRoot: "In the books, a plant comes to know the one who plants it. You might hold it close for a moment before it goes in.",
+  cardSeed: "In the books, a seed is held for a while before it is planted, and comes to know the one who plants it. You might hold yours in your closed hand.",
+  cardRoot: "In the books, a seed comes to know the one who plants it. You might hold your plant close for a moment before it goes in.",
   title: "The books' teaching",
-  source: "Book 2, The Space of Love. Book 4, Co-Creation: The Space of Love. Book 1, What she said about the dachniks.",
-  cardSource: "Books 1, 2 and 4",
+  source: "Book 1, Anastasia: Advice from Anastasia (pages 64 to 65).",
+  cardSource: "Book 1, page 64",
 } as const;
 
 export const seedLine = (kind: SeedKind) => SEED[kind];
@@ -447,7 +466,7 @@ export const FIRST_NIGHT = {
   qty: 6,
   open: "Open it to the circle",
   title: "A first shelter and table",
-  lead: "You have chosen to hold the books' teaching of the first night on the land. If you like, open one gift that the whole circle can take on together: hands and materials for a simple shelter, and a table laid.",
+  lead: "You have chosen to keep the first night on the land. If you like, open one gift that the whole circle can take on together: hands and materials for a simple shelter, or to finish a first house, and a table laid in it.",
   done: "It is open to the circle. You will find it among the gifts below.",
   fromBooks: "From the books",
 } as const;
@@ -461,11 +480,14 @@ export const isFirstNight = (item: Pick<Item, "role" | "label">) => item.role ==
 export function firstNightFor(plan: WordsPlan): { line: string; source: string } {
   if (plan.kind === "land") {
     return {
-      line: "In the books, once the planting is done, the people raise a simple shelter on the new land before evening and then leave. The ones who made the land spend their first night there, with the young trees their circle has just planted all around them.",
-      source: "Book 6, The Book of Kin: A union of two",
+      line: "In the books, the best craftsmen of two villages build a little log house on the newly planted land, through a night and a day, singing as they work. The women set the best of their harvest inside, and then everyone leaves it to the ones who made the land.",
+      source: "Book 6, The Book of Kin: The history of mankind, as told by Anastasia (pages 115 to 116)",
     };
   }
-  return { line: PANELS["first-night"].paraphrase[0], source: PANELS["first-night"].source.join(". ") };
+  return {
+    line: "In the books, the best craftsmen of two villages build a little log house on the newly planted land while the two rest apart for two nights. The women set the best of their harvest inside, and the two mothers make the bed.",
+    source: PANELS["first-night"].source.join(". "),
+  };
 }
 
 /* ---------------- gifts of care after a birth (item 16) ---------------- */
@@ -481,8 +503,7 @@ export interface CareKind {
 export const CARE = {
   round: "Care after a birth",
   title: "Care for the first forty days",
-  lead: "In the books, after a birth the household looks after the mother for forty days, and others do everything else, so she can rest and nurse and look at her child. If it would help, you can ask your circle for a little care. Nobody sees it until you open it.",
-  source: CHILD_SOURCES.birthPlace,
+  lead: "After a birth, a house needs rest and other people's hands. If it would help, you can ask your circle for a little care. Nobody sees it until you open it.",
   firstDay: "The first day",
   firstHint: "The day you expect to need care, or any day you choose. Four dates follow, ten days apart.",
   kinds: [
@@ -542,7 +563,8 @@ export interface VisitingNotice {
 /**
  * How long until the day, for a household card. Null with no date or when the
  * day has gone by. In the last six weeks, a house that has not opened its
- * invitation gets the books' note: the couple tell every house six weeks before.
+ * invitation gets a gentle note. In the books the round of the houses is made in
+ * the last two weeks; the six weeks are the app's own, so there is time to go.
  */
 export function visitingNotice(plan: WordsPlan, date: string | undefined, opened: boolean, now: Date = new Date()): VisitingNotice | null {
   const days = daysUntil(date, now);
@@ -552,8 +574,8 @@ export function visitingNotice(plan: WordsPlan, date: string | undefined, opened
   if (days <= VISITING_WEEKS * 7 && !opened) {
     out.note =
       plan.kind === "land"
-        ? "In the books, the people visit every house six weeks before the day. This house has not opened its invitation yet, so a visit may be welcome. (Book 8 part 2, Rites of Love: the deep teaching.)"
-        : "In the books, the couple visit every house six weeks before the day. This house has not opened its invitation yet, so a visit may be welcome. (Book 8 part 2, Rites of Love: Wedding rites, the deep teaching.)";
+        ? "This house has not opened its invitation yet, so a visit may be welcome. In the books, the people go to every door themselves in the last weeks before the day. (Book 8 part 2, Rites of Love, page 138.)"
+        : "This house has not opened its invitation yet, so a visit may be welcome. In the books, the couple go to every door themselves in the last weeks before the day. (Book 8 part 2, Rites of Love: The wedding rite, page 138.)";
   }
   return out;
 }
@@ -654,14 +676,16 @@ export const PLANTING_PRINT = {
 
 export const PLANTING_CALL = {
   title: "A planting day",
-  what: "A planting day is when the people you ask come with trees and tools, and everyone plants at once. You can design a Space of Love on your own, and ask others when you are ready. In the books, a person alone can begin with the smallest piece, one tree, and a friend comes with others to help finish an unfinished domain.",
-  source: "Book 3, Put your vision of happiness into practice. Book 1, The story of Svetlana and Ivan.",
+  what: "A planting day is when the people you ask come with trees and tools, and everyone plants at once. You can design a Space of Love on your own, and ask others when you are ready. In the books, a person alone can begin with the seed of a family tree in a pot at home, and in one story an old friend comes with thirty-two others and finishes in two days what one woman had worked at for years.",
+  source: "Book 5, Who Are We?: Making it come true (page 118). Book 1, Anastasia, the chapters added in 2021.",
   opens: "Calling one adds four parts for you: Who we ask, The circle, Gatherings and The planting day. The people you ask are sent their own invitation, they open their links just as people do for any gathering, and they can follow Living on it too.",
   call: "Call a planting day",
   called: "You have called a planting day.",
   calledLead: "Your people can be asked, and the circle, the gatherings and the day are open to you.",
   off: "Call it off",
   offQuestion: "Call off the planting day? The circle and the day close, and your design stays as it is.",
+  /** over that button, once people have said they will be there: they bring no plant, so they do not hold the day, but they would stand at the gate */
+  coming: (people: number) => `${people} ${people === 1 ? "person has" : "people have"} said they are coming. If you call the day off, tell them first: their links close, and their answers go with it.`,
   offYes: "Yes, call it off",
   holds: "People are already bringing plants to this day, so it has to stay for now. If you need to call it off, tell them first, then let their choices go in the circle.",
   gone: "The planting day is called off. Your design is unchanged.",
@@ -679,9 +703,11 @@ export const callOffBlocked = (claims: readonly unknown[]) => claims.length > 0;
 /* ---------------- lane LOC: the day with no phones in hand ---------------- */
 
 /**
- * What the day holds, in order, in words, for the people putting it on. The
- * speech (or the naming) is read from paper; nobody's phone follows it.
- * `count` is the speech's own count in words ("40 plants and 6 places") and
+ * What the day holds, in order, in words, for the people putting it on. A
+ * wedding follows the books' own order (shared/wedding/rite.ts): the land is
+ * told, both families ask, one is crowned, and only then everyone plants. The
+ * rite (or the naming) is read from paper; nobody's phone follows it.
+ * `count` is the telling's own count in words ("40 plants and 6 places") and
  * `minutes` how long it takes to read aloud.
  */
 export function dayHolds(plan: WordsPlan, count: string, minutes: number): string[] {
@@ -694,33 +720,41 @@ export function dayHolds(plan: WordsPlan, count: string, minutes: number): strin
     return [
       `Everyone gathers at the gate. Each person finds their numbered stakes from the map on their own page, or from their printed card.`,
       none
-        ? `The naming is read from paper at ${where}, one by one in the walking order, once the design has plantings in it. As each one is named, the person bringing it stands at its stake.`
-        : `The naming is read from paper at ${where}: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it stands at its stake.`,
+        ? `The naming is read from paper at ${where}, one by one in the walking order, once the design has plantings in it. As each one is named, the person bringing it walks to its stake.`
+        : `The naming is read from paper at ${where}: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it walks to its stake.`,
       "Everyone plants at once.",
       "Afterward, mark what went in the ground on Living on it.",
     ];
   }
+  if (!plan.settings) return [];
+  const { teller, listener, both, crowner, crowned, each } = riteRoles(plan.settings);
+  const n = (seat: Seat) => who(plan, seat).call;
+  const N = (seat: Seat) => cap(n(seat));
+  const telling = `${N(teller)} ${both ? `and ${n(listener)} tell` : "tells"} the whole land from the mound`;
   return [
-    `Everyone gathers at the gate ${w.dawn}. Each person finds their numbered stakes from the map on their own page, or from their printed card.`,
-    "From the mound, you each say the opening words.",
+    `Everyone gathers ${w.dawn} and stands around the edge of the land with what they bring. Each person knows their numbered stakes from their own page or their printed card. Nobody plants yet.`,
     none
-      ? "The speech is read from paper, one by one in the walking order, once the design has plantings in it. As each one is named, the person bringing it stands at its stake."
-      : `The speech is read from paper: ${count}, one by one in the walking order, ${read}. As each one is named, the person bringing it stands at its stake.`,
-    "You say your words to each other, and then the crowning.",
-    "Everyone plants at once.",
-    `Afterward, mark what went in the ground on the living map.`,
+      ? `${telling}, plant by plant, once the design has plantings in it. As each one is named, the person bringing it walks to its stake, and the others bow to them.`
+      : `${telling}: ${count}, in the walking order, ${read} to read and longer with everyone walking. As each one is named, the person bringing it walks to its stake, and the others bow to them.`,
+    both ? `Each of you tells everyone that the other inspired it.` : `${N(teller)} leads ${n(listener)} up the mound and tells everyone who inspired it.`,
+    `${cap(familyName(plan, crowner))} comes and asks. ${N(crowner)} answers, may add something to the land, and crowns ${n(crowned)}.`,
+    `${cap(familyName(plan, crowned))} comes and asks, and ${n(crowned)} answers before everyone.${each ? ` Then ${n(crowned)} crowns ${n(crowner)} too.` : ""}`,
+    `${N(teller)} thanks everyone, and everyone plants at once. Whoever has no place walks around the edge in a round dance and sows seeds.`,
+    "A wish for every creature who will live here, and your last words to each other on the mound.",
+    "Songs and round dances. In the books the two part toward evening, and each goes home with their own family for two nights and a day.",
+    "Afterward, mark what went in the ground on the living map.",
   ];
 }
 
 /** The partners' day page, now a calm page. */
 export const DAY_PAGE = {
   holdsTitle: "What the day holds",
-  paperLine: "The speech is read from paper, so nobody needs a phone in hand. Print the pack the night before.",
+  paperLine: "The rite is read from paper, so nobody needs a phone in hand. Print the pack the night before.",
   paperLineLand: "The naming is read from paper, so nobody needs a phone in hand. Print the pack the night before.",
   share: "Share locations",
   shareLead: "Send each person their own page: their spots on the map, what goes where, and the walk from the gate.",
   print: "Print the pack",
-  orderTitle: "The order of the speech",
+  orderTitle: "The order of the telling",
   orderTitleLand: "The order of the naming",
   afterTitle: "After the day",
   afterLead: "When everything is in the ground, close the day. The living map keeps what was planted, and you can untick anything that waits.",
@@ -739,12 +773,12 @@ export const DAY_PAGE = {
   keptNoDate: "Kept. Add the day when you know it.",
   keptDateGone: "Kept. There is no date now.",
   nothingNew: "Nothing has changed yet.",
-  /** over the rows of the speech, and what follows their order: the stake numbers only while they are not locked */
+  /** over the rows of the telling, and what follows their order: the stake numbers only while they are not locked */
   orderHow: "Drag a row by its handle to move it. With a keyboard, focus a handle and press the up or down arrow.",
   orderFollows: (land: boolean, locked: boolean) =>
     locked
-      ? `The printed ${land ? "naming" : "speech"} follows this order. The stake numbers are locked, so they stay as they are.`
-      : `The printed ${land ? "naming" : "speech"} and the stake numbers follow this order.`,
+      ? `The printed ${land ? "naming" : "telling"} follows this order. The stake numbers are locked, so they stay as they are.`
+      : `The printed ${land ? "naming" : "telling"} and the stake numbers follow this order.`,
   lockTitle: "Lock the stake numbers",
   lockLead: "Once locked, the cards, the stakes, the map and each person's page keep these numbers, even if the design changes later.",
   locked: "The numbers are locked.",
@@ -779,6 +813,8 @@ export const WHERE = {
   ringIt: "Show it on the map.",
   toGate: "Bring it to the gate.",
   pending: "Waiting for an answer before it is settled.",
+  /** over how the morning goes, on a guest's own page for a wedding */
+  morningTitle: "How the morning goes",
   meTitle: "Where I am",
   meSwitch: "Show where I am",
   mePrivate: "Your phone shows your own dot on this map. Nothing about where you are leaves your phone: this page never sends it or keeps it.",

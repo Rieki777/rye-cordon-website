@@ -30,6 +30,8 @@ export interface KeepsakeSection {
 export interface KeepsakeVows {
   seat: Seat;
   parts: { part: VowPart; text: string }[];
+  /** first words of their own: what they said when they chose each other */
+  first?: string;
 }
 
 export interface KeepsakeEntry {
@@ -134,7 +136,8 @@ export function keepsakeData(view: View, leftOut: readonly string[] = []): Keeps
   for (const seat of seats) {
     const vows = plan.couple.seats[seat].vows;
     const parts = VOW_PARTS.filter((p) => vows?.[p]?.trim()).map((part) => ({ part, text: vows?.[part]?.trim() ?? "" }));
-    if (parts.length) words.push({ seat, parts });
+    const first = plan.couple.seats[seat].ownWords?.trim();
+    if (parts.length || first) words.push({ seat, parts, ...(first ? { first } : {}) });
   }
 
   const date = longDate(theDay.date);
@@ -174,7 +177,7 @@ export function keepsakeSections(view: View): KeepsakeSection[] {
   add({ id: "rhymes", title: "The rhymes", hint: "The ones guests wrote for the festivities.", count: d.rhymes.length, defaultOn: true }, d.rhymes.length > 0);
   add({ id: "songs", title: "The songs", hint: "The titles, with no links.", count: d.songs.length, defaultOn: true }, d.songs.length > 0);
   add({ id: "journal", title: "The journal and its photos", hint: "Notes from the day and after, two photos to a page.", count: d.notes.length + d.photos.length, defaultOn: true }, d.notes.length + d.photos.length > 0);
-  add({ id: "words", title: "Our words", hint: "What each of you will say. Only if you tick it.", defaultOn: false }, d.words.length > 0);
+  add({ id: "words", title: "Our words", hint: "What each of you wrote to say. Only if you tick it.", defaultOn: false }, d.words.length > 0);
   out.push({ id: "closing", title: "A closing page", hint: "A thank you.", defaultOn: true });
   return out;
 }

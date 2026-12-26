@@ -5,7 +5,7 @@
  * for a partner back after a day or more away. It shows one thing to consider
  * today (shared/wedding/today.ts), with "Another" for the next and "Not
  * today" to let it rest until tomorrow. Under it sit the two quiet daily
- * companions from the books (the hour of silence and thinking the domain),
+ * companions (an hour of one's own and picturing the land),
  * each opening its words, and the weekly rest day. On the rest day the card
  * offers a gathering, or simply rest.
  *
@@ -246,7 +246,7 @@ function Today({ here, onClose, today: given, seat, companions = true }: TodayCa
       <Sheet open={open === "domain"} onClose={() => setOpen(null)} title={DAYS.domain.title}>
         <div className="flex flex-col gap-3">
           <p className="m-0">{DAYS.domain.text}</p>
-          <From lines={[SOURCES.domain]} />
+          <From lines={[SOURCES.domain, SOURCES.domainAlso]} />
           <p className="wr-hint m-0">{TODAY.nothingStored}</p>
         </div>
       </Sheet>

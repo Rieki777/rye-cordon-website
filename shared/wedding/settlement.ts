@@ -1,8 +1,8 @@
 /*
  * A settlement of many domains (lane SETTLE). The books tell of family
- * domains gathered around a common clearing with a common house and a
- * school; of neighbors who come as a work party to help finish a domain; and
- * of an open day after it. Here a settlement is its own small private thing,
+ * domains gathered into settlements, with a school in the middle, a common
+ * hall in the old days and a clearing for the holidays; of friends who come to
+ * finish one domain in two days; and of an open day. Here a settlement is its own small private thing,
  * apart from every design:
  *
  * - It has a name, a few words, the common places (a house, a school, a

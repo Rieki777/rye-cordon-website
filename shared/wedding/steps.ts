@@ -9,7 +9,7 @@
 import { z } from "./zod";
 import { LOVE_STEPS } from "./love/story";
 import { stripHidden } from "./text";
-import { COMPASS, LIMITS, type Role } from "./types";
+import { COMPASS, LIMITS, RITE_LINES, type RiteLineId, type Role } from "./types";
 
 // control characters, direction overrides and the invisible go before anything else (shared/wedding/text.ts)
 const text = (max: number) => z.string().overwrite(stripHidden).trim().min(1).max(max);
@@ -20,6 +20,10 @@ const compass = z.enum(COMPASS as [string, ...string[]]);
 const point = z.object({ x: z.number().finite().min(-20).max(LIMITS.landMaxM + 20), y: z.number().finite().min(-20).max(LIMITS.landMaxM + 20) });
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const hm = z.string().regex(/^\d{2}:\d{2}$/);
+
+/** each line of the rite by its name, as a partner may send it */
+const lineText = softText(LIMITS.words).nullable().optional();
+const riteLine = Object.fromEntries(RITE_LINES.map((k) => [k, lineText])) as Record<RiteLineId, typeof lineText>;
 
 export const ITEM_ROLES = [
   "family-tree", "great-tree", "fence-tree", "fence-shrub", "orchard", "berry", "groundcover", "child-tree", "companion", "layer-plant",
@@ -96,6 +100,14 @@ export const stepSchema = z.discriminatedUnion("step", [
         land: softText(LIMITS.words).nullable().optional(),
         life: softText(LIMITS.words).nullable().optional(),
         god: softText(LIMITS.words).nullable().optional(),
+      })
+      .optional(),
+    /** The rite, as this partner says it. What is sent as null or empty goes back to what was given. A partner writes only their own. */
+    rite: z
+      .object({
+        lines: z.object(riteLine).optional(),
+        asks: softText(LIMITS.name).nullable().optional(),
+        adds: softText(LIMITS.words).nullable().optional(),
       })
       .optional(),
   }),
@@ -176,6 +188,12 @@ export const stepSchema = z.discriminatedUnion("step", [
   s("household.add", { name: text(LIMITS.name), praise: text(LIMITS.praise), wishItemId: id.optional() }),
   s("household.update", { id, name: text(LIMITS.name).optional(), praise: text(LIMITS.praise).optional(), wishItemId: id.nullable().optional() }),
   s("household.remove", { id }),
+  /**
+   * Whether a household is coming: how many of them, children counted, or 0 for a no. A household says it for itself,
+   * on its own invitation; a partner writes down what any of theirs told them at the door (shared/wedding/coming.ts).
+   * `day` is the day on the page as they answered: a yes to that day is never read as a yes to another.
+   */
+  s("household.coming", { id, people: z.number().int().min(0).max(LIMITS.coming), day: ymd.optional() }),
   s("claim.add", { itemId: id, qty: z.number().int().min(1).max(2000), name: text(LIMITS.name), note: softText(LIMITS.note).optional(), email: z.string().trim().email().max(320).optional(), forHouseholdId: id.optional() }),
   s("claim.release", { id }),
   /** the couple answers a "talk with us first" claim */
@@ -279,7 +297,7 @@ export const STEP_ROLES: Record<StepName, Role[]> = {
   "note.add": P, "note.reply": P, "note.agree": P, "note.remove": P,
   "suggestion.add": ["elder"], "suggestion.decide": P, "elders.bless": P,
   "settings.set": P,
-  "household.add": P, "household.update": P, "household.remove": P,
+  "household.add": P, "household.update": P, "household.remove": P, "household.coming": ["partner", "household"],
   "claim.add": CIRCLE, "claim.release": CIRCLE, "claim.confirm": P, "claim.mine": GUESTS, "claim.email": P,
   "offer.add": GUESTS, "offer.place": P, "offer.decline": P,
   "rhyme.add": CIRCLE, "rhyme.hide": P, "rhyme.remove": P, "song.add": P, "song.remove": P,

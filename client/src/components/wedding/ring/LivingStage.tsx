@@ -225,6 +225,9 @@ function LivingMap() {
               <h3 className="m-0 text-lg font-medium">My Family Day: {monthDay(plan.settings.familyDay)}</h3>
               <KinNames />
               <p className="m-0 mt-2">{land ? LIVING.familyDayLand : LIVING.familyDay}</p>
+              <div className="mt-2">
+                <From lines={[SOURCES.familyDay]} />
+              </div>
             </Card>
             <YearSection />
             {partner ? <KinCard /> : null}

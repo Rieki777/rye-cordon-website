@@ -1,8 +1,8 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The printed pack, drawn from the wedding as it stands: the wedding day map
- * with who stands where, the guest cards, the speech in large type, the stake
- * labels and the eve checklist. On screen each part is a paper sheet. The
+ * with who stands where, the guest cards, the rite to read from in large type,
+ * the cards for the two who ask, the stake labels and the eve checklist. On screen each part is a paper sheet. The
  * rules that make it print well live in styles/wedding-print.css. Nothing
  * here reads an email address, and every name goes through scrub() so a
  * phone number or an address typed where a name goes never reaches paper.
@@ -15,37 +15,40 @@ import { useWedding } from "@/components/wedding/store";
 import { num } from "@/components/wedding/kit/num";
 import { cap } from "@/components/wedding/kit/cap";
 import { eveList, leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { crownLine, firstName, openingWords, togetherWords, namingKind } from "@shared/wedding/terms";
+import { askCards } from "@shared/wedding/rite";
+import { firstName, namingKind } from "@shared/wedding/terms";
 import { VOW_PARTS, type Compass, type Seat, type View } from "@shared/wedding/types";
-import { PART_COPY, PLANT_LIST, WORDS_PRINT } from "@shared/wedding/wordsCopy";
+import { FIRST_WORDS, PART_COPY, PLANT_LIST, RITE_PRINT, WORDS_PRINT } from "@shared/wedding/wordsCopy";
 import { SEED, dayWords } from "@shared/wedding/dayWords";
 import { LayersSheet, RunHead, RunSheet } from "./LandPrint";
 import MapKey from "@/components/wedding/map/MapKey";
+import RitePaper from "./RitePaper";
 import { ScaleLine } from "./scale";
 import { clockTime, dayLines, guestCards, isPlace, longDate, plantList, printName, scrub, seasonOf, speakerName, stakeName } from "./logic";
 
-export type PartId = "map" | "plants" | "cards" | "speech" | "words" | "stakes" | "eve" | "layers";
+export type PartId = "map" | "plants" | "cards" | "speech" | "asks" | "words" | "stakes" | "eve" | "layers";
 
 export const PARTS: { id: PartId; title: string; hint: string }[] = [
   { id: "map", title: "The wedding day map", hint: "The land in ink, every spot numbered, and who stands where." },
   { id: "plants", title: PLANT_LIST.title, hint: PLANT_LIST.hint },
-  { id: "speech", title: "The speech", hint: "In large type, with the words after the last plant and the crowning." },
+  { id: "speech", title: RITE_PRINT.title, hint: RITE_PRINT.hint },
+  { id: "asks", title: RITE_PRINT.asks, hint: RITE_PRINT.asksHint },
   { id: "words", title: WORDS_PRINT.title, hint: WORDS_PRINT.hint },
   { id: "eve", title: "The eve checklist", hint: "With boxes to tick by hand." },
   { id: "cards", title: "Cards for each person", hint: "Up to eight to a page, with dashed lines to cut along." },
   { id: "stakes", title: "Stake labels", hint: "Up to twenty to a page, to tie to each stake." },
 ];
 
-/** Whether either partner has written any of "Our words". Only the couple's own view carries them. */
+/** Whether either partner has written any of the four parts, or first words of their own. Only the couple's own view carries them. */
 export function hasWords(view: View): boolean {
   if (view.role !== "partner") return false;
-  return Object.values(view.plan.couple.seats).some((s) => VOW_PARTS.some((p) => s.vows?.[p]?.trim()));
+  return Object.values(view.plan.couple.seats).some((s) => !!s.ownWords?.trim() || VOW_PARTS.some((p) => s.vows?.[p]?.trim()));
 }
 
 /**
  * The planting day pack: the map, the plant list, a card for each person
  * bringing a plant, the stake labels, and the design's plants by layer. It
- * has no speech with words after it, no "Our words" and no eve list, since
+ * has no rite, no cards for families, no "Our words" and no eve list, since
  * those belong to a wedding.
  */
 export const PLANTING_PARTS: { id: PartId; title: string; hint: string }[] = [
@@ -424,51 +427,30 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
       ) : null}
 
       {parts.speech && !isLand ? (
-        <RunSheet head={`${title} · The speech`} labelledBy="wp-speech-h" open={open.speech}>
+        <RunSheet head={`${title} · ${RITE_PRINT.title}`} labelledBy="wp-speech-h" open={open.speech}>
           <h2 id="wp-speech-h" className="wp-h1">
-            The speech
+            {RITE_PRINT.title}
           </h2>
-          <div className="wp-words wp-words-first">
-            <h3 className="wp-h2">Before the first plant</h3>
-            {seats.map((s) => (
-              <p key={s} className="wp-words-line">
-                <small>{speakerName(plan, s)} says</small>
-                {scrub(openingWords(plan, s))}
-              </p>
-            ))}
-          </div>
-          {lines.length ? (
-            <ol className="wp-speech">
-              {lines.map((l) => (
-                <li key={l.itemId}>
-                  <span className="wp-speech-n">{l.spot}</span>
-                  <span className="wp-speech-t">
-                    {scrub(l.text)}
-                    {bringer(l)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p>Nothing has a place on the land yet.</p>
-          )}
-          <div className="wp-words">
-            <h3 className="wp-h2">After the last plant</h3>
-            {seats.map((s) => (
-              <p key={s} className="wp-words-line">
-                <small>{speakerName(plan, s)} says</small>
-                {scrub(togetherWords(plan, s))}
-              </p>
-            ))}
-            <p className="wp-words-line wp-crown">
-              <small>The crowning</small>
-              {scrub(crownLine(plan))}
-            </p>
-            <p className="wp-words-line" data-plant-at-once>
-              <small>Then</small>
-              Everyone plants at once.
-            </p>
-          </div>
+          <RitePaper
+            view={view}
+            telling={
+              lines.length ? (
+                <ol className="wp-speech">
+                  {lines.map((l) => (
+                    <li key={l.itemId}>
+                      <span className="wp-speech-n">{l.spot}</span>
+                      <span className="wp-speech-t">
+                        {scrub(l.text)}
+                        {bringer(l)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>Nothing has a place on the land yet.</p>
+              )
+            }
+          />
         </RunSheet>
       ) : null}
       {parts.speech ? more("speech") : null}
@@ -482,16 +464,24 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
           {seats.map((s) => {
             const vows = plan.couple.seats[s].vows;
             const written = VOW_PARTS.filter((p) => vows?.[p]?.trim());
-            if (!written.length) return null;
+            // the first words are printed only when they wrote their own, as what they said when they chose each other
+            const first = plan.couple.seats[s].ownWords?.trim();
+            if (!written.length && !first) return null;
             return (
               <div key={s} className="wp-ourwords" data-words-of={s}>
                 <h3 className="wp-h2">{speakerName(plan, s)}</h3>
                 {written.map((p) => (
                   <div key={p} className="wp-ourwords-part">
                     <p className="wp-ourwords-label">{PART_COPY[p].short}</p>
-                    <p className="wp-ourwords-text">{vows?.[p]}</p>
+                    <p className="wp-ourwords-text" dir="auto">{vows?.[p]}</p>
                   </div>
                 ))}
+                {first ? (
+                  <div className="wp-ourwords-part" data-first-words>
+                    <p className="wp-ourwords-label">{FIRST_WORDS.printed}</p>
+                    <p className="wp-ourwords-text" dir="auto">{first}</p>
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -559,6 +549,33 @@ export default function PrintPack({ view, parts }: { view: View; parts: Partial<
         </section>
       ) : null}
       {parts.cards ? more("cards") : null}
+
+      {/* the questions alone, on two small cards: neither shows an answer or the surprise */}
+      {parts.asks && !isLand ? (
+        <section className="wp-part wp-sheet wp-keep" aria-labelledby="wp-asks-h" data-open={open.asks ? "" : undefined}>
+          <p className="wp-eyebrow" id="wp-asks-h">
+            {RITE_PRINT.asksHead}
+          </p>
+          <div className="wp-asks">
+            {askCards(plan).map((a) => (
+              <article key={a.seat} className="wp-ask" data-ask={a.seat}>
+                <h3 className="wp-ask-name">{cap(scrub(a.asker) || a.family)}</h3>
+                {scrub(a.asker) ? <p className="wp-ask-for">for {a.family}</p> : null}
+                <p className="wp-ask-when">{a.when}</p>
+                <ol>
+                  {a.questions.map((q) => (
+                    <li key={q.text}>
+                      {q.cue ? <span className="wp-ask-cue">{q.cue}</span> : null}
+                      {q.text}
+                    </li>
+                  ))}
+                </ol>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {parts.asks && !isLand ? more("asks") : null}
 
       {parts.stakes ? (
         <section className={lines.length ? "wp-part" : "wp-part wp-part-empty"} aria-labelledby="wp-stakes-h" data-open={open.stakes ? "" : undefined}>

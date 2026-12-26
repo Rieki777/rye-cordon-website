@@ -1,18 +1,29 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
- * The ruling bodies of plants: an optional care card under the days after.
- * The books list which plants belong to the Sun, the Moon, Venus, Mars and
- * Mercury. This card says so, as the books' teaching and never as our own
- * claim, and names the plants in this design that the books name. It stores
- * nothing and counts nothing.
+ * Plants and the sky: an optional care card under the days after. A story of
+ * the books names plants of the Sun and the Moon, and an old English herbal
+ * (Culpeper, 1653) gives the others to the Sun, the Moon and the planets. The
+ * card shows them body by body with the ones in this design. It is told as an
+ * old belief, with whose word it is, and never as a claim.
+ * What the books say about plants and the sky is in the panel under it, with
+ * its own pages. It stores nothing and counts nothing.
  */
 
 import { CanonPanel } from "@/components/wedding/kit";
 import { useWedding } from "@/components/wedding/store";
-import { RULING_BODIES, RULING_PANEL } from "@shared/wedding/canon";
+import { RULING_PANEL } from "@shared/wedding/canon";
 import { RULING } from "@shared/wedding/copy";
-import { Fold, From } from "./Fold";
-import { ruledPlants } from "./helpers";
+import { RULING_SOURCE, RULING_STORY } from "@shared/wedding/plants";
+import { RULING_BODIES } from "@shared/wedding/ruling";
+import { Fold } from "./Fold";
+import { ruledPlants, type RuledPlant } from "./helpers";
+
+/** The kinds of plant and how many of each: a whole land has dozens of labels, and this card is only about the kinds. */
+function kinds(list: RuledPlant[]): string {
+  const n = new Map<string, number>();
+  for (const r of list) n.set(r.as, (n.get(r.as) ?? 0) + r.qty);
+  return Array.from(n, ([name, qty]) => (qty > 1 ? `${name} (${qty.toLocaleString("en-US")})` : name)).join(", ");
+}
 
 export function RulingCard({ open }: { open?: boolean } = {}) {
   const { view } = useWedding();
@@ -26,26 +37,19 @@ export function RulingCard({ open }: { open?: boolean } = {}) {
       <ul aria-label={RULING.title} className="m-0 flex list-none flex-col gap-2 p-0">
         {RULING_BODIES.map((b) => (
           <li key={b.id} data-body={b.id} className="rounded-lg border p-3" style={{ borderColor: "var(--wr-line-strong)", background: "var(--wr-card)" }}>
-            <p className="m-0 font-medium">
-              {b.name}
-              <span className="wr-hint">{`, ${b.gives}`}</span>
-            </p>
+            <p className="m-0 font-medium">{b.name}</p>
             <p className="m-0 mt-1">
               <span className="wr-label">{RULING.namedHead} </span>
               {b.plants.map((p) => p.name).join(", ")}
             </p>
             <p className="m-0 mt-1">
               <span className="wr-label">{RULING.yoursHead} </span>
-              {mine[b.id].length
-                ? mine[b.id]
-                    .map((r) => `${r.name}${r.qty > 1 ? ` (${r.qty})` : ""}`)
-                    .join(", ")
-                : RULING.none}
+              {mine[b.id].length ? kinds(mine[b.id]) : RULING.none}
             </p>
           </li>
         ))}
       </ul>
-      <From lines={RULING.source} />
+      <p className="wr-hint m-0">{`From ${RULING_STORY}, and ${RULING_SOURCE}.`}</p>
       <CanonPanel panel={RULING_PANEL} />
     </Fold>
   );

@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import LandMap from "@/components/wedding/map/LandMap";
 import { usePhotoUrl } from "@/components/wedding/ring/Photo";
 import { spotNumbers } from "@shared/wedding/land";
-import { PART_COPY } from "@shared/wedding/wordsCopy";
+import { FIRST_WORDS, PART_COPY } from "@shared/wedding/wordsCopy";
 import type { View } from "@shared/wedding/types";
 import { keepsakeData, photosNeeded, type KeepsakeEntry, type KeepsakeId } from "./KeepsakeParts";
 import MapKey from "@/components/wedding/map/MapKey";
@@ -242,6 +242,12 @@ export default function KeepsakeBook({
                   <p className="wp-ourwords-text">{p.text}</p>
                 </div>
               ))}
+              {v.first ? (
+                <div className="wp-ourwords-part">
+                  <p className="wp-ourwords-label">{FIRST_WORDS.printed}</p>
+                  <p className="wp-ourwords-text">{v.first}</p>
+                </div>
+              ) : null}
             </div>
           ))}
         </section>

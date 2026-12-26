@@ -1057,7 +1057,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
     must(/plants at its feet/i.test(t) && !/small gifts/i.test(t), `the tree's details say: ${(t.match(/[^\n]*(at its feet|small gifts)[^\n]*/i) ?? [""])[0]}`);
   });
 
-  await check(`tools ${tag}: the books' ruling tags start ${wedding ? "on in a wedding, and a wedding keeps a choice made before" : "off in an open design"}`, page, async () => {
+  await check(`tools ${tag}: the ruling tags on plants start ${wedding ? "on in a wedding, and a wedding keeps a choice made before" : "off in an open design"}`, page, async () => {
     await fresh(page, sid);
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("sol:ruling-tags:")).forEach((k) => localStorage.removeItem(k)));
     await fresh(page, sid);
@@ -1066,7 +1066,7 @@ async function moreTools({ ctx, page, sid, tag, wedding }) {
       const pop = page.getByRole("button", { name: /^Layers and key|^Key/ }).first();
       await press(page, pop);
     }
-    const box = page.getByRole("checkbox", { name: /^Ruling bodies, as the books tell them/ }).first();
+    const box = page.getByRole("checkbox", { name: /^Ruling bodies of the plants/ }).first();
     await box.waitFor({ timeout: WAIT });
     const on = await box.isChecked();
     must(on === !!wedding, `the ruling tags start ${on ? "on" : "off"}`);

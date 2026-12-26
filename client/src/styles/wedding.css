@@ -403,6 +403,14 @@ button.wr-chip[aria-pressed="true"] {
   color: var(--wr-forest-dark);
   font-weight: 600;
 }
+/* a choice that is missing says so as an empty field does: a bark edge around every choice that is open, and its line under the row */
+.wr-seg[aria-invalid="true"] .wr-seg-btn {
+  border-color: var(--wr-bark);
+  box-shadow: inset 0 0 0 0.5px var(--wr-bark);
+}
+.wr-seg > .wr-error {
+  flex-basis: 100%;
+}
 /* a tool (Select, Place, a row, a line...) is a pill like every other button, mono caps; it shows it is on as a segment does */
 .wr-seg-btn.wr-seg-pill {
   border-radius: 999px;
@@ -1291,6 +1299,10 @@ html[data-wr-map-full] [data-wr-over-map] {
 @media (hover: hover) { .wr-desk .wr-seg-btn[aria-pressed="false"]:hover { background: #fbf6ea; border-color: var(--wr-forest); } }
 @media (min-width: 768px) { .wr-two { grid-template-columns: 1fr 1fr; } }
 .wr-hand.wr-vow { margin: .9rem 0 0; font-size: 1.75rem; line-height: 1.18; text-wrap: balance; }
+/* until both words are chosen the first line is a ruled line waiting to be written on, and then it is written */
+.wr-vow-waits { margin: .9rem 0 0; padding-bottom: .55rem; border-bottom: 1.5px dashed var(--wr-line-strong); line-height: 1.5; color: var(--wr-soft); text-wrap: pretty; }
+@media (prefers-reduced-motion: no-preference) { .wr-hand.wr-vow { animation: wr-written .5s ease-out; } }
+@keyframes wr-written { from { opacity: 0; transform: translateY(5px); } }
 
 /* where to begin: each size as the map will paint it, beside its words, or above them where the text is set very large */
 .wr-starters { display: grid; gap: 1rem; margin-top: 1.1rem; }

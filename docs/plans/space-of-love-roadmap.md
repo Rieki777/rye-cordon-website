@@ -1,5 +1,7 @@
 # Space of Love: what Rye asked for, and the order we build it
 
+> What this document says about the books was read against the books in December 2026, and parts of it stand in no book. The checked source, with chapters and pages, is `shared/wedding/canon.ts`.
+
 Written 2026-11-25 from Rye's own messages. This is the list to build from. The map of the whole game is `space-of-love-map.svg`. The build rules are in `land-designer-contract.md`.
 
 ## What it is

@@ -835,7 +835,7 @@ describe("a land design's screens", () => {
     expect(lp).toMatch(/Open to guests|Not offered to guests/);
     const orchard = plan().items.find((i) => i.role === "orchard")!;
     const panel = tx(sampleRender(h(ItemPanel, { item: orchard, plan: plan(), seat: "a", years: 20, notes: [], taken: 0, onGone: () => {}, onSelect: () => {}, onStamp: () => {} })));
-    expect(panel).toContain("The words the speech will use.");
+    expect(panel).toContain("The words used when it is named aloud.");
     expect(panel).toContain("Planted on the wedding day");
     expect(panel).toContain("A later season");
     expect(panel).toContain("As a gift");
@@ -1323,8 +1323,8 @@ describe("a corner for a child", () => {
     expect(t).toContain("Everyone who can open this design will see it");
     expect(t).toContain("Draw the corner on the map");
     expect(t).toContain("Add it without the map");
-    expect(t).toContain("Book 4, Co-Creation");
-    expect(t).toContain("Book 8 part 2, Rites of Love (the chapter on the birth)");
+    expect(t).toContain("Book 1, Anastasia: A helper and mentor for your child, pages 79 to 80");
+    expect(t).toContain("Book 7, The Energy of Life: Give children their motherland, pages 203 to 208");
     expect(t).not.toMatch(NO_WEDDING);
     // no age, no birthday, no photo
     expect(t).not.toMatch(/\bage\b|birthday|photo|how old/i);
@@ -2105,7 +2105,7 @@ describe("gardens that grow like a forest", () => {
   it("speaks of forests, meadows and savannas of food on the empty design and in the order guide, and never of beds", () => {
     const empty = tx(drawFor(h(DesignStage), landDocs("none")));
     expect(empty).toContain("forest, a meadow or a savanna");
-    expect(empty).toContain("a mixed garden that grows like a meadow");
+    expect(empty).toContain("a garden where vegetables grow among the herbs");
     // a reed bed for greywater and wine cap mushroom beds are not garden beds
     expect(empty.replace(/reed bed|wine cap beds/gi, "")).not.toMatch(/\bbeds?\b/i);
     expect(empty).not.toMatch(NO_WEDDING);

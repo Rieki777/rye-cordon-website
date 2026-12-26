@@ -1,7 +1,7 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The festivities: the rhyme wall where friends leave their chastushki, the
- * song list, the games of the ten days, and the schedule of gatherings and
+ * song list, games for the weeks before the day, and the schedule of gatherings and
  * work parties. Everyone in the circle can read all of it and add a rhyme.
  * Only the couple hides a rhyme or removes one for good, keeps the songs, plans a game as a
  * gathering and keeps the schedule. A land design that has called a planting
@@ -12,16 +12,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ButtonRow, Card, CanonPanel, Chip, Empty, Field, Hand, NewTab, Page, TextArea } from "@/components/wedding/kit";
 import { TROUBLE, useWedding } from "@/components/wedding/store";
-import { WELCOME_PANEL } from "@shared/wedding/canon";
+import { SOURCES, WELCOME_PANEL } from "@shared/wedding/canon";
 import { GAMES, LAND_COPY, STAGE_COPY, WELCOME } from "@shared/wedding/copy";
 import { dayWords as circleWords } from "@shared/wedding/dayWords";
 import { who, unwed } from "@shared/wedding/terms";
 import { LIMITS, type Gathering } from "@shared/wedding/types";
 import { GatheringForm, type GatheringValues } from "./GatheringForm";
+import { From } from "./Fold";
 import { WelcomeGrows } from "./Grove";
 import { addedLine, dayWords, readName, safeUrl, timeWords, writeName } from "./helpers";
 
-/** The forty-day welcome of a child belongs with the teaching of a tree for each child. */
+/** The welcome of a child at forty days, the app's own offer, belongs with the teaching of a tree for each child. */
 const WELCOME_GATE = "child-tree";
 
 /** A form that starts filled in: `key` makes a fresh form each time a game or the welcome is picked. */
@@ -303,7 +304,7 @@ function Songs({ partner }: { partner: boolean }) {
   );
 }
 
-/* ---------------- the games of the ten days ---------------- */
+/* ---------------- games by the fire ---------------- */
 
 function Games({ partner, land, onPlan }: { partner: boolean; land: boolean; onPlan: (values: Partial<GatheringValues>, said: string) => void }) {
   const { view } = useWedding();
@@ -313,7 +314,10 @@ function Games({ partner, land, onPlan }: { partner: boolean; land: boolean; onP
       <h2 id="fest-games" className={sectionHead}>
         {g0.title}
       </h2>
-      <p className="m-0 mb-4">{unwed(view.plan, partner ? g0.lead : g0.lead.replace(/ (Plan|Hold) any of them as a gathering[^.]*\.$/, ""))}</p>
+      <p className="m-0 mb-1">{unwed(view.plan, partner ? g0.lead : g0.lead.replace(/ (Plan|Hold) any of them as a gathering[^.]*\.$/, ""))}</p>
+      <div className="mb-4">
+        <From lines={[SOURCES.games]} />
+      </div>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {GAMES.items.map((g) => (
           <li key={g.id}>

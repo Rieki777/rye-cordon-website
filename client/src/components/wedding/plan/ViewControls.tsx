@@ -42,7 +42,7 @@ export interface ViewControlsProps {
   yearsLabel: string;
   labels: boolean;
   onLabels: (on: boolean) => void;
-  /** the books' ruling tag on plants: shown or not, and the way to change it */
+  /** the tag of its ruling body on each plant: shown or not, and the way to change it */
   ruling?: boolean;
   onRuling?: (on: boolean) => void;
   layers: LayerToggleInfo[];

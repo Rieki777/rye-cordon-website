@@ -37,7 +37,8 @@ describe("newDocs and joinSeatB", () => {
     expect(d.plan.couple.seats.a).toEqual({ word: "God", name: "John", joined: true, ownWords: "My words" });
     expect(d.plan.couple.seats.b).toEqual({ word: "Goddess", joined: false });
     expect(d.plan.land).toEqual({ mode: "have", widthM: 100, depthM: 100, hemisphere: "N", climate: "temperate", upIs: "N", gate: { x: 50, y: 100 }, places: [] });
-    expect(d.plan.settings).toEqual({ showNames: true, speakers: ["a"], crowning: "a", familyDay: "08-29", holidays: false });
+    // in the books one of the two tells the land, and the other sets the crown
+    expect(d.plan.settings).toEqual({ showNames: true, speakers: ["a"], crowning: "b", familyDay: "08-29", holidays: false });
     expect(d.day.phase).toBe("before");
     expect(d.day.at).toBe(0);
     expect(d.priv.gens).toEqual({ a: 1, b: 1, invite: 1, elder: 1, guest: 0, households: {} });

@@ -1,5 +1,7 @@
 # Fable brief: The Vedic Civilization Wedding Rite (draft for Rye)
 
+> What this document says about the books was read against the books in December 2026, and parts of it stand in no book. The checked source, with chapters and pages, is `shared/wedding/canon.ts`.
+
 Status: draft for Rye's review, 2026-11-25. Nothing is built yet.
 
 ## What you are building
@@ -46,7 +48,7 @@ It sits under Games but is not framed as a game. No points, no scores. It should
 - Each partner reflects privately on each one and then they compare. There is no score. [Rye to decide which conditions appear; see the open questions.]
 
 **1. Choosing each other (the very first screen, Rye's decision).**
-- Who the union is for is set before anything else. Each partner picks the word they are called by: **God or Goddess**. The default is God and Goddess, and God and God or Goddess and Goddess are equally open.
+- Who the union is for is set before anything else. Each partner picks the word they are called by: **God or Goddess**. Both start empty (Rye, December 25, 2026), and God and Goddess, God and God or Goddess and Goddess are equally open.
 - Names are optional. Example: "Sarah, Goddess" and "John, God".
 - That nomenclature then carries through every screen, prompt, speech and invitation. The canon's roles, such as who crowns whom and who speaks from the mound, follow the couple's choice. Either partner, or both, can do each part.
 - Each partner joins with their own sign-in.

@@ -1,5 +1,7 @@
 # The books in Space of Love: what is held, and what is still open
 
+> What this document says about the books was read against the books in December 2026, and parts of it stand in no book. The checked source, with chapters and pages, is `shared/wedding/canon.ts`.
+
 First written on 2026-11-25 by reading the canon retelling against the code. Checked twice more the same day, after the build, against the code and the running app on `claude/land-designer`. Brought up to date on 2026-11-26 after the second build (`claude/space-of-love-build2`), from three reviews of the running app (the words and the books, the look, and a full walk), row by row. Each item is told as the books' teaching. "Care" marks the ones that touch health, sex, death, religion or children: those are offered as an optional thing to consider, never as our own claim.
 
 Held from the first version, so not numbered here: the seven conditions, every stage before the wedding, the visiting and its praise, the speech from the mound, the crowning, the two nights apart, the forty days of letting go, the words of kin, the eve, a tree for each child, My Family Day, and the layout (living fence, forest, pond, bees, hens, goats, bath house, gazebo).
@@ -15,7 +17,7 @@ Status key: **built** (a person can find it and use it), **partly** (it is there
 | 1 | A seed is held between the lips before planting, so the plant comes to know the one who plants it. | built | On a gift's page, on the guest's phone on the day, and on the printed gift cards, for seeds and bare-root plants. |
 | 2 | At the family tree, you speak your name and the names of your coming children to the soil. | built | The family tree's page has "We spoke our names here" (or "I spoke my name here" alone), and "Write the names down, if you wish": one's own names and the children hoped for, kept with the family tree, seen only by the people designing. |
 | 3 | The garden is a meadow with no cut beds. No digging, weeding or sprays, and mulch comes from your own pruning. | built | "Tending the books' way" on the living map. The default garden is a mixed polyculture, with rows as an option. |
-| 4 | Plants have ruling bodies (sun, moon, Venus, Mars, Mercury) and are arranged around the home by them. Care | built | A small tag on each plant the books name, in the library, the palette, an item's details and the List, with a switch in the View controls; "By ruling body" shows one body's plants; the Grow card "Around the home, as the books tell it" says which side of the house each stands on in your design; and the care card on the living map. The books give no side for any body, and the app invents none. |
+| 4 | Plants have ruling bodies. A story added to Book 1 in 2021 names plants of the Sun and the Moon, and the books give no plant to another body. Care | built | A small tag on each plant the story names, and for the others on each plant that Nicholas Culpeper's herbal of 1653 names, in the library, the palette, an item's details and the List, with a switch in the View controls; every tag says which of the two it comes from; "By ruling body" shows one body's plants; the Grow card "The sky around the home" says which side of the house each stands on in your design; and the care card on the living map. Neither source gives a side for any body, and the app invents none. |
 
 ## The rite itself
 

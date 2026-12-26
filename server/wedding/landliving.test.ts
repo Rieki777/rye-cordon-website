@@ -216,7 +216,7 @@ describe("gatherings on a land design that called a planting day", () => {
   it("leaves a wedding's festivities as they were", () => {
     const t = fest("partner", () => {});
     expect(t).toContain(STAGE_COPY.festivities.title);
-    expect(t).toContain("The games of the ten days");
+    expect(t).toContain("Games by the fire");
   });
 });
 
