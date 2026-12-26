@@ -37,7 +37,7 @@ const WRITES = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE)
 // A11Y_PAINTING_ONLY=1 runs only the painting check (scripts/painting-check.mjs) over the routes
 const PAINTING_ONLY = process.env.A11Y_PAINTING_ONLY === "1";
 const ROUTES = [
-  "/", "/games", "/roles", "/work-with-me", "/speaking", "/reel", "/journey", "/blog",
+  "/", "/games", "/roles", "/work-with-me", "/couples", "/speaking", "/reel", "/journey", "/blog",
   "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/book/long-table", "/resources", "/contact", "/sources", "/anastasia", "/no-such-page",
   "/speaking/one-sheet", "/gift", "/gift1", "/inbox", "/letters",
   // the wedding rite: its public door, creating a wedding, and the sample wedding in each role

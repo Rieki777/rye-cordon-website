@@ -26,6 +26,7 @@ export const FACTS = {
 export const OFFERS = {
   village: { from: "US$21,000", price: "US$21,000+", length: "3 months", pay: "paid monthly" },
   guide: { from: "US$15,000", price: "US$15,000+", length: "1 year" },
+  couple: { from: "US$33,000", price: "US$33,000", length: "the whole package" },
 } as const;
 
 export type Source = { claim: string; detail: string; where: string; href?: string };

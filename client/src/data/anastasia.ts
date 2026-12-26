@@ -31,7 +31,7 @@ Hearing how a civilization could be organized around love, family and living lan
 
 If one rite could give every person food, a home, meaning and love for their whole life, then most of what we treat as permanent (scarcity, debt, the fear of not having enough) is a design choice. And design choices can be redesigned.
 
-That's why I design the games I do. Villages and Games where learning to share land, food, money and decisions is made into an infinite Game. [Space of Love](/space), the land design app on this site, is drawn straight from the books' wedding rite: a couple designs their land tree by tree, and everyone they love brings a piece of it.`;
+That's why I design the games I do. Villages and Games where learning to share land, food, money and decisions is made into an infinite Game. [Space of Love](/space), the land design app on this site, is inspired by the wedding rite in the books: a couple designs their land tree by tree, and everyone they love brings a piece of it.`;
 
 /** the nine books, in order */
 export const BOOKS = [

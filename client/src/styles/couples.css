@@ -1,0 +1,41 @@
+/* For couples (pages/Couples.tsx). The price tag and the folded questions come from work.css. */
+.cp { --rose: #8a3f4c; }
+.cp-source { font-family: var(--serif); font-style: italic; color: #4a4d3e; }
+
+.cp-get { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.6rem; counter-reset: g; }
+.cp-get li { counter-increment: g; padding-top: 1.1rem; border-top: 1.5px solid #24261d; }
+.cp-get li::before { content: counter(g); font: 600 1.7rem/1 var(--hand); color: var(--rose); }
+.cp-get h3 { margin-top: .3rem; }
+.cp-get p, .cp-who p { margin: .5rem 0 0; line-height: 1.62; color: var(--ink-soft); text-wrap: pretty; }
+@media (min-width: 860px) { .cp-get { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.25rem; } }
+
+.cp-steps { margin: 0; padding: 0; list-style: none; }
+.cp-steps > li { padding: 1.15rem 0; border-top: 1px dashed rgba(36, 38, 29, .34); }
+.cp-steps > li:first-child { border-top: 1.5px solid #24261d; }
+.cp-steps dl { margin: .7rem 0 0; display: grid; gap: .7rem; }
+.cp-steps dt { font: 500 .75rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: #2f5236; }
+.cp-steps .is-maggie dt { color: var(--rose); }
+.cp-steps dd { margin: .15rem 0 0; line-height: 1.5; color: var(--ink-soft); text-wrap: pretty; }
+@media (min-width: 480px) { .cp-steps dl { grid-template-columns: 1fr 1fr; gap: 1.5rem; } }
+@media (min-width: 860px) {
+  .cp-steps > li { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 1.75rem; align-items: baseline; }
+  .cp-steps dl { margin: 0; }
+}
+
+.cp-who { margin: 1.75rem 0 0; padding: 1.75rem 0 0; border-top: 1.5px solid #24261d; list-style: none; display: grid; gap: 1.4rem; }
+@media (min-width: 700px) { .cp-who { grid-template-columns: 1fr 1fr; gap: 2.5rem; } }
+.cp-clergy { margin: 1.5rem 0 0; font: 600 1.45rem/1.25 var(--hand); color: #2c6464; }
+
+.cp-price { display: grid; gap: 1.6rem; justify-items: start; }
+@media (min-width: 860px) { .cp-price { grid-template-columns: auto minmax(0, 1fr); gap: 3.25rem; align-items: center; } }
+.cp-end { text-align: center; }
+.cp-end .jr-body { margin: .9rem auto 0; }
+.cp-end .jr-actions { justify-content: center; }
+.cp-price .jr-body { margin-top: .9rem; }
+.cp .ww-faq { margin-top: 0; }
+/* the headline breaks between its two halves, never inside one */
+.cp .jr-head .jr-h1 .mpe-gold-text { display: block; }
+@media (min-width: 960px) {
+  .cp .jr-head .jr-h1 { font-size: clamp(3rem, 4.6vw, 4rem); white-space: nowrap; }
+  .cp .jr-head.has-art { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.75rem; }
+}
