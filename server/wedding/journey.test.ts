@@ -20,7 +20,7 @@ import SettingsStage from "../../client/src/components/wedding/journey/SettingsS
 import Shell, { Fallback } from "../../client/src/components/wedding/journey/Shell";
 import StoryStage from "../../client/src/components/wedding/journey/StoryStage";
 import { SampleProvider, type SampleAs, type WeddingCtx } from "../../client/src/components/wedding/store";
-import { buildCreateBody, wayFrom, type NewForm } from "../../client/src/components/wedding/journey/newBody";
+import { buildCreateBody, wayFrom, wordsToChoose, type NewForm } from "../../client/src/components/wedding/journey/newBody";
 import Space from "../../client/src/pages/wedding/Space";
 import { newDocs } from "../../shared/wedding/apply";
 import { stagesFor } from "../../shared/wedding/stages";
@@ -28,7 +28,7 @@ import { viewFor } from "../../shared/wedding/view";
 import type { Actor, PlaceFacts, View } from "../../shared/wedding/types";
 import Door from "../../client/src/pages/wedding/Door";
 import Library from "../../client/src/pages/wedding/Library";
-import New, { READY_MS } from "../../client/src/pages/wedding/New";
+import New, { CHOOSE, READY_MS } from "../../client/src/pages/wedding/New";
 import { MIN_FILL_MS } from "../questReply";
 import { dayWords, visitNote, visitsInOrder, walkKey, WALK_STEPS } from "../../client/src/components/wedding/journey/PlaceStage";
 import { composeMet, MET_PROMPTS, metParts } from "../../client/src/components/wedding/journey/StoryStage";
@@ -94,8 +94,24 @@ describe("a new wedding", () => {
     expect(html).toContain("adults planning their own wedding");
     expect(html).toContain("<details");
   });
-  it("shows the books' words for the first partner as they will be said", () => {
-    expect(html).toContain("With you, my beautiful God, I could create a Space of Love to last forever.");
+  it("starts with neither word chosen, for a wedding and for a couple already together, and the vow waits and says for what", () => {
+    for (const search of ["", "way=together"]) {
+      const page = renderToStaticMarkup(h(Router, { ssrPath: "/w/new", ssrSearch: search } as never, h(New)));
+      expect(count(page, /aria-pressed="false"[^>]*>(Goddess|God)</g), search).toBe(4);
+      // the one choice that stands is the words from the books
+      expect(page.match(/aria-pressed="true"[^>]*>[^<]*/g)?.map((m) => m.replace(/^.*>/, "")), search).toEqual(["The words from the books"]);
+      expect(page, search).not.toContain("With you, my beautiful");
+      expect(page, search).toContain(CHOOSE.line);
+      expect(page, search).toContain("Any pairing of the two words is at home here.");
+      // nobody is told anything is missing before they have pressed Begin
+      expect(page, search).not.toMatch(/aria-invalid|role="alert"[^>]*>[^<]/);
+      expect(page, search).not.toContain(CHOOSE.b);
+    }
+  });
+  it("never shows the two words, or what waits for them, to a land design", () => {
+    const land = renderToStaticMarkup(h(Router, { ssrPath: "/w/new", ssrSearch: "way=land" } as never, h(New)));
+    for (const line of Object.values(CHOOSE)) expect(land).not.toContain(line);
+    expect(land).not.toContain("Any pairing");
   });
 });
 
@@ -138,17 +154,20 @@ describe("the story stage", () => {
     expect(html).toContain("Goddess");
     expect(html).toContain("God");
   });
-  it("shows the words each partner will say", () => {
-    expect(html).toContain("As each of you will say them");
+  it("shows the first words each partner says", () => {
+    expect(html).toContain("As each of you says them");
+    // the first words belong to the day two people choose each other, and the page says so
+    expect(html).toContain("say these words when they choose each other");
+    expect(html).not.toContain("at the start of the day");
     expect(html).toContain("We have children");
   });
 });
 
 describe("the place stage", () => {
   const html = stage(h(PlaceStage), "place");
-  it("lists the hectare as the books' ideal", () => {
+  it("lists the hectare as the size in the books", () => {
     expect(html).toContain("About a hectare");
-    expect(html).toContain("The books&#x27; ideal");
+    expect(html).toContain("The size in the books");
   });
   it("has the four ways in, the place log and the land's facts", () => {
     for (const w of ["We have land", "Borrowed land", "Still looking", "Our dream place"]) expect(html).toContain(w);
@@ -179,9 +198,9 @@ describe("the elders stage", () => {
 
 describe("the settings stage", () => {
   const html = stage(h(SettingsStage), "settings");
-  it("lets a partner choose who speaks and crowns, and delete everything", () => {
-    expect(html).toContain("Who speaks from the mound");
-    expect(html).toContain("Who crowns whom");
+  it("lets a partner choose who tells the land and who crowns, and delete everything", () => {
+    expect(html).toContain("Who tells the land from the mound");
+    expect(html).toContain("Who sets the crown");
     expect(html).toContain("Delete everything");
     expect(html).toContain("My Family Day");
   });
@@ -290,6 +309,29 @@ describe("what the first page of a new design sends", () => {
     expect(wayFrom("?way=wedding")).toBe("wedding");
     expect(wayFrom("")).toBe("wedding");
     expect(wayFrom("?way=nonsense")).toBe("wedding");
+  });
+  it("names the words still to be chosen, the first one first, and never for a land design", () => {
+    const { wordA: _a, wordB: _b, ...empty } = base;
+    expect(wordsToChoose(empty)).toEqual(["a", "b"]);
+    expect(wordsToChoose({ ...empty, way: "together" })).toEqual(["a", "b"]);
+    expect(wordsToChoose({ ...empty, wordA: "God" })).toEqual(["b"]);
+    expect(wordsToChoose({ ...empty, wordB: "God" })).toEqual(["a"]);
+    expect(wordsToChoose(base)).toEqual([]);
+    expect(wordsToChoose({ ...empty, way: "land" })).toEqual([]);
+  });
+  it("never sends a word for somebody who did not choose one", () => {
+    for (const way of ["wedding", "together"] as const) {
+      expect(() => buildCreateBody({ ...base, way, wordA: undefined }), way).toThrow(/still to be chosen/);
+      expect(() => buildCreateBody({ ...base, way, wordB: undefined }), way).toThrow(/still to be chosen/);
+    }
+    // a land design has nobody to name: its two seats keep the quiet words no screen shows
+    expect(buildCreateBody({ ...base, way: "land", wordA: undefined, wordB: undefined }).kind).toBe("land");
+  });
+  it("any pairing goes as it was chosen", () => {
+    for (const a of ["God", "Goddess"] as const) for (const b of ["God", "Goddess"] as const) {
+      const sent = buildCreateBody({ ...base, wordA: a, wordB: b });
+      expect([sent.a.word, sent.b.word]).toEqual([a, b]);
+    }
   });
   it("a wedding sends what it always did", () => {
     expect(buildCreateBody(base)).toEqual({ a: { word: "Goddess", name: "Sarah" }, b: { word: "God" }, company: "", startedAt: 1000 });
@@ -612,7 +654,7 @@ describe("the share card in settings", () => {
     const html = stage(h(SettingsStage), "settings");
     expect(html).toContain("Share this design with everyone");
     expect(html).toContain("A wedding shares only its land design, never anything of the rite or its people");
-    expect(html).toContain("The circle, the households, who is bringing what, and the day");
+    expect(html).toContain("The circle, the households, who is coming, who is bringing what, and the day");
     expect(html).toContain("This is the sample, so nothing is shared");
   });
 
@@ -892,7 +934,7 @@ describe("the story prompts", () => {
 describe("the new page offers the starters and a shared design", () => {
   const land = (search: string) => renderToStaticMarkup(h(Router, { ssrPath: "/w/new", ssrSearch: search } as never, h(New)));
 
-  it("asks Where would you like to begin after the land's name, with all five starters, and the books' line about one tree", () => {
+  it("asks Where would you like to begin after the land's name, with all five starters, and the books' line about beginning with one seed", () => {
     const html = land("way=land");
     expect(html).toContain("Where would you like to begin?");
     expect(html.indexOf("What do you call this land?")).toBeLessThan(html.indexOf("Where would you like to begin?"));
@@ -902,8 +944,8 @@ describe("the new page offers the starters and a shared design", () => {
       expect(html).toContain(s.id === "pot" ? "A small corner, on the smallest map I draw" : s.size);
     }
     expect(count(html, /type="radio"/g)).toBe(5);
-    expect(html).toContain("even in a pot on a balcony");
-    expect(html).toContain("Book 3");
+    expect(html).toContain("plant the seed of your family tree in a clay pot");
+    expect(html).toContain("Book 5, Who Are We?: Making it come true, page 118.");
     expect(html).not.toMatch(/wedding|beloved|God\b|Goddess/i);
     expect(html).not.toMatch(/[–—]/);
   });

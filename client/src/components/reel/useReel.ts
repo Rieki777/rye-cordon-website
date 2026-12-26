@@ -18,7 +18,7 @@ const writings: ReelEntry[] = blogIndex.map((p) => ({
   id: `w:${p.slug}`,
   kind: "writing",
   title: p.title,
-  caption: p.by ? `By ${p.by}. ${p.excerpt}` : p.excerpt,
+  caption: p.with ? `Written with ${p.with}. ${p.excerpt}` : p.excerpt,
   url: `/blog/${p.slug}`,
   thumbnail: p.image,
   lane: p.source === "here" ? undefined : `First on ${sourceName[p.source]}`,

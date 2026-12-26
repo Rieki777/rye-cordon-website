@@ -8,17 +8,17 @@
  * Rye's words are untouched. No em-dashes.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import { Link, useParams } from "wouter";
 import { ArrowLeft, ArrowRight, Leaf, List, X } from "lucide-react";
 import { JournalPage } from "@/components/journal/Journal";
 import ReadingTrail from "@/components/journal/ReadingTrail";
 import { onPaint, paint } from "@/components/living/paint";
-import { getEdition, readingMinutes, type BookEdition } from "@/data/books";
+import { getEdition, readingMinutes, TERMS, type BookEdition } from "@/data/books";
 import { daypartForHour, DAYPARTS, type Daypart } from "@/hooks/useDaypart";
 import { typeset } from "@/lib/blogHeadings";
-import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, wordsIn, writePlace, type BookPlace } from "@/lib/bookImage";
-import { at, HEADINGS, hoursOf, linesOf, paintingFor, runsOf } from "@/lib/bookPages";
+import { bookSizes, bookSrcSet, chapterOf, minutesFor, PAUSE, readPlace, shortName, wordsIn, writePlace, type BookPlace } from "@/lib/bookImage";
+import { at, HEADINGS, hoursOf, linesOf, paintingFor, runsOf, sayingIn } from "@/lib/bookPages";
 import { focusNew } from "@/lib/focusNew";
 import { metaFor } from "@shared/pageMeta";
 import NotFound from "./NotFound";
@@ -60,7 +60,44 @@ function BookText({ text }: { text: string }) {
   );
 }
 
+/** one run of paragraphs, as it stands on the page. opens: it is the first of its chapter */
+function Run({ run, opens }: { run: string[]; opens: boolean }) {
+  const [text] = run;
+  if (text === PAUSE) return <hr className="fj-sprig" />;
+  if (HEADINGS.has(text)) return <h2 className="bk-sub">{text}</h2>;
+  const saying = sayingIn(text);
+  if (saying) {
+    return (
+      <blockquote>
+        <p>
+          <BookText text={saying} />
+        </p>
+      </blockquote>
+    );
+  }
+  if (run.length > 1) {
+    // a speech that runs on for several paragraphs is set apart, so it's clear who is talking
+    return (
+      <blockquote className="bk-said">
+        {run.map((p) => (
+          <p key={p}>
+            <BookText text={p} />
+          </p>
+        ))}
+      </blockquote>
+    );
+  }
+  return (
+    <p className={opens ? "has-cap" : undefined}>
+      <BookText text={text} />
+    </p>
+  );
+}
+
 /* ---------- the light of the hour ---------- */
+
+/** the part of the day in words, for a story that tells it and names no hour */
+const IN_WORDS: Record<Daypart, string> = { dawn: "dawn", morning: "morning", midday: "midday", golden: "late day", dusk: "dusk", night: "night" };
 
 /**
  * Lays the hour over the painted world: one wash per part of the day, faded
@@ -83,7 +120,7 @@ function useHourLight(part: Daypart) {
     document.body.append(el);
     box.current = el;
     const travel = (offset: number, height: number) => {
-      stars.style.height = `${Math.round(height * 0.13)}px`;
+      stars.style.height = `${Math.round(height * 0.055)}px`;
       stars.style.transform = `translate3d(0, ${-offset.toFixed(1)}px, 0)`;
     };
     travel(paint.offset, paint.height);
@@ -168,18 +205,27 @@ function Tools({ name }: { name: string }) {
   );
 }
 
-/** After the last page: goodnight, and the doors into the real thing. */
+/** After the last page: goodnight, the next book, and the doors into the real thing. */
 function Goodnight({ slug }: { slug: string }) {
-  const whole = getEdition("neighborgood");
-  const aloud = getEdition("neighborgood-illustrated");
-  const doors = [
+  const minutes = (of: string) => {
+    const book = getEdition(of);
+    return `${book ? readingMinutes(book) : 1}\u00a0minutes`;
+  };
+  const real = [
     { href: "/games", name: "See the games in play", note: "the villages and ships I'm playing" },
     { href: "/roles", name: "Explore open roles", note: "a seat at the table" },
     { href: "/work-with-me#village-title", name: "Design your village's Game with me", note: "how we'd work together" },
-    slug === "neighborgood"
-      ? { href: "/book/neighborgood-illustrated", name: "Read it aloud to a child", note: `${aloud ? readingMinutes(aloud) : 8} minutes, the same day told simply` }
-      : { href: "/book/neighborgood", name: "Read the complete edition", note: `the same day, all ${whole ? readingMinutes(whole) : 57} minutes of it` },
   ];
+  const doors =
+    slug === "neighborgood"
+      ? [
+          { href: "/book/long-table", name: "Read The Long Table at Ember Glen", note: `how this village decides together, ${minutes("long-table")}` },
+          ...real,
+          { href: "/book/neighborgood-illustrated", name: "Read it aloud to a child", note: `${minutes("neighborgood-illustrated")}, the same day told simply` },
+        ]
+      : slug === "long-table"
+        ? [{ href: "/book/neighborgood", name: "Read A Day in the Life of a ReGen NeighborGood", note: `one full day in this village, ${minutes("neighborgood")}` }, ...real]
+        : [...real, { href: "/book/neighborgood", name: "Read the complete edition", note: `the same day, all ${minutes("neighborgood")} of it` }];
   return (
     <section className="bk-night" aria-labelledby="bk-night-title">
       <figure>
@@ -213,7 +259,7 @@ function Goodnight({ slug }: { slug: string }) {
           ))}
           <li>
             {/* the letters are in the footer, a thumb's length down: go there and put the cursor in the field */}
-            <button type="button" onClick={() => document.querySelector<HTMLInputElement>("footer .letter input")?.focus()}>
+            <button type="button" onClick={() => document.querySelector<HTMLElement>("footer .letter input, footer .letter-said:not(:empty)")?.focus()}>
               <span>
                 <b>Get my letters</b>
                 <small>now and then, when I have something worth your time</small>
@@ -222,8 +268,9 @@ function Goodnight({ slug }: { slug: string }) {
             </button>
           </li>
         </ul>
+        <p className="bk-terms">{TERMS}</p>
         <Link href="/book" className="bk-night-back">
-          Back to the book's cover
+          Back to the shelf
         </Link>
       </div>
     </section>
@@ -240,7 +287,15 @@ function Reader({ edition }: { edition: BookEdition }) {
   const ids = useMemo(() => spreads.map((s) => s.id), [spreads]);
   const hours = useMemo(() => hoursOf(edition), [edition]);
   const parts = useMemo(() => hours.map(daypartForHour), [hours]);
-  const chapters = useMemo(() => spreads.map((s) => ({ ...chapterOf(s.title), id: s.id, words: wordsIn(s.paragraphs) })), [spreads]);
+  const chapters = useMemo(
+    () =>
+      spreads.map((s, i) => {
+        const { name, clock } = chapterOf(s.title);
+        // a chapter has its whole title on its own page, and its short name everywhere else
+        return { id: s.id, title: name, name: shortName(name), clock: clock ?? (s.hour && IN_WORDS[parts[i]]), words: wordsIn(s.paragraphs) };
+      }),
+    [spreads, parts],
+  );
 
   // which page, the one it was turned from (none: just opened, nothing slides), and whether the bookmark waits.
   // It waits on a visit from the village, and on the last page unless you read your way there.
@@ -384,8 +439,12 @@ function Reader({ edition }: { edition: BookEdition }) {
   };
 
   const minutes = chapter.words > 150 ? minutesFor(chapter.words) : null;
-  // the cover says which edition this is, every other page where you are in it
-  const when = page ? [chapter.clock, minutes && `${minutes} min`, `${page + 1} of ${total}`].filter(Boolean).join(" · ") : `${edition.subtitle} · ${readingMinutes(edition)} min`;
+  // the cover says which edition this is (and which volume, after the first), every other page where you are in it
+  const when = (
+    page
+      ? [chapter.clock, minutes && `${minutes} min`, `${page + 1} of ${total}`]
+      : [edition.volume !== "Volume I" && edition.volume, edition.subtitle, `${readingMinutes(edition)} min`]
+  ).filter((w) => typeof w === "string");
 
   return (
     <JournalPage className={`bk-read${picture ? " is-picture" : ""}`}>
@@ -455,32 +514,25 @@ function Reader({ edition }: { edition: BookEdition }) {
           <div className="bk-words">
             <p className="jr-eyebrow bk-when">
               <Sky hour={hours[page]} was={from === null ? null : hours[from]} part={parts[page]} />
-              <span>{when}</span>
+              <span>
+                {/* a line breaks after a dot, and between two dots only where the words are wider than the line */}
+                {when.map((w, i) => (
+                  <Fragment key={i}>
+                    <span className={w.length < 25 ? "inline-block" : undefined}>
+                      {w}
+                      {i < when.length - 1 && " ·"}
+                    </span>{" "}
+                  </Fragment>
+                ))}
+              </span>
             </p>
             <h1 id="bk-title" data-spread-title="" tabIndex={-1} className="mpe-display bk-title">
-              {chapter.name}
+              {chapter.title}
             </h1>
             <div className="fj-prose" ref={words}>
-              {runsOf(spread.paragraphs).map((run, i) =>
-                run.length > 1 ? (
-                  // a speech that runs on for several paragraphs is set apart, so it's clear who is talking
-                  <blockquote key={i} className="bk-said">
-                    {run.map((p) => (
-                      <p key={p}>
-                        <BookText text={p} />
-                      </p>
-                    ))}
-                  </blockquote>
-                ) : HEADINGS.has(run[0]) ? (
-                  <h2 key={i} className="bk-sub">
-                    {run[0]}
-                  </h2>
-                ) : (
-                  <p key={i} className={i === 0 && page > 0 ? "has-cap" : undefined}>
-                    <BookText text={run[0]} />
-                  </p>
-                ),
-              )}
+              {runsOf(spread.paragraphs).map((run, i) => (
+                <Run key={i} run={run} opens={i === 0 && page > 0} />
+              ))}
             </div>
             {page === 0 && (
               <p className="jr-hand bk-how">
@@ -509,7 +561,11 @@ function Reader({ edition }: { edition: BookEdition }) {
             </button>
           )}
         </nav>
-        {!picture && page > 0 && <Tools name={`${chapter.name}, from ${edition.title}`} />}
+        {page === 0 ? <p className="bk-terms">{TERMS}</p> : !picture && <Tools name={`${chapter.name}, from ${edition.title}`} />}
+        {/* a printed chapter goes on without the site around it: it says where it's from, and what people may do with it */}
+        <p className="bk-on-paper">
+          From {edition.title}, by Rieki Cordon. {TERMS} multiplayer.earth/book/{slug}
+        </p>
       </article>
 
       {last && <Goodnight slug={slug} />}

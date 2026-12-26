@@ -33,7 +33,7 @@ const PHONE = { ...devices["Pixel 5"], viewport: { width: 360, height: 640 }, sc
 // the site's own public pages (the wedding and the land designer are checked by their own scripts)
 const TAP_ROUTES = [
   "/", "/games", "/roles", "/work-with-me", "/speaking", "/speaking/one-sheet", "/reel", "/journey", "/blog",
-  "/blog/governance-without-hierarchy", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/anastasia",
+  "/blog/governance-without-hierarchy", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/book/long-table", "/resources", "/contact", "/sources", "/anastasia",
 ];
 
 const browser = await chromium.launch();
@@ -446,7 +446,7 @@ for (const route of ["/speaking", "/work-with-me"]) {
     await page.touchscreen.tap(...spot);
     await page.waitForTimeout(1800);
     const at = new URL(page.url()).pathname;
-    if (at !== "/roles") fail(`two taps ${gap} ms apart on "Open roles" end on ${at}`);
+    if (at !== "/work-with-me") fail(`two taps ${gap} ms apart on "Work with me" end on ${at}`);
   }
   // a link into a section of the story, then a picture opened and closed: you are still at the picture
   await page.goto(BASE + "/sources", { waitUntil: "load" });

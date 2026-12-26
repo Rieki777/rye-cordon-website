@@ -11,7 +11,7 @@ import { Link } from "wouter";
 import { Button, Card, Empty, Eyebrow, Field, Notice, TextArea } from "@/components/wedding/kit";
 import LandMap, { MapFrame } from "@/components/wedding/map";
 import { useStage } from "@/components/wedding/nav";
-import { WHERE, isFirstNight, roundName, seedKind } from "@shared/wedding/dayWords";
+import { WHERE, isFirstNight, roundName, seedKind, walkToSpot, walkToSpotIf } from "@shared/wedding/dayWords";
 import { leftToClaim, rowShares, walkTo } from "@shared/wedding/land";
 import { LIMITS, ROLE_KIND, type ClaimView, type Item } from "@shared/wedding/types";
 import { useCircleData } from "./data";
@@ -244,7 +244,7 @@ function MyClaim({ claim, item, onGone }: { claim: ClaimView; item: Item; onGone
       {claim.pending ? (
         <p className="m-0 mt-1">
           {w.bring.asked}
-          {spot !== undefined ? (item.row && share ? ` If they say yes, ${w.dawn} you will stand along your own stretch of row ${spot}.` : ` If they say yes, ${w.dawn} you will stand on spot ${spot}, holding it.`) : ""}
+          {spot !== undefined ? walkToSpotIf(spot, !!(item.row && share)) : ""}
         </p>
       ) : laterPlanting(item) ? (
         <>
@@ -253,11 +253,7 @@ function MyClaim({ claim, item, onGone }: { claim: ClaimView; item: Item; onGone
         </>
       ) : (
         <p className="m-0 mt-1">
-          {spot !== undefined
-            ? item.row && share
-              ? `${cap(w.dawn)} you will stand along your own stretch of row ${spot}, the plants written above, holding them.`
-              : `${cap(w.dawn)} you will stand on spot ${spot}, holding it.`
-            : bringTo(item, view.day, w)}
+          {spot !== undefined ? walkToSpot(w.dawn, spot, !!(item.row && share)) : bringTo(item, view.day, w)}
         </p>
       )}
       {item.at ? <p className="m-0 mt-2">{walkTo(item, view.plan)}</p> : null}

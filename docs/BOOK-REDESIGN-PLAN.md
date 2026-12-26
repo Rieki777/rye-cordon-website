@@ -8,13 +8,15 @@ This is no longer one book. It is a series of day-in-the-life volumes, each ente
 
 | Volume | Working title | POV / lens | Source | Status |
 |---|---|---|---|---|
-| I | A Day in the Life of a ReGen NeighborGood | A new parent, the whole day, sunrise to fire | `BOOK-MANUSCRIPT.md` (14 spreads, ~9,845 words) | Manuscript ready, art pending |
-| II | The Long Table at Ember Glen | The governance story: how a free people decide together | `PROTOPIAN-PRIZE-STORY.md` (~5,900 words) | Text drafted, 9 illustrations done |
+| I | A Day in the Life of a ReGen NeighborGood | A new parent, the whole day, sunrise to fire | `client/src/data/books.ts`, first in `BOOK-MANUSCRIPT.md` | On /book in two editions, complete and illustrated, each with its PDF |
+| II | The Long Table at Ember Glen | The governance story: how a free people decide together | `client/src/data/books.ts`, first in `PROTOPIAN-PRIZE-STORY.md` (6,669 words) | On /book since 2026-12-25, with its 9 illustrations. No PDF yet |
 | III+ | Open | Other POVs (a child, an elder, a newcomer, a land steward) and other themes (health, economy, the wild) | The Quest invites readers to write their own | Future |
 
 **The governance volume (II)** exists because the original day-in-the-life is rich on living and light on deciding. This one slows down on the machinery a free people use to choose together: the transparent Game Board, async proposals in the early years giving way to in-person circles, conflict evolution, the sweat lodge as governance technology, the feast before the hard question, consensus, and the two-hectare floor that makes all of it possible.
 
-Note on provenance: volume II's current prose was drafted with AI assistance and is therefore not eligible for the Protopian Prize (their rules bar LLM-written text). It stays in the series as a Rye-owned work to be rewritten or edited in his own hand before any publication that requires human-authorship attestation.
+Note on provenance: volume II's current prose was drafted with AI assistance and is therefore not eligible for the Protopian Prize (their rules bar LLM-written text). It stays in the series as a Rye-owned work to be rewritten or edited in his own hand before any publication that requires human-authorship attestation. Rye edited it himself on 2026-07-24 and 2026-07-31, and on 2026-12-25 he said to publish it on the site.
+
+**What people may do with the books.** Rye's answer of 2026-12-25: share them freely, don't sell or change them. The words stand once, as `TERMS` in `client/src/data/books.ts`, and the shelf, the reader, both PDFs and the server print them from there. No license is named, because he was not asked for one.
 
 ## What's wrong with the Manus version
 
@@ -48,7 +50,7 @@ The book follows a single day. The design should too. This is the organizing ide
 
 ## Single source of truth
 
-`client/src/data/books.ts`: the full text of both editions, one entry per spread. The reader on the site and the PDFs are both made from it. (`docs/BOOK-MANUSCRIPT.md` was the source until 2026-11-22 and is kept for the record.)
+`client/src/data/books.ts`: the full text of both editions and of The Long Table, one entry per spread. The reader on the site and the PDFs are both made from it. (`docs/BOOK-MANUSCRIPT.md` was the source until 2026-11-22, `docs/PROTOPIAN-PRIZE-STORY.md` until 2026-12-25. Both are kept for the record.)
 
 First step is extracting the complete text from the rescued PDFs (`SYbsbMzlBalxPPVw.pdf`, `QFfHxSeZHaGRfLsE.pdf` in `~/Downloads/rye-cordon-assets/`) into the manuscript, flagged with the rhymed vs prose question for Rye to settle per spread.
 

@@ -64,7 +64,10 @@ async function link(url) {
     if (body.length < 1500 && /<title><\/title>|window\.location|http-equiv="refresh"/i.test(body) && !/<(?:main|article|p|h1)\b/i.test(body)) return void bad.push([url, "is an empty page that only sends you on", links.get(url)]);
     if (host(r.url) !== host(url) && !host(r.url).endsWith(host(url)) && !host(url).endsWith(host(r.url))) unsure.push(`${url} now leads to ${host(r.url)}`);
   } catch (e) {
-    bad.push([url, `does not answer (${e.cause?.code ?? e.name})`, links.get(url)]);
+    const why = e.cause?.code ?? e.name;
+    // open for readers, and hangs up on anything that calls itself a checker
+    if (why === "UND_ERR_SOCKET" || why === "ECONNRESET") unsure.push(`${url} hangs up on a robot`);
+    else bad.push([url, `does not answer (${why})`, links.get(url)]);
   }
 }
 

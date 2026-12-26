@@ -52,12 +52,12 @@ function current(href: string, location: string, inMenu = false) {
   return part === href ? ("true" as const) : undefined;
 }
 
-/** the one button beside the phone's menu: the next step that fits the page you're on */
+/** the one button beside the phone's menu: the next step that fits the page you're on (Rye's pick, 2026-12-25: ways to work with him) */
 function pocketDoor(location: string) {
   if (location === "/contact") return null;
   if (/^\/(?:speaking|reel)(?:\/|$)/.test(location)) return { href: "/contact?path=stage", label: "Book a talk" };
   if (/^\/(?:roles|work-with-me)$/.test(location)) return { href: "/contact", label: "Write to me" };
-  return { href: "/roles", label: "Open roles" };
+  return { href: "/work-with-me", label: "Work with me" };
 }
 
 /** inside someone's own Space of Love, its sample and a settlement between neighbors the site steps back: no buttons, a one-line footer */
@@ -101,7 +101,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   // a new page: keyboard and screen reader start at its top, not on the link that led here, and the page says its name
   // (between the steps of one design the app moves the focus itself)
   const from = useRef<string | null>(null);
-  // the phone's one button becomes another one in the same spot ("Open roles", then "Write to me"): when it last did
+  // the phone's one button becomes another one in the same spot ("Work with me", then "Write to me"): when it last did
   const swapped = useRef(-Infinity);
   useEffect(() => {
     const last = from.current;

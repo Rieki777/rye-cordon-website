@@ -83,6 +83,19 @@ describe("kit", () => {
     expect(html).toMatch(/aria-pressed="true"[^>]*>B</);
   });
 
+  it("Segmented with nothing chosen presses nothing, and one that is missing takes the focus as a row and says why", () => {
+    const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }];
+    const empty = r(h(Segmented, { label: "You are", value: undefined, onChange: () => {}, options }));
+    expect(empty).not.toContain('aria-pressed="true"');
+    expect(empty).not.toMatch(/aria-invalid|aria-describedby|tabindex|role="alert"/);
+    const html = r(h(Segmented, { label: "You are", value: undefined, onChange: () => {}, options, error: "Choose one." }));
+    // the group itself is what the form finds and focuses (kit/Form.tsx), never one of the choices: a second Enter must choose nothing
+    expect(html).toMatch(/^<div class="wr-seg" role="group"[^>]* aria-invalid="true"[^>]* tabindex="-1"/);
+    expect((html.match(/aria-invalid/g) ?? []).length).toBe(1);
+    const said = attr(html, /aria-describedby="([^"]+)"/)!;
+    expect(html).toContain(`<p class="wr-error" id="${said}" role="alert">Choose one.</p>`);
+  });
+
   it("Progress says its value in words", () => {
     const html = r(h(Progress, { label: "Claimed", value: 12, max: 40 }));
     expect(html).toContain('role="progressbar"');

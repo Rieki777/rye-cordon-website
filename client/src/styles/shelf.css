@@ -3,7 +3,7 @@
  * ===================================================================== */
 
 /* ---------- the title card: the book itself ---------- */
-.bk-way small { font: inherit; white-space: nowrap; }
+.bk-way small { display: inline-block; font: inherit; }
 /* with a bookmark in it: a small typed line, and the chapter's name in the book's own letters */
 .jr-actions:has(.is-back) .bk-way { flex: 1 1 100%; justify-content: space-between; padding-inline: 1rem; text-align: left; }
 .bk-way.is-back { min-height: 60px; }
@@ -11,23 +11,25 @@
 .bk-way.is-back b { display: block; margin-top: .22rem; font: 500 1.12rem/1.2 var(--serif); letter-spacing: -.005em; text-transform: none; text-wrap: pretty; }
 .bk-afresh { flex: 1 0 100%; margin: 0; }
 .bk-head .jr-body { font-size: 1.0625rem; }
+.bk-head .jr-body p:last-child { text-wrap: balance; }
 
-/* a real book, standing a little turned: every side is a flat sheet folded into place */
-.bk-stage { --w: 158px; --h: calc(var(--w) * 1.28); --d: 32px; display: grid; place-items: center; padding: .4rem 0 1.4rem; perspective: 2200px; text-decoration: none; }
+/* a real book, standing a little turned: every side is a flat sheet folded into place, and each volume has a cloth of its own */
+.bk-stage { --cloth: #2f5236; --fold: #24402a; --inner: #2b4b31; --shine: #3a6342; --w: 158px; --h: calc(var(--w) * 1.28); --d: 32px; display: grid; place-items: center; padding: .4rem 0 1.4rem; perspective: 2200px; text-decoration: none; }
 .bk-book { position: relative; display: block; width: var(--w); height: var(--h); transform-style: preserve-3d; transform: rotateX(-15deg) rotateY(24deg); transition: transform .6s cubic-bezier(.2, .8, .3, 1); }
 .bk-book > span { position: absolute; display: block; }
 .bk-cover, .bk-back { inset: 0; border: 1.5px solid #24261d; border-radius: 1px 6px 6px 1px; }
-.bk-back { background: #2f5236; transform: translateZ(calc(var(--d) / -2)); }
+.bk-stage.is-bark { --cloth: #7a5230; --fold: #5f3f24; --inner: #6f4a2b; --shine: #946a44; }
+.bk-back { background: var(--cloth); transform: translateZ(calc(var(--d) / -2)); }
 .bk-cover { overflow: hidden; background: #f3ead4; transform: translateZ(calc(var(--d) / 2)); }
-.bk-cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 57.5% 50%; transform: scale(1.09); transform-origin: 50% 60%; }
+.bk-cover img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: var(--at, 50% 50%); transform: scale(1.09); transform-origin: 50% 60%; }
 /* the light of the page: the title stands on the painted sky */
 .bk-cover::before { content: ""; position: absolute; z-index: 1; inset: 0; background: linear-gradient(rgba(251, 243, 220, .95) 0, rgba(251, 243, 220, .86) 24%, rgba(251, 243, 220, 0) 43%); }
 /* the hinge, where the cloth turns into the board */
-.bk-cover::after { content: ""; position: absolute; z-index: 3; inset: 0 auto 0 0; width: 9%; border-right: 1.5px solid #24261d; background: linear-gradient(90deg, #2f5236 0 62%, #24402a 62% 78%, #3a6342 78%); }
+.bk-cover::after { content: ""; position: absolute; z-index: 3; inset: 0 auto 0 0; width: 9%; border-right: 1.5px solid #24261d; background: linear-gradient(90deg, var(--cloth) 0 62%, var(--fold) 62% 78%, var(--shine) 78%); }
 .bk-cover-title { position: absolute; z-index: 2; left: 12%; right: 3%; top: 6.5%; font: italic 500 calc(var(--w) * .066)/1.15 var(--serif); color: #24261d; text-align: center; }
-.bk-cover-title b { display: block; margin-top: .08em; font: 600 calc(var(--w) * .118)/1 var(--serif); letter-spacing: -.035em; white-space: nowrap; color: #2f5236; }
+.bk-cover-title b { display: block; margin-top: .08em; font: 600 calc(var(--w) * .118)/1 var(--serif); letter-spacing: -.035em; white-space: nowrap; color: var(--cloth); }
 .bk-cover-by { position: absolute; z-index: 2; left: 9%; right: 0; bottom: 0; padding: .5em 0 .55em; background: #f8f2e3; border-top: 1.5px solid #24261d; font: 500 calc(var(--w) * .05)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; text-align: center; color: #24261d; }
-.bk-spine { left: calc(var(--d) / -2); top: 0; width: var(--d); height: 100%; border: 1.5px solid #24261d; background: linear-gradient(90deg, #24402a, #2f5236 40%, #2b4b31); transform: rotateY(-90deg); color: #f0d9a4; }
+.bk-spine { left: calc(var(--d) / -2); top: 0; width: var(--d); height: 100%; border: 1.5px solid #24261d; background: linear-gradient(90deg, var(--fold), var(--cloth) 40%, var(--inner)); transform: rotateY(-90deg); color: #f0d9a4; }
 .bk-spine span, .bk-spine i { position: absolute; left: 50%; writing-mode: vertical-rl; transform: translateX(-50%); white-space: nowrap; font: 500 calc(var(--d) * .36)/1 var(--serif); }
 .bk-spine span { top: 8%; }
 .bk-spine i { bottom: 7%; font-size: calc(var(--d) * .3); font-style: italic; }
@@ -87,6 +89,16 @@
   .bk-map-words p { max-width: 62ch; }
 }
 
+/* ---------- a later volume ---------- */
+.bk-volume { --ex-w: 940px; }
+.bk-volume .jr-eyebrow { margin-top: .4rem; }
+.bk-about { margin: .9rem 0 0; line-height: 1.6; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
+@media (min-width: 760px) {
+  .bk-volume { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.5rem; align-items: center; }
+  .bk-volume .bk-stage { --w: 210px; --d: 42px; padding: .5rem 2.6rem 1.6rem 1.6rem; }
+  .bk-volume .bk-more { grid-column: 1 / -1; }
+}
+
 /* ---------- held back: a quieter card ---------- */
 .bk-held { --ex-w: 900px; border-style: dashed; box-shadow: none; }
 .bk-held figure { margin: 0; overflow: hidden; border: 1.5px solid #24261d; border-radius: 8px; aspect-ratio: 16 / 9; background: #e9dcbf; }
@@ -94,7 +106,6 @@
 .bk-held figure img { display: block; width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); transform-origin: 50% 39%; filter: sepia(.3) saturate(.75); }
 .bk-held .jr-eyebrow { margin-top: 1.4rem; }
 .bk-held .jr-h2 { font-size: clamp(1.8rem, 3.6vw, 2.5rem); }
-.bk-held-about { margin: .9rem 0 0; line-height: 1.6; color: rgba(36, 38, 29, .84); text-wrap: pretty; }
 .bk-held-note { margin: .9rem 0 0; padding-left: 1rem; border-left: 3px solid #8fa86a; font: italic 400 1.08rem/1.45 var(--serif); color: #5a4426; text-wrap: pretty; }
 .bk-more { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; margin: 1.5rem 0 0; padding-top: 1.1rem; border-top: 1px dashed rgba(36, 38, 29, .34); }
 .bk-more span { text-wrap: balance; }
@@ -165,7 +176,7 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 @keyframes bk-on { from { opacity: .35; transform: translateX(34px); } to { opacity: 1; transform: none; } }
 @keyframes bk-off { from { opacity: .35; transform: translateX(-34px); } to { opacity: 1; transform: none; } }
 
-.bk-top { display: flex; justify-content: space-between; margin: 0 -.5rem .35rem; }
+.bk-top { display: flex; flex-wrap: wrap; justify-content: space-between; margin: 0 -.5rem .35rem; }
 :is(.bk-top, .bk-bar) :is(a, button) { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: 0 .5rem; border-radius: 6px; font: 500 .8rem/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; text-decoration: none; color: #3f3a2a; cursor: pointer; }
 :is(.bk-top, .bk-bar) :is(a, button):focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 0; }
 @media (hover: hover) { :is(.bk-top, .bk-bar) :is(a, button):hover { color: #7a5230; background: rgba(122, 82, 48, .08); } }
@@ -197,6 +208,8 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
    (from Newsreader itself: its capitals are .685em tall, so n lines take 1 + (n - 1) * line-height / .685.
    Firefox places the letter by its drawn edge, the others by its line: at .9 the two are the same) */
 .bk-words .fj-prose > p.has-cap::first-letter { margin: .107em .08em -.055em -.02em; font-size: 3.37em; line-height: .9; }
+/* (an opening shorter than its letter keeps the letter to itself: the next paragraph starts under it) */
+.bk-words .fj-prose > p.has-cap { display: flow-root; }
 .bk-item, .bk-line { display: block; margin-top: .55em; }
 .bk-item { display: grid; grid-template-columns: 1.35em minmax(0, 1fr); }
 .bk-item.is-dot { grid-template-columns: 1em minmax(0, 1fr); }
@@ -237,12 +250,13 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 @media (min-width: 768px) { .bk-sky { --u: 1.2px; } }
 
 /* ---------- turning the page ---------- */
-.bk-turn { display: flex; align-items: stretch; gap: .7rem; max-width: var(--measure); margin: 2.2rem auto 0; }
+.bk-turn { display: flex; flex-wrap: wrap; align-items: stretch; gap: .7rem; max-width: var(--measure); margin: 2.2rem auto 0; }
 .bk-turn button { display: flex; align-items: center; gap: .7rem; min-height: 60px; padding: .6rem 1rem; border: 1.5px solid #24261d; border-radius: 8px; text-align: left; cursor: pointer; transition: transform .2s, box-shadow .2s, background-color .2s; }
 .bk-turn button svg { flex: none; }
 .bk-turn button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 3px; }
 .bk-prev { flex: none; background: rgba(255, 253, 246, .7); color: #24261d; font: 500 .8rem/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; }
-.bk-next { flex: 1 1 auto; min-width: 0; justify-content: space-between; background: #2f5236; color: #f8f2e3; box-shadow: 4px 5px 0 #c9b88f; }
+/* (never narrower than its longest word: with very large letters it goes under Back) */
+.bk-next { flex: 1 1 0; min-width: min-content; justify-content: space-between; background: #2f5236; color: #f8f2e3; box-shadow: 4px 5px 0 #c9b88f; }
 .bk-next small { display: block; margin-bottom: .2rem; font: 500 .75rem/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #dfe8cf; }
 .bk-next b { display: block; font: 500 1.2rem/1.18 var(--serif); letter-spacing: -.01em; text-wrap: balance; }
 @media (hover: hover) { .bk-next:hover { background: #26452c; transform: translate(-1px, -2px); box-shadow: 5px 8px 0 #c9b88f; } .bk-prev:hover { background: #efe4cc; } }
@@ -253,6 +267,10 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 .bk-tools button:focus-visible { outline: 2.5px solid #1f5f5c; outline-offset: 0; }
 .bk-tools span { font-size: .95rem; color: #3d6429; }
 .bk-tools span:empty { position: absolute; }
+/* what people may do with the book, small, at the foot of its title page and under its last words */
+.bk-terms { margin: 1.4rem 0 0; font: 400 .95rem/1.5 var(--sans); text-align: center; color: #4a4a3c; text-wrap: balance; }
+.bk-on-paper { display: none; }
+.bk-night .bk-terms { margin-top: 1.5rem; font-size: .95rem; text-align: left; color: rgba(248, 242, 227, .82); }
 /* on a phone Back is only its arrow, so the next chapter's name has the room */
 @media (max-width: 479px) {
   .bk-prev { position: relative; justify-content: center; width: 60px; }
@@ -262,9 +280,10 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 /* ---------- the picture book: a true spread on a wide screen, and on a phone held sideways ---------- */
 .is-picture .bk-title { font-size: clamp(1.95rem, 5vw, 2.9rem); margin-bottom: 1rem; }
 /* a page can be a little taller than the screen: the way on waits at the screen's foot, under your thumb, until the sheet ends.
-   (not on the last page, which would say "The end" over its first line, nor on a screen too low to share) */
-@media (min-height: 500px) {
+   (not on the last page, which would say "The end" over its first line, nor on a screen too low to share, or too narrow for very large letters) */
+@media (min-height: 500px) and (min-width: 17em) {
   .is-picture .bk-turn:not(:has(.bk-end)) { position: sticky; bottom: 0; z-index: 2; max-width: none; margin: 1.4rem calc(-1 * var(--edge)) calc(-1 * var(--foot)); padding: .5rem var(--edge) max(1.1rem, env(safe-area-inset-bottom)); border-radius: 0 0 9px 9px; background: #f8f2e3; }
+  .is-picture .bk-turn:has(+ .bk-terms) { margin-bottom: -.6rem; }
   .is-picture .bk-turn:not(:has(.bk-end))::before { content: ""; position: absolute; inset: auto 0 100%; height: 1.4rem; background: linear-gradient(rgba(248, 242, 227, 0), #f8f2e3); pointer-events: none; }
 }
 @media (max-width: 999.98px) {
@@ -327,6 +346,8 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 .bk-row-read { color: #44702f; }
 @media (hover: hover) { .bk-contents li button:not([aria-current]):hover { background: #efe4cc; } }
 @media (max-width: 479px) { .bk-contents li button { grid-template-columns: 4.6rem minmax(0, 1fr) 1.1rem auto; gap: .4rem; padding-right: .8rem; } .bk-row-min { min-width: 2.7rem; } }
+/* on the narrowest screen, and on a phone with very large letters, the hour stands over the chapter's name */
+@media (max-width: 20em) { .bk-contents li button { grid-template-columns: minmax(0, 1fr) auto auto; gap: .15rem .4rem; } .bk-row-name { grid-area: 2 / 1 / auto / -1; } }
 
 /* ---------- goodnight ---------- */
 .bk-night { max-width: 860px; margin-inline: auto; overflow: hidden; border: 1.5px solid #24261d; border-radius: 10px; color: #f8f2e3; background: linear-gradient(#1f3a2a, #24402a); box-shadow: 8px 10px 0 rgba(201, 184, 143, .95); }
@@ -354,8 +375,10 @@ body:has(> .bk-hour[data-part="night"]) .lg-ship-art { filter: brightness(.6) sa
 }
 @media (forced-colors: active) { .bk-wash, .bk-stars { display: none; } .bk-spot-disc, .bk-turn button { border: 2px solid ButtonText; } }
 @media print {
-  .bk-hour, .bk-sky, .bk-top, .bk-left, .bk-turn, .bk-tools, .bk-how, .bk-bar, .bk-night, .bk-contents { display: none !important; }
+  .bk-hour, .bk-sky, .bk-top, .bk-left, .bk-turn, .bk-tools, .bk-terms, .bk-how, .bk-bar, .bk-night, .bk-contents { display: none !important; }
+  .bk-on-paper { display: block; max-width: var(--measure); margin: 2em auto 0; padding-top: .8em; border-top: .75pt dashed #7a5230; font: 400 9pt/1.5 var(--sans); color: #3d3f33; break-inside: avoid; }
   .bk-sheet { box-shadow: none; }
   .bk-words .fj-prose { line-height: 1.62; }
+  /* the sprig between two scenes is drawn as a background, and paper leaves those out unless it is asked */
   .bk-art { break-inside: avoid; }
 }

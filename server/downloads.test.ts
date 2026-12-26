@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { editions, getEdition } from "../client/src/data/books";
+import { editions, getEdition, TERMS } from "../client/src/data/books";
 import { guideLines, heartGuide, SIGNS } from "../client/src/data/heartGuide";
 import { chapterOf } from "../client/src/lib/bookImage";
 import { everythingIn, plainWords, runsOf } from "../client/src/lib/bookPages";
@@ -38,10 +38,12 @@ const file = (name: string) => readFileSync(path.join(DOWNLOADS, name));
 const DAY = "a-day-in-the-life-of-a-regen-neighborgood.pdf";
 const ILLUSTRATED = "a-day-in-the-life-illustrated.pdf";
 const HEART = "lead-with-heart.pdf";
+/** made by scripts/make-guides.mjs, and held to their words in guides.test.ts */
+const GUIDES = ["hypha-handbook.pdf", "neighbourgood-blueprint.pdf", "operation-life-hack.pdf"];
 
 describe("the files the site gives away", () => {
-  it("links to the two books and the guide, and to nothing that isn't there", () => {
-    expect(linked.sort()).toEqual([ILLUSTRATED, DAY, HEART].sort());
+  it("links to the two books and the guides, and to nothing that isn't there", () => {
+    expect(linked.sort()).toEqual([ILLUSTRATED, DAY, HEART, ...GUIDES].sort());
     for (const { name, from } of links) expect(existsSync(path.join(DOWNLOADS, name)), `${name}, linked from ${from}`).toBe(true);
   });
 
@@ -112,9 +114,12 @@ describe("a file and the words it was made from", () => {
   it.each([
     [DAY, "neighborgood"],
     [ILLUSTRATED, "neighborgood-illustrated"],
-  ])("%s has the title page's words too", (name, slug) => {
+  ])("%s has the title page's words too, and says there what people may do with it", (name, slug) => {
     const front = bare(wordsOf(file(name))[1]);
     for (const p of getEdition(slug)!.spreads[0].paragraphs) expect(front).toContain(bare(p));
+    expect(front).toContain(bare(TERMS));
+    // "free to read" alone was the whole of it before
+    expect(bare(wordsOf(file(name)).join(" "))).not.toMatch(/Freetoread(?!andtoshare)/);
   });
 
   it.each([

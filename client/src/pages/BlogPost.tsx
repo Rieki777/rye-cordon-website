@@ -13,7 +13,7 @@ import { Clearing, Film, JournalCard, JournalPage, Plate } from "@/components/jo
 import ReadingTrail from "@/components/journal/ReadingTrail";
 import LetterForm from "@/components/LetterForm";
 import { getBlogPostBySlug, getReadingTime, type BlogPost as Post } from "@/data/blogPosts";
-import { readNext, sourceName, topics, type BlogIndexEntry } from "@/data/blogIndex";
+import { readNext, sourceName, topics, writtenBy, type BlogIndexEntry } from "@/data/blogIndex";
 import { cover, hasTornEdge, thumbClass } from "@/data/covers";
 import { inline, opensAlike, readPiece, saysMore, typeset, type Inline, type Piece } from "@/lib/blogHeadings";
 import NotFound from "@/pages/NotFound";
@@ -47,12 +47,15 @@ const words = (text: string) => draw(inline(typeset(text)));
 /* YouTube keeps no full-size still of this film: asking for one is a 404 in every reader's console */
 const STILL: Record<string, "sd"> = { A4wkSnXnNdU: "sd" };
 
-function drawPiece(p: Piece, i: number, post: Post): ReactNode {
+function drawPiece(p: Piece, i: number, post: Post, before?: Piece): ReactNode {
   switch (p.kind) {
     case "heading": {
       const Heading = `h${p.level}` as "h2" | "h3";
+      // two headings in a row are two parts, the first with no words of its own: the second keeps its full distance
+      const apart = before?.kind === "heading" && before.level >= p.level;
+      const look = [p.look === "bold" && "wt-h-bold", apart && "!mt-[1.7em]"].filter(Boolean).join(" ");
       return (
-        <Heading key={i} id={p.id} className={p.look === "bold" ? "wt-h-bold" : undefined}>
+        <Heading key={i} id={p.id} className={look || undefined}>
           {words(p.text)}
         </Heading>
       );
@@ -107,12 +110,24 @@ function drawPiece(p: Piece, i: number, post: Post): ReactNode {
     }
     case "table":
       return (
-        <div key={i} className="wt-table" tabIndex={0} role="group" aria-label="Table">
-          <table>
-            <tbody>
+        <div key={i} className="wt-table">
+          {/* the first cell names its row: his chart has no line of headings above it. On a phone the name stands over the row's
+              other cells, so nothing has to be pushed sideways; the roles are said again because some browsers forget them there */}
+          <table role="table">
+            <tbody role="rowgroup">
               {p.rows.map((row, r) => (
-                <tr key={r}>
-                  {row.map((cell, c) => (r === 0 ? <th key={c} scope="col">{words(cell)}</th> : <td key={c}>{words(cell)}</td>))}
+                <tr key={r} role="row" className="max-sm:grid max-sm:grid-cols-[2fr_3fr]">
+                  {row.map((cell, c) =>
+                    c === 0 ? (
+                      <th key={c} scope="row" role="rowheader" className="!pl-0 font-semibold sm:whitespace-nowrap max-sm:col-span-full max-sm:!border-b-0 max-sm:!pb-0">
+                        {words(cell)}
+                      </th>
+                    ) : (
+                      <td key={c} role="cell" className="last:!pr-0 max-sm:nth-2:!pl-0">
+                        {words(cell)}
+                      </td>
+                    ),
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -213,7 +228,7 @@ function LinkedInPost({ post }: { post: Post }) {
 const SINCE: Record<string, ReactNode> = {
   "governance-without-hierarchy": (
     <>
-      The Hypha Handbook is kept as it stood. The app has moved since, so the first address inside it no longer opens. You'll find Hypha at{" "}
+      The Hypha Handbook's words are kept as they stood, without the notes to its editors. The app has moved since, so the first address inside it no longer opens. You'll find Hypha at{" "}
       <a href="https://hypha.earth" target="_blank" rel="noopener noreferrer">
         hypha.earth
         <span className="sr-only"> (opens in a new tab)</span>
@@ -275,7 +290,7 @@ function NextCard({ piece, large = false }: { piece: BlogIndexEntry; large?: boo
         <p className="wt-meta">
           <span>{shortDate(piece.date)}</span>
           <span>{piece.minutes} min</span>
-          {piece.by && <span>by {piece.by}</span>}
+          {piece.with && <span className="!whitespace-normal">with {piece.with}</span>}
         </p>
       </div>
     </Link>
@@ -309,13 +324,13 @@ function Writing({ post }: { post: Post }) {
               <time dateTime={post.date}>{dayOf(post.date)}</time>
               <span>{minutes} min</span>
             </p>
-            <p className="wt-on-paper">By {post.by ?? "Rye (Rieki) Cordon"}</p>
+            <p className="wt-on-paper">By {writtenBy(post)}</p>
             <h1 className="mpe-display wt-h1">{typeset(post.title)}</h1>
             {subtitle && <p className="wt-subtitle">{typeset(subtitle)}</p>}
             {lead && <p className="mpe-serif-italic wt-lede">{typeset(lead)}</p>}
-            {post.by && (
+            {post.with && (
               <p className="wt-credit">
-                Posted on {original} by {post.by}
+                I wrote this with {post.with}, who posted it on {original}.
               </p>
             )}
           </header>
@@ -323,15 +338,15 @@ function Writing({ post }: { post: Post }) {
           {post.image && <Plate {...cover(post.image)} sizes="(min-width: 860px) 730px, 92vw" alt={post.imageAlt ?? ""} eager className={`wt-plate${hasTornEdge(post.image) ? " is-torn" : ""}`} />}
 
           <div className="fj-prose" ref={text}>
-            {pieces.map((p, i) => drawPiece(p, i, post))}
+            {pieces.map((p, i) => drawPiece(p, i, post, pieces[i - 1]))}
             {post.cut && (
               <p className="wt-cut">
                 My copy stops here.{" "}
                 <a href={post.sourceUrl} target="_blank" rel="noopener noreferrer">
-                  {post.cut === "members" ? `The rest is on ${original}` : `Read the rest on ${original}`}
+                  The rest is on {original}
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
-                {post.cut === "members" ? ", for its members." : "."}
+                , for its members.
               </p>
             )}
           </div>
@@ -349,21 +364,19 @@ function Writing({ post }: { post: Post }) {
                 </a>
               </p>
             )}
-            {!post.by && (
-              <div className="wt-by">
-                <span className="wt-by-face">
-                  <img src="/images/rye-portrait.webp" alt="" width={480} height={893} loading="lazy" decoding="async" />
-                </span>
-                <p>
-                  <strong>Rye (Rieki) Cordon</strong>
-                  Game designer for real-life regenerative villages, and father.
-                  <Link href="/games" className="mpe-link mpe-link-solo">
-                    See the games in play
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Link>
-                </p>
-              </div>
-            )}
+            <div className="wt-by">
+              <span className="wt-by-face">
+                <img src="/images/rye-portrait.webp" alt="" width={480} height={893} loading="lazy" decoding="async" />
+              </span>
+              <p>
+                <strong>Rye (Rieki) Cordon</strong>
+                Game designer for real-life regenerative villages, and father.{post.with && ` ${post.with} wrote this one with me.`}
+                <Link href="/games" className="mpe-link mpe-link-solo">
+                  See the games in play
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </p>
+            </div>
           </div>
         </article>
 

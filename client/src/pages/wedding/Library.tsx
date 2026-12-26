@@ -31,7 +31,7 @@ import { guildFor, STRENGTH_NOTE, type GuildSlot } from "@shared/wedding/guilds"
 import { LIBRARY_CREDIT } from "@shared/wedding/library";
 import { NEIGHBOR_LICENSE, NEIGHBORS, REALM_WORDS, REALMS, type Neighbor, type NeighborGroup, type Realm } from "@shared/wedding/neighbors";
 import { PLANTS, plantById, type Plant, type PlantJob, type RulingId } from "@shared/wedding/plants";
-import { RULING_TAG } from "@shared/wedding/ruling";
+import { RULING_ORDER, RULING_TAG } from "@shared/wedding/ruling";
 import { LAYERS, type Climate, type Item, type Land } from "@shared/wedding/types";
 import { listDesigns, type Asked, type DesignList } from "./commonsApi";
 import "@/styles/journal.css";
@@ -370,7 +370,6 @@ const JOB_WORD: Record<PlantJob, string> = {
 };
 /** The seasons as the page says them: fall, never autumn. */
 const SEASON_WORD: Record<string, string> = { autumn: "fall" };
-const BODIES: readonly RulingId[] = ["sun", "moon", "venus", "mars", "mercury"];
 /** a plant's names as the search box reads them */
 const PLANT_WORDS = new Map(PLANTS.map((p) => [p.id, fold(`${p.name} ${p.latin ?? ""}`)]));
 
@@ -394,7 +393,7 @@ function PlantCard({ p, tags, layer }: { p: Plant; tags: boolean; layer?: string
         <div className="sd-chips">
           {p.harvest.length ? <Chip tone="gold">{`Harvest: ${p.harvest.map((s) => SEASON_WORD[s] ?? s).join(", ")}`}</Chip> : null}
           {p.keeps ? <Chip>Keeps through winter</Chip> : null}
-          {tags && p.ruling ? <RulingChip id={p.ruling} /> : null}
+          {tags && p.ruling ? <RulingChip id={p.ruling} from={p.ruledIn} /> : null}
         </div>
       ) : null}
     </>
@@ -405,7 +404,7 @@ function Plants({ f }: { f: Filters }) {
   const [typed, setTyped] = useTyped(f);
   const layer = oneOf(f.get("layer"), LAYERS.map((l) => String(l.id)));
   const climate = climateOf(f);
-  const body = oneOf(f.get("body"), BODIES) || null;
+  const body = oneOf(f.get("body"), RULING_ORDER) || null;
   // the fold is the reader's own: letting go of a choice inside it never shuts it on them
   const [bodyOpen, setBodyOpen] = useState(!!body);
   const tally = useRef<HTMLHeadingElement>(null);

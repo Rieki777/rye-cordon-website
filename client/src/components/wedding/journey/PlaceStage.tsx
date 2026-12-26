@@ -39,34 +39,34 @@ export const courtingCanon = (isLand: boolean): CanonData => ({
   // a land design may be one person's: its telling stays on the land and leaves the courtship to the wedding
   paraphrase: isLand
     ? [
-        "In the books, the people who want to make a Space of Love walk the land around their villages and wait to see which hectare calls to them. When they find one they sit there, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land.",
-        "In one telling, two people walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, and knew it was the place.",
+        "In the books, the people who want to make a Space of Love walk the land around their villages and choose a place together. They sleep there in the open or under a roof of branches, greet the dawn, and soon hurry back, because it calls them. This can go on for months, sometimes for more than a year.",
+        "In one telling, two people had each stopped before, alone, at the same small grove beside a spring. When they stood there side by side, they liked it at once.",
         "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
       ]
     : [
-        "In the books, two people who want to make a Space of Love walk the land around their two villages and wait to see which hectare calls to them. When they find one they sit there together, sleep there under the stars, and go back the next day and the next, sometimes for months. They court the land as much as each other.",
-        "In the telling of one couple, they walked onto a meadow on a south-facing slope between two villages. They stopped at the same moment, looked at each other, and knew.",
+        "In the books, two people walk the land around his village and around hers, and choose a place together. They sleep there in the open or under a roof of branches, greet the dawn, and soon hurry back, because it calls them. This can go on for months, sometimes for more than a year.",
+        "In the telling of one couple, each had already been there alone, at a small grove with a stream from a spring. He used to sit there and dream of their life, and she had come by and stood a long while beside a birch.",
         "It is told as a story, never as a rule. Go back as often as you like, or as often as life lets you.",
       ],
   // a land design never reads "wedding", so its sources give the chapters without that word
   source: isLand
-    ? ["Book 6, The Book of Kin: A union of two", "Book 8 part 2, Rites of Love: the deep teaching"]
-    : ["Book 6, The Book of Kin: A union of two, a wedding", "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
+    ? ["Book 6, The Book of Kin: The history of mankind, as told by Anastasia (page 104)", "Book 8 part 2, Rites of Love (chapter 11, pages 135 to 136)"]
+    : ["Book 6, The Book of Kin: The history of mankind, as told by Anastasia (A union of two: a wedding, page 104)", "Book 8 part 2, Rites of Love: The wedding rite (pages 135 to 136)"],
 });
 
 /** How the books tell the marking of the design on the ground. */
 export const walkingCanon = (isLand: boolean): CanonData => ({
   paraphrase: [
-    `In the books' telling of ${isLand ? "two people" : "one couple"}, they go back to the chosen meadow all through the spring and summer, sometimes for hours and sometimes for days. They mark imaginary boundaries with stones. They walk along the imaginary fence and decide which trees go where. They sit in the place where the house will be and picture its rooms, and the design is fully held in their thoughts before anything is planted.`,
+    `In the books' telling of ${isLand ? "two people" : "one couple"}, they go back to the chosen place again and again, through the winter and into the spring. One of them carves the plan on a board, with the sunrise, the sunset and the winds. The other stands at the edge of the land and pictures what will grow there. When the design is whole in their thoughts, they mark every planting place with posts, colored ribbons and branches.`,
   ],
-  source: [isLand ? "Book 8 part 2, Rites of Love: the deep teaching" : "Book 8 part 2, Rites of Love: Wedding rites, the deep teaching"],
+  source: [isLand ? "Book 8 part 2, Rites of Love (chapter 11, pages 136 to 138)" : "Book 8 part 2, Rites of Love: The wedding rite (pages 136 to 138)"],
 });
 
-/** The three small walks. The ticks are a reminder kept in this browser only. */
+/** Three small things to do on the land. The ticks are a reminder kept in this browser only, by these ids, so the ids stay. */
 export const WALK_STEPS: { id: string; text: string }[] = [
-  { id: "stones", text: "Set stones at the corners, or wherever the line bends." },
-  { id: "fence", text: "Walk the line where the fence will be, and see which trees want to stand where." },
-  { id: "rooms", text: "Sit where the rooms will be, and picture them." },
+  { id: "stones", text: "Set posts or dry branches at the corners, or wherever the line bends." },
+  { id: "fence", text: "Stand at the edge for a while, and picture which trees will grow where. Tie a ribbon at each place." },
+  { id: "rooms", text: "Stand where the house will be, and notice the sun and the wind." },
 ];
 
 export const walkKey = (planId: string) => `wr-walk-${planId}`;
@@ -271,7 +271,7 @@ function WalkIt({ planId, isLand }: { planId: string; isLand: boolean }) {
           Walk it before you draw it
         </h2>
         <p className="mt-1 mb-0 text-[1.02rem] leading-snug">
-          {isLand ? "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, try these three walks." : "The books tell of going out onto the land first, and marking the design there with your own feet. If it suits you, you can try these three walks."}
+          {isLand ? "The books tell of going out onto the land first, and marking the design there before anything is planted. If it suits you, try these three things." : "The books tell of going out onto the land first, and marking the design there before anything is planted. If it suits you, you can try these three things."}
         </p>
         <div className="mt-3 space-y-1">
           {WALK_STEPS.map((s) => (
@@ -1097,7 +1097,7 @@ export default function PlaceStage() {
           <Segmented
             label="Size"
             options={[
-              ...sizes.map((z) => ({ value: z.value as string, label: z.label, sub: `About ${Math.round(z.w).toLocaleString("en-US")} by ${Math.round(z.d).toLocaleString("en-US")} m${z.ideal ? ". The books' ideal" : ""}` })),
+              ...sizes.map((z) => ({ value: z.value as string, label: z.label, sub: `About ${Math.round(z.w).toLocaleString("en-US")} by ${Math.round(z.d).toLocaleString("en-US")} m${z.ideal ? ". The size in the books" : ""}` })),
               { value: "own", label: "Your own size", sub: `${Math.round(land.widthM).toLocaleString("en-US")} by ${Math.round(land.depthM).toLocaleString("en-US")} m` },
             ]}
             value={own ? "own" : preset}

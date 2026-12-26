@@ -47,7 +47,7 @@ const SHARE_LISTS = {
   },
   wedding: {
     public: ["Only the land design: its shape, size and property line", "Every plant and place on the map, with its label", "The climate, hardiness zone and ecoregion name", "The title, the few words and the signature you choose"],
-    private: ["Your names, unless you sign with one", "The circle, the households, who is bringing what, and the day", "The journal, our words, the family you remember, and your notes", "Emails, links, and where exactly the land is"],
+    private: ["Your names, unless you sign with one", "The circle, the households, who is coming, who is bringing what, and the day", "The journal, our words, the family you remember, and your notes", "Emails, links, and where exactly the land is"],
   },
 } as const;
 
@@ -372,23 +372,24 @@ export default function SettingsStage() {
       <Card className="mt-4">
         <h2 className="m-0 text-[1.3rem] font-medium">{unwed(plan, "The wedding day")}</h2>
         <Segmented
-          label="Who speaks from the mound, and in what order"
+          label="Who tells the land from the mound"
           options={[
-            { value: "ab", label: `${nameOf("a")}, then ${who(plan, "b").call}` },
-            { value: "ba", label: `${nameOf("b")}, then ${who(plan, "a").call}` },
-            { value: "a", label: `Only ${who(plan, "a").call}` },
-            { value: "b", label: `Only ${who(plan, "b").call}` },
+            { value: "a", label: nameOf("a") },
+            { value: "b", label: nameOf("b") },
+            { value: "ab", label: `Both in turns, ${who(plan, "a").call} first` },
+            { value: "ba", label: `Both in turns, ${who(plan, "b").call} first` },
           ]}
           value={speakersValue}
           onChange={(v) => void act({ step: "settings.set", speakers: v.split("") as Seat[] })}
         />
         <Segmented
-          label="Who crowns whom"
+          label="Who sets the crown"
           className="mt-4"
           options={(["a", "b", "each"] as const).map((c) => ({ value: c, label: crownLine({ couple: plan.couple, settings: { ...settings, crowning: c } }) }))}
           value={settings.crowning}
           onChange={(crowning) => void act({ step: "settings.set", crowning })}
         />
+        <p className="wr-hint mt-3">In the books, one of the two tells the land, and the other sets the crown. The words of the day follow what you choose here, and nothing you wrote is lost.</p>
       </Card>
 
       <Card className="mt-4">

@@ -176,7 +176,7 @@ export function fakeReading(input: ReadingInput): string {
     story.metPlace && `You met at ${story.metPlace}${story.metOn ? `, in ${story.metOn}` : ""}.`,
     story.hour && `Of the first long talk you wrote: ${story.hour}`,
     ...story.hands.map((h) => `${h.name}'s hands made ${h.text}.`),
-    story.daysWords && `And the three days: ${story.daysWords}.`,
+    story.daysWords && `And your first days together: ${story.daysWords}.`,
   ].filter(Boolean);
   parts.push(`How you came together\n\n${met.length ? met.join(" ") : "You have not written your story yet, so this reading begins with the charts."}`);
   const yes = [pa, pb].filter(Boolean).map((p, i) => `${i === 0 ? names.a : names.b}: ${say(p!.practice.find((x) => x.key === "yes")?.text)} ${say(p!.typeAbout)}`);
@@ -190,12 +190,12 @@ export function fakeReading(input: ReadingInput): string {
     const open = [...t.lines.filter((l) => l.state === "open").map((l) => l.text), ...t.findings.filter((f) => f.kind === "open-both").map((f) => f.text)];
     parts.push(`What stays open between you\n\n${open.join(" ") || "Every line and every center is held between you."}`);
     parts.push(
-      `Making your space of love together\n\n${say(t.practice.find((p) => p.key === "land")?.text)} In the books the planting is the vow and the trees are the witness (Book 6, The Book of Kin: A union of two, a wedding).`,
+      `Making your space of love together\n\n${say(t.practice.find((p) => p.key === "land")?.text)} In the books the witnesses are all the people who come, and nobody stands between the two of you and God (Book 8 part 2, Rites of Love: The wedding rite, pages 146 to 147).`,
     );
     parts.push(`For this season\n\n${t.tries.slice(0, 4).join("\n")}`);
   } else if (pa) {
     parts.push(`What you carry\n\n${say(pa.practice.find((p) => p.key === "carry")?.text)}`);
-    parts.push(`The land you hope for\n\n${say(pa.practice.find((p) => p.key === "land")?.text)} In the books a space of love is a real piece of the earth, designed down to the last apple tree (Book 8 part 2, Rites of Love: Why does love come and go?).`);
+    parts.push(`The land you hope for\n\n${say(pa.practice.find((p) => p.key === "land")?.text)} In the books a space of love is a real piece of the earth, a hectare or more, and its whole design is made in thought first (Book 6, The Book of Kin: The history of mankind, as told by Anastasia, page 105).`);
     parts.push(`For this season\n\n${pa.tries.slice(0, 4).join("\n")}`);
   }
   return parts.join("\n\n");

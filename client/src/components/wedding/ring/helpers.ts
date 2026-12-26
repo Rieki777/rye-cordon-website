@@ -5,10 +5,10 @@
  */
 
 import { num } from "@/components/wedding/kit/num";
-import { RULING_BODIES, type RulingBody } from "@shared/wedding/canon";
 import { sortRounds, type RoundClock } from "@shared/wedding/dayWords";
 import { itemName } from "@shared/wedding/geometry";
-import { plantById } from "@shared/wedding/plants";
+import { plantById, type RulingId } from "@shared/wedding/plants";
+import { RULING_BODIES } from "@shared/wedding/ruling";
 import type { Step } from "@shared/wedding/steps";
 import { ROLE_KIND, LIMITS, isLine, type AddonId, type Item, type Journal, type Plan, type PlanKind, type Point, type Season, type Seat } from "@shared/wedding/types";
 
@@ -353,15 +353,15 @@ export interface RuledPlant {
   /** the name on the plan */
   name: string;
   qty: number;
-  /** the books' plant it is */
+  /** the plant of the story or the herbal it is */
   as: string;
 }
 
 const hasWord = (text: string, w: string) => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z])`).test(text);
 
-/** The plants on a plan that the books name under each ruling body, by the names the plan gives them. */
-export function ruledPlants(items: Item[]): Record<RulingBody["id"], RuledPlant[]> {
-  const out: Record<RulingBody["id"], RuledPlant[]> = { sun: [], moon: [], venus: [], mars: [], mercury: [] };
+/** The plants on a plan that belong to each ruling body, by the names the plan gives them. */
+export function ruledPlants(items: Item[]): Record<RulingId, RuledPlant[]> {
+  const out: Record<RulingId, RuledPlant[]> = { sun: [], moon: [], mercury: [], venus: [], mars: [], jupiter: [], saturn: [] };
   for (const it of items) {
     if (ROLE_KIND[it.role] !== "plant") continue;
     const p = plantById(it.plantId);

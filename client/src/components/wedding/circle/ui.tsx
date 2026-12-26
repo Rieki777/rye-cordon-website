@@ -198,8 +198,8 @@ export function Plain({ children, className, style }: { children: string; classN
 }
 
 /**
- * The seed held between the lips, told as the books' teaching with its book
- * and chapter. It makes no claim about what the plant does for anyone.
+ * The seed held before it is planted, told as the books' teaching with its
+ * book, chapter and page. It makes no claim about what the plant does for anyone.
  */
 export function SeedNote({ kind, className }: { kind: SeedKind; className?: string }) {
   return (

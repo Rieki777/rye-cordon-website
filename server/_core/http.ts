@@ -94,11 +94,11 @@ export { isWeddingPage };
 
 /**
  * A page that is private to one person and is never indexed, cached or shared on: a
- * private Space of Love page, and Rye's voice inbox (robots.txt keeps crawlers
- * away from it, but a link to it would still be followed, and it answered with a canonical).
+ * private Space of Love page, the page where somebody says yes to the letters, and Rye's voice inbox (robots.txt keeps
+ * crawlers away from it, but a link to it would still be followed, and it answered with a canonical).
  */
 export function isPrivatePage(pathname: string): boolean {
-  return isWeddingPage(pathname) || pathname === "/inbox" || pathname === "/gift" || pathname === "/gift1";
+  return isWeddingPage(pathname) || pathname === "/inbox" || pathname === "/letters" || pathname === "/gift" || pathname === "/gift1";
 }
 
 /** The apex URL a www host should be sent to, or null when no redirect is needed. */
@@ -174,7 +174,7 @@ export function notFoundHead(html: string): string {
  * settlement or wedding id, and everything after a wedding's id stay exactly as
  * written: those are case-sensitive keys, and a redirect must never touch them.
  */
-const FIXED_FIRST = new Set(["space", "games", "journey", "blog", "book", "resources", "work-with-me", "contact", "speaking", "inbox", "reel", "roles", "sources", "anastasia", "gift", "gift1", "w"]);
+const FIXED_FIRST = new Set(["space", "games", "journey", "blog", "book", "resources", "work-with-me", "contact", "speaking", "inbox", "letters", "reel", "roles", "sources", "anastasia", "gift", "gift1", "w"]);
 
 export function caseRedirectTarget(pathname: string, lookups: MetaLookups): string | null {
   const parts = pathname.split("/");

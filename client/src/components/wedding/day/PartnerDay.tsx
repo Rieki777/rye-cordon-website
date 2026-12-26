@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button, Card, Field, Notice, Page } from "@/components/wedding/kit";
 import { RoundsCard } from "@/components/wedding/circle/BooksGifts";
+import { IfTheDayMoves } from "@/components/wedding/circle/Coming";
 import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { DAY_PAGE, SHARE_LOC, dayHolds, dayWords, laterRounds } from "@shared/wedding/dayWords";
@@ -120,6 +121,7 @@ function WhenAndWhere() {
         <Field label="The day" type="date" min="1900-01-01" max="2999-12-31" readOnly={saving} value={draft.date ?? day.date ?? ""} onChange={(e) => write({ date: e.target.value })} />
         <Field label="The time" hint="Dawn is usual." type="time" readOnly={saving} value={draft.time ?? day.time ?? ""} onChange={(e) => write({ time: e.target.value })} />
       </div>
+      <IfTheDayMoves />
       <Field label="The name of the place" value={draft.placeName ?? day.placeName ?? ""} maxLength={80} readOnly={saving} onChange={(e) => write({ placeName: e.target.value })} />
       <p role="alert" className="wr-error mt-2 empty:mt-0">
         {said === "notKept" ? DAY_PAGE.notKept : ""}

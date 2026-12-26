@@ -1,7 +1,7 @@
 /*
  * The writings, without their text: what the Writings, Media and home pages show
  * (title, lead, date, topic, picture, minutes to read). Importing blogPosts.ts for
- * this pulled every post's full text (120 KB) into those pages. server/blogIndex.test.ts
+ * this pulled every post's full text (220 KB) into those pages. server/blogIndex.test.ts
  * holds this list to blogPosts.ts, so a new post that is missing here fails a test.
  */
 
@@ -27,8 +27,8 @@ export interface BlogIndexEntry {
   date: string;
   category: Topic;
   source: Source;
-  /** somebody else wrote it */
-  by?: string;
+  /** who wrote it with Rye */
+  with?: string;
   image?: string;
   minutes: number;
 }
@@ -92,7 +92,7 @@ export const blogIndex: BlogIndexEntry[] = [
     category: "health",
     source: "steemit",
     image: "/images/covers/jpujVgHDsYEmLklA-960.webp",
-    minutes: 7,
+    minutes: 9,
   },
   {
     slug: "lead-with-heart",
@@ -112,7 +112,7 @@ export const blogIndex: BlogIndexEntry[] = [
     category: "regenerative-economics",
     source: "steemit",
     image: "/images/covers/lBVfEEvNJImgWcOX-960.webp",
-    minutes: 7,
+    minutes: 15,
   },
   {
     slug: "bitcoin-revolution",
@@ -132,18 +132,18 @@ export const blogIndex: BlogIndexEntry[] = [
     category: "regenerative-economics",
     source: "medium",
     image: "/images/covers/ialSUkNZAnOktXHn-960.webp",
-    minutes: 7,
+    minutes: 14,
   },
   {
     slug: "pledge-global-regeneration",
-    by: "Franz Josef Allmayer",
+    with: "Franz Josef Allmayer",
     title: "Join the Pledge for Global Regeneration",
     excerpt: "We can redirect humanity’s collective wealth to more worthy causes, such as regenerating our planet, setting up more resilient local food systems and supporting the myriad of organizations building a Regenerative Civilization.",
     date: "2020-02-23",
     category: "regenerative-economics",
     source: "medium",
     image: "/images/covers/umIbylPmPoShBQOU-960.webp",
-    minutes: 7,
+    minutes: 37,
   },
   {
     slug: "decentralizing-economies-gratitude",
@@ -153,7 +153,7 @@ export const blogIndex: BlogIndexEntry[] = [
     category: "regenerative-economics",
     source: "medium",
     image: "/images/covers/ldXWOlcuMHGoFuvA-960.webp",
-    minutes: 7,
+    minutes: 16,
   },
   {
     slug: "rainbow-seeds",
@@ -163,7 +163,7 @@ export const blogIndex: BlogIndexEntry[] = [
     category: "regenerative-economics",
     source: "medium",
     image: "/images/covers/NVgVuYxAxiGeEtXi-960.webp",
-    minutes: 7,
+    minutes: 22,
   },
   {
     slug: "join-hypha-going-long-on-civilization",
@@ -266,6 +266,9 @@ export const blogIndex: BlogIndexEntry[] = [
     minutes: 4,
   },
 ];
+
+/** a piece's authors in one line, for the places where Rye's name isn't on the page already */
+export const writtenBy = (p: { with?: string }) => `Rye (Rieki) Cordon${p.with ? ` and ${p.with}` : ""}`;
 
 /** newest first; two pieces from the same day keep the order above */
 export const newestFirst = [...blogIndex].sort((a, b) => b.date.localeCompare(a.date));

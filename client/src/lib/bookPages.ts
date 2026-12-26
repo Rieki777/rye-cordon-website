@@ -5,8 +5,8 @@
  * here, so a page and its PDF can't drift apart.
  */
 
-import type { BookEdition, BookSpread } from "@/data/books";
-import { chapterOf } from "@/lib/bookImage";
+import { TERMS, type BookEdition, type BookSpread } from "@/data/books";
+import { chapterOf, PAUSE } from "@/lib/bookImage";
 
 /* ---------- the pictures ---------- */
 
@@ -38,11 +38,22 @@ const ALT: Record<string, string> = {
   "v1-14-fire-ceremony": "Neighbors dancing around a fire under a full moon",
   "v1-15-wolf-howl-night": "The village under a full moon and the Milky Way, with wolves howling on the far ridge",
   "ch1-dawn-waking": "The family's room in the violet dark: a father on the edge of the bed, mother and child asleep among the plants",
+  "cover-long-table": "Neighbors of every age sharing supper at one long table under hanging lanterns, with two dogs, a fawn and an otter around the fire beside them",
+  "ch2-garden-trellis": "A father with a crow on his shoulder and a full basket under a trellis of apples, grapes and beans, his laughing son eating grapes, and three squirrels at a hill of acorns under an oak",
+  "ch3-game-board": "Neighbors old and young in front of the Game Board, a glowing wall of colored shapes, in a hall with a vaulted wooden roof and doors open to the garden",
+  "ch4-earthship-build": "Neighbors pounding earth into old tires in front of a home they're building, with goats, a hen and a dog around them",
+  "ch5-sweat-lodge": "A sweat lodge at sunset, a low dome of bent saplings under a blanket beside the water. A woman with white braids tends the fire while three others sit by it, wrapped in shawls",
+  "ch6-assembly-decision": "Neighbors all around one long table at dusk, children among them. A woman stands with open hands, and beside her an elder points to a map of the watershed",
+  "ch7-fire-wolf-howl": "The whole village around a tall fire under a full moon, faces lifted, while wolves howl on the ridge",
+  "ch8-walking-home": "A family walking home through the trees under a shooting star, the little one asleep on his father's shoulder",
 };
 
-/** A closer look, on the page where the whole painting would give the next chapter away: the llama's hug comes two hours later. */
-const CLOSER: Record<string, Omit<Painting, "src">> = {
+/** A painting that a page looks at in a way of its own. */
+const OWN_LOOK: Record<string, Omit<Painting, "src">> = {
+  // closer, where the whole of it would give the next chapter away: the llama's hug comes two hours later
   "spread-9": { alt: "Neighbors of every age out walking together, a boy riding an alpaca, and otters looking up from the ferns", detail: { x: 100, y: 88, zoom: 1.62 } },
+  // the same room as in the first book's night, and here the day begins
+  "table-3": { alt: "First light in the greenhouse bedroom: a father sits on the edge of the bed, his feet on the moss, while his wife sleeps with one hand open and their child curls up beside her" },
 };
 
 /*
@@ -56,14 +67,14 @@ const EXTRA: Record<string, Painting> = {
   "kids-7": { src: at("ch2-garden-trellis"), alt: "Three squirrels under an oak with their pile of acorns", detail: { x: 7, y: 84, zoom: 2.1 } },
   "kids-8": { src: at("v1-04-food-forest"), alt: "A fox peeking out from behind a tree, with a deer beside her", detail: { x: 88, y: 76, zoom: 2.3 } },
   "kids-13": { src: at("v1-09-journey-center"), alt: "Otters playing in the grass while a child rides by on an alpaca", detail: { x: 86, y: 80, zoom: 1.95 } },
-  "kids-21": { src: at("ch8-walking-home"), alt: "A family walking home through the trees under a shooting star, the little one asleep on his father's shoulder" },
+  "kids-21": { src: at("ch8-walking-home"), alt: ALT["ch8-walking-home"] },
   "kids-22": { src: at("ch1-dawn-waking"), alt: ALT["ch1-dawn-waking"] },
 };
 
 export function paintingFor(s: BookSpread): Painting | null {
   if (!s.image) return EXTRA[s.id] ?? null;
   const name = s.image.match(/([^/]+)\.webp$/)?.[1] ?? "";
-  return { src: s.image, ...(CLOSER[s.id] ?? { alt: ALT[name] ?? chapterOf(s.title).name }) };
+  return { src: s.image, ...(OWN_LOOK[s.id] ?? { alt: ALT[name] ?? chapterOf(s.title).name }) };
 }
 
 /**
@@ -77,22 +88,25 @@ export const INSIDE: Record<string, Array<Painting & { before: string }>> = {
   ],
   "spread-12": [
     { before: "I looked to the left and saw the vaulted circular room", src: at("ch3-game-board"), alt: "Neighbors gathered at the Game Board, a wall of colored circles, in a hall with a vaulted wooden roof" },
-    { before: "I head to the build site", src: at("ch4-earthship-build"), alt: "Neighbors pounding earth into old tires in front of a home they're building, with goats, a hen and a dog around them" },
+    { before: "I head to the build site", src: at("ch4-earthship-build"), alt: ALT["ch4-earthship-build"] },
   ],
   "spread-16": [
     { before: "Then suddenly...", src: at("ch7-fire-wolf-howl"), alt: "The whole village standing still around the fire under a full moon, while wolves howl on the ridge" },
-    { before: "On our walk back home, we enjoyed at least five shooting stars.", src: at("ch8-walking-home"), alt: EXTRA["kids-21"].alt },
+    { before: "On our walk back home, we enjoyed at least five shooting stars.", src: at("ch8-walking-home"), alt: ALT["ch8-walking-home"] },
   ],
   "kids-22": [{ before: "I go to sleep knowing that I am living in the real world", src: at("ch4-earthship-build"), alt: "Neighbors pounding earth into old tires in front of a home they're building, with a goat, a hen and a dog around them" }],
 };
 
-/** All that stands in an edition, its words and its pictures: a PDF carries a mark of what it was made from. */
-export const everythingIn = (edition: BookEdition) => [edition, edition.spreads.map((s) => [paintingFor(s), INSIDE[s.id] ?? []])];
+/** All that stands in an edition, its words, its pictures and what people may do with it: a PDF carries a mark of what it was made from. */
+export const everythingIn = (edition: BookEdition) => [edition, TERMS, edition.spreads.map((s) => [paintingFor(s), INSIDE[s.id] ?? []])];
 
 /* ---------- the words ---------- */
 
-/** two lines in "Closing thoughts" are headings, printed bold in his PDF */
-export const HEADINGS = new Set(["Free Audiobook", "What about Taxes?"]);
+/** a line in "Closing thoughts" is a heading, printed bold in his PDF */
+export const HEADINGS = new Set(["What about Taxes?"]);
+
+/** a saying set apart at the front of a book, without the mark it is written with. Null for any other paragraph. */
+export const sayingIn = (paragraph: string) => (paragraph.startsWith("> ") ? paragraph.slice(2) : null);
 
 /**
  * The paragraphs in the runs they are set in. Most stand alone. A speech that goes on for several is one
@@ -157,13 +171,17 @@ function wordsOf(line: string): Words[] {
 }
 
 /** a paragraph as it reads: its words, its numbers and bullets, and none of the manuscript's marks */
-export const plainWords = (text: string) => linesOf(text).map((l) => [l.mark ?? "", ...l.words.map((w) => (typeof w === "string" ? w : w.text))].join("")).join(" ");
+export const plainWords = (text: string) =>
+  text === PAUSE ? "" : linesOf(sayingIn(text) ?? text).map((l) => [l.mark ?? "", ...l.words.map((w) => (typeof w === "string" ? w : w.text))].join("")).join(" ");
 
 /* ---------- the light of the hour ---------- */
 
-/** Every chapter's time of day, in hours. One without a clock falls between the two around it. */
+/**
+ * Every chapter's time of day, in hours: the one in its title, or else the one it is given in the data. One without
+ * either falls between the two around it.
+ */
 export function hoursOf(edition: BookEdition): number[] {
-  const clocks = edition.spreads.map((s) => chapterOf(s.title).hour);
+  const clocks = edition.spreads.map((s) => chapterOf(s.title).hour ?? (s.hour ? Number(s.hour.slice(0, 2)) + Number(s.hour.slice(2)) / 60 : null));
   return clocks.map((own, i) => {
     if (own !== null) return own;
     let a = i;

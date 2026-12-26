@@ -1,16 +1,18 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * The ruling tag: a small quiet chip with a body's name and a tiny drawn
- * glyph, on the plants the books name. It is the books' teaching, so its
- * name for a screen reader says so in words ("Ruled by Venus, the books
- * say"). Whether the tags show is a choice in the View controls, remembered
- * for this browser: on for a wedding design, off for a land design, until a
- * person says otherwise. The filter ("By ruling body") is one chip per body.
+ * glyph, on the plants given to it: by a story of the books, or else by an old
+ * English herbal (Culpeper, 1653). Its name for a screen reader says whose word
+ * it is ("Ruled by the Sun, a story in Book 1 says", "Ruled by Venus, an old
+ * English herbal says"). Whether the tags show is a choice in the View
+ * controls, remembered for this browser: on for a wedding design, off for a
+ * land design, until a person says otherwise. The filter ("By ruling body") is
+ * one chip per body.
  */
 
 import { useCallback, useSyncExternalStore } from "react";
-import { plantById, type RulingId } from "@shared/wedding/plants";
-import { RULING_ORDER, RULING_SHORT, RULING_TAG, rulingLabel } from "@shared/wedding/ruling";
+import { plantById, type RulingFrom, type RulingId } from "@shared/wedding/plants";
+import { RULING_ORDER, RULING_SHORT, RULING_TAG, rulingGroup, rulingLabel } from "@shared/wedding/ruling";
 
 /**
  * A tiny glyph for each body, in the chip's own ink, drawn as a hand draws it:
@@ -38,6 +40,16 @@ export function RulingGlyph({ id, size = 14 }: { id: RulingId; size?: number }) 
           <path d="M6.7 6.4C4.8 6.2 3.2 7.7 3.2 9.6C3.2 11.5 4.7 12.9 6.5 12.8C8.4 12.7 9.7 11.2 9.6 9.4C9.5 7.9 8.5 6.8 7.1 6.3" />
           <path d="M8.9 7.2Q10.9 4.8 13.1 2.9M9.5 2.9Q11.4 2.6 13.2 2.8Q13.5 4.7 13.2 6.5" />
         </g>
+      ) : id === "jupiter" ? (
+        <g {...common}>
+          <path d="M3.6 4.6C4.1 2.9 6 2.2 7.3 3.2C8.8 4.4 8 6.7 6.4 8.1C5.5 8.9 4.5 9.5 3.4 9.8Q8 10.1 12.8 9.7" />
+          <path d="M10.4 3Q10.7 8.4 10.4 13.6" />
+        </g>
+      ) : id === "saturn" ? (
+        <g {...common}>
+          <path d="M3.9 4.1Q6.2 3.7 8.6 4M6.1 1.9Q6.4 6.6 6.1 11.4" />
+          <path d="M6.2 8C7.3 6.4 9.5 5.9 10.7 7.1C11.9 8.4 11 10 10.1 11.2C9.4 12.2 9.8 13.7 11.7 13.5" />
+        </g>
       ) : (
         <g {...common}>
           <path d="M8.3 5.2C6.8 5 5.6 6.2 5.6 7.6C5.6 9 6.7 10.1 8.1 10C9.5 9.9 10.5 8.8 10.4 7.4C10.3 6.2 9.5 5.4 8.6 5.1" />
@@ -50,14 +62,16 @@ export function RulingGlyph({ id, size = 14 }: { id: RulingId; size?: number }) 
 
 /**
  * The chip. Quiet on purpose: no fill louder than the paper, small type, the glyph and one word. `compact` (a
- * palette tile on a phone) is the glyph alone in a small ring, with its words in its name and title.
+ * palette tile on a phone) is the glyph alone in a small ring, with its words in its name and title. `from` is whose
+ * word a plant's tag is; over a group of plants, which may come from both, there is none.
  */
-export function RulingChip({ id, className = "", compact = false }: { id: RulingId; className?: string; compact?: boolean }) {
+export function RulingChip({ id, from, className = "", compact = false }: { id: RulingId; from?: RulingFrom; className?: string; compact?: boolean }) {
+  const name = from ? rulingLabel(id, from) : rulingGroup(id);
   return (
     <span
       role="img"
-      aria-label={rulingLabel(id)}
-      title={rulingLabel(id)}
+      aria-label={name}
+      title={name}
       data-ruling={id}
       className={`inline-flex max-w-full items-center rounded-full border border-[var(--wr-line)] bg-transparent align-middle text-[12.5px] leading-tight text-[var(--wr-soft)] ${compact ? "p-[3px]" : "gap-1 px-2 py-0.5"} ${className}`}
     >
@@ -67,10 +81,10 @@ export function RulingChip({ id, className = "", compact = false }: { id: Ruling
   );
 }
 
-/** The chip of a plant in the library, or nothing when the books do not name it or the tags are off. */
+/** The chip of a plant in the library, or nothing when it has no body or the tags are off. */
 export function PlantRulingChip({ plantId, on, className, compact }: { plantId: string | undefined; on: boolean; className?: string; compact?: boolean }) {
-  const id = on ? plantById(plantId)?.ruling : undefined;
-  return id ? <RulingChip id={id} className={className} compact={compact} /> : null;
+  const p = on ? plantById(plantId) : undefined;
+  return p?.ruling ? <RulingChip id={p.ruling} from={p.ruledIn} className={className} compact={compact} /> : null;
 }
 
 /* ---------------- whether the tags show: one choice, kept for this browser ---------------- */
@@ -137,7 +151,7 @@ export function RulingFilter({ value, onChange, className = "" }: { value: Rulin
           key={id}
           type="button"
           aria-pressed={value === id}
-          aria-label={`${RULING_SHORT[id]}, the books' plants for it`}
+          aria-label={rulingGroup(id)}
           onClick={() => onChange(value === id ? null : id)}
           className="wr-seg-btn inline-flex items-center gap-1.5 !px-3"
         >

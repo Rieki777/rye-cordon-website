@@ -2,7 +2,7 @@
 /*
  * The weekly rest day: one small optional choice kept with the design's
  * settings (`settings.restDay`), seen only by the people designing it. On that
- * day the Today card offers the books' weekly gathering, or simply rest.
+ * day the Today card offers a gathering, or simply rest.
  */
 
 import { useState } from "react";

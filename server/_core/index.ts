@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { registerStorageRoutes } from "../storage";
 import { registerVoiceQuestRoutes, questGate } from "../voiceQuest";
+import { registerLetterListRoutes } from "../letterList";
 import { registerVoiceRoutes, voicesGate } from "../voices";
 import { registerTrailRoutes } from "../trail";
 import { registerWeddingRoutes, type WeddingHandle } from "../wedding";
@@ -76,6 +77,7 @@ async function startServer() {
   registerStorageRoutes(app);
   // Voice quest inquiries and Rye's private voice inbox.
   registerVoiceQuestRoutes(app);
+  registerLetterListRoutes(app);
   registerVoiceRoutes(app);
   registerTrailRoutes(app);
   // The wedding rite: private weddings under /api/w.

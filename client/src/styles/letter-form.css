@@ -1,0 +1,13 @@
+/* What the form for my letters says once it has been pressed (components/LetterForm.tsx). The form itself is in frame.css. */
+.letter-done { text-wrap: balance; }
+/* a narrow line breaks after the colon, where a voice would */
+.letter-then { display: inline-block; }
+.letter-done svg { align-self: flex-start; margin-top: .15rem; }
+.letter-next { margin: .5rem 0 0; font-size: .95rem; line-height: 1.5; color: #4a4a3c; text-wrap: pretty; }
+.letter-next b { font-weight: 600; color: #24261d; overflow-wrap: anywhere; }
+p.letter-err { margin-top: .3rem; text-wrap: pretty; }
+/* named with their paragraph: the footer takes the line from under every other link in it, and its colour */
+p.letter-next :is(a, button), p.letter-err a { white-space: nowrap; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .5); text-underline-offset: 3px; cursor: pointer; }
+p.letter-next :is(a, button) { color: #24261d; }
+/* a finger's room around them, without pushing the lines apart */
+@media (max-width: 767px) { .letter-next a, p.letter-err a { padding-block: .8rem; } .letter-next button { padding-block: .7rem; margin-block: -.7rem; } }

@@ -11,7 +11,7 @@
  * born, which the consent screen says), the names the partners show each other, the words of their own love story, and
  * the parts of the books this app already holds as paraphrases with book and
  * chapter. Never the land's place, never a guest, never the couple's answers
- * to the seven conditions. The phone sends the server only the two charts as
+ * to the seven questions. The phone sends the server only the two charts as
  * numbers (`chartIn`), so the server never reads the sky (see love.test.ts).
  *
  * Their story is their own free text: it travels inside <their_story> as
@@ -25,7 +25,7 @@
 
 import { z } from "../zod";
 import { CONDITIONS } from "../copy";
-import { PANELS, WORDS_PANEL } from "../canon";
+import { WORDS_PANEL } from "../canon";
 import { who } from "../terms";
 import type { Plan, Seat } from "../types";
 import { MEETING_CANON } from "./copy";
@@ -187,13 +187,12 @@ export function sourcePack(input: ReadingInput): string {
     lines([
       `# From the books`,
       `The Ringing Cedars of Russia, by Vladimir Megré. What follows is this app's own close paraphrase, with book and chapter. Do not quote the books.`,
-      // the charts never borrow the word for what a guest brings to the planting: the carving is "to be seen", as the books put it
-      panel("How a courtship begins", { ...MEETING_CANON, paraphrase: MEETING_CANON.paraphrase.map((p) => p.replace(/, not as a g\w+ to give, but something to be seen,/, ", not to be given away but to be seen,")) }),
-      panel("The planting is the vow", WORDS_PANEL),
+      panel("How a courtship begins", MEETING_CANON),
+      panel("How the two marry each other", WORDS_PANEL),
       lines([
-        `## The conditions for love to stay (${PANELS["slow-beginning"].source.join("; ")})`,
+        `## Seven questions this app asks two people, each beside a line from the books (the seven are the app's own, and no list from the books)`,
         // the sixth, on welcoming a child, is left out: a reading says nothing about having children
-        ...CONDITIONS.filter((c) => c.id !== "6").map((c) => `- ${c.title}: ${c.line}`),
+        ...CONDITIONS.filter((c) => c.id !== "6").map((c) => `- ${c.title}: ${c.line} (${c.source})`),
       ]),
     ]),
   );
@@ -208,7 +207,7 @@ export function storyPart(input: ReadingInput): string {
     s.metOn && `When they met: ${s.metOn}`,
     s.hour && `The hour they first talked: ${s.hour}`,
     ...s.hands.map((h) => `What ${h.name}'s hands made: ${h.text}`),
-    (s.days || s.daysWords) && `Their three days${s.days ? ` (${s.days})` : ""}: ${s.daysWords ?? ""}`.trim(),
+    (s.days || s.daysWords) && `Their first days together${s.days ? ` (${s.days})` : ""}: ${s.daysWords ?? ""}`.trim(),
     s.words && `Their story in their own words:\n${s.words}`,
   ]);
 }
@@ -231,7 +230,7 @@ export const READING_INSTRUCTIONS = lines([
   "- No dash used as punctuation, and no exclamation marks.",
   "- Nothing about the body's wellbeing, medicine, illness or cures; nothing about having or not having children; nothing about earnings, savings or what anything costs.",
   "- Never tell anyone whom to love, whether to stay together or whether to marry, and never predict what will happen. Speak of what the read shows and what they might try.",
-  "- The things they made by hand are what they are (the carving, the basket): never call anything a present.",
+  "- The things they made by hand are what they are (the shirt, the basket): never call anything a present.",
   "- No hedges such as some say or it is said. Speak directly about what the read shows.",
 ]);
 

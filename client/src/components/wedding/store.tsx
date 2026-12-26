@@ -503,6 +503,12 @@ function sampleActor(docs: Docs, as: SampleAs): Actor {
   return { role: "partner", seat: "a", guestId: "sample-couple" };
 }
 
+/** The sample's clock stops on the eve of its day: whenever a visitor walks through it, its wedding is still to come and can be answered. */
+export function sampleNow(day: string | undefined): string {
+  const now = new Date().toISOString();
+  return day && now.slice(0, 10) >= day ? new Date(Date.parse(`${day}T12:00:00.000Z`) - 86_400_000).toISOString() : now;
+}
+
 /** The sample wedding. `as` lets a visitor see it as the couple, as an invited household or as an elder. */
 export function SampleProvider({ as = "partner", children, base = "/games/wedding/sample" }: { as?: SampleAs; children: ReactNode; base?: string }) {
   // one sample for the whole tab: what you do as a household is there when you look again as the couple
@@ -511,7 +517,11 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
   const [view, setView] = useState<View>(() => viewFor(docs.current, actor));
   const [error, setError] = useState<Trouble | null>(null);
 
-  useEffect(() => setView(viewFor(docs.current, actor)), [actor]);
+  // what was pressed or typed a moment before the visitor changed sides is kept as the last view goes, so it is read here
+  useEffect(() => {
+    docs.current = keptSample ?? docs.current;
+    setView(viewFor(docs.current, actor));
+  }, [actor]);
 
   const act = useCallback<WeddingCtx["act"]>(
     async (raw) => {
@@ -523,7 +533,7 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
       }
       try {
         const done = applyStep(docs.current, parsed.data, actor, {
-          now: new Date().toISOString(),
+          now: sampleNow(docs.current.day.date),
           id: () => `s${(++sampleIds).toString(36).padStart(5, "0")}`,
         });
         if (done.deleteNow) return { deleted: true };

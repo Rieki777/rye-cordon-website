@@ -46,6 +46,7 @@ export const PAGES = [
   page("/work-with-me", () => import("./pages/WorkWithMe")),
   page("/contact", () => import("./pages/Quest")),
   page("/inbox", () => import("./pages/Inbox")),
+  page("/letters", () => import("./pages/Letters")),
   page("/speaking", () => import("./pages/Speaking")),
   page("/speaking/one-sheet", () => import("./pages/OneSheet")),
   page("/reel", () => import("./pages/Reel")),

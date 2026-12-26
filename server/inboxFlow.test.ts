@@ -6,43 +6,15 @@
  */
 
 import express from "express";
-import { createServer, type Server } from "http";
+import type { Server } from "http";
 import type { AddressInfo } from "net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ENV } from "./_core/env";
+import { fakeBucket } from "./bucket.fixture";
 import { makeInboxToken } from "./inboxKey";
 import { heldTooLong, registerVoiceQuestRoutes, tidyInbox } from "./voiceQuest";
 
-/** just enough of S3 for this: put, get (with a range), list by prefix, delete */
-const files = new Map<string, { body: Buffer; type: string }>();
-let down = false;
-const bucketServer = createServer((req, res) => {
-  const url = new URL(req.url!, "http://x");
-  const key = decodeURIComponent(url.pathname.replace(/^\/box\/?/, ""));
-  const parts: Buffer[] = [];
-  req.on("data", (d) => parts.push(d));
-  req.on("end", () => {
-    if (down) return void res.writeHead(403).end("<Error><Code>AccessDenied</Code></Error>");
-    if (req.method === "PUT") {
-      files.set(key, { body: Buffer.concat(parts), type: String(req.headers["content-type"]) });
-      return void res.writeHead(200).end();
-    }
-    if (req.method === "DELETE") return void (files.delete(key), res.writeHead(204).end());
-    if (url.searchParams.get("list-type") === "2") {
-      const prefix = url.searchParams.get("prefix") ?? "";
-      const keys = Array.from(files.keys()).filter((k) => k.startsWith(prefix)).sort();
-      return void res
-        .writeHead(200, { "Content-Type": "application/xml" })
-        .end(`<?xml version="1.0"?><ListBucketResult><IsTruncated>false</IsTruncated>${keys.map((k) => `<Contents><Key>${k}</Key></Contents>`).join("")}</ListBucketResult>`);
-    }
-    const f = files.get(key);
-    if (!f) return void res.writeHead(404, { "Content-Type": "application/xml" }).end("<Error><Code>NoSuchKey</Code></Error>");
-    const range = req.headers.range?.match(/bytes=(\d+)-(\d*)/);
-    if (!range) return void res.writeHead(200, { "Content-Type": f.type, "Content-Length": f.body.length }).end(f.body);
-    const [from, to] = [Number(range[1]), range[2] ? Number(range[2]) : f.body.length - 1];
-    res.writeHead(206, { "Content-Type": f.type, "Content-Length": to - from + 1, "Content-Range": `bytes ${from}-${to}/${f.body.length}` }).end(f.body.subarray(from, to + 1));
-  });
-});
+const { files, state, server: bucketServer } = fakeBucket();
 
 const at = (s: Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
 const listen = (s: { listen: (p: number, f: () => void) => unknown }) => new Promise<void>((done) => void s.listen(0, () => done()));
@@ -86,7 +58,7 @@ describe("a message to Rye", () => {
   beforeEach(() => {
     files.clear();
     mails.length = 0;
-    down = false;
+    state.down = false;
     mailWorks = true;
   });
 
@@ -127,6 +99,40 @@ describe("a message to Rye", () => {
     expect((await inbox()).messages[0].heard).toBe(true);
   });
 
+  it("is deleted for good when Rye says so, and only that one, and only by Rye", async () => {
+    const [one, other] = [await send(words()), await send(words())];
+    const drop = (id: string, headers: Record<string, string> = { cookie }) => fetch(`${at(app)}/api/inbox/${id}`, { method: "DELETE", headers });
+    expect((await drop(one.body.id, {})).status).toBe(401);
+    expect(Array.from(files.keys()).filter((k) => k.startsWith(`inbox/${one.body.id}/`))).toHaveLength(2);
+    expect((await drop(one.body.id)).status).toBe(200);
+    expect(Array.from(files.keys()).filter((k) => k.includes(one.body.id))).toEqual([]);
+    expect((await inbox()).messages.map((m) => m.id)).toEqual([other.body.id]);
+    expect((await fetch(`${at(app)}/api/inbox/clip/${one.body.id}/2`, { headers: { cookie } })).status).toBe(404);
+    expect((await drop(one.body.id)).status).toBe(404);
+    // nothing but a message's own name is ever a message's name
+    for (const odd of ["..", "%2e%2e", "-", "inbox"]) expect((await drop(odd)).status).toBe(404);
+    expect((await inbox()).messages).toHaveLength(1);
+  });
+
+  it("stays in the inbox when the bucket fails half way, and can be deleted again", async () => {
+    const { body } = await send(words());
+    state.down = true;
+    expect((await fetch(`${at(app)}/api/inbox/${body.id}`, { method: "DELETE", headers: { cookie } })).status).toBe(500);
+    state.down = false;
+    expect((await inbox()).messages.map((m) => m.id)).toEqual([body.id]);
+    expect((await fetch(`${at(app)}/api/inbox/${body.id}`, { method: "DELETE", headers: { cookie } })).status).toBe(200);
+    expect((await inbox()).messages).toEqual([]);
+  });
+
+  it("may come again, word for word, once it was deleted", async () => {
+    const letter = words();
+    const first = await send(letter);
+    await fetch(`${at(app)}/api/inbox/${first.body.id}`, { method: "DELETE", headers: { cookie } });
+    const second = await send(letter);
+    expect(second.body.id).not.toBe(first.body.id);
+    expect((await inbox()).messages.map((m) => m.id)).toEqual([second.body.id]);
+  });
+
   it("is kept once when the very same letter is sent again, and again when a word of it changed", async () => {
     const letter = words({ link: "@marisol on Instagram" });
     const first = await send(letter);
@@ -144,10 +150,10 @@ describe("a message to Rye", () => {
     const [a, b] = await Promise.all([send(twin), send(twin)]);
     expect(a.body.id).toBe(b.body.id);
     const unlucky = words();
-    down = true;
+    state.down = true;
     mailWorks = false;
     expect((await send(unlucky)).status).toBe(500);
-    down = false;
+    state.down = false;
     mailWorks = true;
     expect((await send(unlucky)).status).toBe(200);
     expect((await inbox()).messages).toHaveLength(4);
@@ -172,13 +178,13 @@ describe("a message to Rye", () => {
   });
 
   it("has arrived when the email holds all of it, though the bucket is down", async () => {
-    down = true;
+    state.down = true;
     expect((await send(words())).status).toBe(200);
     expect(mails[0].attachments).toHaveLength(1);
   });
 
   it("says so when nothing could be saved, and never thanks anyone for it", async () => {
-    down = true;
+    state.down = true;
     mailWorks = false;
     const sent = await send(words());
     expect(sent.status).toBe(500);
@@ -186,7 +192,7 @@ describe("a message to Rye", () => {
   });
 
   it("says so when a held message could not be saved either", async () => {
-    down = true;
+    state.down = true;
     expect((await send(words({ openMs: 900 }))).status).toBe(500);
   });
 
@@ -245,10 +251,10 @@ describe("a message to Rye", () => {
     expect((await fetch(`${at(app)}/api/inbox/link`, { method: "POST" })).status).toBe(200);
     await vi.waitFor(() => expect(mails).toHaveLength(today + 1));
     // an email that is a message's only copy goes out all the same
-    down = true;
+    state.down = true;
     expect((await send(words())).status).toBe(200);
     expect(mails).toHaveLength(today + 2);
-    down = false;
+    state.down = false;
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 25 * 3_600_000 });
     try {
       await tidyInbox();

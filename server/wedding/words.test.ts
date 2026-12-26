@@ -1,8 +1,9 @@
 /*
- * "Our words": the stage where each partner writes what they will say on the
- * mound, in four parts. It says plainly that the books have no vows, keeps
- * every part optional, fills a starting line on request (the books' own for
- * "to each other", ours for the rest), shows the beloved's words read only,
+ * "Our words": the words of the day in their order, as the books tell the
+ * rite (shared/wedding/rite.ts, tested in rite.test.ts), each partner's own
+ * lines theirs to say another way, and under them four parts for whoever
+ * wants to say more: every one optional, open where something is written and
+ * closed where nothing is. It shows the beloved's words read only,
  * and never reaches a household, a guest or an elder.
  */
 
@@ -13,10 +14,11 @@ import { describe, expect, it, vi } from "vitest";
 import { applyStep } from "../../shared/wedding/apply";
 import { WORDS_PANEL } from "../../shared/wedding/canon";
 import { demoDocs } from "../../shared/wedding/demo";
-import { other, togetherWords } from "../../shared/wedding/terms";
+import { riteLines } from "../../shared/wedding/rite";
+import { other } from "../../shared/wedding/terms";
 import { LIMITS, VOW_PARTS, type Actor, type Docs, type View } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
-import { OUR_STARTERS, PART_COPY, WORDS_NOTE, partPrompt, starterFor, starterSource } from "../../shared/wedding/wordsCopy";
+import { MORE, PART_COPY, RITE_PAGE, partPrompt, starterFor } from "../../shared/wedding/wordsCopy";
 
 // store.tsx is written for the browser build's JSX setting, so give the server a React to find
 (globalThis as { React?: unknown }).React = React;
@@ -56,64 +58,93 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 
 describe("the Our words stage, for a partner", () => {
   const html = render(A);
+  const text = html.replace(/<!--[\s\S]*?-->/g, "");
 
-  it("shows the four parts, each with its own text area limited to the words limit", () => {
+  it("holds every line of the rite ready, in the order of the day, before anything a couple may add", () => {
+    let at = 0;
+    for (const l of riteLines(demoDocs().plan)) {
+      const next = html.indexOf(`data-line="${l.id}"`, at);
+      expect(next, l.id).toBeGreaterThan(at);
+      expect(text).toContain(esc(l.text));
+      at = next;
+    }
+    expect(html.indexOf('id="wrt-more-h"')).toBeGreaterThan(at);
+    // nothing to fill in: a couple who changes nothing has a whole rite
+    expect(html).not.toContain("<textarea");
+  });
+
+  it("offers a way of their own beside each of their own lines, and beside no one else's", () => {
+    for (const [actor, seat] of [[A, "a"], [B, "b"]] as const) {
+      const mine = riteLines(demoDocs().plan).filter((l) => l.by === seat);
+      const page = render(actor).replace(/<!--[\s\S]*?-->/g, "");
+      expect(count(page, RITE_PAGE.mine)).toBe(mine.length);
+      expect(count(page, 'class="wrt-say is-mine"')).toBe(mine.length);
+      for (const l of mine) expect(page).toContain(`${RITE_PAGE.mine}<span class="sr-only">: ${esc(l.text)}</span>`);
+    }
+  });
+
+  it("shows a line they said their way in place of the given one, to both", () => {
+    for (const actor of [A, B]) {
+      const page = render(actor, (d) => void (d.plan.couple.seats.a.rite = { lines: { see: "I see the pond." } }));
+      expect(page).toContain("I see the pond.");
+      expect(page).not.toContain("Yes. I see it.");
+    }
+  });
+
+  it("lets the one who crowns add something, and tells the other only that there is a surprise", () => {
+    const adds = (d: Docs) => void (d.plan.couple.seats.a.rite = { adds: "A plum by the well." });
+    expect(html).toContain(RITE_PAGE.addOpen);
+    expect(render(B)).not.toContain(RITE_PAGE.addOpen);
+    expect(render(A, adds)).toContain("A plum by the well.");
+    const theirs = render(B, adds);
+    expect(theirs).not.toContain("A plum by the well.");
+    expect(theirs).toContain(esc(RITE_PAGE.addTheirs("Sarah")));
+  });
+
+  it("keeps a surprise in sight of the one who wrote it when the crown changes hands", () => {
+    const page = render(A, (d) => {
+      d.plan.couple.seats.a.rite = { adds: "A plum by the well." };
+      d.plan.settings.crowning = "b";
+    });
+    expect(page).toContain("data-surprise-waits");
+    expect(page).toContain("A plum by the well.");
+  });
+
+  it("names the ones who ask once they are named, and each partner names only their own", () => {
+    expect(count(text, RITE_PAGE.unnamed)).toBe(2);
+    expect(count(text, RITE_PAGE.nameAsker)).toBe(1);
+    const named = render(A, (d) => {
+      d.plan.couple.seats.a.rite = { asks: "Grandma Rosa" };
+      d.plan.couple.seats.b.rite = { asks: "Papa" };
+    });
+    expect(named).toContain("Grandma Rosa asks you");
+    expect(named).toContain("Papa asks John");
+    expect(count(named, RITE_PAGE.changeAsker)).toBe(1);
+  });
+
+  it("says what is true of the books near the top, in nobody's name", () => {
+    expect(html).toContain(esc(RITE_PAGE.books));
+    expect(html.indexOf(esc(RITE_PAGE.books))).toBeLessThan(html.indexOf('id="wrt-h"'));
+    expect(text).not.toMatch(/no vows|the planting is the vow|trees are the (vow|witness)|A note from Rye/i);
+  });
+
+  it("has the four parts under the rite, each a single line until something is written in it", () => {
     for (const p of VOW_PARTS) expect(html).toContain(esc(PART_COPY[p].title));
-    expect(count(html, "<textarea")).toBe(4);
-    expect(count(html, `maxLength="${LIMITS.words}"`) + count(html, `maxlength="${LIMITS.words}"`)).toBe(4);
-  });
-
-  it("says near the top that the books have no vows and that these parts are ours", () => {
-    expect(html).toContain("In the books there are no vows");
-    expect(html).toContain(esc(WORDS_NOTE.books));
-    expect(html).toContain(esc(WORDS_NOTE.ours));
-    expect(html.indexOf("In the books there are no vows")).toBeLessThan(html.indexOf("<textarea"));
-  });
-
-  it("says that every part is optional and can be left empty", () => {
-    expect(html).toContain("Every part is optional");
-    // said once, at the top, and not again under every box
-    expect(count(html, esc(WORDS_NOTE.optional))).toBe(1);
-    expect(html).not.toContain("Empty is fine.");
-  });
-
-  it("shows a starting line for each part, and says whose it is", () => {
-    expect(count(html, "Begin with this line")).toBe(4);
-    const plan = demoDocs().plan;
-    for (const p of VOW_PARTS) expect(html, p).toContain(esc(starterFor(p, plan, "a")));
-    expect(count(html, esc("A starting line of mine, not the books'"))).toBe(3);
-    expect(count(html, esc("The books' own line"))).toBe(1);
-    expect(starterSource("you")).toBe("books");
-    for (const p of ["land", "life", "god"] as const) expect(starterSource(p)).toBe("ours");
-  });
-
-  it("offers the line only while the box is empty: not under the line as they changed it, nor under words of their own", () => {
-    const line = starterFor("land", demoDocs().plan, "a");
-    const held = render(A, (d) => {
-      // the line with its last letter taken away, and a few words that are all theirs
-      d.plan.couple.seats.a.vows = { land: line.slice(0, -1), life: "Bread, and bees." };
-    });
-    expect(count(held, "Begin with this line")).toBe(2);
-    expect(held).toContain('data-starter="you"');
-    expect(held).toContain('data-starter="god"');
-    expect(held).not.toContain('data-starter="land"');
-    expect(held).not.toContain('data-starter="life"');
-    // there once: in the box, as they left it
-    expect(count(held, esc(line.slice(0, -1)))).toBe(1);
-    // taken whole, it goes too; and a box holding only spaces is still empty
-    const spaces = render(A, (d) => {
-      d.plan.couple.seats.a.vows = { land: line, life: "   " };
-    });
-    expect(spaces).not.toContain('data-starter="land"');
-    expect(spaces).toContain('data-starter="life"');
+    expect(count(text, MORE.write)).toBe(4);
+    const some = render(A, (d) => void (d.plan.couple.seats.a.vows = { land: "Bread, and bees.", life: "   " }));
+    expect(count(some, "<textarea")).toBe(1);
+    expect(some).toContain("Bread, and bees.</textarea>");
+    expect(count(some, `maxLength="${LIMITS.words}"`) + count(some, `maxlength="${LIMITS.words}"`)).toBe(1);
+    // words of their own need no line to begin from
+    expect(some).not.toContain("data-starter");
   });
 
   it("asks each question kindly, naming the beloved in the first", () => {
     const docs = demoDocs();
     const them = docs.plan.couple.seats.b;
     expect(partPrompt("you", them.name ?? `the ${them.word}`)).toContain(them.name ?? them.word);
-    expect(html).toContain(esc(partPrompt("land", "x")));
-    expect(html).toContain(esc(partPrompt("god", "x")));
+    const all = render(A, (d) => void (d.plan.couple.seats.a.vows = { you: "x", land: "x", life: "x", god: "x" }));
+    for (const p of VOW_PARTS) expect(all).toContain(esc(partPrompt(p, "John")));
   });
 
   it("has the direct canon panel with the spoken rite, in a paraphrase with book and chapter", () => {
@@ -122,42 +153,39 @@ describe("the Our words stage, for a partner", () => {
     expect(html).toContain("Book 6");
     expect(html).toContain("A union of two");
     expect(html).toContain("Book 8 part 2");
-    expect(html).toContain("Wedding rites");
+    expect(html).toContain("The wedding rite (pages 139 to 147)");
     expect(WORDS_PANEL.quotes ?? []).toEqual([]);
   });
 
   it("speaks to a couple who are already together, only when they are", () => {
-    expect(html).not.toContain(esc(WORDS_NOTE.together));
+    expect(html).not.toContain(esc(RITE_PAGE.together));
     const together = render(A, (d) => {
       d.plan.couple.together = true;
     });
-    expect(together).toContain(esc(WORDS_NOTE.together));
+    expect(together).toContain(esc(RITE_PAGE.together));
   });
 });
 
-describe("the starting lines", () => {
+describe("the lines to begin from", () => {
   const docs = demoDocs();
 
-  it("is the books' line from the terms helper for the part to each other, for either seat", () => {
-    expect(starterFor("you", docs.plan, "a")).toBe(togetherWords(docs.plan, "a"));
-    expect(starterFor("you", docs.plan, "b")).toBe(togetherWords(docs.plan, "b"));
-    expect(starterFor("you", docs.plan, "a")).toContain("I did not create this Space of Love alone");
-    expect(starterFor("you", docs.plan, "a")).not.toBe(starterFor("you", docs.plan, "b"));
+  it("are our own short lines, one for each part, and the one to each other names the beloved", () => {
+    for (const p of VOW_PARTS) {
+      const line = starterFor(p, docs.plan, "a");
+      expect(line.length).toBeGreaterThan(40);
+      expect(line.length).toBeLessThan(LIMITS.words);
+      expect(line).not.toMatch(/[\u2013\u2014!]/);
+    }
+    expect(starterFor("you", docs.plan, "a")).toContain("John");
+    expect(starterFor("you", docs.plan, "b")).toContain("Sarah");
+    // it is not a line of the rite a second time
+    expect(riteLines(docs.plan).map((l) => l.text)).not.toContain(starterFor("you", docs.plan, "a"));
   });
 
-  it("names the beloved by their word when they gave no name", () => {
+  it("name the beloved by their word when they gave no name", () => {
     const d = demoDocs();
     delete d.plan.couple.seats.b.name;
-    expect(starterFor("you", d.plan, "a")).toContain(`my beloved ${d.plan.couple.seats.b.word}`);
-  });
-
-  it("is our own short line for the land, the life and God", () => {
-    for (const p of ["land", "life", "god"] as const) {
-      expect(starterFor(p, docs.plan, "a")).toBe(OUR_STARTERS[p]);
-      expect(OUR_STARTERS[p].length).toBeGreaterThan(40);
-      expect(OUR_STARTERS[p].length).toBeLessThan(LIMITS.words);
-      expect(OUR_STARTERS[p]).not.toMatch(/[–—!]/);
-    }
+    expect(starterFor("you", d.plan, "a")).toContain(d.plan.couple.seats.b.word);
   });
 });
 
@@ -173,15 +201,15 @@ describe("what the beloved has written", () => {
     expect(html).toContain("Ground, I will walk you every dawn.");
     expect(html).toContain("Thank you for all of it.");
     expect(html).not.toContain("has not written any yet");
-    // read only: still just my own four text areas
-    expect(count(html, "<textarea")).toBe(4);
+    // read only: none of it stands in a box
+    expect(html).not.toContain("<textarea");
     const theirs = html.slice(html.indexOf('id="words-theirs"'));
     expect(theirs).toContain(esc(PART_COPY.land.title));
     expect(theirs).toContain(esc(PART_COPY.god.title));
     expect(theirs).not.toContain(esc(PART_COPY.life.title));
   });
 
-  it("starts my own text areas from what I wrote, not from theirs", () => {
+  it("fills my own boxes with what I wrote, not with theirs", () => {
     const html = render(B, (d) => {
       d.plan.couple.seats.a.vows = { you: "A's words to B." };
       d.plan.couple.seats.b.vows = { you: "B's own words." };
@@ -247,10 +275,15 @@ describe("the spoken part of the rite, as the books tell it", () => {
     expect(WORDS_PANEL.source.join(" ")).toMatch(/Book 6/);
     expect(WORDS_PANEL.source.join(" ")).toMatch(/A union of two/);
     expect(WORDS_PANEL.source.join(" ")).toMatch(/Book 8 part 2/);
-    expect(WORDS_PANEL.source.join(" ")).toMatch(/Wedding rites/);
+    expect(WORDS_PANEL.source.join(" ")).toMatch(/The wedding rite/);
+    // "Wedding rites" is another chapter of the same book, about weddings the books do not praise
+    expect(WORDS_PANEL.source.join(" ")).not.toMatch(/Wedding rites|deep teaching/);
     const text = WORDS_PANEL.paraphrase.join(" ");
-    expect(text).toContain("no vows, no rings and no priest");
-    expect(text).toMatch(/no priest does it/);
-    expect(text).not.toMatch(/[–—"“”]/);
+    // told in the books' order: the land, her family, the crown, his father, the thanks, and only then the planting
+    const order = ["tells the whole land", "Her mother asks", "sets a garland", "his father asks", "He thanks everyone", "only now do they plant", "last word to each other"].map((w) => text.indexOf(w));
+    expect(order.every((n) => n >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(text).not.toMatch(/no vows|trees are the/i);
+    expect(text).not.toMatch(/[\u2013\u2014"\u201c\u201d]/);
   });
 });

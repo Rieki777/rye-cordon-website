@@ -38,8 +38,8 @@ const WRITES = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE)
 const PAINTING_ONLY = process.env.A11Y_PAINTING_ONLY === "1";
 const ROUTES = [
   "/", "/games", "/roles", "/work-with-me", "/speaking", "/reel", "/journey", "/blog",
-  "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/contact", "/sources", "/anastasia", "/no-such-page",
-  "/speaking/one-sheet", "/gift", "/gift1", "/inbox",
+  "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/book/long-table", "/resources", "/contact", "/sources", "/anastasia", "/no-such-page",
+  "/speaking/one-sheet", "/gift", "/gift1", "/inbox", "/letters",
   // the wedding rite: its public door, creating a wedding, and the sample wedding in each role
   "/games/wedding", "/w/new", "/w",
   // Space of Love: its home, and the two other ways in (a couple already together, a land design)

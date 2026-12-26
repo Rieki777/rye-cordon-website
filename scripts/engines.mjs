@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 const { webkit, firefox, devices } = require("playwright");
 const [baseArg, only] = process.argv.slice(2);
 const BASE = (baseArg || "http://localhost:3000").replace(/\/$/, "");
-const PAGES = ["/", "/games", "/work-with-me", "/contact", "/roles", "/speaking", "/journey", "/reel", "/blog", "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/resources", "/anastasia", "/space", "/games/wedding"];
+const PAGES = ["/", "/games", "/work-with-me", "/contact", "/roles", "/speaking", "/journey", "/reel", "/blog", "/blog/governance-without-hierarchy", "/book", "/book/neighborgood", "/book/long-table", "/resources", "/anastasia", "/space", "/games/wedding"];
 const failures = [];
 /** the page each engine is on, so one that stops answering can be named */
 const on = {};

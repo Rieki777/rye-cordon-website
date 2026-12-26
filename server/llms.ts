@@ -4,15 +4,17 @@
  * llms-full.txt, the same account followed by the public pages as plain text.
  * The lists are built from the data the pages are built from, so a new
  * writing or role can't be left out. The few sentences written for these two
- * files live in shared/llmsCopy.ts. The writings and the book are listed here
- * and never copied in: Rye reserves all rights in them, and their full text
- * stays on their own pages and in the feed.
+ * files live in shared/llmsCopy.ts. The writings and the books are listed here
+ * and never copied in: Rye reserves all rights in the writings, the books may be
+ * shared but not changed, and their full text stays on their own pages and in
+ * the feed.
  *
  * Whatever server/plain.ts prints for a page on the CARRIED_PAGES list goes
  * into llms-full.txt on its own. "What neither file carries", below, is all
  * that stands in between.
  */
 
+import { writtenBy } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions } from "../client/src/data/books";
 import { FACTS, SOURCES } from "../client/src/data/facts";
@@ -236,7 +238,7 @@ const gameItems = () => [
 const writingItems = () =>
   newestFirst().map((b) => {
     const date = b.date.slice(0, 10);
-    const by = b.by ? ` By ${b.by}.` : ""; // the one somebody else wrote
+    const by = b.with ? ` By ${writtenBy(b)}.` : ""; // the one he wrote with somebody
     return item(b.title, `${SITE}/blog/${b.slug}`, unsaid(b.excerpt) ? `${date}.${by}` : `${date}.${by} ${b.excerpt}`);
   });
 
@@ -276,7 +278,7 @@ export function llmsText(): string {
     section("Pages", pageItems()),
     section("The games", gameItems()),
     section("Writings", writingItems()),
-    section("The free book", bookItems()),
+    section("The free books", bookItems()),
     section("Work with Rye", workItems()),
     section("Sources for the numbers", [item(sources.title, sources.canonical, copy.SOURCES_NOTE)]),
     section("Feeds and files for machines", [

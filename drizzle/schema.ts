@@ -47,7 +47,8 @@ export type ContactSubmission = typeof contactSubmissions.$inferSelect;
 export type InsertContactSubmission = typeof contactSubmissions.$inferInsert;
 
 /**
- * Newsletter subscribers. Captures email for infrequent, high-value updates.
+ * Newsletter subscribers. The site doesn't read or write this table: the list for the letters lives in the private
+ * storage (server/letterList.ts), because the site runs without a database.
  */
 export const newsletterSubscribers = mysqlTable("newsletter_subscribers", {
   id: int("id").autoincrement().primaryKey(),

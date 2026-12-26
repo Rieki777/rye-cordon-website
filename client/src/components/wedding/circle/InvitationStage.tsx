@@ -1,9 +1,10 @@
 /** @jsxRuntime automatic @jsxImportSource react */
 /*
  * What a household sees when it opens its link: the couple's praise in
- * their own hand, the day, how the wedding works, a quiet wish, a small map
- * of the land and the way into the circle. An open guest gets the same page
- * without the praise and the wish, with a warm welcome instead.
+ * their own hand, the day, whether they will be there, how the wedding works,
+ * a quiet wish, a small map of the land and the way into the circle. An open
+ * guest gets the same page without the praise, the question and the wish, with
+ * a warm welcome instead.
  */
 
 import { useState } from "react";
@@ -14,9 +15,10 @@ import { useStage } from "@/components/wedding/nav";
 import { useWedding } from "@/components/wedding/store";
 import { INVITE } from "@shared/wedding/copy";
 import { leftToClaim, spotNumbers } from "@shared/wedding/land";
-import { dayWords } from "@shared/wedding/dayWords";
+import { dayWords, walkToSpot } from "@shared/wedding/dayWords";
 import { fitOfLand, mapsLinkAt } from "@shared/wedding/walk";
 import { CALENDAR_FILE, calendarFile, calendarTitle, saveCalendarFile } from "./calendar";
+import { InvitationReply } from "./Coming";
 import { cap, claimedForMap, dateWords, OFFER_FLAG, timeWords } from "./helpers";
 import { Plain } from "./ui";
 
@@ -131,6 +133,9 @@ export default function InvitationStage() {
           </p>
         )}
 
+        {/* the one question, before any gift. An open guest is not asked: that link is one for many people (coming.ts) */}
+        {hh && view.role === "household" ? <InvitationReply household={hh} /> : null}
+
         <p className="m-0">{INVITE.how}</p>
 
         {wishOpen && wish ? (
@@ -163,8 +168,7 @@ export default function InvitationStage() {
           </Notice>
         ) : mineOfWish && wish ? (
           <Notice tone="good" title={w.bring.chosen}>
-            You are bringing {wish.label}
-            {spots[wish.id] !== undefined ? `, and ${w.dawn} you will stand on spot ${spots[wish.id]}` : ""}. Thank you.{" "}
+            You are bringing {wish.label}. Thank you.{spots[wish.id] !== undefined ? ` ${walkToSpot(w.dawn, spots[wish.id])}` : ""}{" "}
             <Link href={href("circle", wish.id)} style={{ color: "var(--wr-forest)", textDecoration: "underline" }}>
               See it
             </Link>

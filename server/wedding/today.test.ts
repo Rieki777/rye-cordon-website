@@ -342,7 +342,9 @@ describe("the weekly rest day", () => {
   });
 
   it("cites the books as the canon panels do", () => {
-    expect(REST_PANEL.source).toEqual(HOLIDAYS_PANEL.source);
+    // the weekly fire has its own pages, and the canon panel of the holidays names them too
+    expect(REST_PANEL.source[0]).toBe("Book 8 part 2, Rites of Love (chapter 10, page 129)");
+    expect(HOLIDAYS_PANEL.source).toContain(REST_PANEL.source[0]);
     for (const p of REST_PANEL.paraphrase) expect(p).toMatch(/^In the books|^She says/);
   });
 });

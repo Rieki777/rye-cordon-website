@@ -9,7 +9,7 @@ import type { AddressInfo } from "net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import path from "path";
-import { MOVED_PDFS, PDF_NAMES, registerStorageRoutes, setStorageClientForTests, singleRange, sniffImageType } from "./storage";
+import { MOVED_PDFS, registerStorageRoutes, setStorageClientForTests, singleRange, sniffImageType } from "./storage";
 
 const bytes = (...s: (string | number[])[]) =>
   Uint8Array.from(s.flatMap((p) => (typeof p === "string" ? p.split("").map((c) => c.charCodeAt(0)) : p)));
@@ -122,13 +122,27 @@ describe("GET /storage", () => {
     await jpeg.arrayBuffer();
   });
 
-  it("leads an old address of a book or the guide to the file that took its place, which is there", async () => {
-    for (const [id, to] of Object.entries(MOVED_PDFS)) {
+  it("leads an old address of a book or a guide to the file that took its place, which is there", async () => {
+    const ours = Object.entries(MOVED_PDFS).filter(([, to]) => to.startsWith("/"));
+    expect(ours).toHaveLength(6);
+    for (const [id, to] of ours) {
       const res = await fetch(`${base}/storage/multiplayer/legacy/${id}.pdf`, { redirect: "manual" });
       expect(res.status, id).toBe(301);
       expect(res.headers.get("location"), id).toBe(to);
       expect(existsSync(path.resolve(import.meta.dirname, "../client/public", `.${to}`)), to).toBe(true);
     }
+  });
+
+  it("leads the address of a handout that isn't ours to its author's own site, and never hands the file on", async () => {
+    // even while the bucket still holds it, and whichever part of it is asked for
+    FILES["multiplayer/legacy/KGuZbIegxKFTRAhi.pdf"] = { type: "application/pdf", body: bytes("%PDF-1.7 hers") };
+    for (const headers of [{}, { Range: "bytes=0-0" }]) {
+      const res = await fetch(`${base}/storage/multiplayer/legacy/KGuZbIegxKFTRAhi.pdf`, { redirect: "manual", headers });
+      expect(res.status).toBe(301);
+      expect(res.headers.get("location")).toBe("https://www.therawkey.com/");
+      expect(await res.text()).not.toContain("%PDF");
+    }
+    delete FILES["multiplayer/legacy/KGuZbIegxKFTRAhi.pdf"];
   });
 
   it("still answers 404 for a file that is not there, and outside the site's own prefix", async () => {
@@ -138,13 +152,17 @@ describe("GET /storage", () => {
   });
 });
 
-describe("the PDFs' names", () => {
-  it("covers every PDF the site links to, so none is saved under random letters", () => {
-    const src = path.resolve(import.meta.dirname, "../client/src");
-    const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(path.join(dir, f)).isDirectory() ? walk(path.join(dir, f)) : /\.tsx?$/.test(f) ? [path.join(dir, f)] : []));
-    const all = walk(src).map((f) => readFileSync(f, "utf8")).join("\n");
+describe("the PDFs under random letters", () => {
+  const src = path.resolve(import.meta.dirname, "../client/src");
+  const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(path.join(dir, f)).isDirectory() ? walk(path.join(dir, f)) : /\.tsx?$/.test(f) ? [path.join(dir, f)] : []));
+  const all = walk(src).map((f) => readFileSync(f, "utf8")).join("\n");
+
+  it("have all moved on, so nobody saves one", () => {
     const linked = Array.from(all.matchAll(/([A-Za-z]{16})\.pdf|file: "([A-Za-z]{16})"/g), (m) => m[1] ?? m[2]);
-    expect(linked.length).toBeGreaterThan(5);
-    for (const id of linked) expect(PDF_NAMES[id], id).toMatch(/^[a-z0-9.-]+$/);
+    expect(linked.filter((id) => !Object.hasOwn(MOVED_PDFS, id))).toEqual([]);
+  });
+
+  it("aren't offered by the site when they were somebody else's", () => {
+    expect(all).not.toMatch(/KGuZbIegxKFTRAhi|Getting Started with the Terrain Model Diet/);
   });
 });

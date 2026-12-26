@@ -134,6 +134,8 @@ describe("a kept text", () => {
     k.write("words");
     await k.flush();
     expect(k.dirty).toBe(true);
+    // what waits can still be read, so a field that goes away hands it on
+    expect(k.text).toBe("words");
     expect(states).toContain("trouble");
     ok = true;
     await k.flush();
@@ -181,8 +183,15 @@ describe("a kept text", () => {
       expect(src, f).toContain("KeptField");
       expect(src, f).not.toMatch(/onBlur=\{\(e\) => \{\s*const v = e\.currentTarget\.value/);
     }
-    const words = readFileSync(path.join(root, "words/WordsStage.tsx"), "utf8");
-    expect(words).toContain("pagehide");
+    // Our words: the four parts keep themselves as the page closes, and a line said their own way uses the kept field
+    expect(readFileSync(path.join(root, "words/MoreWords.tsx"), "utf8")).toContain("pagehide");
+    expect(readFileSync(path.join(root, "words/OwnLine.tsx"), "utf8")).toContain("useKept(start, onKeep, { as })");
+    // and what could not be sent waits for the signal, even when the field goes away meanwhile
+    for (const f of ["kit/Kept.tsx", "words/MoreWords.tsx"]) {
+      const src = readFileSync(path.join(root, f), "utf8");
+      expect(src, f).toContain('window.addEventListener("online", hide)');
+      expect(src, f).toMatch(/unsent\.set\(/);
+    }
   });
 });
 

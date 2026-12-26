@@ -13,13 +13,17 @@ import type { ItemIn } from "./steps";
 import type { Claim, Docs, Household, Item, Land, Layer, Plan, Point } from "./types";
 
 const T = (day: string, hm = "10:00") => `${day}T${hm}:00.000Z`;
+/** the day itself, and what a household said of it: how many of them are coming, or 0 */
+const DAY = "2027-03-13";
+const said = (people: number) => ({ coming: { people, day: DAY } });
 
 /**
  * The sample a visitor walks through: the same wedding with its private rooms
- * lived in, so the story, our words and the seven conditions are never blank
+ * lived in, so the story, our words and the seven questions are never blank
  * forms. Everything added here is the couple's own and stays out of every
- * other view (view.ts). John has written all four parts of his words and
- * Sarah two, so two are left for the visitor to try. The tests keep using
+ * other view (view.ts). Their rite is the books' own, with a few lines said
+ * their way. John has written all four parts of his further words and Sarah
+ * two, so two are left for the visitor to try. The tests keep using
  * demoDocs(), where those rooms are still empty.
  */
 export function sampleDocs(): Docs {
@@ -38,6 +42,16 @@ export function sampleDocs(): Docs {
     daysFrom: "2025-06-20",
     daysTo: "2025-06-22",
     daysWords: "John came with a tent and the spoon in his pocket. We sowed the lilac seed along Grandma Rosa's fence, and nobody wanted Sunday to end.",
+  };
+  // the rite: John tells the land and Sarah sets the crown. Her surprise is hers alone, and he is told only that there is one
+  couple.seats.a.rite = {
+    asks: "Grandma Rosa",
+    lines: { see: "Yes. I see it, and I can already hear children at the pond." },
+    adds: "A lilac, here by the gate. It grew from the seed John gave me on the day we met.",
+  };
+  couple.seats.b.rite = {
+    asks: "Papa",
+    lines: { thanks: "Thank you all for getting up in the dark for us. We have dreamed this land for a year. Now may it grow." },
   };
   couple.seats.a.vows = {
     you: "John, you held out the last packet of lilac seed and asked for nothing. I choose you at first light, and I will choose you on the days when it rains on the washing.",
@@ -191,7 +205,7 @@ export function demoDocs(): Docs {
       at: pond.at as Point,
       itemId: pond.id,
       by: "a" as const,
-      text: "Should the pond be larger? The books make it wide enough to bathe in.",
+      text: "Should the pond be larger? I would love it wide enough to bathe in.",
       createdAt: T("2026-11-09", "08:20"),
       replies: [
         { by: "b" as const, text: "Larger means more digging. Could we start at sixteen meters and widen it next spring?", at: T("2026-11-09", "12:05") },
@@ -225,20 +239,22 @@ export function demoDocs(): Docs {
   }
 
   /* ---- the circle ---- */
-  // the first household is the one a visitor sees through, so its wish is still open: the invitation shows its gold card
+  // the first household is the one a visitor sees through, so its wish is still open: the invitation shows its gold card.
+  // It has not said whether it is coming either, so the visitor can, and look as the couple at what became of it. Most of
+  // the others have said, one of them that it cannot come, and a few are still waited for
   const households: Household[] = [
     { id: "h001", name: "The Lindqvist family", praise: "Your old apple tree by the gate was the first welcome we ever had here. Every fall you leave a basket of apples on our step.", wishItemId: byLabel("the apple by the sleeping place")?.id, openedAt: T("2026-11-15", "18:02") },
-    { id: "h002", name: "The Okafor family", praise: "You keep bees, and you taught us to stand still among them. Your honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47") },
-    { id: "h003", name: "Grandma Rosa", praise: "You planted the first orchard in this valley with your own hands, and you still know every tree by name.", openedAt: T("2026-11-14", "08:15") },
-    { id: "h004", name: "The Hollis family", praise: "You gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30") },
-    { id: "h005", name: "Mateo and Ines Duarte", praise: "You carried us through a hard winter with soup and plain good company.", openedAt: T("2026-11-16", "12:10") },
+    { id: "h002", name: "The Okafor family", praise: "You keep bees, and you taught us to stand still among them. Your honey is on our table all winter.", wishItemId: byRole("hives")[0]?.id, openedAt: T("2026-11-15", "19:47"), ...said(5) },
+    { id: "h003", name: "Grandma Rosa", praise: "You planted the first orchard in this valley with your own hands, and you still know every tree by name.", openedAt: T("2026-11-14", "08:15"), ...said(1) },
+    { id: "h004", name: "The Hollis family", praise: "You gave us the south meadow and never once asked what we planned to do with it.", openedAt: T("2026-11-14", "09:30"), ...said(4) },
+    { id: "h005", name: "Mateo and Ines Duarte", praise: "You carried us through a hard winter with soup and plain good company.", openedAt: T("2026-11-16", "12:10"), ...said(2) },
     { id: "h006", name: "The Nakamura family", praise: "Your garden feeds half the street, and you never take the credit for it.", wishItemId: items.find((i) => i.role === "orchard" && i.label.includes("plum"))?.id, openedAt: T("2026-11-16", "19:20") },
-    { id: "h007", name: "Uncle Tomas", praise: "You built our first bench from a fallen oak, and you never asked for thanks.", wishItemId: byRole("gazebo")[0]?.id, openedAt: T("2026-11-16", "17:25") },
-    { id: "h008", name: "The Bergstrom sisters", praise: "Your laughter over the fence made the first winter shorter. We learned half our songs from you.", openedAt: T("2026-11-16", "20:05") },
-    { id: "h009", name: "The Adeyemi family", praise: "Your children taught our dog to swim, and you showed us how to dig straight when the ground is wet.", openedAt: T("2026-11-17", "07:50") },
-    { id: "h010", name: "Ivo and Nina Petrov", praise: "Ivo, you read a field better than any map. Nina, you have never let a visitor leave hungry.", openedAt: T("2026-11-14", "20:00") },
-    { id: "h011", name: "The Castellanos family", praise: "You come to every work day with a cart, a cousin and a joke.", openedAt: T("2026-11-17", "10:12") },
-    { id: "h012", name: "The Fraser family", praise: "Your goats got into our garden twice, and we have never laughed so hard.", openedAt: T("2026-11-17", "21:15") },
+    { id: "h007", name: "Uncle Tomas", praise: "You built our first bench from a fallen oak, and you never asked for thanks.", wishItemId: byRole("gazebo")[0]?.id, openedAt: T("2026-11-16", "17:25"), ...said(1) },
+    { id: "h008", name: "The Bergstrom sisters", praise: "Your laughter over the fence made the first winter shorter. We learned half our songs from you.", openedAt: T("2026-11-16", "20:05"), ...said(2) },
+    { id: "h009", name: "The Adeyemi family", praise: "Your children taught our dog to swim, and you showed us how to dig straight when the ground is wet.", openedAt: T("2026-11-17", "07:50"), ...said(6) },
+    { id: "h010", name: "Ivo and Nina Petrov", praise: "Ivo, you read a field better than any map. Nina, you have never let a visitor leave hungry.", openedAt: T("2026-11-14", "20:00"), ...said(2) },
+    { id: "h011", name: "The Castellanos family", praise: "You come to every work day with a cart, a cousin and a joke.", openedAt: T("2026-11-17", "10:12"), ...said(7) },
+    { id: "h012", name: "The Fraser family", praise: "Your goats got into our garden twice, and we have never laughed so hard.", openedAt: T("2026-11-17", "21:15"), ...said(0) },
     { id: "h013", name: "The Haugen family", praise: "You sing at every gathering, in tune or not, and the whole table joins in.", openedAt: T("2026-11-18", "21:05") },
     { id: "h014", name: "Aunt Priya", praise: "Your embroidery hangs in half the homes we love.", wishItemId: byLabel("embroidered")?.id },
   ];
@@ -265,7 +281,7 @@ export function demoDocs(): Docs {
   claim(byRole("hives")[0]?.id, "h002", "Ngozi Okafor", 2, "2026-11-15", { note: "Two log hives, hollowed from one fallen trunk." });
   claim(raspberries?.id, "h002", "Chidi Okafor", 6, "2026-11-16");
   claim(pears[0]?.id, "h003", "Rosa Marchetti", 1, "2026-11-14", { note: "From her own orchard." });
-  claim(byLabel("the crown")?.id, "h003", "Rosa Marchetti", 1, "2026-11-14");
+  claim(byLabel("the sweet-smelling grasses for the crown")?.id, "h003", "Rosa Marchetti", 1, "2026-11-14");
   claim(byLabel("dig the pond")?.id, "h004", "Peter Hollis", 4, "2026-11-14");
   claim(groves[0]?.id, "h004", "Julia Hollis", 2, "2026-11-14");
   claim(byLabel("feast")?.id, "h005", "Ines Duarte", 1, "2026-11-16");
@@ -387,12 +403,13 @@ export function demoDocs(): Docs {
       items,
       notes,
       elders: { suggestions },
-      settings: { showNames: true, speakers: ["a", "b"], crowning: "each", familyDay: "08-29", holidays: false },
+      // as in the books: one of them tells the land, and the other sets the crown
+      settings: { showNames: true, speakers: ["b"], crowning: "a", familyDay: "08-29", holidays: false },
     },
     circle,
     day: {
       v: 1,
-      date: "2027-03-13",
+      date: DAY,
       time: "06:10",
       placeName: "The south meadow, Hollis farm",
       order: [],

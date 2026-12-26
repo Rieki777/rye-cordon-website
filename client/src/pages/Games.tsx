@@ -1,6 +1,7 @@
 /*
  * /games: the board. Every game I'm in is a wooden piece standing on it: press
- * one on the title card to walk to its story, or play the 60-second one first.
+ * one on the title card to walk to its story, or play one of the two small ones
+ * that live right here: 60 seconds of a village, or a guild for a fruit tree.
  * Home is the trailer; this page is each game's whole story, how Rye builds
  * them, and the years behind it. The pieces are pictures in images/games.
  * Styles: styles/games.css. Rye's voice. No em-dashes.
@@ -8,6 +9,7 @@
 
 import { ArrowDown } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
+import GuildChapter from "@/components/games/GuildChapter";
 import KnowledgeWeave from "@/components/games/KnowledgeWeave";
 import {
   AmoraStory,
@@ -35,10 +37,16 @@ export default function Games() {
         }
         lede="Economic, governance and financial games that people play for real, to live in a civilization built on love, truth and freedom."
         actions={
-          <a href="#play" className="mpe-btn mpe-btn-gold">
-            Play the 60-second game
-            <ArrowDown className="w-4 h-4" aria-hidden="true" />
-          </a>
+          <>
+            <a href="#play" className="mpe-btn mpe-btn-gold">
+              Play the 60-second game
+              <ArrowDown className="w-4 h-4" aria-hidden="true" />
+            </a>
+            <a href="#guild" className="mpe-link mpe-link-solo">
+              Or plant a guild for a fruit tree
+              <ArrowDown className="w-4 h-4" aria-hidden="true" />
+            </a>
+          </>
         }
         art={<Board />}
       />
@@ -69,6 +77,7 @@ export default function Games() {
       <Clearing />
       <CivicsStory />
       <EngineStory />
+      <GuildChapter />
       <SpaceStory />
       <BuildSteps />
       <QuestLog />

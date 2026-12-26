@@ -806,8 +806,7 @@ export function WelcomeGrows() {
       </div>
       <div>
         <h4 className="m-0 text-base font-medium">{GROVE.welcome.name}</h4>
-        <p className="m-0 mt-1">{GROVE.welcome.nameBooks}</p>
-        <From lines={GROVE.welcome.source} />
+        <p className="m-0 mt-1">{GROVE.welcome.nameLead}</p>
         {tree ? (
           <form onSubmit={keepName} className="mt-2">
             {children.length > 1 ? <Select label={GROVE.birth.which} value={tree.id} onChange={(e) => setWhich(e.target.value)} options={children.map((t) => ({ value: t.id, label: treeName(t, namingKind(plan)) }))} /> : null}

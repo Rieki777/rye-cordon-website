@@ -23,7 +23,12 @@ export interface Game {
   home: string;
   links: GameLink[];
   imageAlt?: string;
+  /** a reason to go now, said until the day `until` has come */
+  now?: { line: string; until: string };
 }
+
+/** what a game has to say today and not for good */
+export const todayAt = (g: Game, today = new Date()) => (g.now && today < new Date(`${g.now.until}T00:00:00`) ? g.now.line : undefined);
 
 export const games: Game[] = [
   {
@@ -32,13 +37,14 @@ export const games: Game[] = [
     kind: "Regenerative village game",
     tagline: "A village on the Costa Rican coast, played as one infinite game.",
     blurb:
-      "A village we're building on over 100 hectares of protected land in Dominicalito, held as a whole. The Amora Game is how we organize: circles, roles, quests, moons and seasons, and a ledger every member can read.",
+      "A village we're building on 266 acres of protected land in Dominicalito, held as a whole. The Amora Game is how we organize: circles, roles, quests, moons and seasons, and a ledger every member can read.",
     statusLabel: "Hiring now",
     where: "Dominicalito, Costa Rica",
     accent: "#44702f",
     home: "https://amora.cr",
     links: [
       { label: "amora.cr", href: "https://amora.cr" },
+      { label: "Lots and homes", href: "https://amora.cr/lots-and-homes/" },
       { label: "The Amora Game (asks your name and email first)", href: "https://amora.regencivics.earth" },
       { label: "Open roles (asks your name and email first)", href: "https://amora.regencivics.earth/roles" },
       { label: "Come and meet the village", href: "https://amora.cr/events/" },
@@ -52,6 +58,8 @@ export const games: Game[] = [
     blurb:
       "A 40-foot solar land yacht that carries seeds, spring water and compost across the Cascadia bioregion. She's the flagship of a fleet that grows as more ships join. Rent a voyage and come plant with us.",
     statusLabel: "Booking voyages",
+    // her own page says "50% off through early April 2027": said here until the first of that month, never a day too long
+    now: { line: "Half price through early April 2027.", until: "2027-04-01" },
     where: "Cascadia, from Ashland, Oregon",
     accent: "#2c6464",
     home: "https://regencivics.earth/ship",

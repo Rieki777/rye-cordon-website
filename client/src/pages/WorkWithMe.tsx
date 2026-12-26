@@ -392,12 +392,20 @@ const FAQ: Array<{ q: string; a: string; sheet?: string; other?: boolean }> = [
   },
   {
     q: "Will you come to our land?",
-    a: "When the project calls for it, yes. Village design and coaching happen remotely, with in-person visits when they're needed. Through SEEDS and Hypha I've worked with people across dozens of countries, and time zones have never stopped us.",
-    sheet: "When the project calls for it, yes. Village design happens remotely, with in-person visits when they're needed. Through SEEDS and Hypha I've worked with people across dozens of countries, and time zones have never stopped us.",
+    a: "When the project calls for it, yes. Village design and coaching happen remotely, with in-person visits when they're needed. For a village game, the village covers my travel on top of the price. Through SEEDS and Hypha I've worked with people across dozens of countries, and time zones have never stopped us.",
+    sheet: "When the project calls for it, yes. Village design happens remotely, with in-person visits when they're needed. Your village covers my travel on top of the price. Through SEEDS and Hypha I've worked with people across dozens of countries, and time zones have never stopped us.",
   },
   {
-    q: "When do I know the whole price?",
-    a: "After our free call. I write you a plan with clear deliverables, a timeline and the investment, and you read it before you decide anything.",
+    q: "When do I know the whole price, and how do I pay it?",
+    a: "After our free call. I write you a plan with clear deliverables, a timeline and the investment, and you read it before you decide anything. A village game is paid every month.",
+  },
+  {
+    q: "What do you design, and what don't you?",
+    a: "I design your village's game in concert with your culture and your people. My focus is the superstructure and the social structure: the money, the decisions, the roles, and how the land is held. I don't do the master planning of the village itself, its infrastructure.",
+  },
+  {
+    q: "Who takes care of the legal side?",
+    a: "I'm a designer, not a lawyer. I design the structure with you, and a lawyer where your land is reviews it and files it.",
   },
   {
     q: "How soon can we start?",

@@ -1,18 +1,20 @@
 /*
- * The free book: one day in a village that works, and two ways to read it.
- * The book itself, the village to wander, the volume that's held back, and the
- * PDFs. Reading is free; an email is only asked for the files to keep.
+ * The shelf. The free book: one day in a village that works, and two ways to
+ * read it. Then the village to wander, the volumes that came after (one that's
+ * held back says so), and the PDFs. Reading is free; an email is only asked for
+ * the files to keep.
  * Rye's voice. No em-dashes.
  */
 
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Download } from "lucide-react";
 import { Clearing, JournalCard, JournalHead, JournalPage } from "@/components/journal/Journal";
 import LetterForm from "@/components/LetterForm";
 import NeighborGoodMap from "@/components/NeighborGoodMap";
-import { editions, getEdition, readingMinutes } from "@/data/books";
-import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, wordsIn } from "@/lib/bookImage";
+import { editions, getEdition, readingMinutes, TERMS, type BookEdition } from "@/data/books";
+import { bookSizes, bookSrcSet, chapterOf, minutesFor, readPlace, shortName, wordsIn } from "@/lib/bookImage";
 import "@/styles/shelf.css";
 
 /** both are laid out from the book itself (scripts/make-pdfs.mjs); server/downloads.test.ts holds these numbers to the files */
@@ -21,7 +23,29 @@ const PDFS = [
   { name: "The illustrated edition", about: "26 pages, 6.2 MB", file: "/downloads/a-day-in-the-life-illustrated.pdf" },
 ];
 
-const COVER = "/images/book/v1-cover-neighborgood.webp";
+/** how a book is bound: the color of its cloth, which part of its painting stands on the cover, and its title as the cover and the spine letter it */
+const BOUND: Record<string, { cloth: string; at: string; title: ReactNode; spine: string }> = {
+  neighborgood: {
+    cloth: "canopy",
+    at: "57.5% 50%",
+    title: (
+      <>
+        A Day in the Life of a ReGen <b>NeighborGood</b>
+      </>
+    ),
+    spine: "A Day in the Life",
+  },
+  "long-table": {
+    cloth: "bark",
+    at: "29% 50%",
+    title: (
+      <>
+        <b>The Long Table</b> at Ember Glen
+      </>
+    ),
+    spine: "The Long Table",
+  },
+};
 
 /** the way into one edition: from its cover, or from the chapter you were in */
 function wayInto(slug: string) {
@@ -31,7 +55,7 @@ function wayInto(slug: string) {
   const at = spreads.findIndex((s) => s.id === place.at);
   if (at > 0) {
     const left = minutesFor(spreads.slice(at).reduce((n, s) => n + wordsIn(s.paragraphs), 0));
-    return { href: `/book/${slug}?p=${at + 1}`, back: chapterOf(spreads[at].title).name, time: `${left} min left` };
+    return { href: `/book/${slug}?p=${at + 1}`, back: shortName(chapterOf(spreads[at].title).name), time: `${left} min left` };
   }
   return { href: `/book/${slug}`, back: null, time: `${edition ? readingMinutes(edition) : 1} min` };
 }
@@ -53,33 +77,80 @@ function Way({ to, look, say, again, arrow }: { to: ReturnType<typeof wayInto>; 
   );
 }
 
-/** The book as a thing: cloth spine, painted cover, the edges of its pages. */
-function TheBook({ href }: { href: string }) {
+/** the way back to page one, for whoever has a bookmark further in */
+const Afresh = ({ slug }: { slug: string }) => (
+  <p className="bk-afresh">
+    <Link href={`/book/${slug}`} className="mpe-link mpe-link-solo">
+      Start at the beginning
+    </Link>
+  </p>
+);
+
+/** A later volume, on a card of its own. One that is held back has a quieter card, and its reason. */
+function Volume({ edition, children }: { edition: BookEdition; children?: ReactNode }) {
+  const { slug, volume, title, cover, description, withheldNote } = edition;
+  const [way] = useState(() => wayInto(slug));
+  const held = edition.status === "withheld";
+  return (
+    <section id={slug} className={`ex-card jr-card ex-left scroll-mt-4 ${held ? "bk-held" : "bk-volume"}`} aria-labelledby={`${slug}-title`}>
+      {held ? (
+        <figure>
+          <img src={cover} srcSet={bookSrcSet(cover)} sizes={bookSizes(560)} width={2816} height={1536} loading="lazy" decoding="async" alt="" />
+        </figure>
+      ) : (
+        <TheBook of={slug} href={way.href} />
+      )}
+      <div>
+        <p className="jr-eyebrow">
+          {volume} · {held ? "Held back for now" : edition.subtitle}
+        </p>
+        <h2 id={`${slug}-title`} className="mpe-display jr-h2">
+          {title}
+        </h2>
+        <p className="bk-about">{description}</p>
+        {held ? (
+          <p className="bk-held-note">{withheldNote}</p>
+        ) : (
+          <div className="jr-actions">
+            <Way to={way} look="gold" say={`Read ${volume}`} again="Keep reading" arrow />
+            {way.back && <Afresh slug={slug} />}
+          </div>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A book as a thing: cloth spine, painted cover, the edges of its pages. first: it comes with the page. */
+function TheBook({ of, href, first }: { of: string; href: string; first?: boolean }) {
+  const { cloth, at, title, spine } = BOUND[of];
+  const cover = getEdition(of)?.cover;
   return (
     // the buttons beside it say the same thing in words, so this one is for hands and eyes only
-    <Link href={href} className="bk-stage" tabIndex={-1} aria-hidden="true">
+    <Link href={href} className={`bk-stage is-${cloth}`} tabIndex={-1} aria-hidden="true">
       <span className="bk-book">
         <span className="bk-shadow" />
         <span className="bk-back" />
         <span className="bk-pages" />
         <span className="bk-spine">
-          <span>A Day in the Life</span>
+          <span>{spine}</span>
           <i>Cordon</i>
         </span>
         <span className="bk-cover">
           <img
-            src={COVER}
-            srcSet={bookSrcSet(COVER)}
-            sizes={bookSizes(800)}
+            src={cover}
+            srcSet={bookSrcSet(cover)}
+            sizes={bookSizes(first ? 800 : 540)}
             width={2816}
             height={1536}
             alt=""
-            decoding="sync"
-            fetchPriority="high"
+            loading={first ? undefined : "lazy"}
+            decoding={first ? "sync" : "async"}
+            fetchPriority={first ? "high" : undefined}
+            style={{ "--at": at } as CSSProperties}
           />
-          <span className="bk-cover-title">
-            A Day in the Life of a ReGen <b>NeighborGood</b>
-          </span>
+          <span className="bk-cover-title">{title}</span>
           <span className="bk-cover-by">Rieki Cordon</span>
         </span>
       </span>
@@ -87,30 +158,21 @@ function TheBook({ href }: { href: string }) {
   );
 }
 
-/** The PDFs. The email is a fair trade, and the files never hang on it working. */
+/** The PDFs. An address opens them at once, however the email about my letters fares. */
 function Pdfs() {
-  const [open, setOpen] = useState<"joined" | "failed" | null>(null);
+  const [open, setOpen] = useState(false);
   const line = useRef<HTMLParagraphElement>(null);
-  // the form gives way to the files, so the keyboard goes with them
+  // the files take the place of the words above the form, so the keyboard goes to them
   useEffect(() => {
-    if (open === "joined") line.current?.focus();
+    if (open) line.current?.focus();
   }, [open]);
 
   return (
-    <JournalCard id="pdfs" side="right" width={760} eyebrow="To keep or print" title="Want the PDFs?" className="bk-pdfs">
-      {open !== "joined" && (
-        <div className="jr-body">
-          <p>
-            The whole book is free to read right here, no email needed. If you'd like the files to keep, leave your address
-            and they open below. You'll join my letters too, which come now and then.
-          </p>
-        </div>
-      )}
-      <LetterForm button="Get the PDFs" onJoined={() => setOpen("joined")} onFailed={() => setOpen((o) => o ?? "failed")} joined={<></>} />
-      {open && (
-        <div className="bk-files">
+    <JournalCard id="pdfs" side="right" width={760} eyebrow="Volume I, to keep or print" title="Want the PDFs?" className="bk-pdfs">
+      {open ? (
+        <div className="bk-files mb-7">
           <p ref={line} tabIndex={-1} role="status" className="jr-hand">
-            {open === "joined" ? "Here they are. Read them to someone you love." : "The book is yours either way. Here it is."}
+            Here they are. Read them to someone you love.
           </p>
           <ul>
             {PDFS.map((p) => (
@@ -126,7 +188,16 @@ function Pdfs() {
             ))}
           </ul>
         </div>
+      ) : (
+        <div className="jr-body">
+          <p>
+            The whole book is free to read right here, no email needed. If you'd like the files to keep, leave your address
+            and they open at once. I'll send you one email too, asking if you want my letters. They come now and then, and
+            only if you say yes there.
+          </p>
+        </div>
       )}
+      <LetterForm button={open ? "Send it again" : "Get the PDFs"} then="say yes there and my letters come to you too." onAsk={() => setOpen(true)} />
     </JournalCard>
   );
 }
@@ -135,31 +206,25 @@ export default function Book() {
   // read once, when the page opens: the bookmark only moves inside the reader
   const [whole] = useState(() => wayInto("neighborgood"));
   const [aloud] = useState(() => wayInto("neighborgood-illustrated"));
-  const held = editions.filter((e) => e.status === "withheld");
+  const later = editions.filter((e) => e.volume !== "Volume I");
 
   return (
     <JournalPage className="bk">
       <JournalHead
         className="bk-head"
-        eyebrow="The free book"
+        eyebrow="The free book · Volume I"
         title={
           <>
             A day in a village that <span className="mpe-gold-text">works.</span>
           </>
         }
         lede="One full day, sunrise to fire. It's the clearest picture I can paint of the world these games build."
-        art={<TheBook href={whole.href} />}
+        art={<TheBook of="neighborgood" href={whole.href} first />}
         actions={
           <>
             <Way to={whole} look="gold" say="Read it now" again="Keep reading" arrow />
             <Way to={aloud} look="ghost" say="Read it aloud to a child" again="Keep reading aloud" />
-            {whole.back && (
-              <p className="bk-afresh">
-                <Link href="/book/neighborgood" className="mpe-link mpe-link-solo">
-                  Start at the beginning
-                </Link>
-              </p>
-            )}
+            {whole.back && <Afresh slug="neighborgood" />}
           </>
         }
       >
@@ -167,7 +232,21 @@ export default function Book() {
           One book, two ways to read it, both with the watercolors. The complete edition has every chapter. The illustrated
           one tells the same day simply, for reading aloud.
         </p>
+        <p>{TERMS}</p>
       </JournalHead>
+
+      {later.map((e, i) => (
+        <Volume key={e.slug} edition={e}>
+          {i === later.length - 1 && (
+            <p className="jr-hand bk-more">
+              <span>More days are being written. Want to write one?</span>
+              <Link href="/contact" className="mpe-link mpe-link-solo">
+                Write to me
+              </Link>
+            </p>
+          )}
+        </Volume>
+      ))}
 
       <JournalCard
         id="village"
@@ -181,28 +260,6 @@ export default function Book() {
       </JournalCard>
 
       <Clearing />
-
-      {held.map((e) => (
-        <section key={e.slug} id={e.slug} className="ex-card jr-card ex-left bk-held" aria-labelledby={`${e.slug}-title`}>
-          <figure>
-            <img src={e.cover} srcSet={bookSrcSet(e.cover)} sizes={bookSizes(560)} width={2816} height={1536} loading="lazy" decoding="async" alt="Watercolor of a village sharing supper at one long table under lanterns, with animals resting by the fire" />
-          </figure>
-          <div>
-            <p className="jr-eyebrow">{e.volume} · Held back for now</p>
-            <h2 id={`${e.slug}-title`} className="mpe-display jr-h2">
-              {e.title}
-            </h2>
-            <p className="bk-held-about">{e.description}</p>
-            <p className="bk-held-note">{e.withheldNote}</p>
-          </div>
-          <p className="jr-hand bk-more">
-            <span>More days are being written. Want to write one?</span>
-            <Link href="/contact" className="mpe-link mpe-link-solo">
-              Write to me
-            </Link>
-          </p>
-        </section>
-      ))}
 
       <Pdfs />
     </JournalPage>

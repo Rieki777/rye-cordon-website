@@ -7,7 +7,7 @@
 
 import { topics } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
-import { getEdition } from "../client/src/data/books";
+import { editions, getEdition, TERMS } from "../client/src/data/books";
 import { SITE, type PageMeta } from "../shared/pageMeta";
 
 type Node = Record<string, unknown>;
@@ -89,7 +89,7 @@ export function jsonLdFor(pathname: string, meta: PageMeta): string | null {
         description: post.excerpt,
         image: meta.image,
         datePublished: post.date,
-        author: post.by ? { "@type": "Person", name: post.by } : RYE,
+        author: post.with ? [RYE, { "@type": "Person", name: post.with }] : RYE,
         publisher: RYE,
         inLanguage: "en",
         articleSection: topics[post.category].label,
@@ -99,8 +99,24 @@ export function jsonLdFor(pathname: string, meta: PageMeta): string | null {
       crumbs(["Writings", "/blog"], [post.title, path]),
     );
   } else if (book?.status === "published") {
+    // one book in two editions tells them apart by their names; a book of its own has a second title
+    const oneOfTwo = editions.some((e) => e !== book && e.title === book.title);
     graph.push(
-      { "@type": "Book", "@id": `${meta.canonical}#book`, mainEntityOfPage: { "@id": meta.canonical }, name: book.title, bookEdition: book.subtitle, description: book.description, image: meta.image, author: RYE, inLanguage: "en", isAccessibleForFree: true, wordCount: book.wordCount },
+      {
+        "@type": "Book",
+        "@id": `${meta.canonical}#book`,
+        mainEntityOfPage: { "@id": meta.canonical },
+        name: book.title,
+        [oneOfTwo ? "bookEdition" : "alternativeHeadline"]: book.subtitle,
+        description: book.description,
+        image: meta.image,
+        author: RYE,
+        inLanguage: "en",
+        isAccessibleForFree: true,
+        copyrightHolder: RYE,
+        copyrightNotice: TERMS,
+        wordCount: book.wordCount,
+      },
       crumbs(["The free book", "/book"], [book.title, path]),
     );
   }

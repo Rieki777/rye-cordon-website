@@ -426,7 +426,7 @@ export function loveTelling(plan: Pick<Plan, "couple">): string {
   if (love.metPlace) lines.push(`${OLD_LINES.where} ${love.metPlace}${love.metOn ? `, ${looseWords(love.metOn)}` : ""}`);
   else if (love.metOn) lines.push(`We met ${looseWords(love.metOn)}.`);
   if (love.hour) lines.push(`${OLD_LINES.hour} ${love.hour}`);
-  if (love.daysWords) lines.push(`The three days: ${love.daysWords}`);
+  if (love.daysWords) lines.push(`Our first days together: ${love.daysWords}`);
   if (story) lines.push(story);
   return lines.join("\n").trim();
 }

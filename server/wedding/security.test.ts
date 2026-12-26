@@ -378,6 +378,7 @@ function richDocs(): Docs {
   const d = structuredClone(docs);
   d.plan.couple.seats.a.ownWords = "SECRET-OWNWORDS";
   d.plan.couple.seats.a.vows = { you: "SECRET-VOW" };
+  d.plan.couple.seats.a.rite = { lines: { see: "SECRET-RITELINE" }, asks: "SECRET-ASKER", adds: "SECRET-SURPRISE" };
   d.plan.couple.howWeMet = "SECRET-HOWWEMET";
   d.plan.couple.children = true;
   d.plan.couple.together = true;
@@ -419,7 +420,7 @@ describe("6. what each role is sent, by a list of named fields", () => {
       expect(v.plan.land.facts).toBeUndefined();
       expect(v.plan.land).toMatchObject({ zone: 7, ecoregion: "Alps conifer forests", climate: d.plan.land.climate });
       const text = JSON.stringify(v);
-      for (const s of ["SECRET-OWNWORDS", "SECRET-VOW", "SECRET-HOWWEMET", "SECRET-FORWHOM", "SECRET-PLACE", "SECRET-FELT", "SECRET-VISIT", "SECRET-SHARETITLE", "46.1", "812"]) {
+      for (const s of ["SECRET-OWNWORDS", "SECRET-VOW", "SECRET-RITELINE", "SECRET-ASKER", "SECRET-SURPRISE", "SECRET-HOWWEMET", "SECRET-FORWHOM", "SECRET-PLACE", "SECRET-FELT", "SECRET-VISIT", "SECRET-SHARETITLE", "46.1", "812"]) {
         expect(text, `${role}: ${s}`).not.toContain(s);
       }
     }
@@ -434,13 +435,16 @@ describe("6. what each role is sent, by a list of named fields", () => {
     for (const v of Object.values(views)) expect(pear(v)).toMatchObject({ variety: "Conference", round: "A year on" });
   });
 
-  it("still sends the partners everything", () => {
+  it("still sends the partners everything, but for the surprise one keeps from the other", () => {
     const v = viewFor(d, PA);
     expect(v.plan.settings.forWhom).toBe("SECRET-FORWHOM");
     expect(v.plan.land.places).toHaveLength(1);
     expect(v.plan.land.facts?.lat).toBe(46.1);
     expect(v.plan.couple.seats.a.ownWords).toBe("SECRET-OWNWORDS");
     expect(viewFor(d, PB).plan.couple.seats.a.vows).toEqual({ you: "SECRET-VOW" });
+    expect(v.plan.couple.seats.a.rite).toEqual({ lines: { see: "SECRET-RITELINE" }, asks: "SECRET-ASKER", adds: "SECRET-SURPRISE" });
+    // all but one thing: what the beloved will add on the day is a surprise, and this partner is told only that there is one
+    expect(viewFor(d, PB).plan.couple.seats.a.rite).toEqual({ lines: { see: "SECRET-RITELINE" }, asks: "SECRET-ASKER", hasAdds: true });
   });
 });
 
