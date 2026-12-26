@@ -8,7 +8,7 @@ import { cover } from "../client/src/data/covers";
 describe("the writings index (what the Writings, Media and home pages import instead of every post's text)", () => {
   it("lists every post, in the same order, with the same title, lead, date, topic, picture, reading time and credit", () => {
     expect(blogIndex).toEqual(
-      blogPosts.map((p) => ({ slug: p.slug, title: p.title, excerpt: p.excerpt, date: p.date, category: p.category, source: p.source, image: p.image, minutes: getReadingTime(p.content), ...(p.by ? { by: p.by } : {}) })),
+      blogPosts.map((p) => ({ slug: p.slug, title: p.title, excerpt: p.excerpt, date: p.date, category: p.category, source: p.source, image: p.image, minutes: getReadingTime(p.content), ...(p.with ? { with: p.with } : {}) })),
     );
   });
   it("is small: the whole point is to leave the posts' text out", () => {

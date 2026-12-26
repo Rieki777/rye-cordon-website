@@ -6,6 +6,7 @@
  */
 
 import type { Express } from "express";
+import { writtenBy } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions } from "../client/src/data/books";
 import { SITE, publicPages } from "../shared/pageMeta";
@@ -33,7 +34,7 @@ export function feedXml(): string {
       <title>${esc(b.title)}</title>
       <link>${url}</link>
       <guid isPermaLink="true">${url}</guid>
-      <dc:creator>${esc(b.by ?? "Rye (Rieki) Cordon")}</dc:creator>
+      <dc:creator>${esc(writtenBy(b))}</dc:creator>
       <pubDate>${new Date(b.date).toUTCString()}</pubDate>
       <description>${esc(b.excerpt)}</description>
       <content:encoded>${cdata(postBody(b.slug) ?? "")}</content:encoded>

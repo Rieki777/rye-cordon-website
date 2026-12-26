@@ -3,6 +3,8 @@
  * apart. Each one also appears on /sources with where it comes from.
  * Rye's calls (2026-11-22): Hypha began in 2019; the Blueprint is from 2017;
  * a NeighborGood aims for 144 families; SEEDS experimented with UBI, it did not prove it.
+ * And of 2026-12-25: Amora is 266 acres; ReGen Civics had its first season in 2023 and its second in 2026; a village game
+ * is paid every month, and the village covers Rye's travel on top of the price.
  */
 
 export const FACTS = {
@@ -13,14 +15,16 @@ export const FACTS = {
   hyphaStart: "2019",
   blueprintYear: "2017",
   neighborgoodFamilies: "144",
-  amoraHectares: "100+",
+  amoraAcres: "266",
   amoraTrees: "1,500+",
   amoraForestKept: "90%",
+  civicsSeason1: "2023",
+  civicsSeason2: "2026",
 } as const;
 
 /** What working together costs, in one place: every page prints these. */
 export const OFFERS = {
-  village: { from: "US$21,000", price: "US$21,000+", length: "3 months" },
+  village: { from: "US$21,000", price: "US$21,000+", length: "3 months", pay: "paid monthly" },
   guide: { from: "US$15,000", price: "US$15,000+", length: "1 year" },
 } as const;
 
@@ -57,8 +61,8 @@ export const SOURCES: Source[] = [
   },
   {
     // a number stays on the same line as what it counts
-    claim: `${FACTS.amoraHectares}\u00a0hectares, ${FACTS.amoraTrees}\u00a0trees, ${FACTS.amoraForestKept}\u00a0of the forest kept`,
-    detail: "Amora's land in Dominicalito, Costa Rica: protected land, trees planted since 2024, and forest left standing.",
+    claim: `${FACTS.amoraAcres}\u00a0acres, ${FACTS.amoraTrees}\u00a0trees, ${FACTS.amoraForestKept}\u00a0of the forest kept`,
+    detail: "Amora's land in Dominicalito, Costa Rica: about 108 hectares of protected land, trees planted since 2024, and forest left standing.",
     where: "Amora",
     href: "https://amora.cr",
   },
@@ -73,6 +77,12 @@ export const SOURCES: Source[] = [
     detail: "I started building in crypto in 2011, six years before SEEDS.",
     where: "My talk on it",
     href: "/speaking#cryptocurrency",
+  },
+  {
+    claim: `ReGen Civics: Season 1 in ${FACTS.civicsSeason1}, Season 2 in ${FACTS.civicsSeason2}`,
+    detail: "The civic game board for land projects. The second season is the one I came back for.",
+    where: "My story",
+    href: "/journey#return",
   },
   {
     claim: "Land projects in ReGen Civics",

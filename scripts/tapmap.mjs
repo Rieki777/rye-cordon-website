@@ -373,7 +373,7 @@ const watchFeet = () => {
 }
 
 // the cards step aside on every painted page
-for (const path of PAGE === "/" ? ["/", "/games", "/journey", "/reel", "/blog", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/speaking", "/work-with-me", "/roles", "/contact", "/resources", "/sources", "/anastasia", "/no-such-page"] : [PAGE]) {
+for (const path of PAGE === "/" ? ["/", "/games", "/journey", "/reel", "/blog", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/book/long-table", "/speaking", "/work-with-me", "/roles", "/contact", "/resources", "/sources", "/anastasia", "/no-such-page"] : [PAGE]) {
   const { ctx, page } = await land({ viewport: { width: 1440, height: 900 } }, path);
   for (const aside of ["lg-seeing", "lg-building"]) {
     const left = await page.evaluate(async (aside) => {

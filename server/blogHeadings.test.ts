@@ -97,7 +97,9 @@ describe("the words inside a post", () => {
       const said = pieces.flatMap((p) => (p.kind === "heading" || p.kind === "para" ? [p.text] : p.kind === "quote" ? p.paras : p.kind === "list" ? p.items : p.kind === "table" ? p.rows.flat() : []));
       for (const s of [post.title, post.excerpt, post.subtitle ?? "", ...said]) {
         const c = typeset(s);
-        expect((c.match(/\u201c/g) ?? []).length, `${post.slug}: ${s.slice(0, 60)}`).toBe((c.match(/\u201d/g) ?? []).length);
+        // the marks set here come in pairs. Where he typed the printer's own and forgot one, it stays forgotten
+        const open = (t: string) => (t.match(/\u201c/g) ?? []).length - (t.match(/\u201d/g) ?? []).length;
+        expect(open(c), `${post.slug}: ${s.slice(0, 60)}`).toBe(open(s));
         expect(c, post.slug).not.toMatch(/["']|[\p{L}\p{N}]\u201c|(?:^|\s)\u201d/u);
         expect(addresses(c)).toEqual(addresses(s));
       }
@@ -107,7 +109,7 @@ describe("the words inside a post", () => {
   it("the links that work still work", () => {
     const links = (parts: Inline[]): string[] => parts.flatMap((p) => (p.kind === "link" ? [p.href] : "children" in p ? links(p.children) : []));
     const gov = read.find((r) => r.post.slug === "governance-without-hierarchy")!;
-    expect(gov.pieces.flatMap((p) => (p.kind === "para" ? links(inline(p.text)) : []))).toContain("/storage/multiplayer/legacy/iKjnhQwWfucduwbb.pdf");
+    expect(gov.pieces.flatMap((p) => (p.kind === "para" ? links(inline(p.text)) : []))).toContain("/downloads/hypha-handbook.pdf");
     expect(gov.pieces).toContainEqual(expect.objectContaining({ kind: "film", id: "A4wkSnXnNdU" }));
   });
 });
@@ -136,6 +138,16 @@ describe("the pieces of a post", () => {
       { kind: "list", ordered: false, items: ["one", "two"] },
       { kind: "list", ordered: true, start: 3, items: ["three", "four"] },
     ]);
+  });
+  it("lines with upright strokes between their words are a chart: his ten kinds of capital, each named by its first cell", () => {
+    const charts = read.flatMap(({ post, pieces }) => pieces.flatMap((p) => (p.kind === "table" ? [[post.slug, p.rows] as const] : [])));
+    expect(charts.map(([slug]) => slug)).toEqual(["onc-new-coin"]);
+    const rows = charts[0][1];
+    expect(rows.map((r) => r.length)).toEqual(Array(10).fill(3));
+    expect(rows[0]).toEqual(["Experiential (E)", "Action", "Embodied Experience, Wisdom, etc"]);
+    expect(rows[9]).toEqual(["Time (T)", "Attention", "Our Life!"]);
+    // there is no line of headings above them, so on the page the first cell of a row is its heading
+    expect(readFileSync(path.resolve(import.meta.dirname, "../client/src/pages/BlogPost.tsx"), "utf8")).toMatch(/<th [^>]*scope="row"/);
   });
   it("a line of dots is a pause", () => {
     expect(readPiece("One.\n\n...\n\nTwo.", "T").map((p) => p.kind)).toEqual(["para", "pause", "para"]);

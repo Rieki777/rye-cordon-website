@@ -20,6 +20,7 @@ import * as speaker from "../client/src/components/speaking/speakerData";
 import * as copy from "../shared/llmsCopy";
 import { SITE, metaFor, publicPages } from "../shared/pageMeta";
 import { DOOR, SPACE } from "../shared/wedding/copy";
+import { HELD } from "./heldBook.fixture";
 import { CARRIED_PAGES, carriedWords, llmsFullText, llmsText, markdownOf } from "./llms";
 import { plainPage } from "./plain";
 
@@ -30,6 +31,9 @@ const { characters } = questData;
 const ROOT = path.resolve(import.meta.dirname, "..");
 const source = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+// no book is held back today, so the rules for one are held to an example: it stands on the shelf for all of this file
+editions.push(HELD);
 
 const llms = llmsText();
 const full = llmsFullText();
@@ -75,7 +79,7 @@ const ADDED = ["https://regencivics.earth", "https://regencivics.earth/llms.txt"
 const fromTheData = (u: string) => u === SITE || u.startsWith(`${SITE}/`) || DATA_ADDRESSES.has(u) || ADDED.includes(u);
 
 /** the private addresses: a wedding or a design and all under it, the voice inbox, the gift pages, a private settlement and the page that begins one */
-const PRIVATE = ["/w", "/inbox", "/gift", "/gift1", "/space/s", "/space/settlement"];
+const PRIVATE = ["/w", "/inbox", "/letters", "/gift", "/gift1", "/space/s", "/space/settlement"];
 /** the private addresses a text names: after the site's name or at the start of a word, and ending there, so /w never matches /work-with-me */
 const privateIn = (text: string) =>
   PRIVATE.filter((p) => new RegExp(`(?:^|multiplayer\\.earth|[\\s("'\`\\[<>*=\u201C\u2018])${p}(?=[/?#)\\]\\s"'\`*<>.,;:\u201D\u2019]|$)`, "m").test(text));
@@ -207,7 +211,7 @@ describe("llms.txt", () => {
       "Pages",
       "The games",
       "Writings",
-      "The free book",
+      "The free books",
       "Work with Rye",
       "Sources for the numbers",
       "Feeds and files for machines",
@@ -285,10 +289,10 @@ describe("llms.txt", () => {
     }
   });
 
-  it("names the author of a writing somebody else wrote", () => {
-    const others = blogPosts.filter((b) => b.by);
-    expect(others.length).toBeGreaterThan(0);
-    for (const b of others) expect(llms.split("\n").find((l) => l.includes(`/blog/${b.slug})`)), b.slug).toContain(`${b.date.slice(0, 10)}. By ${b.by}.`);
+  it("names both authors of a writing that Rye wrote with somebody", () => {
+    const shared = blogPosts.filter((b) => b.with);
+    expect(shared.length).toBeGreaterThan(0);
+    for (const b of shared) expect(llms.split("\n").find((l) => l.includes(`/blog/${b.slug})`)), b.slug).toContain(`${b.date.slice(0, 10)}. By Rye (Rieki) Cordon and ${b.with}.`);
   });
 
   it("lets a title stand as a name: health in it stays, a price gives its place to the address, and the date always stands", () => {
@@ -336,6 +340,11 @@ describe("llms.txt", () => {
     }
     expect(notice).toMatch(/all rights reserved: Rye Cordon's own writings, photographs, portrait, voice recordings and paintings/);
     expect(llms).toContain("All rights are reserved in Rye Cordon's own writings, photographs, portrait, voice recordings and paintings");
+    // and, right after that, what is given all the same: the books may be passed on
+    const books = /two books, [^.]+, may be read and shared freely, as long as nobody sells or changes them\./;
+    expect(notice.match(books)?.[0]).toBeTruthy();
+    expect(llms).toContain(notice.match(books)![0]);
+    for (const e of published) expect(notice.match(books)![0], e.slug).toContain(e.title);
   });
 
   it("is written, where the words are ours, without a question and without the words that say little", () => {
@@ -459,6 +468,7 @@ describe("llms.txt and llms-full.txt", () => {
   });
 
   it("list no edition of the book that is not published", () => {
+    expect(withheld).toContain(HELD);
     for (const [name, text] of BOTH) {
       for (const e of withheld) {
         expect(text, `${name}: ${e.slug}`).not.toContain(e.slug);
@@ -671,7 +681,7 @@ describe("what a page's words lose on their way into llms-full.txt", () => {
       "/gift1",
       "/space/s/AbCdEfGhIjKl",
       "/space/settlement/new",
-      `/book/${withheld[0]?.slug ?? "an-edition-nobody-wrote"}`,
+      `/book/${HELD.slug}`,
     ]) {
       expect(carriedWords(a(href, "the words")), href).toBe("the words");
     }

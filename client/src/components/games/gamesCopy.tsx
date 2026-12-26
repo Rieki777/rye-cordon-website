@@ -33,7 +33,7 @@ export const TRIAD = [
 ];
 
 export const AMORA_FACTS = [
-  { k: FACTS.amoraHectares, v: "hectares of protected land" },
+  { k: FACTS.amoraAcres, v: "acres of protected land" },
   { k: FACTS.amoraTrees, v: "fruit trees and hardwoods planted since 2024" },
   { k: FACTS.amoraForestKept, v: "of the forest kept standing" },
   { k: "4", v: "shared centers planned: community, education, retreat, wellness" },

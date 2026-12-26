@@ -7,9 +7,9 @@
  */
 
 import { BOOKS, READ_THEM, STORY_OF_ANASTASIA, TOLD } from "../client/src/data/anastasia";
-import { sourceName } from "../client/src/data/blogIndex";
+import { sourceName, writtenBy } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
-import { editions, getEdition, readingMinutes } from "../client/src/data/books";
+import { editions, getEdition, readingMinutes, TERMS } from "../client/src/data/books";
 import { SOURCES } from "../client/src/data/facts";
 import { GAMES, ROLES, VOYAGE } from "../client/src/data/roles";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
@@ -19,6 +19,8 @@ import { films, PINNED } from "../client/src/components/reel/films";
 import { FORMATS, SHORT_BIO, STAGE_TALK, TALKS } from "../client/src/components/speaking/speakerData";
 import { CHAPTERS, SEEDS_FILMS, STORY, STORY_END, type Paragraph } from "../client/src/data/story";
 import { inline, readPiece, type Inline, type Piece } from "../client/src/lib/blogHeadings";
+import { PAUSE } from "../client/src/lib/bookImage";
+import { HEADINGS, sayingIn } from "../client/src/lib/bookPages";
 import { DOOR, SPACE } from "../shared/wedding/copy";
 
 export const esc = (s: string) =>
@@ -69,7 +71,8 @@ function pieceHtml(x: Piece): string {
     case "heading":
       return `<h${x.level}>${inlineHtml(x.text)}</h${x.level}>`;
     case "para":
-      return `<p>${inlineHtml(x.text)}</p>`;
+      // a line of ours, where a picture is missing, is small print: never taken for his own words
+      return x.opens === "note" ? `<p><small>${inlineHtml(x.text)}</small></p>` : `<p>${inlineHtml(x.text)}</p>`;
     case "quote":
       return `<blockquote>${x.paras.map((q) => `<p>${inlineHtml(q)}</p>`).join("")}${x.by ? `<p>${inlineHtml(x.by)}</p>` : ""}</blockquote>`;
     case "list": {
@@ -77,7 +80,7 @@ function pieceHtml(x: Piece): string {
       return x.ordered ? `<ol${x.start === 1 ? "" : ` start="${x.start}"`}>${items}</ol>` : `<ul>${items}</ul>`;
     }
     case "table":
-      return `<table>${x.rows.map((r) => `<tr>${r.map((c) => `<td>${inlineHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`;
+      return `<table>${x.rows.map(([name, ...row]) => `<tr><th scope="row">${inlineHtml(name)}</th>${row.map((c) => `<td>${inlineHtml(c)}</td>`).join("")}</tr>`).join("")}</table>`;
     case "film":
       return `<p>${a(`https://www.youtube.com/watch?v=${x.id}`, x.caption || "Watch the video")}</p>`;
     case "pause":
@@ -89,8 +92,7 @@ function pieceHtml(x: Piece): string {
 export function postBody(slug: string): string | null {
   const it = blogPosts.find((b) => b.slug === slug);
   if (!it) return null;
-  const rest = it.cut === "members" ? `${a(it.sourceUrl ?? "", `The rest is on ${sourceName[it.source]}`)}, for its members.` : `${a(it.sourceUrl ?? "", `Read the rest on ${sourceName[it.source]}`)}.`;
-  const more = it.cut && it.sourceUrl ? `<p>My copy stops here. ${rest}</p>` : "";
+  const more = it.cut ? `<p>My copy stops here. ${a(it.sourceUrl, `The rest is on ${sourceName[it.source]}`)}, for its members.</p>` : "";
   return (it.subtitle ? `<p><em>${esc(it.subtitle)}</em></p>` : "") + readPiece(it.content, it.title).map(pieceHtml).join("") + more;
 }
 
@@ -98,7 +100,7 @@ export function postBody(slug: string): string | null {
 function post(slug: string): string | null {
   const it = blogPosts.find((b) => b.slug === slug);
   if (!it) return null;
-  return `<article>${h(1, it.title)}<p>By ${esc(it.by ?? "Rye (Rieki) Cordon")}, <time datetime="${esc(it.date)}">${day(it.date)}</time></p>${p(it.excerpt)}${postBody(slug)}</article>`;
+  return `<article>${h(1, it.title)}<p>By ${esc(writtenBy(it))}, <time datetime="${esc(it.date)}">${day(it.date)}</time></p>${p(it.excerpt)}${postBody(slug)}</article>`;
 }
 
 /** a paragraph of the story, with the links it carries */
@@ -120,13 +122,21 @@ const story = () =>
   h(2, STORY_END.title.join(" ")) +
   p(STORY_END.line);
 
+/** a paragraph of the book: words, a pause between two scenes, a heading, or a saying at its front */
+function bookPara(x: string): string {
+  if (x === PAUSE) return "<hr />";
+  if (HEADINGS.has(x)) return h(3, x);
+  const saying = sayingIn(x);
+  return saying ? `<blockquote><p>${inlineHtml(saying)}</p></blockquote>` : `<p>${inlineHtml(x)}</p>`;
+}
+
 /** a whole edition of the book, chapter by chapter */
 function book(slug: string): string | null {
   const ed = getEdition(slug);
   if (!ed) return null;
   if (ed.status !== "published") return h(1, ed.title) + p(ed.description) + (ed.withheldNote ? p(ed.withheldNote) : "");
-  return `<article>${h(1, ed.title)}<p>${esc(ed.subtitle)}, by Rye (Rieki) Cordon. Free to read.</p>${ed.spreads
-    .map((s) => h(2, s.title) + s.paragraphs.map((x) => `<p>${inlineHtml(x)}</p>`).join(""))
+  return `<article>${h(1, ed.title)}<p>${esc(ed.subtitle)}, by Rye (Rieki) Cordon. ${esc(TERMS)}</p>${ed.spreads
+    .map((s) => h(2, s.title) + s.paragraphs.map(bookPara).join(""))
     .join("")}</article>`;
 }
 
@@ -135,8 +145,8 @@ const gameList = () =>
     .map((g) => h(2, g.name) + p(g.tagline) + p(g.blurb) + ul(g.links.map((l) => a(l.href, l.label))))
     .join("");
 
-/** in a list of the writings, the one somebody else wrote says so */
-const credit = (b: { by?: string }) => (b.by ? `, by ${esc(b.by)}` : "");
+/** in a list of the writings, the one he wrote with somebody names them both */
+const credit = (b: { with?: string }) => (b.with ? `, by ${esc(writtenBy(b))}` : "");
 
 const PAGES: Record<string, () => string> = {
   "/": () =>
@@ -187,7 +197,7 @@ const PAGES: Record<string, () => string> = {
     ),
   "/book": () =>
     h(1, "A day in a village that works.") +
-    p("A Day in the Life of a ReGen NeighborGood: one full day, sunrise to fire. Free to read.") +
+    p(`A Day in the Life of a ReGen NeighborGood: one full day, sunrise to fire. ${TERMS}`) +
     ul(
       editions.map((e) =>
         e.status === "published"

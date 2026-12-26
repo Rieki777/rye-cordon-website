@@ -16,8 +16,8 @@ export const TOOLKIT = {
 export const BLUEPRINT = {
   title: "Our NeighbourGood: A Blueprint",
   about: `My original blueprint for co-creating societies designed for the 21st century and beyond, first published in ${FACTS.blueprintYear}. It became the foundation for everything I've built since.`,
-  size: "PDF · 24 pages · 3.4 MB",
-  file: "RkIIOGRbRQxLbRuC",
+  size: "PDF · 58 pages · 3.2 MB",
+  file: "neighbourgood-blueprint",
 } as const;
 
 export type ShelfId = "tools" | "economies" | "health" | "how-i-work";
@@ -68,13 +68,14 @@ export type Card = {
   /** in marked words: [a link](/like-this) is drawn as one */
   about: string;
   action: string;
-  /** a page here or elsewhere, or a file of ours to save (server/storage.ts says what each one is called) */
+  /** a page here or elsewhere, or a file of ours to save */
   href: string;
   /** another way into it, here or on another site */
   also?: { href: string; label: string };
 };
 
-export const PDF = "/storage/multiplayer/legacy";
+/** where the files of ours are kept, each under its own plain name. server/guides.test.ts holds what is said of them to the files. */
+export const PDF = "/downloads";
 
 /** a file of ours is saved, wherever it lives; anything else on this site is a page, and opens */
 export const isFile = (href: string) => /^\/.*\.pdf$/.test(href);
@@ -157,22 +158,22 @@ export const CARDS: Card[] = [
     shelf: "health",
     title: "Operation Life Hack",
     kind: "PDF",
-    size: "12 pages · 1.3 MB",
+    size: "10 pages · 1.1 MB",
     plant: "comfrey",
     about: "The year I take my coaching clients through: whole foods, fasting, breath and daily habits. For how it works today, see [Work with me](/work-with-me#seeker).",
     action: "Download the PDF",
-    href: `${PDF}/tJDipmbuNVGCXHdm.pdf`,
+    href: "/downloads/operation-life-hack.pdf",
   },
   {
     id: "terrain-model",
     shelf: "health",
-    title: "Getting Started with the Terrain Model Diet",
-    kind: "PDF",
-    size: "9 pages · 0.3 MB",
+    title: "The Raw Key",
+    kind: "Website",
+    size: "therawkey.com",
     plant: "papaya",
-    about: "From Lauren Whiteman at [The Raw Key](https://www.therawkey.com/). A first introduction to the terrain model and natural hygiene: how food, rest and the way you live set your body up to heal.",
-    action: "Download the PDF",
-    href: `${PDF}/KGuZbIegxKFTRAhi.pdf`,
+    about: "Lauren's own site. A first introduction to the terrain model and natural hygiene: how food, rest and the way you live set your body up to heal.",
+    action: "Visit her site",
+    href: "https://www.therawkey.com/",
   },
   {
     id: "heart-mind-gut",

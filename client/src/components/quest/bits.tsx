@@ -122,11 +122,13 @@ export function Stamp({ c, eager = false }: { c: Character; eager?: boolean }) {
   );
 }
 
-/** when I answer, and that a first call costs nothing */
+/** when I answer, that a first call costs nothing, and what becomes of the message (the inbox can delete one for good) */
 const answer = (c: Character) =>
-  c.id === "stage"
-    ? "I read every booking request myself and write back within a few business days."
-    : `I read or listen to this myself and write back within a few business days.${c.offer || c.id === "wildcard" ? " If it feels aligned, we set up a call. That call is free." : ""}`;
+  `${
+    c.id === "stage"
+      ? "I read every booking request myself and write back within a few business days."
+      : `I read or listen to this myself and write back within a few business days.${c.offer || c.id === "wildcard" ? " If it feels aligned, we set up a call. That call is free." : ""}`
+  } Ask me at any time and I'll delete your message.`;
 
 /** the refund I stand behind, in one line, for the character that has one */
 export function Refund({ c }: { c: Character }) {

@@ -69,27 +69,21 @@ export function singleRange(header: string | undefined): string | null {
   return m && (m[1] || m[2]) ? header! : null;
 }
 
-/** Our PDFs were stored under random letters: this is what each one is called once someone saves it. */
-export const PDF_NAMES: Record<string, string> = {
-  RkIIOGRbRQxLbRuC: "our-neighbourgood-blueprint-2017",
-  iKjnhQwWfucduwbb: "hypha-handbook-v0.3",
-  tJDipmbuNVGCXHdm: "operation-life-hack",
-  KGuZbIegxKFTRAhi: "terrain-model-diet-lauren-whiteman",
-};
-
 /**
- * The first files of the two books and the guide: older drafts, one with two chapters missing. The addresses live on in
- * links people saved and shared, so each leads to the file that is laid out from the words as they are now
- * (client/public/downloads, scripts/make-pdfs.mjs).
+ * The first files of the books and the guides, stored under random letters: older drafts, some with chapters missing,
+ * some with pages or notes that had no place in them. The addresses live on in links people saved and shared, so each
+ * leads to the file that took its place (client/public/downloads, made by scripts/make-pdfs.mjs and
+ * scripts/make-guides.mjs). One was never ours to hand on: it leads to its author's own site.
  */
 export const MOVED_PDFS: Record<string, string> = {
   SYbsbMzlBalxPPVw: "/downloads/a-day-in-the-life-of-a-regen-neighborgood.pdf",
   QFfHxSeZHaGRfLsE: "/downloads/a-day-in-the-life-illustrated.pdf",
   ahfdIElWoYHzPtyh: "/downloads/lead-with-heart.pdf",
+  RkIIOGRbRQxLbRuC: "/downloads/neighbourgood-blueprint.pdf",
+  tJDipmbuNVGCXHdm: "/downloads/operation-life-hack.pdf",
+  iKjnhQwWfucduwbb: "/downloads/hypha-handbook.pdf",
+  KGuZbIegxKFTRAhi: "https://www.therawkey.com/",
 };
-
-/** what a table says of a file, and nothing for a name it doesn't hold ("constructor" is a word too) */
-const of = (table: Record<string, string>, id: string) => (Object.hasOwn(table, id) ? table[id] : undefined);
 
 const sniffed = new Map<string, string | null>();
 
@@ -123,10 +117,10 @@ export function registerStorageRoutes(app: Express) {
     }
 
     const pdfId = key.match(/([^/]+)\.pdf$/)?.[1] ?? "";
-    const moved = of(MOVED_PDFS, pdfId);
-    if (moved) {
+    // (asked this way because "constructor" is a word too)
+    if (Object.hasOwn(MOVED_PDFS, pdfId)) {
       // remembered for a day and no longer, so the address can move again
-      res.set("Cache-Control", "public, max-age=86400").redirect(301, moved);
+      res.set("Cache-Control", "public, max-age=86400").redirect(301, MOVED_PDFS[pdfId]);
       return;
     }
 
@@ -145,8 +139,6 @@ export function registerStorageRoutes(app: Express) {
         "Content-Type",
         await pictureType(bucket, key, object.ContentType ?? "application/octet-stream")
       );
-      const pdf = of(PDF_NAMES, pdfId);
-      if (pdf) res.setHeader("Content-Disposition", `inline; filename="${pdf}.pdf"`);
       // files are stored whole and never change: say they can be fetched in parts
       res.setHeader("Accept-Ranges", "bytes");
       if (range && object.ContentRange) {

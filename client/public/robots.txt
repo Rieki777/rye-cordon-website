@@ -4,6 +4,7 @@ Allow: /
 Allow: /api/reel
 Allow: /api/space/
 Disallow: /inbox
+Disallow: /letters
 Disallow: /api/
 Disallow: /w/
 Disallow: /w$

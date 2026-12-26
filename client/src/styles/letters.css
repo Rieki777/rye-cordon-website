@@ -1,0 +1,69 @@
+/*
+ * /letters (pages/Letters.tsx): the contact page's envelope going the other way, from me to you. The card, the paper, the
+ * stamp, the postmark and the list under it are contact.css's, and what is changed here is named with the page, so it holds
+ * in whichever order the two files arrive. Prefix: lt-
+ */
+.lt { min-height: 92svh; }
+/* one card and a field under it: on a wide screen, enough of it to walk from the sky to the first meadow */
+@media (min-width: 768px) { .lt { min-height: 140svh; } }
+
+/* the envelope is a picture: its words are measured in it, and don't grow out of it with a large letter size */
+.lt .lt-envelope { container-type: inline-size; white-space: nowrap; }
+/* me, in the corner where a sender stands */
+.lt-from { position: absolute; left: 20px; top: 21px; font: 600 18px/1 var(--hand); color: #2c6464; }
+.lt .ct-env-to { left: 20px; bottom: 43px; font-size: 40px; }
+.lt .ct-env-line { left: 20px; bottom: 20px; font-size: 21px; }
+/* the writing desk, and not the wall between its windows */
+.lt .ct-stamp img { object-position: 62% 50%; }
+/* your yes: the postmark comes down, clear of my name, and the paper gives a little under it */
+.lt .ct-postmark { top: 42px; animation-delay: .15s; }
+.lt .lt-envelope.is-stamped { animation: lt-give .3s .32s ease-out both; }
+@keyframes lt-give { 40% { transform: translateY(3px) rotate(-.3deg); } }
+
+.lt .mpe-btn[aria-disabled] { opacity: .75; cursor: progress; }
+.lt-note { max-width: 40rem; margin: 1.1rem 0 0; font-size: .97rem; line-height: 1.5; color: rgba(36, 38, 29, .8); text-wrap: pretty; }
+.lt-note + .lt-note { margin-top: .5rem; }
+.lt-note.letter-err { margin-top: 1.1rem; color: #6a4524; }
+.lt-note a { color: #24261d; white-space: nowrap; text-decoration: underline; text-decoration-color: rgba(36, 38, 29, .5); text-underline-offset: 3px; }
+@media (max-width: 767px) { .lt-note a { padding-block: .8rem; } }
+.lt-form { max-width: 34rem; margin-top: 1.6rem; }
+
+@media (min-width: 760px) {
+  .lt-from { left: 28px; top: 28px; font-size: 23px; }
+  .lt .ct-postmark { top: 72px; }
+  /* with the room for it, you stand in the middle, as on any envelope */
+  .lt .ct-env-to { left: 32%; bottom: 64px; font-size: 51px; }
+  .lt .ct-env-line { left: 32%; bottom: 34px; font-size: 27px; }
+}
+/* a low window: the envelope gives way, so the button is on the first screen */
+@media (max-height: 780px) {
+  .lt .lt-envelope { height: 142px; }
+  .lt .lt-envelope .ct-stamp { top: 22px; right: 16px; }
+  .lt .lt-envelope .ct-stamp-paper { --h: 8px; width: 112px; height: 96px; padding: 9px; }
+  .lt .ct-postmark { top: 42px; right: 76px; width: 126px; height: 71px; }
+  .lt .ct-env-to { bottom: 34px; font-size: 35px; }
+  .lt .ct-env-line { bottom: 14px; font-size: 20px; }
+  .lt .ct-sent .ct-sent-title { margin-top: 1.4rem; }
+}
+/* a phone on its side: the envelope beside the words */
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 560px) {
+  .lt .ct-sent { display: grid; grid-template-columns: 248px minmax(0, 1fr); column-gap: 1.75rem; padding: 1.5rem 1.6rem 1.4rem; }
+  .lt .ct-sent > * { grid-column: 2; }
+  .lt .ct-sent > .lt-envelope { grid-column: 1; grid-row: 1 / span 9; }
+  .lt .ct-sent .ct-sent-title { margin-top: 0; font-size: 2.2rem; }
+  .lt .ct-lead { margin-top: .6rem; }
+  .lt .jr-actions { margin-top: 1rem; }
+  .lt :is(.ct-env-to, .ct-env-line, .lt-from) { left: 18px; }
+}
+/* a small envelope: my name and yours stay clear of the stamp */
+@container (max-width: 300px) { .lt .lt-from { font-size: 16px; } }
+@container (max-width: 270px) {
+  .lt .lt-envelope .ct-stamp-paper { --h: 6px; width: 84px; height: 72px; padding: 7px; }
+  .lt .lt-from { top: 20px; font-size: 16px; }
+  .lt .ct-env-line { font-size: 19px; }
+  .lt .ct-postmark { top: 40px; right: 58px; width: 104px; height: 58px; }
+}
+/* a narrow phone: the button keeps its words on one line */
+@media (max-width: 379px) { .lt .jr-actions .mpe-btn { padding-inline: .9rem; } }
+@media (max-width: 349px) { .lt .jr-actions .mpe-btn svg { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lt .lt-envelope.is-stamped { animation: none; } }

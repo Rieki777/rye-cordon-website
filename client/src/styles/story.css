@@ -42,7 +42,7 @@
 /* html already keeps the site bar's room when a link lands here */
 .sy-stop > .ex-stop { margin-bottom: 0; scroll-margin-top: 1.9rem; }
 /* the year is painted on the land itself: under the plants, the trail and the cards */
-.sy-year { position: relative; z-index: -1; margin: 0; padding: 6.5rem .5rem 1.4rem 0; text-align: right; pointer-events: none; user-select: none; font: 500 7.4rem/.78 var(--serif); font-variant-numeric: lining-nums; letter-spacing: -.045em; color: #f8f2e3; opacity: .62; }
+.sy-year { position: relative; z-index: -1; margin: 0; padding: 6.5rem .5rem 1.4rem 0; text-align: right; pointer-events: none; user-select: none; font: 500 7.4rem/.78 var(--serif); font-variant-numeric: lining-nums; letter-spacing: -.045em; color: #f8f2e3; opacity: .9; text-shadow: 0 .015em .12em rgba(36, 38, 29, .6); }
 .sy-year small { display: block; margin-bottom: .3em; padding-right: 4.9em; font-size: .28em; line-height: 1; font-style: italic; letter-spacing: -.01em; }
 .sy-now > .sy-year { font-style: italic; }
 @media (min-width: 860px) {

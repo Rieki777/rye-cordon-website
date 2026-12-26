@@ -3,7 +3,8 @@
  * (pages/Journey.tsx) and the server can print the same words for readers
  * without JavaScript. So nothing here may import React or anything with a "@/" path.
  * Rye's calls: Hypha began in 2019; SEEDS experimented with basic income, it
- * did not prove it; Amora's homes are not open yet. Rye's voice. No em-dashes.
+ * did not prove it; Amora's first lots are open and its homes are not yet; ReGen
+ * Civics had its first season in 2023, its second in 2026. Rye's voice. No em-dashes.
  */
 
 import { FACTS } from "./facts";
@@ -153,7 +154,7 @@ export const CHAPTERS: Chapter[] = [
     title: "ReGen Civics: The Return",
     paragraphs: [
       "After four years with my children, I came back to play. ReGen Civics is where it all meets: the economics from SEEDS, the governance from Hypha, the village design from the NeighborGood blueprint, and what fatherhood taught me about who this is for.",
-      "Land projects use it to design their village economies and play them for real. We build with Hypha and SEEDS, on the tools we made together.",
+      "Land projects use it to design their village economies and play them for real. The first season was in 2023, and in 2026 the second began. We build with Hypha and SEEDS, on the tools we made together.",
     ],
     links: [{ label: "Visit ReGen Civics", href: "https://regencivics.earth" }],
     posts: [{ year: "2026", title: "Designing Crypto Systems with a Regenerative Lens", href: "/blog/designing-crypto-regenerative-lens" }],
@@ -166,7 +167,7 @@ export const CHAPTERS: Chapter[] = [
     era: "The games I live in",
     title: "Amora and the ReGen Ship",
     paragraphs: [
-      "Most of my days go to Amora now, a village we're building in Dominicalito, Costa Rica, and organizing as one infinite Game. The land is held, the trees are going in, and the homes are still to come. I hold three roles there, and I build the Amora Game itself: the roles, the map, the quests and the seasons.",
+      "Most of my days go to Amora now, a village we're building in Dominicalito, Costa Rica, and organizing as one infinite Game. The land is held, the trees are going in, the first lots are open, and the homes are still to come. I hold three roles there, and I build the Amora Game itself: the roles, the map, the quests and the seasons.",
       "And there's a pirate ship. The ReGen Ship is a 40-foot solar land yacht that rolls through Cascadia with seeds, spring water and compost, planting as it goes.",
       "The next level is still being written, and there's room in it for you.",
     ],
@@ -205,7 +206,8 @@ export const SEEDS_ART: ArtPiece[] = [
     thumb: "/images/legacy/VehvzGPGLJKWyUxX-480.webp",
     width: 1280,
     height: 715,
-    caption: "Above the river village",
+    // the monogram and the year stand in its corner
+    caption: "Above the river village. Signed JF, 2016",
     alt: "The SEEDS emblem floats over a painted valley of wooden houses with moss on their roofs, footbridges and waterfalls",
   },
   {
@@ -256,7 +258,7 @@ export const KEEP_READING = [
   {
     href: "/book",
     title: "The book",
-    line: "A day in a village that works. Free to read.",
+    line: "A day in a village that works. Free to read and to share.",
     image: "/images/book/v1-cover-neighborgood-w640.webp",
     width: 640,
     height: 349,

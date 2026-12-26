@@ -3,7 +3,7 @@
  * painting (`/images/paintings/<id>-zones.png`, 180px wide) marks its sky,
  * open meadow, water and soil. Airships launch in the sky, plants and
  * buildings go on meadow, and nothing grows in the air or the roots.
- * Built by `scripts/zones.py`; new paintings can ship a hand-painted mask.
+ * Built by `scripts/zones.py`, where a new painting's land is drawn by hand.
  */
 
 import { PAINT_V } from "./forest";
@@ -73,9 +73,10 @@ export function loadZones(id: string): Promise<void> {
  * to `maxCells` mask cells (a cell is 8 painting pixels). Lands a little
  * inside the zone, so plants moved together don't stack on one spot.
  * `span` keeps it between two sides of the painting: what a phone shows of it.
+ * `apart` are the ones already standing: it keeps `gap` cells away from them where there is room.
  * Null while the mask loads or when nothing is near enough.
  */
-export function nearestOf(id: string, u: number, v: number, want: Zone, span: [number, number] = [0, 1], maxCells = 140): [number, number] | null {
+export function nearestOf(id: string, u: number, v: number, want: Zone, span: [number, number] = [0, 1], maxCells = 140, apart: Array<[number, number]> = [], gap = 0): [number, number] | null {
   const m = maps.get(id);
   if (!m) return null;
   const k = COLORS.findIndex(([z]) => z === want);
@@ -83,15 +84,17 @@ export function nearestOf(id: string, u: number, v: number, want: Zone, span: [n
   const cy = Math.min(m.h - 1, Math.max(0, Math.floor(v * m.h)));
   const from = Math.max(0, Math.ceil(span[0] * m.w));
   const to = Math.min(m.w - 1, Math.floor(span[1] * m.w) - 1);
-  const at = (x: number, y: number) => x >= from && y >= 0 && x <= to && y < m.h && m.z[y * m.w + x] === k;
+  const others = gap ? apart.map(([x, y]) => [x * m.w, y * m.h]) : [];
+  const at = (x: number, y: number) => x >= from && y >= 0 && x <= to && y < m.h && m.z[y * m.w + x] === k && others.every(([ox, oy]) => Math.hypot(ox - x - 0.5, oy - y - 0.5) >= gap);
   let best: [number, number] | null = null;
   let bd = Infinity;
   // a ring is square, so the straight-line nearest can sit a few rings out:
   // keep looking until no further ring could hold anything closer
   for (let r = 0; r <= maxCells && r * r < bd; r++) {
     for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || !at(cx + dx, cy + dy)) continue;
+      // only the ring itself: all of its top and bottom row, and the two ends of the rows between
+      for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : Math.max(1, 2 * r)) {
+        if (!at(cx + dx, cy + dy)) continue;
         const d = dx * dx + dy * dy;
         if (d < bd) {
           bd = d;
@@ -104,14 +107,31 @@ export function nearestOf(id: string, u: number, v: number, want: Zone, span: [n
     let [x, y] = best;
     const sx = Math.sign(x - cx);
     const sy = Math.sign(y - cy);
-    const go = 2 + Math.floor(Math.random() * 6);
+    // (with a distance to keep, the distance spreads them, and they find the same place on every visit)
+    const go = 2 + (gap ? 0 : Math.floor(Math.random() * 6));
     for (let i = 0; i < go && at(x + sx, y + sy); i++) {
       x += sx;
       y += sy;
     }
     return [(x + 0.5) / m.w, (y + 0.5) / m.h];
   }
-  return null;
+  // no room at that distance: closer together, and at last side by side
+  return gap > 1 ? nearestOf(id, u, v, want, span, maxCells, apart, gap / 2) : null;
+}
+
+/**
+ * Where a saved plant or building goes now: its own spot on the meadow. If the painting changed under it (a page got
+ * another painting, a city or a grove came where a meadow was), the nearest meadow, with a little room between those
+ * that had to move. `whole` = this painting is new to its garden, so what now lies in its light or its roots moves too;
+ * on the older ones it was put there by an early version and quietly returns to the soil (null).
+ * If the mask never came, everything stays where you left it: a guess would throw good plants away.
+ */
+export function settle(id: string, u: number, v: number, sight: [number, number], whole: boolean, standing: Array<[number, number]>): [number, number] | null {
+  const z = zoneOf(id, u, v);
+  if (!z) return [u, v];
+  if (!whole && (z === "sky" || z === "soil")) return null;
+  if (z === "meadow" && u >= sight[0] && u <= sight[1]) return [u, v];
+  return nearestOf(id, u, v, "meadow", sight, whole ? 400 : 140, standing, whole ? 5 : 0);
 }
 
 /** the zone at painting coords (u, v in 0..1), or null while the mask loads */

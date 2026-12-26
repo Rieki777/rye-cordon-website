@@ -26,7 +26,7 @@ import FeaturedCourse from "@/components/FeaturedCourse";
 import { isVideo, smallThumb, useReel, when } from "@/components/reel/useReel";
 import BeforeAfter from "@/components/expedition/BeforeAfter";
 import { AMORA_FACTS, LiveProjects, PILLARS, ROLES, TRIAD } from "@/components/games/gamesCopy";
-import { gameById } from "@/components/games/gamesData";
+import { gameById, todayAt } from "@/components/games/gamesData";
 import { characters } from "@/components/quest/questData";
 import { Coord, TrailIndex, TrailMap, Waypoint } from "@/components/expedition/Trail";
 import { useAway } from "@/hooks/useAway";
@@ -178,7 +178,7 @@ function Trailhead() {
             <h2>For land projects and villages</h2>
             <p>
               I design your village's whole game with you in {OFFERS.village.length}, from <b>{OFFERS.village.from}</b>. Mostly
-              online, with visits when your land calls for them.
+              online, with visits when your land calls for them. Your village covers the travel.
             </p>
             <p className="hm-door-links">
               {/* the card's title, not its top: that is a picture as tall as a laptop's screen */}
@@ -284,9 +284,9 @@ function AmoraStop() {
 
       <div className="hm-text hm-pair">
         <p>
-          Amora is a multigenerational village we're building in Dominicalito, a ten-minute walk from the beach. Homes aren't
-          open yet, so families join the waitlist at amora.cr. They'll own their homes, and every resident will be a co-steward
-          of the land, which we hold as a whole.
+          Amora is a multigenerational village we're building in Dominicalito, a ten-minute walk from the beach. The first lots
+          are open now, at amora.cr. Homes come next, so families join the waitlist there. They'll own their homes, and every
+          resident will be a co-steward of the land, which we hold as a whole.
         </p>
         <p>
           <strong>The Amora Game</strong> is how we organize ourselves. Each person finds where what they love, what they're good
@@ -368,6 +368,7 @@ function AmoraStop() {
 }
 
 function ShipStop() {
+  const offer = todayAt(gameById("ship"));
   return (
     <Waypoint id="ship" n="II" color="#2c6464" side="left" width={760} label="Waypoint two: the ReGen Ship">
       <StopHead title="The ReGen Ship" color="#2c6464" line="A regenerative pirate ship. Sail Cascadia, plant as you go." status={<Status>{gameById("ship").statusLabel}</Status>}>
@@ -405,7 +406,10 @@ function ShipStop() {
         </Ext>
       </div>
       <div className="hm-foot">
-        <p className="hm-aside">Weeks and prices are on her own page.</p>
+        <p className="hm-aside">
+          {offer && <b>{offer} </b>}
+          Weeks and prices are on her own page.
+        </p>
         <Link href="/games#ship" className="mpe-link mpe-link-solo">
           The whole ship story <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </Link>
@@ -501,6 +505,43 @@ function EngineStop() {
         </Ext>
       </div>
     </Waypoint>
+  );
+}
+
+/* off the main trail: the land design app */
+function SidePath() {
+  return (
+    <section className="ex-card ex-off ex-stop ex-left hm-side" style={{ ["--ex-w" as string]: "51.25rem" }} aria-labelledby="space-title">
+      <div>
+        <p className="mpe-hand hm-side-hand">a side path: the wedding & land designer</p>
+        <h2 id="space-title" className="mpe-display hm-h2">
+          Space of Love
+        </h2>
+        <p className="mpe-serif-italic hm-stop-line">Design the land you will love for life, and marry it.</p>
+        <div className="hm-text">
+          <p>An app I built from the books I love most. Draw your land tree by tree, on your own or with the person you love.</p>
+        </div>
+        <div className="hm-actions">
+          <Link href="/space" className="mpe-btn mpe-btn-gold">
+            Open Space of Love
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+      <Link href="/games/wedding/sample/design" className="hm-land">
+        <img
+          src="/images/space/sample-land.webp"
+          srcSet="/images/space/sample-land-sm.webp 640w, /images/space/sample-land.webp 1280w"
+          sizes="(max-width: 699px) 92vw, 360px"
+          alt="A hectare drawn from above in Space of Love: a pond, orchards, garden beds and a living fence of trees"
+          width={1280}
+          height={1012}
+          loading="lazy"
+          decoding="async"
+        />
+        <span>walk through a sample</span>
+      </Link>
+    </section>
   );
 }
 
@@ -980,6 +1021,7 @@ export default function Home() {
           <BoardStop />
           <VideoZeppelin z={zeppelin("village-os")} />
           <EngineStop />
+          <SidePath />
           <Lookout />
           <YourPath />
         </TrailMap>

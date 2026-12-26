@@ -5,11 +5,13 @@
  * Rye's voice. No em-dashes.
  */
 
+import { worldFor } from "../client/src/components/living/world";
+
 export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404. */
 export const KNOWN_ROUTES =
-  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|reel|roles|sources|anastasia|gift1?)?\/?$/;
+  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|letters|reel|roles|sources|anastasia|gift1?)?\/?$/;
 
 /** A private wedding page: /w and everything under it. Never indexed. */
 /** A private settlement (lane SETTLE): one opened by its link, and the page that begins one. Never indexed, like a wedding. */
@@ -51,8 +53,8 @@ export interface PageMeta {
   type?: "article" | "book";
   /** the day a piece of writing was published, as YYYY-MM-DD */
   published?: string;
-  /** who wrote it, when that isn't Rye */
-  by?: string;
+  /** who wrote it with Rye */
+  with?: string;
   /** an address with no page behind it */
   notFound?: true;
 }
@@ -60,11 +62,11 @@ export interface PageMeta {
 const HOME_DESC =
   "Better & Infinite Games for village economies and the people who co-create them.";
 
-/** a page's own link-preview card (scripts/og-cards.mjs draws them; raise the number when one is redrawn) */
-const card = (name: string, words: string) => ({ image: `${SITE}/images/og/page-${name}.jpg?v=1`, imageAlt: `A paper card over a painted sky: "${words}"` });
+/** a page's own link-preview card (scripts/og-cards.mjs draws them; raise its number when one is redrawn, because chat apps keep a picture for as long as its address stays the same) */
+const card = (name: string, words: string, drawn = 1) => ({ image: `${SITE}/images/og/page-${name}.jpg?v=${drawn}`, imageAlt: `A paper card over a watercolor: "${words}"` });
 
 const ROUTES: Record<string, { title: string; description: string; image?: string; imageAlt?: string }> = {
-  "/": { title: "Rieki (Rye) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC, ...card("home", "Earth is a multiplayer game.") },
+  "/": { title: "Rye (Rieki) Cordon | Game designer for ReGenerative Villages", description: HOME_DESC, ...card("home", "Earth is a multiplayer game.") },
   "/roles": {
     title: "Open roles across the games | multiplayer.earth",
     description: "Open roles in the games Rye Cordon is building: Amora, ReGen Civics and Village OS, and a voyage to sail on the ReGen Ship. Find the role that's yours.",
@@ -83,12 +85,12 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
   "/anastasia": {
     title: "Anastasia and the story behind the games | multiplayer.earth",
     description: "How Anastasia's story, from Vladimir Megré's Ringing Cedars books, changed Rye Cordon's life purpose: a civilization organized around love and living land.",
-    ...card("anastasia", "The story that changed what I thought was possible."),
+    ...card("anastasia", "The story that changed what I thought was possible.", 2),
   },
   "/sources": {
     title: "Sources for the numbers | Rye Cordon",
     description: "Where the numbers on Rye Cordon's site come from: SEEDS, Hypha, Amora, ReGen Civics and the NeighborGood Blueprint.",
-    ...card("sources", "The numbers, and where they live."),
+    ...card("sources", "The numbers, and where they live.", 2),
   },
   "/reel": {
     title: "Media: talks, courses and writings by Rye Cordon",
@@ -120,33 +122,33 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     title: "Rye (Rieki) Cordon's story: SEEDS, Hypha, Amora",
     description:
       "How the Game found Rye Cordon: from the Marine Corps to SEEDS and Hypha, four years with his children, and back to ReGen Civics, Amora and the ReGen Ship.",
-    ...card("story", "How the Game found me."),
+    ...card("story", "How the Game found me.", 2),
   },
   "/blog": {
     title: "Writings by Rye Cordon on village economies",
     description: "Writings from Rye Cordon on village economies, governance that works, regenerative money and health.",
-    ...card("writings", "A decade of thinking in public."),
+    ...card("writings", "A decade of thinking in public.", 2),
   },
   "/book": {
     title: "A free book: a day in a village that works | Rye Cordon",
-    description: "A Day in the Life of a ReGen NeighborGood: an illustrated day inside a neighborhood designed for life. Free to read.",
-    ...card("book", "A day in a village that works."),
+    description: "Two illustrated stories from a village designed for life: A Day in the Life of a ReGen NeighborGood, and The Long Table. Free to read and to share.",
+    ...card("book", "A day in a village that works.", 2),
   },
   "/resources": {
     title: "Toolkit for regenerative villages | Rye Cordon",
     description: "Open tools, guides, blueprints and handbooks from a decade of building regenerative economies and communities. Free to take.",
-    ...card("toolkit", "Game manuals and blueprints."),
+    ...card("toolkit", "Game manuals and blueprints.", 2),
   },
   "/speaking": {
     title: "Book Rye Cordon to speak | multiplayer.earth",
     description: "Book Rye Cordon to speak on infinite games, regenerative economies and governance without hierarchy.",
-    ...card("speaking", "Bring me to your stage."),
+    ...card("speaking", "Bring me to your stage.", 2),
   },
   "/speaking/one-sheet": {
     title: "Rye Cordon speaker one-sheet | multiplayer.earth",
     description:
       "A printable one-page sheet for organizers: Rye Cordon's photo, short bio, three signature talks and how to book him.",
-    ...card("speaking", "Bring me to your stage."),
+    ...card("speaking", "Bring me to your stage.", 2),
   },
   "/work-with-me": {
     title: "Work with Rye Cordon: village economy and game design",
@@ -162,10 +164,14 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
     title: "Voice inbox | multiplayer.earth",
     description: "Rye's private voice inbox.",
   },
+  "/letters": {
+    title: "My letters, by email | multiplayer.earth",
+    description: "Where the link in Rye's email leads: one press and his letters come to you.",
+  },
 };
 
 /** the pages a search engine may list, by address (writings and books are listed from their own data) */
-export const publicPages = () => Object.keys(ROUTES).filter((p) => !["/inbox", "/gift", "/gift1"].includes(p));
+export const publicPages = () => Object.keys(ROUTES).filter((p) => !["/inbox", "/letters", "/gift", "/gift1"].includes(p));
 
 const TITLE_SUFFIX = " | multiplayer.earth";
 
@@ -187,7 +193,7 @@ export function longTitle(title: string): string {
 export const cardDescription = (text: string) => atWord(text, 160);
 
 export interface MetaLookups {
-  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; imageAlt?: string; date?: string; by?: string } | undefined;
+  blogPost?: (slug: string) => { title: string; excerpt?: string; image?: string; imageAlt?: string; date?: string; with?: string } | undefined;
   bookEdition?: (slug: string) => { title: string; subtitle?: string; description?: string } | undefined;
   /** a shared design's public title and words, by its public id */
   sharedDesign?: (id: string) => { title: string; about?: string } | undefined;
@@ -247,7 +253,7 @@ export function metaFor(pathname: string, lookups: MetaLookups = {}): PageMeta {
         canonical,
         type: "article",
         ...(post.date ? { published: post.date } : {}),
-        ...(post.by ? { by: post.by } : {}),
+        ...(post.with ? { with: post.with } : {}),
         // its own link-preview picture (1200x630, made from its cover), else the site's
         // (?v=2: two were painted over in December 2026, and chat apps keep an old one for as long as its address stays)
         ...(post.image ? { image: `${SITE}/images/og/blog-${blog[1]}.jpg?v=2`, imageAlt: post.imageAlt ?? post.title } : {}),
@@ -283,6 +289,13 @@ const esc = (s: string) =>
  * gives them) its words, what it is in schema.org's terms, and its own code. The words go
  * where client/index.html leaves room for them, under the painted first frame.
  */
+/** the painting whose colors the first frame shows (client/index.html, ".boot"); the home page and the app's own pages keep the sky */
+function firstColors(address: string): string {
+  const path = new URL(address).pathname;
+  const world = path === "/" ? null : worldFor(path);
+  return world ? ` is-${world.painting}` : "";
+}
+
 export function injectMeta(html: string, meta: PageMeta, page: { words?: string; jsonLd?: string | null; code?: string[] } = {}): string {
   const t = esc(meta.title);
   const d = esc(meta.description);
@@ -292,16 +305,18 @@ export function injectMeta(html: string, meta: PageMeta, page: { words?: string;
     `<title>${t}</title>`,
     `<link rel="canonical" href="${meta.canonical}" />`,
     ...(meta.type === "article" && meta.published
-      ? [`<meta property="article:published_time" content="${esc(meta.published)}" />`, ...(meta.by ? [] : [`<meta property="article:author" content="${SITE}/journey" />`])]
+      ? [`<meta property="article:published_time" content="${esc(meta.published)}" />`, `<meta property="article:author" content="${SITE}/journey" />`]
       : []),
     ...(page.code ?? []),
     ...(page.jsonLd ? [`<script type="application/ld+json">${page.jsonLd}</script>`] : []),
   ].join("\n    ");
   // every replacement is a function: a "$" in a title or a post is only a dollar sign
   return html
-    // whoever wrote the piece: one of the writings is a friend's
-    .replace(/(<meta name="author" content=")[^"]*(")/, (_m, a: string, b: string) => `${a}${esc(meta.by ?? "Rye Cordon")}${b}`)
+    // whoever wrote the piece: one of the writings is a friend's too
+    .replace(/(<meta name="author" content=")[^"]*(")/, (_m, a: string, b: string) => `${a}${esc(meta.with ? `Rye Cordon and ${meta.with}` : "Rye Cordon")}${b}`)
     .replace(/<!--words-->/, () => page.words ?? "")
+    // the first frame stands in the colors of the page's own painting, before any of its code is there
+    .replace(/<div class="boot"/, () => `<div class="boot${firstColors(meta.canonical)}"`)
     .replace(/(<meta property="og:type" content=")[^"]*(")/, (_m, a, b) => `${a}${meta.type ?? "website"}${b}`)
     .replace(/(<meta property="og:image" content=")[^"]*(")/, (_m, a, b) => `${a}${img}${b}`)
     .replace(/(<meta name="twitter:image" content=")[^"]*(")/, (_m, a, b) => `${a}${img}${b}`)

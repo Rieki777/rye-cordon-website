@@ -1,5 +1,5 @@
 /*
- * Turn docs/BOOK-MANUSCRIPT.md into typed content for the on-site reader.
+ * Turn docs/BOOK-MANUSCRIPT.md into typed content for the on-site reader: both editions of Volume I.
  *   node scripts/build-book-data.mjs --force
  *
  * Since 2026-11-22 client/src/data/books.ts is the source of truth: the text was
@@ -278,58 +278,14 @@ const editions = [
     spreads: kidsSpreads,
     wordCount: countWords(kidsSpreads),
   },
-  {
-    slug: "long-table",
-    volume: "Volume II",
-    title: "The Long Table at Ember Glen",
-    subtitle: "The governance story",
-    description:
-      "How a free people decide together: a petition from thirty families whose coast has drowned, a watershed at its honest limit, and a village that has just grown its first true surplus.",
-    cover: `${IMG}/cover-long-table.webp`,
-    status: "withheld",
-    withheldNote:
-      "This one isn't on the shelf yet, and it'll be free to read right here when it is.",
-    spreads: [],
-    wordCount: 0,
-  },
 ];
 
-const out = `// The book's own text. Edit it here, then run node scripts/make-pdfs.mjs: it lays out the PDFs people keep from these words.
-
-export interface BookSpread {
-  id: string;
-  title: string;
-  hour: string | null;
-  image: string | null;
-  paragraphs: string[];
-}
-
-export interface BookEdition {
-  slug: string;
-  volume: string;
-  title: string;
-  subtitle: string;
-  description: string;
-  cover: string;
-  status: "published" | "withheld";
-  withheldNote?: string;
-  spreads: BookSpread[];
-  wordCount: number;
-}
-
-export const editions: BookEdition[] = ${JSON.stringify(editions, null, 2)};
-
-export function getEdition(slug: string): BookEdition | undefined {
-  return editions.find((e) => e.slug === slug);
-}
-
-/** Reading time in minutes at a gentle 200 wpm. */
-export function readingMinutes(edition: BookEdition): number {
-  return Math.max(1, Math.ceil(edition.wordCount / 200));
-}
-`;
-
-writeFileSync("client/src/data/books.ts", out);
+// The Long Table was never in this manuscript. It, and everything around the list of books, stays as books.ts has it.
+const FILE = "client/src/data/books.ts";
+const now = readFileSync(FILE, "utf8");
+const [whole, list] = now.match(/export const editions: BookEdition\[\] = (\[[\s\S]*?\n\]);/);
+const others = JSON.parse(list).filter((e) => !editions.some((made) => made.slug === e.slug));
+writeFileSync(FILE, now.replace(whole, () => `export const editions: BookEdition[] = ${JSON.stringify([...editions, ...others], null, 2)};`));
 console.log(
   `complete: ${spreads.length} spreads / ${countWords(spreads)} words\n` +
     `illustrated: ${kidsSpreads.length} spreads / ${countWords(kidsSpreads)} words`
