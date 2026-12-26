@@ -56,13 +56,14 @@ export const COUPLES = {
       text: "Maggie offers spiritual guidance and deep inner work. She helps you see what each of you carries into your marriage, so your love has room to deepen.",
     },
   ],
+  photo: { src: "/images/rye-and-maggie.webp", sm: "/images/rye-and-maggie-sm.webp", alt: "Maggie Rose Alchemy and Rye Cordon, side by side, smiling", caption: "Maggie & Rye" },
   clergy: "We're both clergy of the Church of the Regenerative Earth.",
 
   priceTitle: "Made for the two of you",
   priceText:
-    "Every couple's path is designed around what they want, so no two are alike. Your written plan says exactly what's in it, and you read it before you decide.",
+    `${OFFERS.couple.from} is where it starts. The size of your land, the plan, and what we build together make each one different, so we meet first. If it feels like a good fit for all of us, you get a proposal made for the two of you.`,
   free: "Space of Love, the app we draw your land in, is free, with or without us. What you pay for is our time.",
-  next: "A note from you, then a free call with both of us, then your plan.",
+  next: "A note from you, then a free exploration call with both of us, then your proposal.",
 
   faqTitle: "What couples ask",
   faq: [
@@ -72,7 +73,7 @@ export const COUPLES = {
     { q: "Will it be our legal wedding too?", a: "It can be, depending on where you marry. We're both clergy, and every country has its own rules and papers. We find out with you what yours asks for." },
     { q: "What does \u201cinspired by\u201d mean?", a: "In the Ringing Cedars books, Vedic is the name of an ancient culture, and its couples design their land and plant it at their wedding. We take our inspiration from that story, and your wedding is your own. Hindu weddings are a living tradition of their own." },
     { q: "Is the inner work therapy?", a: "No, it's spiritual guidance. If you have a therapist, keep them. And if you don't feel safe at home, please turn to people near you who can help with that first." },
-    { q: "Can we ask you anything?", a: "Yes. That's what the first call is for: about us, about the rite, about the land." },
+    { q: "Can we ask you anything?", a: "Yes. That's what the exploration call is for: about us, about the rite, about the land." },
   ],
 
   endTitle: ["Tell us about", "the two of you."],

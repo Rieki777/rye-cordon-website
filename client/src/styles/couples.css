@@ -39,3 +39,9 @@
   .cp .jr-head .jr-h1 { font-size: clamp(3rem, 4.6vw, 4rem); white-space: nowrap; }
   .cp .jr-head.has-art { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.75rem; }
 }
+/* the two of them, taped over the foot of the painting */
+.cp-art { display: grid; justify-items: center; }
+.cp-art > * { grid-column: 1; }
+.cp-art .jr-plate { width: 100%; }
+.cp-art .jr-polaroid { width: min(220px, 62%); margin-top: -2.5rem; z-index: 1; }
+@media (min-width: 960px) { .cp-art .jr-polaroid { width: 300px; margin-top: -3.75rem; justify-self: end; margin-right: 1rem; } }

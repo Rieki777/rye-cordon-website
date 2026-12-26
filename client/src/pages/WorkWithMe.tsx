@@ -287,7 +287,7 @@ function WeddingGardeners() {
       </div>
       <Sheet
         stats={[
-          { k: "Price", v: `${OFFERS.couple.price}, ${OFFERS.couple.length}` },
+          { k: "Price", v: `From ${OFFERS.couple.from}, ${OFFERS.couple.length}` },
           { k: "Party", v: "The two of you and the two of us" },
           { k: "Where", v: "Anywhere on Earth" },
         ]}

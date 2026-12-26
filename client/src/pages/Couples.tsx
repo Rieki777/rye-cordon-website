@@ -6,7 +6,7 @@
 
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
-import { Clearing, Eyebrow, JournalCard, JournalHead, JournalPage, Plate } from "@/components/journal/Journal";
+import { Clearing, Eyebrow, JournalCard, JournalHead, JournalPage, Plate, Polaroid } from "@/components/journal/Journal";
 import { characterById } from "@/components/quest/questData";
 import { PriceTag, srcSet } from "@/components/work/bits";
 import { COUPLES as T } from "@/data/couples";
@@ -44,7 +44,12 @@ export default function Couples() {
             </Link>
           </>
         }
-        art={<Plate src={c.image} srcSet={srcSet(c)} sizes="(min-width: 960px) 460px, 92vw" width={1100} height={600} alt={c.imageAlt} eager />}
+        art={
+          <div className="cp-art">
+            <Plate src={c.image} srcSet={srcSet(c)} sizes="(min-width: 960px) 520px, 92vw" width={1100} height={600} alt={c.imageAlt} eager />
+            <Polaroid src={T.photo.src} srcSet={`${T.photo.sm} 560w, ${T.photo.src} 1000w`} sizes="(min-width: 960px) 300px, 220px" width={1000} height={750} tilt={-3} eager alt={T.photo.alt} caption={T.photo.caption} />
+          </div>
+        }
       >
         <p>{T.hello}</p>
         <p className="cp-source">{T.source}</p>
@@ -93,7 +98,7 @@ export default function Couples() {
       </JournalCard>
 
       <JournalCard width={900} side="right" className="cp-price">
-        <PriceTag price={T.offer.price} line={T.offer.length} />
+        <PriceTag price={T.offer.price} line="custom for each couple" />
         <div>
           <h2 className="mpe-display jr-h2">{T.priceTitle}</h2>
           <div className="jr-body">
