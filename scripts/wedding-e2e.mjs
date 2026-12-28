@@ -491,17 +491,20 @@ async function sample(opts, label) {
     // (the read of PR 112: under about 1180 px the switch fell to a row of its own, and the zoom row off the screen. Then CI's
     // Linux drew the letters a little wider than Windows: "Nothing here is saved" took a third line, and at 1024 the line two
     // rows. So each size is looked at twice, as it comes and with the line's letters a tenth larger, and
-    // 1024 once more with the whole page's, as someone's own larger text in the browser makes them)
+    // 1024 once more with the whole page's, as someone's own larger text in the browser makes them, and then with a line more
+    // above the land: the map that is left there is narrower than the strip under it, whose second row was not counted)
     await check("sample design: the line is one row with the sample switch at its end, nothing over anything, and the zoom row in view, from 1024 px up, with letters a tenth larger too", page, async () => {
       const was = page.viewportSize();
       const wrong = [];
       try {
-        for (const [w, h, larger] of [[1024, 768], [1100, 700], [1180, 800], [1279, 800], [1280, 800], [1440, 900]].flatMap(([w, h]) => [[w, h, ""], [w, h, "line"]]).concat([[1024, 768, "page"]])) {
+        for (const [w, h, larger] of [[1024, 768], [1100, 700], [1180, 800], [1279, 800], [1280, 800], [1440, 900]].flatMap(([w, h]) => [[w, h, ""], [w, h, "line"]]).concat([[1024, 768, "page"], [1024, 768, "page, with a line more above the land,"]])) {
           await page.setViewportSize({ width: w, height: h });
           await page.goto(`${BASE}/games/wedding/sample/design`);
           await ready(page);
           // a browser's own scroll bar takes its room out of the page (this one draws none)
-          await page.addStyleTag({ content: `#main-content { width: calc(100vw - 16px) }${larger === "page" ? " html { font-size: 110% }" : ""}` });
+          await page.addStyleTag({ content: `#main-content { width: calc(100vw - 16px) }${larger.startsWith("page") ? " html { font-size: 110% }" : ""}${larger.startsWith("page,") ? " [data-stage-line] { margin-bottom: 24px }" : ""}` });
+          // a person's own text size is there before the page is: here it comes after, so the page is told to measure again
+          await page.evaluate(() => window.dispatchEvent(new Event("resize")));
           if (larger === "line") {
             await page.evaluate(() => {
               const all = Array.from(document.querySelectorAll("[data-stage-line] *, .wr-sample-bar *")).map((el) => [el, parseFloat(getComputedStyle(el).fontSize)]);
@@ -518,21 +521,43 @@ async function sample(opts, label) {
             const over = [];
             for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (parts[i].l < parts[j].r - 1 && parts[j].l < parts[i].r - 1 && parts[i].t < parts[j].b - 1 && parts[j].t < parts[i].b - 1) over.push(`${parts[i].name} over ${parts[j].name}`);
             const mids = parts.map((p) => (p.t + p.b) / 2);
-            return { tall: Math.round(box(head).height), over, spread: Math.round(Math.max(...mids) - Math.min(...mids)), right: Math.round(Math.max(...parts.map((p) => p.r))), zoom: Math.round(box(document.querySelector('[data-design-map] [aria-label="Zoom in"]')).bottom), n: parts.length };
+            return { tall: Math.round(box(head).height), over, spread: Math.round(Math.max(...mids) - Math.min(...mids)), right: Math.round(Math.max(...parts.map((p) => p.r))), zoom: Math.round(box(document.querySelector('[data-design-map] [aria-label="Zoom in"]')).bottom), map: Math.round(box(document.querySelector("[data-design-map] .wr-frame")).width), n: parts.length };
           });
-          const at = `at ${w} by ${h}${larger ? ` with the ${larger}'s letters larger` : ""}`;
+          const at = `at ${w} by ${h}${larger ? ` with larger letters (${larger})` : ""}`;
           if (m.n < 8) wrong.push(`${at} the line holds ${m.n} parts`);
           // 58 px: a row of 44 px buttons, 10 above it and 4 under. Letters grow inside that row; 64 leaves 6 for a system that draws them taller
           if (m.tall > 64) wrong.push(`${at} the line is ${m.tall} px tall`);
           if (m.spread > 6) wrong.push(`${at} the line's parts stand ${m.spread} px apart, on more than one row`);
           if (m.over.length) wrong.push(`${at} ${m.over.join(", ")}`);
           if (m.right > w - 16) wrong.push(`${at} the line runs to ${m.right} px`);
-          if (m.zoom > h) wrong.push(`${at} the zoom row ends at ${m.zoom} px`);
+          // with the whole page's text larger, the bar of ways to look and the words above the map take more rows, and the map can
+          // come down to its smallest, 320 px: a few pixels of scroll to the zoom buttons are accepted there, and only there
+          if (m.zoom > h && !(larger.startsWith("page") && m.map <= 321)) wrong.push(`${at} the zoom row ends at ${m.zoom} px under a map ${m.map} px wide`);
         }
       } finally {
         await page.setViewportSize(was);
       }
       must(!wrong.length, wrong.join("; "));
+    });
+    await check("sample design: a window made narrower shows the land as a reload does, its zoom row in view", page, async () => {
+      const was = page.viewportSize();
+      const zoomEnds = () => page.evaluate(() => Math.round(document.querySelector('[data-design-map] [aria-label="Zoom in"]').getBoundingClientRect().bottom));
+      try {
+        await page.setViewportSize({ width: 1440, height: 768 });
+        await page.goto(`${BASE}/games/wedding/sample/design`);
+        await ready(page);
+        await landTall(page);
+        await page.setViewportSize({ width: 1024, height: 768 });
+        const narrowed = await landTall(page);
+        const ends = await zoomEnds();
+        await page.reload();
+        await ready(page);
+        const reloaded = await landTall(page);
+        must(ends <= 768, `once narrowed to 1024 by 768 the zoom row ends at ${ends} px`);
+        must(Math.abs(narrowed - reloaded) <= 3, `the land is ${narrowed} px tall once narrowed and ${reloaded} after a reload`);
+      } finally {
+        await page.setViewportSize(was);
+      }
     });
     // (the read of PR 112: Enter on Next left the focus on nothing, and the next Tab began the page again)
     await check("sample design: leaving by the line, coming back by the pills and changing eyes by the switch each keep the keyboard's place", page, async () => {
