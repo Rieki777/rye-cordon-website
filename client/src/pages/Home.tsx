@@ -27,7 +27,7 @@ import { isVideo, smallThumb, useReel, when } from "@/components/reel/useReel";
 import BeforeAfter from "@/components/expedition/BeforeAfter";
 import { AMORA_FACTS, LiveProjects, PILLARS, ROLES, TRIAD } from "@/components/games/gamesCopy";
 import { gameById, todayAt } from "@/components/games/gamesData";
-import { characters } from "@/components/quest/questData";
+import { asWho, characters } from "@/components/quest/questData";
 import { Coord, TrailIndex, TrailMap, Waypoint } from "@/components/expedition/Trail";
 import { useAway } from "@/hooks/useAway";
 import "@/styles/trail.css";
@@ -39,7 +39,7 @@ const STOPS = [
   { id: "play", n: "III", name: "Rest stop", note: "Before and after", color: "#7a5230" },
   { id: "regencivics", n: "IV", name: "ReGen Civics", note: gameById("regencivics").statusLabel, color: "#4b6b3a" },
   { id: "village-os", n: "V", name: "Village OS", note: gameById("village-os").statusLabel, color: "#7a5230" },
-  { id: "your-path", n: "VI", name: "Work with me", note: "Five versions of me", color: "#24261d" },
+  { id: "your-path", n: "VI", name: "Work with me", note: "Six ways to play", color: "#24261d" },
 ];
 
 /** the small green light beside "hiring". It breathes only while it can be seen. */
@@ -694,13 +694,13 @@ function YourPath() {
       <ul className="hm-cast">
         {characters.map((c) => (
           <li key={c.id}>
-            <Link href={`/contact?path=${c.id}`} style={{ ["--c" as string]: c.accent }}>
+            <Link href={c.page ?? `/contact?path=${c.id}`} style={{ ["--c" as string]: c.accent }}>
               <span className="hm-cast-art">
                 <img src={c.image.replace(/\.webp$/, "-sm.webp")} alt="" width={560} height={305} loading="lazy" decoding="async" />
               </span>
               <span className="hm-cast-words">
                 <span className="hm-cast-as" aria-hidden="true">
-                  me as
+                  {asWho(c)}
                 </span>
                 <span className="hm-cast-name">{c.name}</span>
                 <span className="hm-cast-line">{c.calling}</span>

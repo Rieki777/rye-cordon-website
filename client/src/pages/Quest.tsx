@@ -40,7 +40,7 @@ import {
   type AnswerValue,
   type Draft,
 } from "@/components/quest/draft";
-import { characterById, isPathId, type Character, type PathId } from "@/components/quest/questData";
+import { asWho, characterById, isPathId, type Character, type PathId } from "@/components/quest/questData";
 import { formatInNote, talkInNote } from "@/components/quest/quickBooking";
 import { sendLetter } from "@/components/quest/send";
 import VoiceButton from "@/components/voice/VoiceButton";
@@ -329,7 +329,7 @@ function Chosen({ c, label, onChange }: { c: Character; label?: string; onChange
       <Stamp c={c} eager />
       <div className="ct-chosen-words">
         <p>
-          <span className="mpe-hand ct-meas">me as</span>
+          <span className="mpe-hand ct-meas">{asWho(c)}</span>
           <span className="mpe-display ct-chosen-name">{c.name}</span>
         </p>
         {c.offer && (
@@ -446,7 +446,7 @@ function AboutYou({
       {children}
       <div className="ct-do">
         <button type="submit" className="mpe-btn mpe-btn-gold">
-          Next: tell me about it
+          Next: tell {c.together ? "us" : "me"} about it
           <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
         <button type="button" onClick={onBack} className="ct-back">

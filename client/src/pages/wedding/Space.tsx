@@ -153,6 +153,14 @@ export default function Space() {
           <span>{SPACE.openNote}</span>
         </p>
 
+        <p className="sd-back">
+          <span>{SPACE.withUs.title}</span>
+          <Link href={SPACE.withUs.href} className="mpe-link mpe-link-solo">
+            {SPACE.withUs.link}
+          </Link>
+          <span>{SPACE.withUs.text}</span>
+        </p>
+
         <section aria-labelledby="space-marriage" className="sd-part sd-marriage">
           <FourHearts />
           <div>

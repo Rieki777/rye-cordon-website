@@ -35,6 +35,7 @@ export const PAGE_FILES: Array<[string, string]> = [
   ["/book", "Book"],
   ["/book/:slug", "BookReader"],
   ["/resources", "Resources"],
+  ["/couples", "Couples"],
   ["/work-with-me", "WorkWithMe"],
   ["/contact", "Quest"],
   ["/inbox", "Inbox"],

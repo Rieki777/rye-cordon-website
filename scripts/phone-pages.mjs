@@ -32,7 +32,7 @@ const PHONE = { ...devices["Pixel 5"], viewport: { width: 360, height: 640 }, sc
 
 // the site's own public pages (the wedding and the land designer are checked by their own scripts)
 const TAP_ROUTES = [
-  "/", "/games", "/roles", "/work-with-me", "/speaking", "/speaking/one-sheet", "/reel", "/journey", "/blog",
+  "/", "/games", "/roles", "/work-with-me", "/couples", "/speaking", "/speaking/one-sheet", "/reel", "/journey", "/blog",
   "/blog/governance-without-hierarchy", "/blog/lead-with-heart", "/book", "/book/neighborgood", "/book/long-table", "/resources", "/contact", "/sources", "/anastasia",
 ];
 
