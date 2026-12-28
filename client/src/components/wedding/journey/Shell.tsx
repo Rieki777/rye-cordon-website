@@ -83,7 +83,9 @@ export default function Shell({ children }: { children: ReactNode }) {
         ) : line ? (
           <>
             {sample ? (
-              <p className="wr-eyebrow wr-line-who m-0">A sample wedding. Nothing here is saved.</p>
+              <p className="wr-eyebrow wr-line-who m-0">
+                <span>A sample wedding.</span> <span>Nothing here is saved.</span>
+              </p>
             ) : (
               <p className="wr-line-who m-0">
                 <span className="wr-eyebrow">{designTitle(view.plan)}</span> <span className="text-[0.9rem] text-[var(--wr-soft)]">{youAre}</span>

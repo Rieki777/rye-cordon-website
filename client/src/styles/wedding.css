@@ -1251,9 +1251,13 @@ html[data-wr-map-full] [data-wr-over-map] {
 .wr-shell .wr-shell-head[data-stage-line="sample"] {
   padding-right: calc(24px + 21.5rem);
 }
-/* its two sentences, one under the other */
+/* its two sentences, one under the other, each on one line whatever the letters: a third line would push the land down */
 .wr-shell-head[data-stage-line="sample"] .wr-line-who {
-  max-width: 13.25rem;
+  max-width: none;
+}
+.wr-shell-head[data-stage-line="sample"] .wr-line-who > span {
+  display: block;
+  white-space: nowrap;
 }
 .wr-stageline {
   position: relative;
@@ -1292,14 +1296,23 @@ html[data-wr-map-full] [data-wr-over-map] {
     padding: 0;
   }
 }
-/* narrower still, down to 1024: every part a little closer, with room left for a browser's own scroll bar */
+/*
+ * Narrower still, down to 1024, the stage's name goes from the line (a screen reader still has it): it stands right under
+ * the line as the page's title. That leaves room for letters a tenth wider than these (another system's drawing of them, or
+ * a person's own larger text) beside a browser's own scroll bar.
+ */
 @media (max-width: 1179px) {
   .wr-shell .wr-shell-head[data-stage-line="sample"] {
     column-gap: 8px;
-    padding-right: calc(16px + 19.25rem);
+    padding-right: calc(16px + 19.75rem);
   }
-  .wr-shell-head[data-stage-line="sample"] .wr-stageline-here {
-    margin-right: 0;
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 .wr-stageline-list {

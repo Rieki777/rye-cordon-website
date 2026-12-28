@@ -149,9 +149,9 @@ export function StageLine({ stages, current, base, suffix = "", className, label
     <nav aria-label={label} className={cx("wr-stageline", className)}>
       <p className="wr-stageline-here m-0">
         <span className="wr-stageline-count">
-          {word} {at + 1} of {stages.length}:
-        </span>{" "}
-        {here?.title}
+          {word} {at + 1} of {stages.length}
+        </span>
+        <span className="wr-stageline-name">: {here?.title}</span>
       </p>
       {back ? (
         <Link href={href(back.id)} className="wr-stage-link wr-stageline-step" aria-label={`Back to ${lower(back.title)}`} title={back.title} onClick={onLeave} {...reach(back.id)}>
