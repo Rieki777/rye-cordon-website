@@ -40,6 +40,7 @@ const PART: Array<[RegExp, string]> = [
   [/^\/(?:space|w|games\/wedding)(?:\/|$)/, "/space"],
   [/^\/speaking\//, "/speaking"],
   [/^\/anastasia$/, "/journey"],
+  [/^\/couples$/, "/space"],
   [/^\/blog(?:\/|$)/, "/reel"],
   [/^\/book\//, "/book"],
 ];
@@ -56,6 +57,7 @@ function current(href: string, location: string, inMenu = false) {
 function pocketDoor(location: string) {
   if (location === "/contact") return null;
   if (/^\/(?:speaking|reel)(?:\/|$)/.test(location)) return { href: "/contact?path=stage", label: "Book a talk" };
+  if (location === "/couples") return { href: "/contact?path=couple", label: "Write to us" };
   if (/^\/(?:roles|work-with-me)$/.test(location)) return { href: "/contact", label: "Write to me" };
   return { href: "/work-with-me", label: "Work with me" };
 }

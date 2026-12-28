@@ -1,6 +1,6 @@
 /*
- * Work with me: five ways to work and play with Rye. A trail down the golden
- * painting through the five characters, in the order questData gives them on
+ * Work with me: six ways to work and play with Rye. A trail down the golden
+ * painting through the six characters, in the order questData gives them on
  * every page: the Storyteller first, then the Village Game Designer. After
  * them, how a game with him begins, what people ask, and the choice.
  * Styles: styles/work.css. Rye's voice. No em-dashes.
@@ -12,9 +12,10 @@ import { ArrowDown, ArrowRight, ArrowUpRight, ShieldCheck } from "lucide-react";
 import { Clearing, Eyebrow, JournalPage, Plate, Polaroid, Ticks } from "@/components/journal/Journal";
 import { TrailIndex, TrailMap, Waypoint } from "@/components/expedition/Trail";
 import FeaturedCourse from "@/components/FeaturedCourse";
-import { characterById, characters, smallImage, type Character, type PathId } from "@/components/quest/questData";
+import { asWho, characterById, characters, smallImage, type Character, type PathId } from "@/components/quest/questData";
 import VillageGame from "@/components/work/VillageGame";
 import { MeAs, Next, PLAN_FIRST, PriceTag, Sheet, Tag, numeral, onPaper, srcSet } from "@/components/work/bits";
+import { COUPLES } from "@/data/couples";
 import { OFFERS } from "@/data/facts";
 import "@/styles/work.css";
 
@@ -24,7 +25,7 @@ const short = (c: Character) => c.name.replace(/^The /, "");
 const STOPS = characters.map((c) => ({ id: c.id, n: numeral(c.id), name: short(c) }));
 
 /** where each picture sits in its small round frame */
-const FACE: Record<PathId, string> = { stage: "50% 45%", village: "72% 45%", seeker: "88% 20%", crew: "42% 60%", wildcard: "82% 60%" };
+const FACE: Record<PathId, string> = { stage: "50% 45%", village: "72% 45%", seeker: "88% 20%", couple: "44% 60%", crew: "42% 60%", wildcard: "82% 60%" };
 
 function Ext({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -57,7 +58,7 @@ function Hero() {
         <div className="ww-hero-words">
           <Eyebrow>Work with Rye Cordon</Eyebrow>
           <h1 className="mpe-display ww-h1">
-            Five ways to work <span className="mpe-gold-text">and play with me.</span>
+            Six ways to work <span className="mpe-gold-text">and play with me.</span>
           </h1>
           <p className="mpe-serif-italic jr-lede">Each one is a different game. Pick yours and we'll co-create the rest.</p>
           <div className="jr-body">
@@ -78,7 +79,7 @@ function Hero() {
         </div>
       </div>
 
-      <nav className="ww-cast" aria-label="The five characters">
+      <nav className="ww-cast" aria-label="The six characters">
         <ol>
           {characters.map((c) => (
             <li key={c.id} style={{ ["--c" as string]: c.accent }}>
@@ -259,10 +260,46 @@ function Guide() {
   );
 }
 
+function WeddingGardeners() {
+  const c = characterById("couple");
+  return (
+    <Waypoint id="couple" n={numeral("couple")} color={c.accent} side="left" width={1040} label={c.name} className="ww-stop">
+      <div className="ww-split">
+        <Plate src={c.image} srcSet={srcSet(c)} sizes="(min-width: 960px) 460px, 88vw" width={1100} height={600} alt={c.imageAlt} />
+        <div className="ww-words">
+          <Eyebrow>One or two couples a year</Eyebrow>
+          <MeAs c={c} />
+          <p className="ww-calling">{COUPLES.title.join(" ")}</p>
+          <div className="jr-body">
+            <p>{c.blurb}</p>
+          </div>
+          <div className="jr-actions">
+            <Link href="/couples" className="mpe-btn mpe-btn-gold">
+              See how we do it
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <Link href="/contact?path=couple" className="mpe-btn mpe-btn-ghost">
+              {c.cta}
+            </Link>
+          </div>
+          <Next>{COUPLES.next}</Next>
+        </div>
+      </div>
+      <Sheet
+        stats={[
+          { k: "Price", v: `From ${OFFERS.couple.from}, ${OFFERS.couple.length}` },
+          { k: "Party", v: "The two of you and the two of us" },
+          { k: "Where", v: "Anywhere on Earth" },
+        ]}
+      />
+    </Waypoint>
+  );
+}
+
 function Crewmate() {
   const c = characterById("crew");
   return (
-    <Waypoint id="crew" n={numeral("crew")} color={c.accent} side="left" width={960} label={c.name} className="ww-stop">
+    <Waypoint id="crew" n={numeral("crew")} color={c.accent} side="right" width={960} label={c.name} className="ww-stop">
       <div className="ww-split is-turned">
         <Plate src={c.image} srcSet={srcSet(c)} sizes="(min-width: 960px) 420px, 88vw" width={1100} height={600} alt={c.imageAlt} position="42% 50%" />
         <div className="ww-words">
@@ -311,7 +348,7 @@ function Crewmate() {
 function Wildcard() {
   const c = characterById("wildcard");
   return (
-    <Waypoint id="wildcard" n={numeral("wildcard")} color={c.accent} side="right" width={820} label={c.name} className="ww-stop ww-wild">
+    <Waypoint id="wildcard" n={numeral("wildcard")} color={c.accent} side="left" width={820} label={c.name} className="ww-stop ww-wild">
       <span className="ww-wild-window">
         <img src={smallImage(c)} alt={c.imageAlt} width={560} height={305} loading="lazy" decoding="async" />
       </span>
@@ -401,7 +438,13 @@ const FAQ: Array<{ q: string; a: string; sheet?: string; other?: boolean }> = [
   },
   {
     q: "What do you design, and what don't you?",
-    a: "I design your village's game in concert with your culture and your people. My focus is the superstructure and the social structure: the money, the decisions, the roles, and how the land is held. I don't do the master planning of the village itself, its infrastructure.",
+    a: "I design your village's game in concert with your culture and your people. My focus is the superstructure and the social structure: the money, the decisions, the roles, and how the land is held. I don't do the master planning of the village itself, its infrastructure. A couple's own home land is different: that I do design, with them.",
+    sheet: "I design your village's game in concert with your culture and your people. My focus is the superstructure and the social structure: the money, the decisions, the roles, and how the land is held. I don't do the master planning of the village itself, its infrastructure.",
+  },
+  {
+    q: "Your tools are free. What do I pay for?",
+    a: "For my time. Village OS is free, and you pay for me to set it up with you and stand in as your COO. Space of Love is free too, and couples pay for Maggie's time and mine.",
+    sheet: "For my time. Village OS is free, and you pay for me to set it up with you and stand in as your COO.",
   },
   {
     q: "Who takes care of the legal side?",
@@ -467,14 +510,14 @@ function Choose() {
       <div className="ww-hand">
         <ul className="ww-deck">
           {characters.map((c, i) => (
-            <li key={c.id} style={{ ["--i" as string]: i - 2, ["--c" as string]: c.accent, ["--face" as string]: FACE[c.id] }}>
+            <li key={c.id} style={{ ["--i" as string]: i - (characters.length - 1) / 2, ["--c" as string]: c.accent, ["--face" as string]: FACE[c.id] }}>
               <Link href={`/contact?path=${c.id}`}>
                 <span className="ww-deck-art">
                   <img src={smallImage(c)} alt="" width={560} height={305} loading="lazy" decoding="async" />
                 </span>
                 <span className="ww-deck-words">
                   <span className="ww-deck-as" aria-hidden="true">
-                    me as
+                    {asWho(c)}
                   </span>
                   <span className="ww-deck-name">{c.name}</span>
                   <span className="ww-deck-tag">
@@ -525,7 +568,7 @@ export default function WorkWithMe() {
   }, []);
   return (
     <JournalPage className="ww">
-      <TrailIndex stops={STOPS} label="The five characters" />
+      <TrailIndex stops={STOPS} label="The six characters" />
       <div ref={page}>
         <TrailMap>
           <Hero />
@@ -533,6 +576,7 @@ export default function WorkWithMe() {
           <VillageGame />
           <Clearing />
           <Guide />
+          <WeddingGardeners />
           <Crewmate />
           <Wildcard />
           <HowItBegins />

@@ -1,6 +1,6 @@
 /*
  * The front of /contact: who you're writing to, in one short card, and the
- * five characters. On a phone they are rows you can press anywhere; on a wide
+ * six characters. On a phone they are rows you can press anywhere; on a wide
  * screen, large cards. Both are one link each, so they open in a new tab too.
  * Rye's voice. No em-dashes.
  */
@@ -11,7 +11,7 @@ import { Clearing, JournalCard, JournalHead, Polaroid } from "@/components/journ
 import VoiceButton from "@/components/voice/VoiceButton";
 import { useVoices } from "@/components/voice/useVoices";
 import { askAbout } from "@/data/roles";
-import { characters, smallImage, type Character } from "./questData";
+import { asWho, characters, smallImage, type Character } from "./questData";
 import { Price, Refund } from "./bits";
 import { isAnswered, useDraft } from "./draft";
 import { EMAIL_ME } from "./send";
@@ -38,7 +38,7 @@ function Card({ c, voice, role }: { c: Character; voice?: ReturnType<typeof useV
       </div>
       <div className="ct-char-words">
         <h3>
-          <span className="mpe-hand ct-meas">me as</span>
+          <span className="mpe-hand ct-meas">{asWho(c)}</span>
           <span className="mpe-display ct-name">{c.name}</span>
         </h3>
         <p className="ct-blurb">{c.blurb}</p>

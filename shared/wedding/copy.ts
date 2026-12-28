@@ -89,10 +89,10 @@ export const DOOR = {
   /** the dawn painting behind the title */
   paintingAlt: "A painting of dawn over a city of light, with golden sky above gardens and trees",
   anastasia: "How Anastasia's story changed my life",
-  credit: `This rite comes from ${BOOKS_CREDIT}. The books are Vladimir Megré's, and this page is only a companion to them.`,
+  credit: `This rite is inspired by the Vedic wedding rites described in ${BOOKS_CREDIT}. The books are Vladimir Megré's, and this page claims nothing of them as its own.`,
   /** a few paragraphs for "where this comes from" */
   source: [
-    "The wedding here is the one Anastasia describes in The Ringing Cedars of Russia, the book series by Vladimir Megré. There, two people design a hectare or more together, for months, sometimes for a year or two. At dawn two villages come. They hear the whole land told from a small mound, see a garland of sweet grasses set on the head of the one who told it, and plant everything together. No priest marries the two. They marry each other, and everyone who came is a witness.",
+    "The wedding here is inspired by the one Anastasia describes in The Ringing Cedars of Russia, the book series by Vladimir Megré. There, two people design a hectare or more together, for months, sometimes for a year or two. At dawn two villages come. They hear the whole land told from a small mound, see a garland of sweet grasses set on the head of the one who told it, and plant everything together. No priest marries the two. They marry each other, and everyone who came is a witness.",
     "I kept the shape and changed the frame. The books tell it for a man and a woman. Here each of you is God or Goddess, and any pairing is welcome. The rite is for any couple, on any land, in any country. Some steps here are not in the books, such as showing the design to your elders before the day.",
     "I also softened it. The deeper teachings, such as waiting before the wedding, three nights under the stars and welcoming a child on the land, are here as invitations. They are optional, only the two of you see them, and nothing in the rite depends on them.",
     "The books are copyrighted, so I paraphrase them and quote only a line or two. If a part of this speaks to you, read it in the books themselves.",
@@ -655,6 +655,13 @@ export const SPACE = {
     { title: "The life there", text: "Every tree and garden, the water, the soil and all the creatures that live beside you." },
     { title: "God", text: "However you see God. Your own words, in your own way." },
   ] as { title: string; text: string }[],
+  /** the two of us beside a couple: a quiet door out of the app, which stays free and whole without us */
+  withUs: {
+    title: "Would you like company on the way?",
+    text: "Maggie Rose Alchemy and I walk one or two couples a year through all of this, from the first drawing of the land to a year after the wedding.",
+    link: "See how we do it",
+    href: "/couples",
+  },
   waysTitle: "Three ways in",
   waysLead: "Pick the one that is closest to where you are.",
   ways: [

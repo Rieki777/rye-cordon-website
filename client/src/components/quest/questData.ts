@@ -1,14 +1,15 @@
 /*
  * The characters a visitor can choose when they reach out, and the questions
  * each one answers (by voice or in writing). The one source for their names,
- * order, prices and colours. Rye's voice: "me" and "my" are always Rye.
+ * order, prices and colours. Rye's voice: "me" and "my" are always Rye. The
+ * one with `together` is two people, Rye and Maggie, so there it says "us".
  * No em-dashes. Path ids match server/voiceQuest.ts. Prices come from
  * data/facts.ts, like everywhere on the site.
  */
 
 import { OFFERS } from "@/data/facts";
 
-export type PathId = "stage" | "village" | "seeker" | "crew" | "wildcard";
+export type PathId = "stage" | "village" | "seeker" | "couple" | "crew" | "wildcard";
 
 export interface Character {
   id: PathId;
@@ -32,9 +33,16 @@ export interface Character {
   /** the refund I stand behind: the line people look for, and all of it, word for word as on /work-with-me */
   refund?: string;
   promise?: string;
+  /** Rye and Maggie Rose Alchemy, side by side: "us as", and both hear what you say */
+  together?: boolean;
+  /** a page of its own that tells all of it */
+  page?: string;
   /** where to go once a message is on its way */
   next: Array<{ label: string; href: string }>;
 }
+
+/** in Rye's hand over a character's name */
+export const asWho = (c: Character) => (c.together ? "us as" : "me as");
 
 const tagOf = (o: { price: string; length: string }) => `${o.price} · ${o.length}`;
 const REFUND = "Not satisfied after the first 3 months? I refund 75%, no questions asked.";
@@ -107,6 +115,31 @@ export const characters: Character[] = [
     next: [
       { label: "Open my toolkit", href: "/resources" },
       { label: "Read how the Game found me", href: "/journey" },
+    ],
+  },
+  {
+    id: "couple",
+    name: "The Wedding Gardeners",
+    calling: "Design your land and your wedding with us",
+    cta: "Write to both of us",
+    blurb:
+      "Maggie Rose Alchemy and I walk one or two couples a year through designing the land they'll live on and planting it at their wedding, with a year of support on the land after.",
+    image: "/images/quest/couple.webp",
+    imageAlt: "Watercolor of a couple walking under an arch of apple and grape at sunrise, in the food forest around their home",
+    accent: "#8a3f4c",
+    tags: ["One or two a year", tagOf(OFFERS.couple)],
+    featured: true,
+    prompts: [
+      "Tell us about the two of you. How did you find each other?",
+      "What land do you have or dream of, and when would you love to marry?",
+      "What would you love your marriage to grow?",
+    ],
+    offer: OFFERS.couple,
+    together: true,
+    page: "/couples",
+    next: [
+      { label: "Walk through a sample wedding", href: "/games/wedding/sample" },
+      { label: "Draw your land in Space of Love", href: "/space" },
     ],
   },
   {

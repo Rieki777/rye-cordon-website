@@ -10,6 +10,7 @@ import { BOOKS, READ_THEM, STORY_OF_ANASTASIA, TOLD } from "../client/src/data/a
 import { sourceName, writtenBy } from "../client/src/data/blogIndex";
 import { blogPosts } from "../client/src/data/blogPosts";
 import { editions, getEdition, readingMinutes, TERMS } from "../client/src/data/books";
+import { COUPLES } from "../client/src/data/couples";
 import { SOURCES } from "../client/src/data/facts";
 import { GAMES, ROLES, VOYAGE } from "../client/src/data/roles";
 import { BLUEPRINT, CARDS, PDF, SHELVES, TOOLKIT } from "../client/src/data/toolkit";
@@ -44,6 +45,7 @@ const NAV: Array<[string, string]> = [
   ["/book", "The Book"],
   ["/resources", "Toolkit"],
   ["/work-with-me", "Work with me"],
+  ["/couples", "For couples"],
   ["/roles", "Open roles"],
   ["/contact", "Write to me"],
   ["/sources", "Sources"],
@@ -180,9 +182,28 @@ const PAGES: Record<string, () => string> = {
     `<p>${a(`https://www.youtube.com/watch?v=${STAGE_TALK.youtubeId}`, `Watch ${STAGE_TALK.title}, ${STAGE_TALK.place}`)}</p>` +
     `<p>${a("/contact?path=stage", "Book me to speak")}</p>`,
   "/work-with-me": () =>
-    h(1, "Five ways to work and play with me") +
+    h(1, "Six ways to work and play with me") +
     characters.map((c) => h(2, `${c.name}: ${c.calling}`) + p(c.blurb) + (c.tags.length ? p(c.tags.join(". ")) : "")).join("") +
     `<p>${a("/contact", "Start a conversation")}</p>`,
+  "/couples": () =>
+    h(1, COUPLES.title.join(" ")) +
+    p(COUPLES.lede) +
+    p(COUPLES.hello) +
+    p(COUPLES.source) +
+    h(2, COUPLES.getTitle) +
+    COUPLES.get.map((g) => h(3, g.title) + p(g.text)).join("") +
+    h(2, COUPLES.stepsTitle) +
+    p(COUPLES.stepsLead) +
+    ul(COUPLES.steps.map((s) => `${esc(s.title)}. ${esc(COUPLES.sides[0])}: ${esc(s.rye)}. ${esc(COUPLES.sides[1])}: ${esc(s.maggie)}.`)) +
+    COUPLES.who.map((w) => h(2, w.name) + p(w.text)).join("") +
+    p(COUPLES.clergy) +
+    h(2, COUPLES.priceTitle) +
+    p(`From ${COUPLES.offer.from}, ${COUPLES.offer.length} for each couple.`) +
+    p(COUPLES.priceText) +
+    p(COUPLES.free) +
+    h(2, COUPLES.faqTitle) +
+    COUPLES.faq.map((f) => h(3, f.q) + p(f.a)).join("") +
+    `<p>${a("/contact?path=couple", COUPLES.ask)}</p>`,
   "/contact": () =>
     h(1, "Write to me, or talk.") +
     p("Pick what it's about and I'll ask you two or three questions, by voice or in writing. I listen to every voice note myself.") +

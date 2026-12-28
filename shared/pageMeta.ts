@@ -11,7 +11,7 @@ export const SITE = "https://multiplayer.earth";
 
 /** Paths the app actually serves. Anything else is a 404. */
 export const KNOWN_ROUTES =
-  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|contact|speaking(?:\/one-sheet)?|inbox|letters|reel|roles|sources|anastasia|gift1?)?\/?$/;
+  /^\/(?:space(?:\/library|\/d\/[A-Za-z0-9_-]{12}|\/settlement\/new|\/s(?:\/[A-Za-z0-9_-]{12})?)?|games(?:\/wedding(?:\/sample(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?)?|w(?:\/[A-Za-z0-9_-]+(?:\/[a-z]+(?:\/[A-Za-z0-9_-]+)?)?)?|journey|blog(?:\/[^/]+)?|book(?:\/[^/]+)?|resources|work-with-me|couples|contact|speaking(?:\/one-sheet)?|inbox|letters|reel|roles|sources|anastasia|gift1?)?\/?$/;
 
 /** A private wedding page: /w and everything under it. Never indexed. */
 /** A private settlement (lane SETTLE): one opened by its link, and the page that begins one. Never indexed, like a wedding. */
@@ -150,10 +150,16 @@ const ROUTES: Record<string, { title: string; description: string; image?: strin
       "A printable one-page sheet for organizers: Rye Cordon's photo, short bio, three signature talks and how to book him.",
     ...card("speaking", "Bring me to your stage.", 2),
   },
+  "/couples": {
+    title: "Design your land and your wedding with us | multiplayer.earth",
+    description:
+      "Rye Cordon and Maggie Rose Alchemy walk one or two couples a year through designing their home land, planting it at their wedding, and tending it for a year.",
+    ...card("couples", "Marry each other, and the land."),
+  },
   "/work-with-me": {
     title: "Work with Rye Cordon: village economy and game design",
     description: "Ways to work with Rye Cordon: a talk on your stage, your village's game designed in three months, a year of coaching, or a role in one of his games.",
-    ...card("work", "Five ways to work and play with me."),
+    ...card("work", "Six ways to work and play with me.", 2),
   },
   "/contact": {
     title: "Write to me, or talk | multiplayer.earth",

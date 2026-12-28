@@ -38,6 +38,7 @@ const MAP: Array<{ title: string; links: Array<{ href: string; label: string }> 
     title: "With me",
     links: [
       { href: "/work-with-me", label: "Work with me" },
+      { href: "/couples", label: "For couples" },
       { href: "/speaking", label: "Speaking" },
       { href: "/contact", label: "Write to me" },
       { href: "/sources", label: "Sources" },
