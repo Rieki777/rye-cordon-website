@@ -158,6 +158,18 @@ export const PIN_LEFT = 0.42;
  * once the page is laid out the real distance is read and used instead (wideAbove).
  */
 const WIDE_ABOVE = 330;
+/**
+ * The strip under the map (north, the scale bar, the zoom buttons) with the frame's edges: 60 px in one row, 93 in two. It
+ * takes two rows once the map is too narrow for its longest: 34 px of north, a scale bar of up to 120, 194 of buttons, and
+ * 44 of gaps and edges.
+ */
+const STRIP = { one: 60, two: 93, fits: 392 };
+/** On a wide screen, how wide the map may be so that it and its strip end on the first screen: `above` px stand over it, `ratio` is its shape. */
+export const wideMapWidth = (above: number, ratio: number) => {
+  const room = (strip: number) => `(100dvh - ${above}px - ${strip}px) * ${ratio.toFixed(3)}`;
+  // the room beside a strip of two rows, and what one row less gives back once the map is wide enough for it
+  return `max(320px, calc(${room(STRIP.two)} + clamp(0px, (${room(STRIP.one)} - ${STRIP.fits}px) * 1000, ${((STRIP.two - STRIP.one) * ratio).toFixed(1)}px)))`;
+};
 
 const MemoWholeness = memo(Wholeness);
 const MemoSun = memo(SunPanel);
@@ -899,6 +911,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const readAbove = useRef(() => {});
   useEffect(() => {
     if (!wide || full || mode !== "map" || !began) return;
+    const EXACT = 2;
     let raf = 0;
     let rest: number | null = null;
     // `least`: how many pixels more or less are worth a new size
@@ -912,12 +925,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         least = Infinity;
         if (!el) return;
         const lineH = document.querySelector<HTMLElement>("[data-design-status]")?.offsetHeight ?? 0;
-        if (rest === null && lineH > 0 && live.current.tool === "select") rest = lineH;
+        // at rest it is read again with every new size of the window or its letters: its words may take a line more there
+        if ((rest === null || worth === EXACT) && lineH > 0 && live.current.tool === "select") rest = lineH;
         const top = Math.round(el.getBoundingClientRect().top + window.scrollY - lineH + (rest ?? lineH));
         if (top > 0) setWideAbove((was) => (Math.abs(was - top) > worth ? top : was));
       });
     };
-    const exact = () => read(2);
+    const exact = () => read(EXACT);
     const changed = () => {
       if (live.current.tool === "select" && !askingRef.current) read(40);
     };
@@ -2121,7 +2135,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const mapRatio = plan.land.widthM / Math.max(1, plan.land.depthM);
   // The map is as large as the room allows: on a phone the whole pinned block (picture and its zoom bar) is about
   // min(46dvh, 390px) tall; on a wide screen the window's height less all that stands above the map (wideAbove).
-  // The zoom bar under the picture is about 60 px, so the picture's width follows from the height left and its shape.
+  // The picture's width follows from the height left over its zoom bar, and from its shape (wideMapWidth).
   const map = (
     <div ref={mapTop} className="scroll-mt-28" data-design-map>
       <div
@@ -2129,7 +2143,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         style={{
           // a phone whose map is not pinned (a short screen) lets the map take the page's width, up to most of the screen's height
           maxWidth: wide
-            ? `max(320px, calc((100dvh - ${wideAbove}px - 60px) * ${mapRatio.toFixed(3)}))`
+            ? wideMapWidth(wideAbove, mapRatio)
             : pin
               ? `calc((min(46dvh, 390px) - 60px) * ${mapRatio.toFixed(3)})`
               : `max(260px, calc((85dvh - 60px) * ${mapRatio.toFixed(3)}))`,
