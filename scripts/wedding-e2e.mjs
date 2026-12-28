@@ -2504,10 +2504,10 @@ async function landDesigner(opts, label) {
     return toolOn(pg);
   };
   /** choose A line and tap two points of it, as the person who has gone on does */
+  const TWO = [[0.3, 0.45], [0.6, 0.55]];
   const twoPoints = async () => {
     await moreTool(pg, "A line", { again: (await toolsOn()) === "A line" });
-    await tapMap(pg, 0.3, 0.45);
-    await tapMap(pg, 0.6, 0.55);
+    for (const [x, y] of TWO) await tapMap(pg, x, y);
     await pg.getByRole("button", { name: "Finish the line", exact: true }).waitFor();
   };
   /** that line is still being drawn, and both its points are kept when it is finished */
@@ -2518,7 +2518,10 @@ async function landDesigner(opts, label) {
     const had = new Set((await items()).map((i) => i.id));
     await press(pg, finish);
     const line = await until(async () => (await items()).find((i) => i.role === role && !had.has(i.id)), 30000, "the line to be kept");
-    must(line.path?.length === 2, `the line was kept with ${line.path?.length} points, not the 2 tapped`);
+    // the very points tapped, not two of something else's
+    const { widthM, depthM } = await landOf();
+    const where = (line.path ?? []).map((p) => [p.x / widthM, p.y / depthM]);
+    must(where.length === 2 && where.every(([x, y], i) => Math.abs(x - TWO[i][0]) < 0.05 && Math.abs(y - TWO[i][1]) < 0.05), `the line was kept through ${where.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" and ")} of the land, tapped at ${TWO.map((t) => t.join(",")).join(" and ")}`);
   };
   const setScale = async () => {
     await openLandPanel(pg);
@@ -2592,6 +2595,140 @@ async function landDesigner(opts, label) {
     await lateAnswer('"grove":true', () => tapMap(pg, 0.5, 0.5), chooseNext);
     await nextStands();
   });
+  // (the read of PR 121: Done kept the choice, so Place and a tap stood a second grove, and a second remembrance tree)
+  const done = async () => {
+    await closeDetails(pg);
+    await press(pg, pg.getByRole("button", { name: "Done", exact: true }).first());
+    await until(async () => (await toolsOn()) === "Select a thing", 30000, "the tools to go back to Select");
+  };
+  const placeAgain = async () => {
+    await closeDetails(pg);
+    if (phone) await openTab(pg, "Plant");
+    await press(pg, pg.getByRole("button", { name: "Place a thing", exact: true }));
+    await tapMap(pg, 0.35, 0.6);
+  };
+  const once = {
+    "the family grove": {
+      body: '"grove":true',
+      is: (i) => i.grove === true,
+      choose: async () => press(pg, (await paletteGroup(pg, "Shelter and ways")).getByRole("button", { name: /^The family grove/ })),
+    },
+    "a remembrance tree": {
+      body: '"remembrance":true',
+      is: (i) => i.remembrance === true,
+      choose: async () => {
+        await pg.goto(`${BASE}/w/${sid}/design?place=remembrance`);
+        await ready(pg);
+        await mapSvg(pg).waitFor({ timeout: 30000 });
+        await pg.getByRole("button", { name: "Done", exact: true }).first().waitFor();
+      },
+    },
+  };
+  for (const [what, o] of Object.entries(once))
+    for (const when of ["after", "before"])
+      await lateCheck(`${what}, then Done, then Place and a tap ${when} the answer comes, stands once`, async () => {
+        await o.choose();
+        await lateAnswer(o.body, () => tapMap(pg, 0.5, 0.45), async () => {
+          await done();
+          if (when === "before") await placeAgain();
+        });
+        if (when === "after") await placeAgain();
+        await pg.waitForTimeout(1500); // a second one would be on the server by now: there is no sign to wait for when none is sent
+        const many = (await items()).filter(o.is).length;
+        must(many === 1, `${what} stands ${many} times`);
+      });
+  await lateCheck("a food forest plant placed asks nothing over the line drawn since", async () => {
+    await press(pg, (await paletteGroup(pg, "Food forest")).getByRole("button", { name: /^Low tree/ }));
+    await lateAnswer('"item.add"', () => tapMap(pg, 0.5, 0.35), twoPoints);
+    must((await pg.getByRole("heading", { name: "What is it?" }).count()) === 0, "the late answer opened What is it? over the line being drawn");
+    await lineStands();
+  });
+  await lateCheck("a plant placed just before Done still opens its details", async () => {
+    await press(pg, (await paletteGroup(pg, "Fruit")).getByRole("button").first());
+    await lateAnswer('"item.add"', () => tapMap(pg, 0.5, 0.35), done);
+    if (phone) await detailSheet(pg).waitFor({ timeout: 5000 });
+    else must((await pg.getByRole("tab", { name: "Details", exact: true }).getAttribute("aria-selected")) === "true", "its details are not open beside the map");
+  });
+  await lateCheck("a child's tree placed leaves the next child's name", async () => {
+    await moreTool(pg, "A child's tree");
+    const field = pg.getByLabel("The child's name, if they have one", { exact: true });
+    await field.fill("Ana");
+    await lateAnswer('"item.add"', () => tapMap(pg, 0.5, 0.4), () => field.fill("Ben"));
+    await closeDetails(pg);
+    must((await field.inputValue()) === "Ben", `the late answer took the next child's name: the field holds "${await field.inputValue()}"`);
+  });
+  await lateCheck("a row placed leaves the next row's start", async () => {
+    await moreTool(pg, "A row");
+    await tapMap(pg, 0.35, 0.4);
+    await lateAnswer('"item.add"', () => tapMap(pg, 0.55, 0.4), () => tapMap(pg, 0.35, 0.6));
+    const had = new Set((await items()).map((i) => i.id));
+    must(!phone || (await detailSheet(pg).count()) === 0, "the late answer lifted the first row's sheet over the second");
+    await tapMap(pg, 0.55, 0.6);
+    const two = await until(async () => (await items()).find((i) => i.row && !had.has(i.id)), 15000, "the second row to be kept, from the tap made while the first was on its way");
+    const depth = (await landOf()).depthM;
+    must(Math.abs(two.at.y / depth - 0.6) < 0.05, `the second row starts ${Math.round((two.at.y / depth) * 100)} percent down the land, not at the 60 tapped`);
+  });
+  await lateCheck("an area placed leaves the next area's oval", async () => {
+    await moreTool(pg, "An area");
+    await tapMap(pg, 0.4, 0.4);
+    const put = pg.getByRole("button", { name: "Place it here", exact: true });
+    await lateAnswer('"item.add"', () => press(pg, put.first()), () => tapMap(pg, 0.6, 0.6));
+    must((await put.count()) > 0, "the late answer took the next area's oval");
+    must(!phone || (await detailSheet(pg).count()) === 0, "the late answer lifted the first area's sheet over the second");
+  });
+  await lateCheck("a new shape kept with Done lifts no sheet over the line drawn since", async () => {
+    await press(pg, (await paletteGroup(pg, "Custom features")).getByRole("button", { name: /^An area of your own shape/ }));
+    for (const [x, y] of [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]]) await tapMap(pg, x, y);
+    await lateAnswer('"item.add"', () => press(pg, pg.getByRole("button", { name: "Done", exact: true }).first()), twoPoints);
+    must(!phone || (await detailSheet(pg).count()) === 0, "the late answer lifted the shape's sheet over the line being drawn");
+    await lineStands();
+  });
+  for (const then of ["keeps the corners tapped meanwhile", "never lands in the line drawn since"])
+    await lateCheck(`a corner taken where you stand ${then}`, async () => {
+      // the map is tied to the land, as Walk the land ties it, and the reading comes when the check says
+      const { widthM, depthM } = await landOf();
+      const planId = (await viewOf(ctx, sid)).plan.id;
+      await pg.evaluate(([id, w, d]) => window.localStorage.setItem(`wr-walk-fit-${id}`, JSON.stringify({ v: 1, lat0: 10, lon0: 20, mx: w / 2, my: d / 2, k: 1, theta: 0 })), [planId, widthM, depthM]);
+      await pg.reload();
+      await ready(pg);
+      await mapSvg(pg).waitFor({ timeout: 30000 });
+      const readings = () =>
+        pg.evaluate(() => {
+          window.__readings = [];
+          navigator.geolocation.getCurrentPosition = (ok) => window.__readings.push(() => ok({ coords: { latitude: 10, longitude: 20, accuracy: 4 }, timestamp: Date.now() }));
+        });
+      const answer = async () => {
+        await until(async () => pg.evaluate(() => window.__readings.length > 0), 30000, "a reading to be asked for");
+        await pg.evaluate(() => window.__readings.shift()());
+        await pg.waitForTimeout(600);
+      };
+      const spot = pg.getByRole("button", { name: "Add this spot to the property line", exact: true });
+      const openLine = async () => {
+        await openLandPanel(pg);
+        await press(pg, pg.getByRole("button", { name: "Edit the line", exact: true }));
+        await press(pg, pg.getByRole("button", { name: "Clear the line", exact: true }).last());
+        await pg.getByText(/Tap each corner of your land in turn/).first().waitFor();
+      };
+      try {
+        await readings();
+        await openLine();
+        await tapMap(pg, 0.12, 0.15);
+        await press(pg, spot);
+        if (then.startsWith("keeps")) {
+          await tapMap(pg, 0.86, 0.12);
+          await answer();
+          must((await pg.getByText(/^3 corners so far/).count()) > 0, "a corner tapped while I was finding them was lost");
+        } else {
+          await twoPoints();
+          await answer();
+          await lineStands();
+        }
+      } finally {
+        await pg.evaluate((id) => window.localStorage.removeItem(`wr-walk-fit-${id}`), planId).catch(() => {});
+        await pg.reload();
+        await ready(pg);
+      }
+    });
   await lateCheck("a child's corner placed leaves the line drawn since", async () => {
     await openTab(pg, "Grow");
     const fold = pg.getByRole("button", { name: /^A corner for a child/ });
