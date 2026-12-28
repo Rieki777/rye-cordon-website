@@ -11,21 +11,20 @@
  * or God, it offers only the five stages a land design has, and an address
  * for a stage it does not have lands on the design instead of on an error.
  * On a wide screen the design, whose map needs the height, has its stages as
- * one line (where you are, back, next, and the whole list), and the sample's
- * switch sits on that line too, so the land starts high on the screen (ME-13).
+ * one line (where you are, back, next, and the whole list), with room at its
+ * end for the sample's switch, so the land starts high on the screen (ME-13).
+ * The switch itself is the sample page's own (pages/wedding/Sample.tsx).
  */
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Redirect } from "wouter";
 import { Button, ButtonRow, Notice, Page, StageLine, StageNav, Sheet, TextArea, useTitle } from "@/components/wedding/kit";
 import { CircleClosed, SignInForm } from "@/components/wedding/journey/EnterHelp";
 import { deleteWaitWords } from "@/components/wedding/journey/deleteWait";
 import { FirstLinkCard, RememberHere } from "@/components/wedding/journey/FirstLink";
 import { OnThisDevice } from "@/components/wedding/journey/OnThisDevice";
-import { SampleSwitch } from "@/components/wedding/journey/SampleSwitch";
 import { forgetBySid } from "@/components/wedding/journey/linkMemory";
-import { focusTitle, useStage } from "@/components/wedding/nav";
-import { useMedia } from "@/components/wedding/plan/hooks";
+import { focusTitle, useStage, useStageLine } from "@/components/wedding/nav";
 import { TROUBLE, useWedding, weddingApi, type Trouble } from "@/components/wedding/store";
 import { homeStage, stagesFor, type Stage, type StageId } from "@shared/wedding/stages";
 import type { Role } from "@shared/wedding/types";
@@ -49,8 +48,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const { stage, href } = useStage();
   const quiet = QUIET.has(stage);
   const land = view.plan.kind === "land";
-  const wide = useMedia("(min-width: 1024px)", true);
-  const line = !quiet && wide && stage === "design";
+  const line = useStageLine(stage);
+  const leaving = useArrival(stage);
   const stages = stagesFor(view.role, view.plan.kind, !!view.plan.plantingDay, designingAlone(view.plan), !!view.plan.couple.together);
   const youAre =
     view.role === "partner"
@@ -72,83 +71,64 @@ export default function Shell({ children }: { children: ReactNode }) {
   if (!stageAllowed(stages, stage, view.role, land)) return <Redirect to={href(homeStage(view.role))} replace />;
 
   return (
-    <>
-      {sample && !line ? (
-        <div className="wr wr-sample-bar wr-noprint">
-          <SampleSwitch />
+    <div className="wr wr-shell" data-stage={stage}>
+      <header className="wr-shell-head wr-noprint" data-stage-line={line ? (sample ? "sample" : "") : undefined}>
+        {quiet ? (
+          <p className="wr-eyebrow m-0 flex flex-wrap items-center justify-between gap-x-4">
+            <span>{sample ? "A sample wedding" : designTitle(view.plan)}</span>
+            <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href(homeStage(view.role))} onClick={leaving}>
+              All the stages
+            </Link>
+          </p>
+        ) : line ? (
+          <>
+            {sample ? (
+              <p className="wr-eyebrow wr-line-who m-0">A sample wedding. Nothing here is saved.</p>
+            ) : (
+              <p className="wr-line-who m-0">
+                <span className="wr-eyebrow">{designTitle(view.plan)}</span> <span className="text-[0.9rem] text-[var(--wr-soft)]">{youAre}</span>
+              </p>
+            )}
+            <StageLine stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} onLeave={leaving} word={land ? "Part" : "Step"} />
+          </>
+        ) : (
+          <>
+            <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
+            <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
+            <StageNav stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} onLeave={leaving} />
+          </>
+        )}
+      </header>
+      {error ? (
+        <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
+          <Notice tone="care" title={false}>
+            <p className="m-0">{TROUBLE[error]}</p>
+            <ButtonRow className="mt-2">
+              <Button variant="quiet" onClick={clearError} aria-label="Dismiss this message">
+                Dismiss
+              </Button>
+            </ButtonRow>
+          </Notice>
         </div>
       ) : null}
-      <div className="wr wr-shell" data-stage={stage}>
-        <header className="wr-shell-head wr-noprint" data-stage-line={line ? "" : undefined}>
-          {quiet ? (
-            <p className="wr-eyebrow m-0 flex flex-wrap items-center justify-between gap-x-4">
-              <span>{sample ? "A sample wedding" : designTitle(view.plan)}</span>
-              <Link className="inline-flex min-h-[44px] items-center underline underline-offset-4" href={href(homeStage(view.role))}>
-                All the stages
-              </Link>
-            </p>
-          ) : line ? (
-            <>
-              {sample ? (
-                <p className="wr-eyebrow wr-line-who m-0">A sample wedding. Nothing here is saved.</p>
-              ) : (
-                <p className="wr-line-who m-0">
-                  <span className="wr-eyebrow">{designTitle(view.plan)}</span> <span className="text-[0.9rem] text-[var(--wr-soft)]">{youAre}</span>
-                </p>
-              )}
-              <StageLine stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} word={land ? "Part" : "Step"} />
-              {sample ? (
-                <div className="wr-line-end">
-                  <SampleSwitch inLine />
-                </div>
-              ) : null}
-            </>
-          ) : (
-            <>
-              <p className="wr-eyebrow m-0">{sample ? "A sample wedding. Nothing here is saved." : designTitle(view.plan)}</p>
-              <p className="m-0 mb-2 text-[0.95rem] text-[var(--wr-soft)]">{youAre}</p>
-              <StageNav stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} />
-            </>
-          )}
-        </header>
-        {error ? (
-          <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
-            <Notice tone="care" title={false}>
-              <p className="m-0">{TROUBLE[error]}</p>
-              <ButtonRow className="mt-2">
-                <Button variant="quiet" onClick={clearError} aria-label="Dismiss this message">
-                  Dismiss
-                </Button>
-              </ButtonRow>
-            </Notice>
-          </div>
-        ) : null}
-        {stage !== "settings" ? <DeleteWaiting /> : null}
-        {/* lane TRUST: the private link, once, on the first screen of a new design; and this browser remembers the design */}
-        {!quiet && !sample ? <FirstLinkCard /> : null}
-        {!sample ? <RememberHere /> : null}
-        <div>{children}</div>
-        <NextStage stages={stages} />
-        <Footer quiet={quiet} design={stage === "design"} />
-      </div>
-    </>
+      {stage !== "settings" ? <DeleteWaiting /> : null}
+      {/* lane TRUST: the private link, once, on the first screen of a new design; and this browser remembers the design */}
+      {!quiet && !sample ? <FirstLinkCard /> : null}
+      {!sample ? <RememberHere /> : null}
+      <div>{children}</div>
+      <NextStage stages={stages} onLeave={leaving} />
+      <Footer quiet={quiet} design={stage === "design"} />
+    </div>
   );
 }
 
 /**
- * The way on, at the foot of every stage and for every role: the next part of
- * the path, so nobody has to climb back to the row of stages. Left off where
- * it would be in the way or a second one: the design (its map needs the whole
- * screen), settings, the page of one gift, household or tree, and the
- * invitation, whose letter has its own door into the circle. The sample's
- * last stage leads to a design of your own.
- * A press here also carries the focus to the name of the page it opens. Kept
- * on this button, it would sit at the foot of a page nobody has read yet, and
- * a second Enter would skip that page.
+ * The focus, when a press on one of the ways to another stage takes away what was pressed: the button at a page's foot goes
+ * with its page, and the design's one line and the other stages' row of pills take each other's place. The focus then goes
+ * to the name of the page that opened. Where what was pressed is still there (a pill, between two stages that both show the
+ * row), it keeps the focus. Returns what each way calls as it is pressed.
  */
-function NextStage({ stages }: { stages: Stage[] }) {
-  const { sample } = useWedding();
-  const { stage, id, href } = useStage();
+function useArrival(stage: StageId): () => void {
   const pressed = useRef(false);
   useEffect(() => {
     if (!pressed.current) return;
@@ -168,6 +148,23 @@ function NextStage({ stages }: { stages: Stage[] }) {
     drawn.observe(shell, { childList: true, subtree: true });
     return () => drawn.disconnect();
   }, [stage]);
+  return useCallback(() => void (pressed.current = true), []);
+}
+
+/**
+ * The way on, at the foot of every stage and for every role: the next part of
+ * the path, so nobody has to climb back to the row of stages. Left off where
+ * it would be in the way or a second one: the design (its map needs the whole
+ * screen), settings, the page of one gift, household or tree, and the
+ * invitation, whose letter has its own door into the circle. The sample's
+ * last stage leads to a design of your own.
+ * A press here also carries the focus to the name of the page it opens
+ * (useArrival). Kept on this button, it would sit at the foot of a page nobody
+ * has read yet, and a second Enter would skip that page.
+ */
+function NextStage({ stages, onLeave }: { stages: Stage[]; onLeave: () => void }) {
+  const { sample } = useWedding();
+  const { stage, id, href } = useStage();
   if (id || stage === "design" || stage === "settings") return null;
   const path = stages.filter((s) => s.id !== "settings");
   const at = path.findIndex((s) => s.id === stage);
@@ -177,7 +174,7 @@ function NextStage({ stages }: { stages: Stage[] }) {
   return (
     <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 pb-6 lg:max-w-[72rem]" data-next-stage>
       {/* a new button for each stage: the one that was pressed goes away with its page, and the focus with it */}
-      <Button key={stage} href={next ? href(next.id) : "/w/new"} size="large" onClick={() => (pressed.current = true)}>
+      <Button key={stage} href={next ? href(next.id) : "/w/new"} size="large" onClick={onLeave}>
         {next ? `On to ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}` : "Begin your own"}
       </Button>
     </div>

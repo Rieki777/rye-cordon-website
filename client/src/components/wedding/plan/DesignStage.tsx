@@ -455,6 +455,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const [draft, setDraft] = useState<{ at: Point; itemId?: string } | null>(null);
   const [details, setDetails] = useState(false);
   const [asking, setAsking] = useState(false);
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
   // lane 4: the question "Start this design over?" takes focus when it comes (on its safe choice, so a screen reader says
   // it), and gives it back when it goes to the button whose menu it came from (More), never to the page itself
   const askFrom = useRef<HTMLElement | null>(null);
@@ -886,30 +888,58 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /**
    * ME-13: on a wide screen, how far down the page the map starts, so the whole land and its zoom row fit the first screen
    * whatever stands above it (the stages' line, a bar of ways to look that wraps at 1280). Read once the page is laid out,
-   * when the fonts arrive and when the window changes size; never as a tool's own line above the map grows, so the map
-   * does not shrink under a person's hand. A design that has only now begun has no map before that, so it is read then too.
+   * when the fonts arrive and when the window changes size, and again when something above it comes or goes: the private
+   * link's card on a new design, Today for someone back after a while, a notice. A design that has only now begun has no map
+   * before that, so it is read then too.
+   * The map never changes size under a person's hand. The line above it, which grows with a tool, counts as tall as it was
+   * at rest; what comes or goes while a tool is on, or while Start over asks, waits until that is done; and a line of words
+   * more or less (who else is here) is left alone.
    */
   const [wideAbove, setWideAbove] = useState(WIDE_ABOVE);
+  const readAbove = useRef(() => {});
   useEffect(() => {
     if (!wide || full || mode !== "map" || !began) return;
     let raf = 0;
-    const read = () => {
+    let rest: number | null = null;
+    // `least`: how many pixels more or less are worth a new size
+    let least = Infinity;
+    const read = (px: number) => {
+      least = Math.min(least, px);
       window.cancelAnimationFrame(raf);
       raf = window.requestAnimationFrame(() => {
         const el = mapTop.current;
+        const worth = least;
+        least = Infinity;
         if (!el) return;
-        const top = Math.round(el.getBoundingClientRect().top + window.scrollY);
-        if (top > 0) setWideAbove((was) => (Math.abs(was - top) > 2 ? top : was));
+        const lineH = document.querySelector<HTMLElement>("[data-design-status]")?.offsetHeight ?? 0;
+        if (rest === null && lineH > 0 && live.current.tool === "select") rest = lineH;
+        const top = Math.round(el.getBoundingClientRect().top + window.scrollY - lineH + (rest ?? lineH));
+        if (top > 0) setWideAbove((was) => (Math.abs(was - top) > worth ? top : was));
       });
     };
-    read();
-    void document.fonts?.ready.then(read);
-    window.addEventListener("resize", read);
+    const exact = () => read(2);
+    const changed = () => {
+      if (live.current.tool === "select" && !askingRef.current) read(40);
+    };
+    exact();
+    void document.fonts?.ready.then(exact);
+    window.addEventListener("resize", exact);
+    // whatever comes or goes above the map changes the height of the page it stands in
+    const page = mapTop.current?.closest(".wr-shell");
+    const seen = typeof ResizeObserver === "undefined" || !page ? null : new ResizeObserver(changed);
+    if (page) seen?.observe(page);
+    readAbove.current = changed;
     return () => {
       window.cancelAnimationFrame(raf);
-      window.removeEventListener("resize", read);
+      window.removeEventListener("resize", exact);
+      seen?.disconnect();
+      readAbove.current = () => {};
     };
   }, [wide, full, mode, began]);
+  // a tool put down, or Start over answered: what came or went meanwhile is read now
+  useEffect(() => {
+    if (tool === "select" && !asking) readAbove.current();
+  }, [tool, asking]);
   const mapToSight = useCallback(() => {
     const el = stage.current;
     // full screen holds the map, its line and Done in its own layer, with no site's bar: the page is left where it is

@@ -23,9 +23,11 @@ export interface StageNavProps {
   label?: string;
   /** called when a person reaches for a stage (hover, focus or touch), so its code can be fetched ahead of the tap */
   onIntent?: (id: StageId) => void;
+  /** called as a person goes to another stage from here, so the page that opens can take the focus if what was pressed goes away */
+  onLeave?: () => void;
 }
 
-export function StageNav({ stages, current, base, suffix = "", className, label = "Stages of the rite", onIntent }: StageNavProps) {
+export function StageNav({ stages, current, base, suffix = "", className, label = "Stages of the rite", onIntent, onLeave }: StageNavProps) {
   const list = useRef<HTMLOListElement>(null);
   const root = base.replace(/\/+$/, "");
   const [more, setMore] = useState({ left: false, right: false });
@@ -83,6 +85,7 @@ export function StageNav({ stages, current, base, suffix = "", className, label 
               href={`${root}/${s.id}${suffix}`}
               className="wr-stage-link"
               aria-current={s.id === current ? "page" : undefined}
+              onClick={onLeave}
               onPointerEnter={() => onIntent?.(s.id)}
               onFocus={() => onIntent?.(s.id)}
               onTouchStart={() => onIntent?.(s.id)}
@@ -101,9 +104,10 @@ const lower = (title: string) => title.charAt(0).toLowerCase() + title.slice(1);
 /**
  * The stages as one line, for a page that needs the screen's height for its own work (the design on a wide screen, ME-13):
  * where you are ("Step 4 of 14: The design"), a step back and a step on, and the whole list, which opens under its button.
- * Escape, a tap outside it or the focus leaving it closes the list; Escape gives the focus back to its button.
+ * Escape, a tap outside it, the focus leaving it or the stage you are on closes the list; Escape and that stage give the
+ * focus back to its button.
  */
-export function StageLine({ stages, current, base, suffix = "", className, label = "Stages of the rite", onIntent, word = "Step" }: StageNavProps & { word?: string }) {
+export function StageLine({ stages, current, base, suffix = "", className, label = "Stages of the rite", onIntent, onLeave, word = "Step" }: StageNavProps & { word?: string }) {
   const root = base.replace(/\/+$/, "");
   const at = Math.max(0, stages.findIndex((s) => s.id === current));
   const here = stages[at];
@@ -150,14 +154,14 @@ export function StageLine({ stages, current, base, suffix = "", className, label
         {here?.title}
       </p>
       {back ? (
-        <Link href={href(back.id)} className="wr-stage-link wr-stageline-step" aria-label={`Back to ${lower(back.title)}`} title={back.title} {...reach(back.id)}>
+        <Link href={href(back.id)} className="wr-stage-link wr-stageline-step" aria-label={`Back to ${lower(back.title)}`} title={back.title} onClick={onLeave} {...reach(back.id)}>
           <ChevronLeft size={16} aria-hidden="true" />
-          Back
+          <span className="wr-stageline-word">Back</span>
         </Link>
       ) : null}
       {next ? (
-        <Link href={href(next.id)} className="wr-stage-link wr-stageline-step" aria-label={`Next, ${lower(next.title)}`} title={next.title} {...reach(next.id)}>
-          Next
+        <Link href={href(next.id)} className="wr-stage-link wr-stageline-step" aria-label={`Next, ${lower(next.title)}`} title={next.title} onClick={onLeave} {...reach(next.id)}>
+          <span className="wr-stageline-word">Next</span>
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
       ) : null}
@@ -169,7 +173,16 @@ export function StageLine({ stages, current, base, suffix = "", className, label
         <ol id={listId} className="wr-stageline-list" hidden={!open}>
           {stages.map((s) => (
             <li key={s.id}>
-              <Link href={href(s.id)} aria-current={s.id === current ? "page" : undefined} {...reach(s.id)}>
+              <Link
+                href={href(s.id)}
+                aria-current={s.id === current ? "page" : undefined}
+                onClick={() => {
+                  if (s.id !== current) return onLeave?.();
+                  setOpen(false);
+                  button.current?.focus();
+                }}
+                {...reach(s.id)}
+              >
                 {s.title}
               </Link>
             </li>

@@ -12,7 +12,7 @@
 import { useMemo } from "react";
 import { useLocation, useSearch } from "wouter";
 import { Button, ErrorBoundary, Page, useTitle } from "@/components/wedding/kit";
-import { SAMPLE_BASE, sampleHome } from "@/components/wedding/journey/SampleSwitch";
+import { SAMPLE_BASE, SampleSwitch, sampleHome } from "@/components/wedding/journey/SampleSwitch";
 import { SampleProvider, useWedding, type SampleAs } from "@/components/wedding/store";
 import { who } from "@shared/wedding/terms";
 import { StageHost, useWeddingChrome } from "./Wedding";
@@ -33,11 +33,15 @@ export default function Sample() {
   const welcome = location.replace(/\/+$/, "") === SAMPLE_BASE && asked === null;
 
   return (
-    <ErrorBoundary resetKey={welcome ? "welcome" : as}>
-      <SampleProvider key={as} as={as} base={SAMPLE_BASE}>
-        {welcome ? <Welcome /> : <StageHost />}
-      </SampleProvider>
-    </ErrorBoundary>
+    <>
+      {/* outside the boundary and the view it switches: a view that breaks leaves the way to the other two, and a press keeps its focus */}
+      {welcome ? null : <SampleSwitch as={as} />}
+      <ErrorBoundary resetKey={welcome ? "welcome" : as}>
+        <SampleProvider key={as} as={as} base={SAMPLE_BASE}>
+          {welcome ? <Welcome /> : <StageHost />}
+        </SampleProvider>
+      </ErrorBoundary>
+    </>
   );
 }
 
@@ -57,7 +61,7 @@ function Welcome() {
       <Page
         eyebrow="A sample wedding. Nothing here is saved."
         title={`Walk through ${a} and ${b}'s wedding`}
-        lead={`${a} and ${b} are not real, but everything on these pages works. You can plant on their land, read their circle and print their day. Nothing you do is kept, and a reload brings it all back as it was.`}
+        lead={`${a} and ${b} are not real, but everything on these pages works. You can plant on their land, meet their circle and print their day. A reload brings it all back as it was.`}
       >
         <p className="m-0 mt-2 text-[var(--wr-soft)]">I made this sample so you can try everything before you begin a design of your own.</p>
         <h2 className="wr-label m-0 mt-8">Three ways to look</h2>

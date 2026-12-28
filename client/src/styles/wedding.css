@@ -1247,8 +1247,13 @@ html[data-wr-map-full] [data-wr-over-map] {
   max-width: 17rem;
   line-height: 1.35;
 }
-.wr-line-end {
-  margin-left: auto;
+/* the sample's switch lies at the end of its line (.wr-sample-bar below), so the line keeps that room, in the letters' own measure */
+.wr-shell .wr-shell-head[data-stage-line="sample"] {
+  padding-right: calc(24px + 21.5rem);
+}
+/* its two sentences, one under the other */
+.wr-shell-head[data-stage-line="sample"] .wr-line-who {
+  max-width: 13.25rem;
 }
 .wr-stageline {
   position: relative;
@@ -1272,6 +1277,30 @@ html[data-wr-map-full] [data-wr-over-map] {
 }
 .wr-stageline-all {
   position: relative;
+}
+/* the sample's line on a narrower screen: the steps back and on are their arrows (their names stay for a screen reader) */
+@media (max-width: 1279px) {
+  .wr-shell-head[data-stage-line="sample"] {
+    column-gap: 12px;
+  }
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-word {
+    display: none;
+  }
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-step {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+}
+/* narrower still, down to 1024: every part a little closer, with room left for a browser's own scroll bar */
+@media (max-width: 1179px) {
+  .wr-shell .wr-shell-head[data-stage-line="sample"] {
+    column-gap: 8px;
+    padding-right: calc(16px + 19.25rem);
+  }
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-here {
+    margin-right: 0;
+  }
 }
 .wr-stageline-list {
   position: absolute;
@@ -1313,11 +1342,6 @@ html[data-wr-map-full] [data-wr-over-map] {
   background: var(--wr-forest);
   color: #fff;
 }
-/* the sample's switch on the line: its name is for a screen reader, its buttons a little narrower */
-.wr-seg-inline .wr-seg-btn {
-  padding: 6px 12px;
-}
-
 /* a slim strip above the shell in the sample wedding */
 .wr-sample-bar {
   box-sizing: border-box;
@@ -1337,9 +1361,49 @@ html[data-wr-map-full] [data-wr-over-map] {
   margin-right: auto;
 }
 /* the bar already cleared the header, so the shell must not do it twice */
-.wr-sample-bar + .wr-shell {
+.wr-sample-bar:not([data-in-line]) + .wr-shell {
   padding-top: 0;
   min-height: 0;
+}
+/*
+ * On the design on a wide screen the strip gives its height to the map: the switch lies at the end of the stages' one line,
+ * its name kept for a screen reader, its buttons a little narrower (ME-13).
+ */
+.wr-sample-bar[data-in-line] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 90px 16px 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.wr-sample-bar[data-in-line] > * {
+  margin: 0;
+  pointer-events: auto;
+}
+.wr-sample-bar[data-in-line] .wr-seg-row {
+  flex-wrap: nowrap;
+}
+.wr-sample-bar[data-in-line] .wr-seg-btn {
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+@media (max-width: 1179px) {
+  .wr-sample-bar[data-in-line] .wr-seg-btn {
+    padding: 6px 8px;
+  }
+}
+@media (min-width: 1280px) {
+  .wr-sample-bar[data-in-line] {
+    padding-right: 24px;
+  }
 }
 
 @media print {

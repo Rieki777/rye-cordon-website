@@ -10,6 +10,8 @@
 import { useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import { homeStage, isStage, type StageId } from "@shared/wedding/stages";
+import type { Role } from "@shared/wedding/types";
+import { useMedia } from "./plan/hooks";
 import { useWedding } from "./store";
 
 export interface StageNav {
@@ -30,12 +32,23 @@ export function focusTitle(h1: HTMLElement) {
   h1.focus({ preventScroll: true });
 }
 
+/** the stage an address shows, for someone who begins at their own home stage */
+export function stageAt(location: string, base: string, role: Role): StageId {
+  const first = location.startsWith(base) ? location.slice(base.length).split("/")[1] : undefined;
+  return first && isStage(first) ? first : homeStage(role);
+}
+
+/** Whether the stages are one line here (ME-13): on the design on a wide screen, whose map needs the height. */
+export function useStageLine(stage: StageId): boolean {
+  return useMedia("(min-width: 1024px)", true) && stage === "design";
+}
+
 export function useStage(): StageNav {
   const { base, suffix = "", view } = useWedding();
   const [location, navigate] = useLocation();
   const rest = location.startsWith(base) ? location.slice(base.length) : "";
-  const [, first, second] = rest.split("/");
-  const stage: StageId = first && isStage(first) ? first : homeStage(view.role);
+  const [, , second] = rest.split("/");
+  const stage = stageAt(location, base, view.role);
   const href = useCallback((s: StageId, id?: string) => `${base}/${s}${id ? `/${id}` : ""}${suffix}`, [base, suffix]);
   const go = useCallback((s: StageId, id?: string) => navigate(href(s, id)), [navigate, href]);
   return useMemo(() => ({ stage, id: second || undefined, href, go }), [stage, second, href, go]);
