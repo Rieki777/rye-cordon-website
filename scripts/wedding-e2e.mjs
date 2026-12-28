@@ -427,7 +427,7 @@ async function sample(opts, label) {
   // fourteen stage pills, the title and the toolbar, and its zoom row was under the screen's foot. On a wide screen the stages
   // are now one line (where you are, back, next, and the whole list when you open it), with the sample switch on the same line,
   // and the map takes the height that is left. A phone keeps its row of pills.
-  await check(`sample design: ${page.__phone ? "a phone keeps its row of stage pills" : "at 1440 by 900 the land starts by 300 px and at 1280 by 800 by 350, its zoom row in view at both"}`, page, async () => {
+  await check(`sample design: ${page.__phone ? "a phone keeps its row of stage pills" : "at 1440 by 900 the land starts by 310 px and at 1280 by 800 by 360, its zoom row in view at both"}`, page, async () => {
     const was = page.viewportSize();
     const wrong = [];
     try {
@@ -451,8 +451,10 @@ async function sample(opts, label) {
           if (m.pills < 10 || m.line) wrong.push(`a phone shows ${m.pills} stage pills${m.line ? " and the wide screen's one line" : ""}`);
           continue;
         }
-        // at 1280 the bar of ways to look (765 px on one row) wraps in its 611 px column, one row of 48 px more above the land
-        if (m.top > (s[0] >= 1440 ? 300 : 350)) wrong.push(`at ${s[0]} by ${s[1]} the land starts ${m.top} px down`);
+        // at 1280 the bar of ways to look (765 px on one row) wraps in its 611 px column, one row of 48 px more above the land.
+        // It is 297 and 345 px on Windows; the 13 and 15 px left are for another system's letters, a little taller, in the
+        // four rows of words above the land. A row that wraps costs 14 px (words) or 48 (buttons) and is caught
+        if (m.top > (s[0] >= 1440 ? 310 : 360)) wrong.push(`at ${s[0]} by ${s[1]} the land starts ${m.top} px down`);
         if (m.zoom === null || m.zoom > m.h) wrong.push(`at ${s[0]} by ${s[1]} the zoom row ends at ${m.zoom} px, past the screen's ${m.h}`);
       }
     } finally {
@@ -486,17 +488,27 @@ async function sample(opts, label) {
       await until(async () => (await all.getAttribute("aria-expanded")) === "false", 30000, "the list to close on the stage you are on");
       must(/^BUTTON All the stages/.test(await focusedText(page)), `after the stage you are on the focus is on ${await focusedText(page)}`);
     });
-    // (the read of PR 112: under about 1180 px the switch fell to a row of its own, and the zoom row off the screen)
-    await check("sample design: the line is one row with the sample switch at its end, nothing over anything, and the zoom row in view, from 1024 px up", page, async () => {
+    // (the read of PR 112: under about 1180 px the switch fell to a row of its own, and the zoom row off the screen. Then CI's
+    // Linux drew the letters a little wider than Windows: "Nothing here is saved" took a third line, and at 1024 the line two
+    // rows. So each size is looked at twice, as it comes and with the line's letters a tenth larger, and
+    // 1024 once more with the whole page's, as someone's own larger text in the browser makes them)
+    await check("sample design: the line is one row with the sample switch at its end, nothing over anything, and the zoom row in view, from 1024 px up, with letters a tenth larger too", page, async () => {
       const was = page.viewportSize();
       const wrong = [];
       try {
-        for (const [w, h] of [[1024, 768], [1100, 700], [1180, 800], [1279, 800], [1280, 800], [1440, 900]]) {
+        for (const [w, h, larger] of [[1024, 768], [1100, 700], [1180, 800], [1279, 800], [1280, 800], [1440, 900]].flatMap(([w, h]) => [[w, h, ""], [w, h, "line"]]).concat([[1024, 768, "page"]])) {
           await page.setViewportSize({ width: w, height: h });
           await page.goto(`${BASE}/games/wedding/sample/design`);
           await ready(page);
           // a browser's own scroll bar takes its room out of the page (this one draws none)
-          await page.addStyleTag({ content: "#main-content { width: calc(100vw - 16px) }" });
+          await page.addStyleTag({ content: `#main-content { width: calc(100vw - 16px) }${larger === "page" ? " html { font-size: 110% }" : ""}` });
+          if (larger === "line") {
+            await page.evaluate(() => {
+              const all = Array.from(document.querySelectorAll("[data-stage-line] *, .wr-sample-bar *")).map((el) => [el, parseFloat(getComputedStyle(el).fontSize)]);
+              for (const [el, px] of all) el.style.setProperty("font-size", `${px * 1.1}px`, "important");
+              window.dispatchEvent(new Event("resize"));
+            });
+          }
           await landTall(page);
           const m = await page.evaluate(() => {
             const box = (el) => el.getBoundingClientRect();
@@ -508,8 +520,9 @@ async function sample(opts, label) {
             const mids = parts.map((p) => (p.t + p.b) / 2);
             return { tall: Math.round(box(head).height), over, spread: Math.round(Math.max(...mids) - Math.min(...mids)), right: Math.round(Math.max(...parts.map((p) => p.r))), zoom: Math.round(box(document.querySelector('[data-design-map] [aria-label="Zoom in"]')).bottom), n: parts.length };
           });
-          const at = `at ${w} by ${h}`;
+          const at = `at ${w} by ${h}${larger ? ` with the ${larger}'s letters larger` : ""}`;
           if (m.n < 8) wrong.push(`${at} the line holds ${m.n} parts`);
+          // 58 px: a row of 44 px buttons, 10 above it and 4 under. Letters grow inside that row; 64 leaves 6 for a system that draws them taller
           if (m.tall > 64) wrong.push(`${at} the line is ${m.tall} px tall`);
           if (m.spread > 6) wrong.push(`${at} the line's parts stand ${m.spread} px apart, on more than one row`);
           if (m.over.length) wrong.push(`${at} ${m.over.join(", ")}`);
