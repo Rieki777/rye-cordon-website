@@ -47,7 +47,7 @@ import {
   viewOf, waitNoText, waitText, pickApple, openGiftFolds, focusedText,
   refuseLiveWrites, detailSheet, codeSettled, stageNav,
 } from "./e2e-kit.mjs";
-import { checkTools } from "./e2e-tools.mjs";
+import { checkTools, moreTool, toolOn } from "./e2e-tools.mjs";
 import { boundaryChecks } from "./e2e-boundary.mjs";
 
 refuseLiveWrites();
@@ -109,6 +109,22 @@ async function headers() {
 }
 
 /* ------------------------------------------------------ the sample wedding */
+
+/** the land's height on the design, in pixels, once it has stood still for half a second (ME-13) */
+async function landTall(page) {
+  const frame = page.locator("[data-design-map] .wr-frame").first();
+  await frame.waitFor({ timeout: 30000 });
+  let was = null;
+  let still = 0;
+  for (const end = Date.now() + 30000; Date.now() < end; ) {
+    const now = await frame.evaluate((el) => Math.round(el.getBoundingClientRect().height));
+    still = now === was ? still + 1 : 0;
+    if (still >= 5) return now;
+    was = now;
+    await page.waitForTimeout(100);
+  }
+  throw new Error("the land never stood still");
+}
 
 async function sample(opts, label) {
   const { page } = await person(opts, `sample-${label}`);
@@ -463,11 +479,92 @@ async function sample(opts, label) {
       await page.keyboard.press("Escape");
       await until(async () => (await all.getAttribute("aria-expanded")) === "false", 30000, "Escape to close the list");
       must(/^BUTTON All the stages/.test(await focusedText(page)), `after Escape the focus is on ${await focusedText(page)}`);
-      // the whole line, the sample switch with it, is one row
-      const h = await page.locator("[data-stage-line]").evaluate((el) => Math.round(el.getBoundingClientRect().height));
-      must(h <= 64, `the line is ${h} px tall`);
-      const inLine = await page.locator("[data-stage-line]").getByRole("group", { name: "See the sample wedding as" }).count();
-      must(inLine === 1, "the sample switch is not on the stages' line");
+      // the stage you are on, pressed in the list, closes it and gives the focus back to its button
+      await press(page, all);
+      await nav.locator('a[aria-current="page"]').focus();
+      await page.keyboard.press("Enter");
+      await until(async () => (await all.getAttribute("aria-expanded")) === "false", 30000, "the list to close on the stage you are on");
+      must(/^BUTTON All the stages/.test(await focusedText(page)), `after the stage you are on the focus is on ${await focusedText(page)}`);
+    });
+    // (the read of PR 112: under about 1180 px the switch fell to a row of its own, and the zoom row off the screen)
+    await check("sample design: the line is one row with the sample switch at its end, nothing over anything, and the zoom row in view, from 1024 px up", page, async () => {
+      const was = page.viewportSize();
+      const wrong = [];
+      try {
+        for (const [w, h] of [[1024, 768], [1100, 700], [1180, 800], [1279, 800], [1280, 800], [1440, 900]]) {
+          await page.setViewportSize({ width: w, height: h });
+          await page.goto(`${BASE}/games/wedding/sample/design`);
+          await ready(page);
+          // a browser's own scroll bar takes its room out of the page (this one draws none)
+          await page.addStyleTag({ content: "#main-content { width: calc(100vw - 16px) }" });
+          await landTall(page);
+          const m = await page.evaluate(() => {
+            const box = (el) => el.getBoundingClientRect();
+            const head = document.querySelector("[data-stage-line]");
+            const seg = Array.from(document.querySelectorAll("[role=group]")).find((g) => /See the sample wedding as/.test(document.getElementById(g.getAttribute("aria-labelledby") ?? "")?.textContent ?? g.getAttribute("aria-label") ?? g.textContent));
+            const parts = [...head.querySelectorAll(".wr-line-who, .wr-stageline-here, .wr-stageline > a, .wr-stageline-all > button"), ...seg.querySelectorAll("button")].map((el) => ({ name: el.textContent.trim().slice(0, 24), l: box(el).left, r: box(el).right, t: box(el).top, b: box(el).bottom }));
+            const over = [];
+            for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) if (parts[i].l < parts[j].r - 1 && parts[j].l < parts[i].r - 1 && parts[i].t < parts[j].b - 1 && parts[j].t < parts[i].b - 1) over.push(`${parts[i].name} over ${parts[j].name}`);
+            const mids = parts.map((p) => (p.t + p.b) / 2);
+            return { tall: Math.round(box(head).height), over, spread: Math.round(Math.max(...mids) - Math.min(...mids)), right: Math.round(Math.max(...parts.map((p) => p.r))), zoom: Math.round(box(document.querySelector('[data-design-map] [aria-label="Zoom in"]')).bottom), n: parts.length };
+          });
+          const at = `at ${w} by ${h}`;
+          if (m.n < 8) wrong.push(`${at} the line holds ${m.n} parts`);
+          if (m.tall > 64) wrong.push(`${at} the line is ${m.tall} px tall`);
+          if (m.spread > 6) wrong.push(`${at} the line's parts stand ${m.spread} px apart, on more than one row`);
+          if (m.over.length) wrong.push(`${at} ${m.over.join(", ")}`);
+          if (m.right > w - 16) wrong.push(`${at} the line runs to ${m.right} px`);
+          if (m.zoom > h) wrong.push(`${at} the zoom row ends at ${m.zoom} px`);
+        }
+      } finally {
+        await page.setViewportSize(was);
+      }
+      must(!wrong.length, wrong.join("; "));
+    });
+    // (the read of PR 112: Enter on Next left the focus on nothing, and the next Tab began the page again)
+    await check("sample design: leaving by the line, coming back by the pills and changing eyes by the switch each keep the keyboard's place", page, async () => {
+      const nav = page.getByRole("navigation", { name: "Stages of the rite" });
+      const lands = async (loc, url, want, what) => {
+        await loc.focus();
+        await page.keyboard.press("Enter");
+        await page.waitForURL(url);
+        await until(async () => want.test(await focusedText(page)), 30000, what).catch(async () => { throw new Error(`${what}: it is on ${await focusedText(page)}`); });
+      };
+      await page.goto(`${BASE}/games/wedding/sample/design`);
+      await ready(page);
+      await lands(nav.getByRole("link", { name: /^Next/ }), /\/sample\/elders$/, /^H1 /, "after Next the focus is not on the elders' name");
+      await lands(nav.getByRole("link", { name: "The design", exact: true }), /\/sample\/design$/, /^H1 The design/, "after the design's pill the focus is not on the design's name");
+      await press(page, nav.getByRole("button", { name: "All the stages" }));
+      await lands(nav.getByRole("link", { name: "The circle", exact: true }), /\/sample\/circle$/, /^H1 /, "after a stage in the list the focus is not on its name");
+      await page.goto(`${BASE}/games/wedding/sample/design`);
+      await ready(page);
+      const eyes = page.getByRole("group", { name: "See the sample wedding as" });
+      await lands(eyes.getByRole("button", { name: "A household", exact: true }), /\/sample\/invitation\?as=household$/, /^BUTTON A household/, "after the switch the focus is not on the switch");
+      // it stands outside the view it switches, so a view that breaks leaves it
+      must((await page.locator(".wr-shell").getByRole("group", { name: "See the sample wedding as" }).count()) === 0, "the switch is drawn inside the view it switches");
+      await lands(eyes.getByRole("button", { name: "The couple", exact: true }), /\/sample\/design$/, /^BUTTON The couple/, "back at the couple the focus is not on the switch");
+    });
+    // (the read of PR 112: the window made smaller and back while A line was on kept the smaller map, 453 px to 430)
+    await check("sample design: the window made smaller and back while a tool is on leaves the land as large as it was", page, async () => {
+      const was = page.viewportSize();
+      try {
+        await page.goto(`${BASE}/games/wedding/sample/design`);
+        await ready(page);
+        const before = await landTall(page);
+        await moreTool(page, "A line");
+        const withTool = await landTall(page);
+        must(Math.abs(withTool - before) <= 1, `the land went from ${before} px to ${withTool} when a tool was taken up`);
+        await page.setViewportSize({ width: was.width, height: was.height - 60 });
+        await landTall(page);
+        await page.setViewportSize(was);
+        const back = await landTall(page);
+        await press(page, page.getByRole("button", { name: "Done", exact: true }).first());
+        must((await toolOn(page)) === "Select a thing", `after Done the tool on is ${await toolOn(page)}`);
+        const after = await landTall(page);
+        must(Math.abs(back - before) <= 3 && Math.abs(after - before) <= 3, `the land was ${before} px tall, ${back} once the window was back, and ${after} after Done`);
+      } finally {
+        await page.setViewportSize(was);
+      }
     });
     // the Names box sat 8 px above its row (ME-13, ViewControls)
     await check("sample design: the Names box sits on the middle of its row in the bar above the map", page, async () => {
@@ -862,24 +959,9 @@ async function weddingX() {
     await showList(pb);
     await waitText(pb, "the family cedar", 6000);
   });
-  // the land's size on the screen it was started on, once it has stood still for half a second (ME-13)
-  const landSize = async (page) => {
-    const frame = page.locator("[data-design-map] .wr-frame").first();
-    await frame.waitFor({ timeout: 30000 });
-    let was = null;
-    let still = 0;
-    for (const end = Date.now() + 30000; Date.now() < end; ) {
-      const now = await frame.evaluate((el) => Math.round(el.getBoundingClientRect().height));
-      still = now === was ? still + 1 : 0;
-      if (still >= 5) return now;
-      was = now;
-      await page.waitForTimeout(100);
-    }
-    throw new Error("the land never stood still");
-  };
   let startedAt = null;
   await check("a land just started stands still on the screen", pa, async () => {
-    startedAt = await landSize(pa);
+    startedAt = await landTall(pa);
   });
   await check("moving between stages by the in-page links keeps what was just done (the design stays started)", pa, async () => {
     // from the design on a wide screen the stages are one line, and its list opens first (ME-13)
@@ -895,7 +977,7 @@ async function weddingX() {
   await pa.reload(); // a full load clears the stale seed the check above leaves behind
   await ready(pa);
   await check("a land just started is as large as it is on every later visit: it is measured when it begins, not only when the page opens", pa, async () => {
-    const later = await landSize(pa);
+    const later = await landTall(pa);
     must(Math.abs(startedAt - later) <= 3, `the land was ${startedAt} px tall when it was started and ${later} px after a reload`);
   });
   await check("a rename in the list view shows on the other partner's screen within 6 seconds", pa, async () => {
@@ -2332,6 +2414,23 @@ async function landDesigner(opts, label) {
     await pg.waitForTimeout(1500);
     must((await card.count()) === 0, "the private link card came back after Done, it is kept");
   });
+  // (the read of PR 112: the map was sized under the card, and stayed half as tall once the card was gone, until a reload)
+  if (!phone)
+    await check("a new design opened with its private link card above the map: once the card is gone, the land is as large as after a reload", pg, async () => {
+      await pg.goto(`${BASE}/w/${sid}/design`);
+      await ready(pg);
+      const whole = await landTall(pg);
+      // this browser forgets that the link was kept, so the card shows once more, as it does to someone who opens a new design here
+      await pg.evaluate(() => window.localStorage.clear());
+      await pg.reload();
+      await ready(pg);
+      await pg.locator("[data-first-link]").waitFor({ timeout: 15000 });
+      const under = await landTall(pg);
+      must(under < whole - 40, `the land is ${under} px tall under the card and ${whole} without it, so this check tested nothing`);
+      await keepLink(pg);
+      const after = await landTall(pg);
+      must(Math.abs(after - whole) <= 3, `the land is ${after} px tall once the card is gone, and ${whole} after a reload`);
+    });
 
   await check("its stages are exactly The land, The design, Other eyes, Print, Living on it and Settings, and the frame never says wedding", pg, async () => {
     const nav = pg.getByRole("navigation", { name: "Parts of this design" }).first();

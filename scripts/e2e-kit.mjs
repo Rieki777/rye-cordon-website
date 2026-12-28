@@ -478,7 +478,6 @@ export async function openTab(page, name) {
 
 export const LINK_RE = /https?:\/\/[^\s]+\/w#[A-Za-z0-9_-]+/;
 
-/** What holds the focus, as its tag and its words: "H1 The place". */
 /**
  * The stages' navigation, with every stage's link in reach: on the design on a wide screen the stages are one line, whose
  * whole list opens under its button (ME-13), so the list is opened first. Elsewhere it is the row of pills, as it was.
@@ -493,6 +492,7 @@ export async function stageNav(page, name = "Stages of the rite") {
   return nav;
 }
 
+/** What holds the focus, as its tag and its words: "H1 The place". */
 export const focusedText = (page) => page.evaluate(() => `${document.activeElement?.tagName ?? "nothing"} ${(document.activeElement === document.body ? "" : (document.activeElement?.textContent ?? "")).trim().slice(0, 80)}`.trim());
 
 /** Visiting stage: add one household with praise, and read the private link it shows. */

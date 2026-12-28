@@ -450,8 +450,11 @@ async function toolsHere(page) {
   return sel;
 }
 
-/** Press one of the More tools by its name, unfolding the list first when it is folded. */
-async function moreTool(page, name) {
+/**
+ * Press one of the More tools by its name, unfolding the list first when it is folded. `again`: it is the tool already on,
+ * and a tool pressed again leaves the page where it is.
+ */
+export async function moreTool(page, name, { again = false } = {}) {
   await toolsHere(page);
   const group = page.getByRole("group", { name: "More tools", exact: true });
   if (!(await group.isVisible().catch(() => false))) await press(page, page.getByRole("button", { name: /^More tools/ }).first());
@@ -459,11 +462,11 @@ async function moreTool(page, name) {
   const b = group.getByRole("button", { name, exact: true });
   await press(page, b);
   await until(async () => (await b.getAttribute("aria-pressed")) === "true", WAIT, `${name} to be pressed`);
-  await toolInSight(page, name);
+  if (!again) await toolInSight(page, name);
 }
 
 /** The tool that is on, as its pressed button says. */
-async function toolOn(page) {
+export async function toolOn(page) {
   return page.evaluate(() => {
     const pressed = [...document.querySelectorAll('[role=group][aria-label="Tools"] button[aria-pressed=true], [role=group][aria-label="More tools"] button[aria-pressed=true]')];
     return pressed.map((b) => b.getAttribute("aria-label") || b.textContent.trim()).join(",") || "none";
