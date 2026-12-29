@@ -25,7 +25,7 @@ import { PLANTS } from "../../shared/wedding/plants";
 import { LAND_SHAPES, inPoly, landCorners, landOutline, shapeIsSoft } from "../../shared/wedding/geometry";
 import type { Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Item, type Land, type Point } from "../../shared/wedding/types";
-import { autoLabel, edgeWords, editedLineStep, lineTroubleWords, rowItem, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
+import { autoLabel, edgeWords, editedLineStep, cornerInsert, cornerRemove, lineRefusedWords, rowItem, outlineSeed, outsideCount, scaleStep, shapeStep, softShapeStep, tracedLineStep } from "../../client/src/components/wedding/plan/helpers";
 import { BoundaryControls } from "../../client/src/components/wedding/plan/LandTools";
 import { atAlong, onLoop } from "../../client/src/components/wedding/plan/LandOverlays";
 import { changedMeanwhile, landBack, landUndoWords, runLandUndo, runUndo } from "../../client/src/components/wedding/plan/undo";
@@ -611,14 +611,14 @@ describe("review 2: a line with no room inside, or one that crosses itself, is r
     expect(lineTrouble(line, true)).toBe("crosses");
     expect(() => go(d, { step: "land.set", boundary: line, boundarySoft: true })).toThrow(/bad/);
     expect(() => go(d, tracedLineStep(line))).not.toThrow();
-    expect(lineTroubleWords(line, true)).toMatch(/^That line crosses itself/);
+    expect(lineRefusedWords(d.plan.land, { step: "land.set", boundary: line, boundarySoft: true })).toMatch(/^That line crosses itself/);
   });
   for (const [name, line] of cases) {
     it(`${name}: the rules refuse it, the design is untouched, and the design says why before sending`, () => {
       const d = started();
       expect(() => go(d, tracedLineStep(line))).toThrow(/bad/);
       expect(() => go(d, editedLineStep(d.plan.land, line))).toThrow(/bad/);
-      const words = lineTroubleWords(line);
+      const words = lineRefusedWords(d.plan.land, tracedLineStep(line));
       expect(words).toMatch(/^That line (crosses itself|leaves no room inside it)[,.]/);
       expect(words).not.toMatch(/[–—!]/);
     });
@@ -633,6 +633,59 @@ describe("review 2: a line with no room inside, or one that crosses itself, is r
     let d = started();
     d = go(d, tracedLineStep([{ x: 2, y: 2 }, { x: 60, y: 2 }, { x: 60, y: 30 }, { x: 2, y: 30 }]));
     expect(() => go(d, { step: "land.set", widthM: 2.2, depthM: 40 })).toThrow(/bad/);
+  });
+});
+
+describe("the design and the rules look at the same line, so neither refuses what the other takes", () => {
+  type LandStep = Extract<Step, { step: "land.set" }>;
+  const on = (line: Point[], soft = false): Docs => { const d = started(); return { ...d, plan: { ...d.plan, items: [], land: { ...d.plan.land, widthM: 100, depthM: 75, boundary: line, boundarySoft: soft || undefined } } }; };
+  const taken = (d: Docs, step: LandStep) => { try { go(d, step); return true; } catch { return false; } };
+  /** the design has words exactly when the rules refuse */
+  const agree = (d: Docs, step: LandStep, what: string) => { const ok = taken(d, step); expect(lineRefusedWords(d.plan.land, step) === "", `${what}: ${JSON.stringify([d.plan.land.boundary, d.plan.land.boundarySoft, step])}`).toBe(ok); return ok; };
+  const flowing = [{ x: 57, y: 30 }, { x: 37, y: 10 }, { x: 16, y: 52 }, { x: 80, y: 51 }];
+  const five = [{ x: 45, y: 26 }, { x: 75, y: 37 }, { x: 72, y: 11 }, { x: 84, y: 63 }, { x: 44, y: 43 }];
+  const traced = [{ x: 35, y: 47 }, { x: 76, y: 17 }, { x: 73, y: 57 }, { x: 19, y: 48 }];
+
+  it("a corner moved, or taken away, so that only the curve crosses itself is not sent, and I say why (CI's run 52488928036)", () => {
+    for (const [line, next] of [[flowing, [{ x: 83, y: 50 }, ...flowing.slice(1)]], [five, five.slice(1)]]) {
+      const d = on(line, true);
+      expect(lineTrouble(next)).toBeNull(); // sound by its corners, which is all the design looked at
+      const step = editedLineStep(d.plan.land, next) as LandStep;
+      expect(taken(d, step)).toBe(false);
+      expect(lineRefusedWords(d.plan.land, step)).toMatch(/^That line crosses itself/);
+      expect(agree(on(line), tracedLineStep(next) as LandStep, "the same corners, traced")).toBe(true);
+    }
+  });
+  it("a traced line is not made a curve that crosses itself, and I say so; a curve can always be given its true corners", () => {
+    const d = on(traced);
+    expect(taken(d, { step: "land.set", boundarySoft: true })).toBe(false);
+    expect(lineRefusedWords(d.plan.land, { step: "land.set", boundarySoft: true })).toMatch(/^Drawn as a flowing curve, your line crosses itself/);
+    expect(agree(on(flowing, true), { step: "land.set", boundarySoft: false }, "true corners")).toBe(true);
+  });
+  it("agree on every way a line is changed, on lines of every kind", () => {
+    let seed = 7;
+    const r = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const spot = () => ({ x: Math.round(r() * 1100) / 10 - 5, y: Math.round(r() * 850) / 10 - 5 }); // some of them off the land
+    const ring = (n: number) => Array.from({ length: n }, (_, i) => { const a = ((i + r() * 0.6) / n) * 2 * Math.PI; const q = 0.12 + r() * 0.36; return { x: 50 + Math.cos(a) * q * 100, y: 37.5 + Math.sin(a) * q * 75 }; });
+    let refused = 0;
+    for (let k = 0; k < 1500; k++) {
+      const line = k % 5 === 0 ? [flowing, five, traced][(k / 5) % 3] : k % 5 === 1 ? Array.from({ length: 4 }, spot) : ring(4 + (k % 9));
+      const d = on(line, k % 2 === 0);
+      const i = k % line.length;
+      const steps: [string, LandStep][] = [
+        ["a corner moved", editedLineStep(d.plan.land, line.map((p, j) => (j === i ? spot() : p))) as LandStep],
+        ["a corner added", editedLineStep(d.plan.land, cornerInsert(line, i) ?? line) as LandStep],
+        ["a corner taken away", editedLineStep(d.plan.land, cornerRemove(line, i) ?? line) as LandStep],
+        ["a line closed", tracedLineStep(Array.from({ length: 3 + (k % 3) }, spot)) as LandStep],
+        ["drawn as a curve", { step: "land.set", boundarySoft: true }],
+        ["given its true corners", { step: "land.set", boundarySoft: false }],
+        ["a new size", { step: "land.set", widthM: 3 + r() * 120, depthM: 3 + r() * 90 }],
+        ["a soft shape", softShapeStep(d.plan.land, `seed ${k}`) as LandStep],
+      ];
+      for (const [what, step] of steps) if (!agree(d, step, what)) refused++;
+      expect(taken(d, steps[7][1]), "a soft starting shape is always taken").toBe(true);
+    }
+    expect(refused).toBeGreaterThan(1000); // it tried what is refused as well
   });
 });
 

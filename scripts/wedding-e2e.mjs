@@ -2788,7 +2788,9 @@ async function landDesigner(opts, label) {
 
   /* ---- the property line: the soft line is edited in place, a traced line keeps its corners ---- */
   /**
-   * Drag a corner handle of the property line toward the middle of the map by 25 px, and wait until the server holds the move.
+   * Drag a corner handle of the property line toward the middle of the map by 12 px, and wait until the server holds the move.
+   * (It was 25 px: on a phone's map that made 1 soft shape in 170 a curve that crosses itself, which is rightly refused. At
+   * 15 px and less none of 20,000 did.) When it waits in vain it says what the server answered and the line itself.
    * A corner near the edge of the map frame cannot be grabbed (its handle is half cut off), so one well inside the frame is chosen.
    */
   const dragACorner = async () => {
@@ -2817,16 +2819,24 @@ async function landDesigner(opts, label) {
       if (x > rect.x + 30 && x < rect.x + rect.width - 30 && y > rect.y + 30 && y < rect.y + rect.height - 30) pick = { k, handle, x, y, label: await handle.getAttribute("aria-label") };
     }
     must(pick, `no corner of ${n} stands well inside the map frame to be grabbed`);
-    const toX = rect.x + rect.width / 2 > pick.x ? 25 : -25;
-    const toY = rect.y + rect.height / 2 > pick.y ? 25 : -25;
+    const toX = rect.x + rect.width / 2 > pick.x ? 12 : -12;
+    const toY = rect.y + rect.height / 2 > pick.y ? 12 : -12;
+    const answers = [];
+    const hear = (r) => { if ((r.request().postData() ?? "").includes('"land.set"')) answers.push(r.status()); };
+    pg.on("response", hear);
     await pg.mouse.move(pick.x, pick.y);
     await pg.mouse.down();
     await pg.mouse.move(pick.x + toX, pick.y + toY, { steps: 6 });
     await pg.mouse.up();
+    let now = null;
+    let said = "";
     await until(async () => {
-      const c = (await landOf()).boundary[pick.k - 1];
-      return c.x !== corners[pick.k - 1].x || c.y !== corners[pick.k - 1].y;
-    }, 8000, `corner ${pick.k} of ${n}, dragged, to be kept`);
+      now = await landOf();
+      const c = now.boundary[pick.k - 1];
+      if (c.x !== corners[pick.k - 1].x || c.y !== corners[pick.k - 1].y) return true;
+      said = (await pg.locator("#main-content [role=status], .wr-notice").allInnerTexts()).join(" / ").replace(/\s+/g, " ").slice(0, 300);
+      return false;
+    }, 8000, () => `corner ${pick.k} of ${n}, dragged from ${Math.round(pick.x)},${Math.round(pick.y)} by ${toX},${toY} px, to be kept; the server answered ${answers.length ? answers.join(", ") : "nothing, for nothing was sent"}; the page says "${said}"; the map is ${Math.round(rect.width)} px for ${now?.widthM} by ${now?.depthM} m; the line, ${now?.boundarySoft ? "flowing" : "traced"}: ${JSON.stringify(corners)}`).finally(() => pg.off("response", hear));
     must((await pick.handle.getAttribute("aria-label")) !== pick.label, "the corner's label did not follow the drag");
   };
   const howDrawn = () => pg.getByRole("group", { name: "How the line is drawn" });
@@ -2882,6 +2892,70 @@ async function landDesigner(opts, label) {
     await waitText(pg, "inside the line", 5000);
   });
 
+
+  /* ---- a line only its curve makes cross itself ---- */
+  // (CI's run 52488928036: the design looked at a flowing line's corners alone, the rules at its curve, so a corner dragged on a
+  // phone went back with "Something in that did not fit" and no reason)
+  /** the design with this line on it, opened afresh; `fn` changes it in vain, and the land it had is put back after */
+  const refusedLine = (name, line, soft, words, fn) =>
+    check(`a line that crosses itself only as a curve: ${name} is not sent, the line stays, and I say why where it is seen`, pg, async () => {
+      const had = await landOf();
+      const put = async (l) => must((await ctx.request.post(`${BASE}/api/w/do`, { data: { step: "land.set", widthM: l.widthM, depthM: l.depthM, boundary: l.boundary, ...(l.boundarySoft ? { boundarySoft: true } : {}), gate: l.gate }, headers: { "X-Wedding": sid, ...FRESH } })).ok(), "the server did not take the line this check needs");
+      const sent = [];
+      const hear = (r) => { if ((r.postData() ?? "").includes('"land.set"')) sent.push(r.postData()); };
+      try {
+        await put({ widthM: 100, depthM: 75, boundary: line, boundarySoft: soft, gate: { x: 50, y: 40 } });
+        await pg.goto(`${BASE}/w/${sid}/design`);
+        await ready(pg);
+        await mapSvg(pg).waitFor({ timeout: 30000 });
+        await openLandPanel(pg);
+        pg.on("request", hear);
+        await fn();
+        const said = pg.getByText(words);
+        await until(async () => (await said.count()) > 0, 15000, "the words that say why");
+        // where the person is looking, under the site's bar and over the screen's foot
+        const seen = await said.evaluateAll((els) => els.some((e) => { const r = e.getBoundingClientRect(); const bar = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0; return r.height > 0 && r.top >= bar - 1 && r.bottom <= window.innerHeight + 1; }));
+        must(seen, `the words are not on the screen: ${JSON.stringify(await said.evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().bottom), window.innerHeight])))}`);
+        must(await said.evaluateAll((els) => els.some((e) => e.closest("[role=status], [role=alert], [aria-live]"))), "the words are not in a place a screen reader speaks from");
+        await pg.waitForTimeout(600);
+        must(!sent.length, `it was sent all the same: ${sent[0]?.slice(0, 160)}`);
+        must(!/Something in that did not fit/.test(await mainText(pg)), "the general words show as well");
+        const now = await landOf();
+        must(JSON.stringify(now.boundary) === JSON.stringify(line) && !!now.boundarySoft === soft, `the line did not stay as it was: ${JSON.stringify(now.boundary)}`);
+      } finally {
+        pg.off("request", hear);
+        await put(had);
+        await pg.goto(`${BASE}/w/${sid}/design`);
+        await ready(pg);
+      }
+    });
+  const onScreen = (m) => mapSvg(pg).evaluate((svg, [x, y]) => { const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM()); return { x: p.x, y: p.y }; }, [m.x, m.y]);
+  const FLOWING = [{ x: 57, y: 30 }, { x: 37, y: 10 }, { x: 16, y: 52 }, { x: 80, y: 51 }];
+  const FIVE = [{ x: 45, y: 26 }, { x: 75, y: 37 }, { x: 72, y: 11 }, { x: 84, y: 63 }, { x: 44, y: 43 }];
+  const TRACED = [{ x: 35, y: 47 }, { x: 76, y: 17 }, { x: 73, y: 57 }, { x: 19, y: 48 }];
+  const editLine = async () => {
+    await press(pg, pg.getByRole("button", { name: "Edit the line", exact: true }));
+    await pg.getByRole("button", { name: /^Corner 1 of/ }).waitFor();
+    await mapSvg(pg).evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+    await pg.waitForTimeout(900); // the tool's own scroll has ended
+  };
+  await refusedLine("a corner dragged", FLOWING, true, /^That line crosses itself/, async () => {
+    await editLine();
+    const from = await onScreen(FLOWING[0]);
+    const to = await onScreen({ x: 83, y: 50 });
+    await pg.mouse.move(from.x, from.y);
+    await pg.mouse.down();
+    await pg.mouse.move(to.x, to.y, { steps: 6 });
+    await pg.mouse.up();
+  });
+  await refusedLine("a corner taken away", FIVE, true, /^That line crosses itself/, async () => {
+    await editLine();
+    await pg.getByRole("button", { name: /^Corner 1 of 5/ }).focus();
+    await press(pg, pg.getByRole("button", { name: "Remove this corner", exact: true }));
+  });
+  await refusedLine("the choice of a flowing curve", TRACED, false, /^Drawn as a flowing curve, your line crosses itself/, async () => {
+    await press(pg, howDrawn().getByRole("button", { name: "Draw my line as a flowing curve" }));
+  });
 
   /* ---- late answers ---- */
   // On a slow phone the server has kept a thing before the page hears so, and the person has gone on to the next tool, or
