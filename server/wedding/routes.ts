@@ -10,7 +10,7 @@
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { applyStep, HiddenFull, joinSeatB, newDocs, ShareRefusal, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
+import { applyStep, HasGrove, HiddenFull, joinSeatB, newDocs, ShareRefusal, withLandImage, type ApplyCtx } from "../../shared/wedding/apply";
 import { StepError, stepSchema, type Step } from "../../shared/wedding/steps";
 import { LIMITS, type Actor, type Docs, type Links, type Seat } from "../../shared/wedding/types";
 import { viewFor } from "../../shared/wedding/view";
@@ -96,9 +96,9 @@ export interface WeddingHandle {
 
 /**
  * Fix-S (S3): "your-share", a guest at their own share of a list; "day-full", an address's photo bytes for the day
- * spent; "hidden-full" (nit 4), as many rhymes hidden as are kept
+ * spent; "hidden-full" (nit 4), as many rhymes hidden as are kept; "has-grove", a second family grove
  */
-type ErrCode = StepError["code"] | "closed" | "slow-down" | "your-share" | "day-full" | "hidden-full";
+type ErrCode = StepError["code"] | "closed" | "slow-down" | "your-share" | "day-full" | "hidden-full" | "has-grove";
 
 const STATUS: Record<ErrCode, number> = {
   bad: 400,
@@ -114,6 +114,7 @@ const STATUS: Record<ErrCode, number> = {
   "your-share": 409,
   "day-full": 429,
   "hidden-full": 409,
+  "has-grove": 409,
 };
 
 class HttpError extends Error {
@@ -297,7 +298,7 @@ export function mountWedding(app: Express, opts: WeddingOptions = {}): WeddingHa
     (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, _next: NextFunction) => {
       fn(req, res).catch((e: unknown) => {
         if (e instanceof HttpError || e instanceof StepError) {
-          if (!res.headersSent) fail(res, e instanceof ShareRefusal || e instanceof HiddenFull ? e.key : (e.code as ErrCode));
+          if (!res.headersSent) fail(res, e instanceof ShareRefusal || e instanceof HiddenFull || e instanceof HasGrove ? e.key : (e.code as ErrCode));
           return;
         }
         console.error("[Wedding] request failed:", e instanceof Error ? e.message : "unknown");

@@ -126,6 +126,9 @@ async function landTall(page) {
   throw new Error("the land never stood still");
 }
 
+/** where the design's zoom row ends, in pixels from the window's top */
+const zoomEnds = (page) => page.evaluate(() => Math.round(document.querySelector('[data-design-map] [aria-label="Zoom in"]').getBoundingClientRect().bottom));
+
 async function sample(opts, label) {
   const { page } = await person(opts, `sample-${label}`);
   const width = opts.viewport?.width ?? 390;
@@ -541,7 +544,6 @@ async function sample(opts, label) {
     });
     await check("sample design: a window made narrower shows the land as a reload does, its zoom row in view", page, async () => {
       const was = page.viewportSize();
-      const zoomEnds = () => page.evaluate(() => Math.round(document.querySelector('[data-design-map] [aria-label="Zoom in"]').getBoundingClientRect().bottom));
       try {
         await page.setViewportSize({ width: 1440, height: 768 });
         await page.goto(`${BASE}/games/wedding/sample/design`);
@@ -549,7 +551,7 @@ async function sample(opts, label) {
         await landTall(page);
         await page.setViewportSize({ width: 1024, height: 768 });
         const narrowed = await landTall(page);
-        const ends = await zoomEnds();
+        const ends = await zoomEnds(page);
         await page.reload();
         await ready(page);
         const reloaded = await landTall(page);
@@ -558,6 +560,92 @@ async function sample(opts, label) {
       } finally {
         await page.setViewportSize(was);
       }
+    });
+    // (the second read of PR 112: the line of a tool still on was taken for the line at rest, and the land came back 23 px smaller)
+    await check("sample design: full screen left with a tool on gives back the land as large as it was, then and after Done", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/design`);
+      await ready(page);
+      const before = await landTall(page);
+      await moreTool(page, "A line");
+      await press(page, page.getByRole("button", { name: "Full screen map", exact: true }));
+      const close = page.getByRole("button", { name: "Close full screen map", exact: true });
+      await close.waitFor({ timeout: 30000 });
+      await press(page, close);
+      await close.waitFor({ state: "hidden", timeout: 30000 });
+      const back = await landTall(page);
+      await press(page, page.getByRole("button", { name: "Done", exact: true }).first());
+      const after = await landTall(page);
+      must(Math.abs(back - before) <= 3 && Math.abs(after - before) <= 3, `the land was ${before} px tall, ${back} after full screen, and ${after} after Done`);
+    });
+    await check("sample design: a window made narrower while a tool is on has the land and its zoom row in view once the tool is done", page, async () => {
+      const was = page.viewportSize();
+      try {
+        await page.setViewportSize({ width: 1440, height: 768 });
+        await page.goto(`${BASE}/games/wedding/sample/design`);
+        await ready(page);
+        await landTall(page);
+        await moreTool(page, "A line");
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await landTall(page);
+        await press(page, page.getByRole("button", { name: "Done", exact: true }).first());
+        await landTall(page);
+        const ends = await zoomEnds(page);
+        must(ends <= 768, `after Done the zoom row ends at ${ends} px of 768`);
+      } finally {
+        await page.setViewportSize(was);
+      }
+    });
+    // (the same read: a notice that came during a drag took the map from 600 px to 493 under the hand)
+    await check("sample design: what comes above the land during a drag leaves the land's size alone until it is let go", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/design`);
+      await ready(page);
+      const before = await landTall(page);
+      const box = await mapSvg(page).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(box.x + box.width / 2 + 20, box.y + box.height / 2 + 6, { steps: 4 });
+        // as tall as a notice with its button
+        await page.evaluate(() => {
+          const notice = document.createElement("div");
+          notice.style.height = "120px";
+          document.querySelector(".wr-shell-head").after(notice);
+        });
+        const during = await landTall(page);
+        must(during === before, `the land went from ${before} px to ${during} under the hand`);
+      } finally {
+        await page.mouse.up();
+      }
+      const after = await landTall(page);
+      must(after < before - 40, `let go, the land is ${after} px tall, ${before} before the notice: it did not make room for it`);
+    });
+    // (the same read: with the whole frame of the design broken, the switch lay over the last word of the page that says so)
+    await check("sample design: when the design breaks, the switch stands clear of the page that says so, and still leads out", page, async () => {
+      await page.goto(`${BASE}/games/wedding/sample/elders`);
+      await ready(page);
+      // the stages' line looks for where it is in the list of stages: that look fails, so the frame itself breaks
+      await page.evaluate(() => {
+        const real = Array.prototype.findIndex;
+        Array.prototype.findIndex = function (...a) {
+          if (this[0]?.id === "beginning" || this.some?.((s) => s?.id === "design" && s?.title)) throw new Error("broken for the check");
+          return real.apply(this, a);
+        };
+        window.__mend = () => void (Array.prototype.findIndex = real);
+      });
+      await press(page, page.getByRole("navigation", { name: "Stages of the rite" }).getByRole("link", { name: "The design", exact: true }));
+      await until(async () => (await page.locator(".wr-shell").count()) === 0 && (await page.locator("#main-content h1").count()) > 0, 30000, "the page that says the design broke");
+      const over = await page.evaluate(() => {
+        const title = document.createRange();
+        title.selectNodeContents(document.querySelector("#main-content h1"));
+        const t = title.getBoundingClientRect();
+        return Array.from(document.querySelectorAll(".wr-sample-bar button")).filter((b) => { const r = b.getBoundingClientRect(); return r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top; }).map((b) => b.textContent.trim());
+      });
+      must(!over.length, `the title lies under ${over.join(", ")}`);
+      await page.evaluate(() => window.__mend());
+      await press(page, page.getByRole("group", { name: "See the sample wedding as" }).getByRole("button", { name: "A household", exact: true }));
+      await page.waitForURL(/invitation\?as=household$/);
+      await waitText(page, "You are here for The Lindqvist family", 30000);
+      page.__errors.length = 0; // the break was the check's own
     });
     // (the read of PR 112: Enter on Next left the focus on nothing, and the next Tab began the page again)
     await check("sample design: leaving by the line, coming back by the pills and changing eyes by the switch each keep the keyboard's place", page, async () => {
@@ -3019,6 +3107,126 @@ async function landDesigner(opts, label) {
       for (const [x, y] of again) await tapMap(pg, x, y);
       await lateAnswer('"item.update"', () => (how === "kept with Done" ? press(pg, pg.getByRole("button", { name: "Done", exact: true }).first()) : tapMap(pg, ...again[0])), twoPoints);
       await lineStands();
+    });
+
+  // (the read of PR 121: the line dropped after the server had kept the first one, and another tap stood a second)
+  for (const [what, o] of Object.entries(once))
+    for (const back of ["at once", "only by the next tap"])
+      await lateCheck(`${what} whose answer never came, the line back ${back}, stands once after another tap`, async () => {
+        await o.choose();
+        let keep;
+        const kept = new Promise((r) => (keep = r));
+        let dropped = false;
+        const drop = async (route) => {
+          if (dropped || !(route.request().postData() ?? "").includes(o.body)) return dropped && back !== "at once" ? route.abort("connectionreset") : route.fallback();
+          dropped = true;
+          await route.fetch();
+          keep();
+          await route.abort("connectionreset");
+        };
+        await pg.route("**/api/w/**", drop);
+        try {
+          await tapMap(pg, 0.5, 0.45);
+          await Promise.race([kept, pg.waitForTimeout(30000).then(() => must(false, "nothing was sent"))]);
+          await pg.waitForTimeout(1500);
+        } finally {
+          await pg.unroute("**/api/w/**", drop).catch(() => {});
+        }
+        await placeAgain();
+        await pg.waitForTimeout(1500); // a second one would be on the server by now
+        const many = (await items()).filter(o.is).length;
+        must(many === 1, `${what} stands ${many} times`);
+      });
+  await lateCheck("the family grove added from the list while the map's is on its way stands once", async () => {
+    await once["the family grove"].choose();
+    const quiet = (route) => route.abort("connectionreset"); // the page does not hear of the map's grove by itself meanwhile
+    await pg.route("**/api/w/me*", quiet);
+    try {
+      await lateAnswer('"grove":true', () => tapMap(pg, 0.5, 0.45), async () => {
+        await closeDetails(pg);
+        await press(pg, pg.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "List", exact: true }));
+        await press(pg, pg.getByRole("button", { name: "Add something without the map", exact: true }));
+        const form = pg.locator("form").filter({ has: pg.getByRole("heading", { name: "Add something", exact: true }) });
+        await form.getByLabel("What is it?").selectOption({ label: "The family grove" });
+        await press(pg, form.getByRole("button", { name: "Add to the design", exact: true }));
+        // said in the form, in plain words, not only that something is full
+        const why = form.getByText(/This design already has a family grove/);
+        await why.waitFor({ timeout: 15000 });
+        await why.scrollIntoViewIfNeeded();
+      });
+      const many = (await items()).filter((i) => i.grove).length;
+      must(many === 1, `the family grove stands ${many} times`);
+    } finally {
+      await pg.unroute("**/api/w/me*", quiet).catch(() => {});
+      await pg.reload();
+      await ready(pg);
+      await press(pg, pg.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "Map", exact: true }));
+    }
+  });
+  await lateCheck("a family grove tapped when the other partner has just placed theirs is not placed, and I say the design already has one", async () => {
+    await once["the family grove"].choose();
+    const { widthM, depthM } = await landOf();
+    let deaf = true; // the page has not heard of theirs when the tap is made, and hears once its own is refused
+    const quiet = (route) => (deaf ? route.abort("connectionreset") : route.fallback());
+    const refused = (r) => r.url().includes("/api/w/do") && (r.request().postData() ?? "").includes('"grove":true') && void (deaf = false);
+    await pg.route("**/api/w/me*", quiet);
+    pg.on("response", refused);
+    try {
+      await step({ step: "item.add", item: { role: "zone", grove: true, label: "the family grove", at: { x: widthM * 0.25, y: depthM * 0.7 }, area: { w: 8, h: 8 }, qty: 1, when: "day", gift: { open: false } } });
+      await tapMap(pg, 0.65, 0.35);
+      const said = () => mainText(pg);
+      await until(async () => /This design already has a family grove/.test(await said()), 15000, "the words that the design already has one");
+      const line = pg.getByText(/This design already has a family grove/).first();
+      const box = await line.boundingBox();
+      const h = pg.viewportSize().height;
+      must(box && box.y >= 0 && box.y + box.height <= h, `the words are not on the screen: ${JSON.stringify(box)} of ${h}`);
+      must(!/Placed the family grove/.test(await said()), "I say the grove was placed, and it was not");
+      must((await items()).filter((i) => i.grove).length === 1, "two groves stand");
+      must((await toolsOn()) === "Select a thing", `the grove is still in the hand: the tool on is ${await toolOn(pg)}`);
+    } finally {
+      pg.off("response", refused);
+      await pg.unroute("**/api/w/me*", quiet).catch(() => {});
+    }
+  });
+  await lateCheck("Place it here pressed twice before the answer makes one area", async () => {
+    await moreTool(pg, "An area");
+    await tapMap(pg, 0.4, 0.4);
+    const had = new Set((await items()).map((i) => i.id));
+    const put = pg.getByRole("button", { name: "Place it here", exact: true }).first();
+    await lateAnswer('"item.add"', () => press(pg, put), async () => {
+      await press(pg, put);
+      await pg.waitForTimeout(800);
+    });
+    const many = (await items()).filter((i) => !had.has(i.id)).length;
+    must(many === 1, `${many} areas were made`);
+  });
+  // (the second read of PR 112: "Alexandra and Christopher" took three rows, and the zoom row went off the screen)
+  if (!phone)
+    await check("a design with a long name keeps the stages' line to one row, its zoom row in view", pg, async () => {
+      const was = pg.viewportSize();
+      const { name, couple } = (await viewOf(ctx, sid)).plan;
+      const wrong = [];
+      try {
+        await step({ step: "plan.name", name: "The long meadow of Alexandra and Christopher" });
+        await step({ step: "couple.set", seat: "a", name: "Alexandra Constantinopoulos" });
+        for (const [w, h] of [[1024, 768], [1100, 700], [1280, 800]]) {
+          await pg.setViewportSize({ width: w, height: h });
+          await pg.goto(`${BASE}/w/${sid}/design`);
+          await ready(pg);
+          await landTall(pg);
+          const line = await pg.locator("[data-stage-line]").evaluate((el) => Math.round(el.getBoundingClientRect().height));
+          const ends = await zoomEnds(pg);
+          if (line > 64) wrong.push(`at ${w} by ${h} the line is ${line} px tall`);
+          if (ends > h) wrong.push(`at ${w} by ${h} the zoom row ends at ${ends} px`);
+        }
+      } finally {
+        await pg.setViewportSize(was);
+        await step({ step: "plan.name", name });
+        await step({ step: "couple.set", seat: "a", name: couple.seats.a.name ?? null });
+        await pg.goto(`${BASE}/w/${sid}/design`);
+        await ready(pg);
+      }
+      must(!wrong.length, wrong.join("; "));
     });
 
   /* ---- plants by layer ---- */

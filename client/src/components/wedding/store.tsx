@@ -10,7 +10,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { applyStep, withLandImage } from "@shared/wedding/apply";
+import { applyStep, HasGrove, withLandImage } from "@shared/wedding/apply";
 import { sampleDocs } from "@shared/wedding/demo";
 import { StepError, stepSchema, type Step } from "@shared/wedding/steps";
 import type { LibraryAnswer } from "@shared/wedding/library";
@@ -36,6 +36,7 @@ export const TROUBLE: Record<Trouble, string> = {
   "your-share": "You have added as many of those as one person can here. Thank you for every one.",
   "day-full": "That is as many photos as can be sent from this connection today. Try again tomorrow.",
   "hidden-full": "As many rhymes are hidden as I can keep, so this one stays on the wall. To hide it, first remove a hidden one for good, or show one again.",
+  "has-grove": "This design already has a family grove, and it can have only one. You can move the one that is there, or change its size in its details.",
 };
 
 export interface WeddingCtx {
@@ -541,7 +542,7 @@ export function SampleProvider({ as = "partner", children, base = "/games/weddin
         setView(viewFor(done.docs, actor));
         return { id: done.id };
       } catch (e) {
-        setError(e instanceof StepError ? e.code : "bad");
+        setError(e instanceof HasGrove ? e.key : e instanceof StepError ? e.code : "bad");
         return null;
       }
     },

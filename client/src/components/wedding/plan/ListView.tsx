@@ -8,6 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { Button, Card, Check, Field, Segmented, Select } from "@/components/wedding/kit";
+import { TROUBLE, useWedding } from "@/components/wedding/store";
 import { useDesignAct } from "./undo";
 import { itemName } from "@shared/wedding/geometry";
 import { ringArea } from "@shared/wedding/outline";
@@ -219,6 +220,7 @@ type Where = "meters" | "near";
 
 function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void }) {
   const act = useDesignAct();
+  const { error } = useWedding();
   const { land } = plan;
   const design = kindOf(plan);
   // the family grove is offered only to a design with none, as the map's palette does
@@ -240,6 +242,7 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
   const [w, setW] = useState("10");
   const [h, setH] = useState("8");
   const [layerLabel, setLayerLabel] = useState("");
+  const [refused, setRefused] = useState(false);
   const landmarks = plan.items.filter((i) => LANDMARKS.includes(i.role) && i.at);
 
   const isChild = what === "child";
@@ -306,7 +309,10 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
       }
     }
     if (!item) return;
+    setRefused(false);
     const r = await act({ step: "item.add", item });
+    // the design has its grove already: the other partner's, or one still on its way from the map
+    if (!r && item.grove) setRefused(true);
     if (r?.id) {
       setOpen(false);
       setWhat("");
@@ -451,6 +457,11 @@ function AddItem({ plan, onAdded }: { plan: Plan; onAdded: (id: string) => void 
           </p>
         ) : null}
         {kind === "gift" ? <p className="mb-0 mt-3 text-[15px] text-[var(--wr-soft)]">This one has no spot on the land. You can say more about it after it is added.</p> : null}
+        {refused && error === "has-grove" ? (
+          <p className="wr-error mb-0 mt-3" role="alert">
+            {TROUBLE["has-grove"]}
+          </p>
+        ) : null}
 
         <div className="wr-btnrow mt-4">
           <Button type="submit" disabled={kind === "none" || kind === "shape"}>
