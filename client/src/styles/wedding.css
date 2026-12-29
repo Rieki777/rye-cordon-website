@@ -1243,21 +1243,24 @@ html[data-wr-map-full] [data-wr-over-map] {
 .wr-shell .wr-shell-head[data-stage-line] > nav {
   flex-basis: auto;
 }
+/* whose design it is and who you are in it, one under the other, each on one line: a third line would push the land down. They
+   take what the steps leave (35rem, in the letters' own measure), and a name longer than that ends in dots, whole on a hover */
 .wr-line-who {
-  max-width: 17rem;
+  max-width: max(12rem, calc(100% - 35rem));
   line-height: 1.35;
+}
+.wr-line-who > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* the sample's switch lies at the end of its line (.wr-sample-bar below), so the line keeps that room, in the letters' own measure */
 .wr-shell .wr-shell-head[data-stage-line="sample"] {
   padding-right: calc(24px + 21.5rem);
 }
-/* its two sentences, one under the other, each on one line whatever the letters: a third line would push the land down */
 .wr-shell-head[data-stage-line="sample"] .wr-line-who {
   max-width: none;
-}
-.wr-shell-head[data-stage-line="sample"] .wr-line-who > span {
-  display: block;
-  white-space: nowrap;
 }
 .wr-stageline {
   position: relative;
@@ -1400,6 +1403,15 @@ html[data-wr-map-full] [data-wr-over-map] {
 .wr-sample-bar[data-in-line] > * {
   margin: 0;
   pointer-events: auto;
+}
+/* with no line to lie on (the design broke, and a page that says so stands there), it takes its own room above that page again */
+.wr-sample-bar[data-in-line]:not(:has(+ .wr-shell [data-stage-line])) {
+  position: static;
+  justify-content: center;
+  max-width: none;
+  padding: 98px 16px 12px;
+  border-bottom: 1.5px solid var(--wr-line);
+  background: var(--wr-gold-pale);
 }
 .wr-sample-bar[data-in-line] .wr-seg-row {
   flex-wrap: nowrap;

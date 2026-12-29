@@ -88,7 +88,12 @@ export default function Shell({ children }: { children: ReactNode }) {
               </p>
             ) : (
               <p className="wr-line-who m-0">
-                <span className="wr-eyebrow">{designTitle(view.plan)}</span> <span className="text-[0.9rem] text-[var(--wr-soft)]">{youAre}</span>
+                <span className="wr-eyebrow" title={designTitle(view.plan)}>
+                  {designTitle(view.plan)}
+                </span>{" "}
+                <span className="text-[0.9rem] text-[var(--wr-soft)]" title={youAre}>
+                  {youAre}
+                </span>
               </p>
             )}
             <StageLine stages={stages} current={stage} base={base} suffix={suffix} label={land ? "Parts of this design" : "Stages of the rite"} onIntent={preloadStage} onLeave={leaving} word={land ? "Part" : "Step"} />

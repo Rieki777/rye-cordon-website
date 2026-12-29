@@ -8,6 +8,7 @@
  */
 
 import { asksWhoComes, dateOnLand } from "./coming";
+import { isGrove } from "./grove";
 import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
@@ -710,6 +711,10 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
     /* ---- the design ---- */
     case "item.add": {
       if (docs.plan.items.length + 1 > LIMITS.items) throw new StepError("full", "items");
+      // lane GROVE: a design has one family grove. A second one placed (the first one's answer was lost, or the other partner
+      // was as quick) is refused here. What comes many at once (a starter, a shared design, an undo) is taken as it is, so a
+      // design from before this rule that holds two keeps both
+      if (step.item.grove && step.item.role === "zone" && docs.plan.items.some(isGrove)) throw new StepError("full", "grove");
       const item = makeItem(step.item, docs.plan.land, new Set(docs.plan.items.map((i) => i.id)));
       mut("plan").items.push(item);
       id = item.id;

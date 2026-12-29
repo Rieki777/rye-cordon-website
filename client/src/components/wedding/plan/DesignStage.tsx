@@ -424,6 +424,8 @@ export interface DesignStageProps {
 
 export default function DesignStage({ layout, startTab, startSide }: DesignStageProps = {}) {
   const { view, act, error, clearError, ground, refresh } = useWedding();
+  const refreshRef = useRef({ refresh, clearError });
+  refreshRef.current = { refresh, clearError };
   usePace(4000);
   const plan = view.plan;
   const seat = view.seat ?? "a";
@@ -475,6 +477,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const goneOn = useCallback((still: () => boolean) => !still() && live.current.tool !== "select", []);
   /** the one choice that is placed once (a remembrance tree, the family grove), while its answer is on the way */
   const placingOnce = useRef<Choice | null>(null);
+  /** the one placed last, when no answer came: what stood in the design before it, to look for it before another is sent */
+  const lostOnce = useRef<Set<string> | null>(null);
+  /** the oval whose area is on the way: "Place it here" pressed again sends no second one */
+  const placingArea = useRef<Point | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [season, setSeason] = useState<Season>("spring");
@@ -925,16 +931,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
    * link's card on a new design, Today for someone back after a while, a notice. A design that has only now begun has no map
    * before that, so it is read then too.
    * The map never changes size under a person's hand. The line above it, which grows with a tool, counts as tall as it was
-   * at rest; what comes or goes while a tool is on, or while Start over asks, waits until that is done; and a line of words
-   * more or less (who else is here) is left alone.
+   * at rest; what comes or goes while a tool is on, while something is pressed or dragged, or while Start over asks, waits
+   * until that is done; and a line of words more or less (who else is here) is left alone.
    */
   const [wideAbove, setWideAbove] = useState(WIDE_ABOVE);
   const readAbove = useRef(() => {});
+  // how tall the line above the map is at rest, kept while full screen is open and the line lives in its layer; and whether
+  // the window has changed under a tool since, so that height is owed a fresh look once the tool is put down
+  const lineAtRest = useRef<{ px: number | null; owed: boolean }>({ px: null, owed: false });
   useEffect(() => {
     if (!wide || full || mode !== "map" || !began) return;
     const EXACT = 2;
     let raf = 0;
-    let rest: number | null = null;
+    const rest = lineAtRest.current;
     // `least`: how many pixels more or less are worth a new size
     let least = Infinity;
     const read = (px: number) => {
@@ -947,15 +956,30 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         if (!el) return;
         const lineH = document.querySelector<HTMLElement>("[data-design-status]")?.offsetHeight ?? 0;
         // at rest it is read again with every new size of the window or its letters: its words may take a line more there
-        if ((rest === null || worth === EXACT) && lineH > 0 && live.current.tool === "select") rest = lineH;
-        const top = Math.round(el.getBoundingClientRect().top + window.scrollY - lineH + (rest ?? lineH));
+        if (worth === EXACT) rest.owed = live.current.tool !== "select";
+        if ((rest.px === null || worth === EXACT) && lineH > 0 && live.current.tool === "select") rest.px = lineH;
+        const top = Math.round(el.getBoundingClientRect().top + window.scrollY - lineH + (rest.px ?? lineH));
         if (top > 0) setWideAbove((was) => (Math.abs(was - top) > worth ? top : was));
       });
     };
     const exact = () => read(EXACT);
+    let held = false;
+    let missed = false;
     const changed = () => {
-      if (live.current.tool === "select" && !askingRef.current) read(40);
+      if (live.current.tool !== "select" || askingRef.current) return;
+      if (held) missed = true;
+      else read(rest.owed ? EXACT : 40);
     };
+    // nothing pressed or dragged has the map change its size under it: what came meanwhile is read once it is let go
+    const press = () => void (held = true);
+    const letGo = () => {
+      held = false;
+      if (missed) changed();
+      missed = false;
+    };
+    window.addEventListener("pointerdown", press, true);
+    window.addEventListener("pointerup", letGo, true);
+    window.addEventListener("pointercancel", letGo, true);
     exact();
     void document.fonts?.ready.then(exact);
     window.addEventListener("resize", exact);
@@ -967,6 +991,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     return () => {
       window.cancelAnimationFrame(raf);
       window.removeEventListener("resize", exact);
+      window.removeEventListener("pointerdown", press, true);
+      window.removeEventListener("pointerup", letGo, true);
+      window.removeEventListener("pointercancel", letGo, true);
       seen?.disconnect();
       readAbove.current = () => {};
     };
@@ -1165,11 +1192,32 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         setSaid("One moment. I am still placing the first one.");
         return false;
       }
-      if (once) placingOnce.current = c;
-      const r = await addItem(item, late).finally(() => {
-        if (once) placingOnce.current = null;
-      });
       const isGrove = (x: Choice | null) => x?.kind === "place" && !!x.grove;
+      // no answer is not a no: the server may have kept it before the line dropped, so the design is asked before one more is sent
+      const kept = async (before: Set<string>) => {
+        const was = live.current.plan;
+        await refreshRef.current.refresh();
+        const now = live.current.plan === was ? await nextPlan(was, 400) : live.current.plan;
+        const it = now.items.find((i) => !before.has(i.id) && (isGrove(c) ? !!i.grove : !!i.remembrance));
+        if (it) refreshRef.current.clearError();
+        return it ? { id: it.id } : null;
+      };
+      const place = async () => {
+        if (!once) return addItem(item, late);
+        placingOnce.current = c;
+        try {
+          const lost = lostOnce.current && (await kept(lostOnce.current));
+          lostOnce.current = null;
+          if (lost) return lost;
+          const before = new Set(live.current.plan.items.map((i) => i.id));
+          const sent = (await addItem(item, late)) ?? (await kept(before));
+          if (!sent) lostOnce.current = before;
+          return sent;
+        } finally {
+          placingOnce.current = null;
+        }
+      };
+      const r = await place();
       if (r && once) setChoice((now) => (now === c || (isGrove(c) && isGrove(now)) ? null : now));
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {
@@ -1187,7 +1235,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       if (r?.id && c.kind === "place" && c.role === "garden") setGrowsHere(r.id);
       return !!r;
     },
-    [addItem, setTool, thisTurn, goneOn],
+    [addItem, setTool, thisTurn, goneOn, nextPlan],
   );
 
   const onMapLand = useCallback(
@@ -1480,7 +1528,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /** "Place it here": the area the soft oval showed, at the size set while placing it */
   const putArea = () => {
     const { choice: c, plan: p } = live.current;
-    if (!c || !areaAt) return;
+    if (!c || !areaAt || placingArea.current === areaAt) return;
     const at = areaAt;
     const size = areaFits(areaSize, p.land);
     // a size past the land (or under the smallest) is brought inside it: the fields show what was kept, and the line says so
@@ -1490,7 +1538,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const item = zone ? (size ? { ...zone, area: size } : zone) : isPlantChoice(c) ? areaItem(c, at, p, size ?? undefined) : null;
     guard([at], async () => {
       const still = thisTurn();
+      placingArea.current = at;
       const r = await addItem(item, () => goneOn(still) || (!!live.current.areaAt && live.current.areaAt !== at));
+      if (placingArea.current === at) placingArea.current = null;
       if (r) {
         // an oval shown since is the next area's
         setAreaAt((now) => (now === at ? null : now));

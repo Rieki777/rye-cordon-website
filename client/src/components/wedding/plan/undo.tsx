@@ -66,6 +66,7 @@ const FIELDS = [
   "companionOf",
   "childName",
   "remembrance",
+  "grove",
   "gift",
 ] as const satisfies readonly (keyof ItemIn)[];
 type Field = (typeof FIELDS)[number];
@@ -430,7 +431,8 @@ export async function runUndo(p: UndoPlan, current: Item[], act: (step: Step) =>
     if (item.partnerOf && !here.has(item.partnerOf)) item.partnerOf = back.get(item.partnerOf);
     if (!item.companionOf) delete item.companionOf;
     if (!item.partnerOf) delete item.partnerOf;
-    const r = await act({ step: "item.add", item });
+    // a family grove comes back whatever the design holds by now: added alone, a second one is refused (shared/wedding/apply.ts)
+    const r = await act(item.grove ? { step: "item.addMany", items: [item] } : { step: "item.add", item });
     if (!r) continue;
     done++;
     if (r.id) back.set(old.id, r.id);
