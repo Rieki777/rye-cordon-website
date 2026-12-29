@@ -1226,6 +1226,135 @@ html[data-wr-map-full] [data-wr-over-map] {
   }
 }
 
+/*
+ * The design on a wide screen has its stages as one line (ME-13): who this
+ * is, where you are with a step back and a step on and the whole list, and in
+ * the sample its switch at the far end. The land starts under it. (Written
+ * after the design's own rules above, at the same weight, so these win.)
+ */
+.wr-shell .wr-shell-head[data-stage-line] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  padding-top: 10px;
+  padding-bottom: 4px;
+}
+.wr-shell .wr-shell-head[data-stage-line] > nav {
+  flex-basis: auto;
+}
+.wr-line-who {
+  max-width: 17rem;
+  line-height: 1.35;
+}
+/* the sample's switch lies at the end of its line (.wr-sample-bar below), so the line keeps that room, in the letters' own measure */
+.wr-shell .wr-shell-head[data-stage-line="sample"] {
+  padding-right: calc(24px + 21.5rem);
+}
+/* its two sentences, one under the other, each on one line whatever the letters: a third line would push the land down */
+.wr-shell-head[data-stage-line="sample"] .wr-line-who {
+  max-width: none;
+}
+.wr-shell-head[data-stage-line="sample"] .wr-line-who > span {
+  display: block;
+  white-space: nowrap;
+}
+.wr-stageline {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.wr-stageline-here {
+  margin-right: 6px;
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+.wr-stageline-count {
+  color: var(--wr-soft);
+}
+.wr-stageline .wr-stage-link {
+  gap: 4px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.wr-stageline-all {
+  position: relative;
+}
+/* the sample's line on a narrower screen: the steps back and on are their arrows (their names stay for a screen reader) */
+@media (max-width: 1279px) {
+  .wr-shell-head[data-stage-line="sample"] {
+    column-gap: 12px;
+  }
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-word {
+    display: none;
+  }
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-step {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+}
+/*
+ * Narrower still, down to 1024, the stage's name goes from the line (a screen reader still has it): it stands right under
+ * the line as the page's title. That leaves room for letters a tenth wider than these (another system's drawing of them, or
+ * a person's own larger text) beside a browser's own scroll bar.
+ */
+@media (max-width: 1179px) {
+  .wr-shell .wr-shell-head[data-stage-line="sample"] {
+    column-gap: 8px;
+    padding-right: calc(16px + 19.75rem);
+  }
+  .wr-shell-head[data-stage-line="sample"] .wr-stageline-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.wr-stageline-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 16rem;
+  max-height: calc(100dvh - var(--bar, 80px) - 96px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1.5px solid var(--wr-line-strong);
+  border-radius: 10px;
+  background: var(--wr-card);
+  box-shadow: 0 12px 28px -12px rgba(43, 36, 25, 0.35);
+}
+.wr-stageline-list[hidden] {
+  display: none;
+}
+.wr-stageline-list a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--wr-ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .wr-stageline-list a:hover {
+    background: var(--wr-sage);
+  }
+}
+.wr-stageline-list a[aria-current="page"] {
+  background: var(--wr-forest);
+  color: #fff;
+}
 /* a slim strip above the shell in the sample wedding */
 .wr-sample-bar {
   box-sizing: border-box;
@@ -1245,9 +1374,49 @@ html[data-wr-map-full] [data-wr-over-map] {
   margin-right: auto;
 }
 /* the bar already cleared the header, so the shell must not do it twice */
-.wr-sample-bar + .wr-shell {
+.wr-sample-bar:not([data-in-line]) + .wr-shell {
   padding-top: 0;
   min-height: 0;
+}
+/*
+ * On the design on a wide screen the strip gives its height to the map: the switch lies at the end of the stages' one line,
+ * its name kept for a screen reader, its buttons a little narrower (ME-13).
+ */
+.wr-sample-bar[data-in-line] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 90px 16px 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.wr-sample-bar[data-in-line] > * {
+  margin: 0;
+  pointer-events: auto;
+}
+.wr-sample-bar[data-in-line] .wr-seg-row {
+  flex-wrap: nowrap;
+}
+.wr-sample-bar[data-in-line] .wr-seg-btn {
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+@media (max-width: 1179px) {
+  .wr-sample-bar[data-in-line] .wr-seg-btn {
+    padding: 6px 8px;
+  }
+}
+@media (min-width: 1280px) {
+  .wr-sample-bar[data-in-line] {
+    padding-right: 24px;
+  }
 }
 
 @media print {

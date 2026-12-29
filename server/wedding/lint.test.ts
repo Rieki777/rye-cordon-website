@@ -223,8 +223,14 @@ const WEDDING_ONLY: [string, string][] = [
   ["journey/Shell.tsx", "A sample wedding. Nothing here is saved."],
   ["journey/Shell.tsx", "The sample wedding cannot be reported. In a real wedding, th"],
   ["journey/parts.tsx", "This is the sample, so it has no real links. In your own wed"],
-  ["pages/Sample.tsx", "See the sample wedding as"],
-  ["pages/Sample.tsx", "The couple"],
+  ["journey/SampleSwitch.tsx", "See the sample wedding as"],
+  ["journey/SampleSwitch.tsx", "The couple"],
+  // the sample's welcome, at its bare address (R-36)
+  ["pages/Sample.tsx", "'s wedding"],
+  ["pages/Sample.tsx", "A sample wedding. Nothing here is saved."],
+  ["pages/Sample.tsx", "As the couple"],
+  ["pages/Sample.tsx", "Walk through a sample wedding · Space of Love"],
+  ["pages/Sample.tsx", "What an elder sees: the land the couple designed, where a tap leaves a thought f"],
   ["pages/Wedding.tsx", "The sample wedding, Space of Love"],
   // pages a land design never has (shared/wedding/stages.ts)
   ["ring/ConditionsStage.tsx", "This page is for the couple"],

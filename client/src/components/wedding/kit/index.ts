@@ -19,7 +19,7 @@ export { Sheet } from "./Sheet";
 export type { SheetProps } from "./Sheet";
 export { CanonPanel } from "./CanonPanel";
 export type { CanonPanelProps } from "./CanonPanel";
-export { StageNav } from "./StageNav";
+export { StageNav, StageLine } from "./StageNav";
 export type { StageNavProps } from "./StageNav";
 export { Apart, ErrorBoundary } from "./ErrorBoundary";
 export { useTitle } from "./useTitle";
