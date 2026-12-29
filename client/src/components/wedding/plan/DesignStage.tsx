@@ -35,6 +35,7 @@ import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { focusTitle, useStage } from "@/components/wedding/nav";
 import { shouldPin } from "./pin";
+import { isWhatISent, sameRequest } from "./sent";
 import { Button, Card, Notice, Page, Segmented, Select, Sheet } from "@/components/wedding/kit";
 import { footOf, smoothPath } from "@/components/wedding/map/model";
 import { offsetRing } from "@/components/wedding/map/shapes";
@@ -45,7 +46,7 @@ import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
 import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
 import { plantById, plantWord } from "@shared/wedding/plants";
-import type { Step } from "@shared/wedding/steps";
+import type { ItemIn, Step } from "@shared/wedding/steps";
 import type { GaugeGo } from "@shared/wedding/wholeness";
 import { LIMITS, LINE_ROLES, ROLE_KIND, isLine, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { COMPASS_WORDS, frostWords } from "@shared/wedding/place";
@@ -424,8 +425,8 @@ export interface DesignStageProps {
 
 export default function DesignStage({ layout, startTab, startSide }: DesignStageProps = {}) {
   const { view, act, error, clearError, ground, refresh } = useWedding();
-  const refreshRef = useRef({ refresh, clearError, error });
-  refreshRef.current = { refresh, clearError, error };
+  const refreshRef = useRef({ refresh, clearError, error, seat: view.seat });
+  refreshRef.current = { refresh, clearError, error, seat: view.seat };
   usePace(4000);
   const plan = view.plan;
   const seat = view.seat ?? "a";
@@ -477,8 +478,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const goneOn = useCallback((still: () => boolean) => !still() && live.current.tool !== "select", []);
   /** the one choice that is placed once (a remembrance tree, the family grove), while its answer is on the way */
   const placingOnce = useRef<Choice | null>(null);
-  /** what was sent last and got no answer, by kind: where to, and what stood in the design before it */
-  const lost = useRef(new Map<string, { before: Set<string>; at?: Point }>());
+  /** what was sent last and got no answer, by kind, and what stood in the design before it */
+  const lost = useRef(new Map<string, { before: Set<string>; item: ItemIn }>());
   /** the oval whose area is on the way: "Place it here" pressed again sends no second one */
   const placingArea = useRef<Point | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -1146,33 +1147,40 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   /**
    * Add one thing, and never a second for want of an answer. No answer is not a no: the server may have kept it before the
    * line dropped, so the design is asked for it, at once and again before the next one of its `kind` is sent. It is the one
-   * sent when it is new, is `like` it, and stands where it was sent to (the other partner may have placed one as well).
-   * `anywhere`: the next one is the same thing wherever it is put (a design has one family grove); otherwise only the next one
-   * at the same spot is, and one elsewhere is a new one.
+   * sent only when it is new and is what this person sent in every way they chose (./sent.ts): in doubt, one more is sent, for
+   * two can be seen and undone and one that was dropped cannot. `anywhere`: the next one is the same thing wherever it is put
+   * (the family grove, a remembrance tree); otherwise only the same request made again is, and any other is a new one.
+   * One found stands as one just placed does: it is chosen, welcomed, and Undo takes it back.
    */
   const addSurely = useCallback(
-    async (kind: string, item: ReturnType<typeof singleItem>, quiet: () => boolean, like: (i: Item) => boolean, anywhere = false) => {
-      const near = (a?: Point, b?: Point) => !!a && !!b && Math.hypot(a.x - b.x, a.y - b.y) < 1;
-      const kept = async (sent: { before: Set<string>; at?: Point }) => {
+    async (kind: string, item: ReturnType<typeof singleItem>, quiet: () => boolean, anywhere = false) => {
+      if (!item) return null;
+      const kept = async (sent: { before: Set<string>; item: ItemIn }) => {
         const was = live.current.plan;
         await refreshRef.current.refresh();
         const now = live.current.plan === was ? await nextPlan(was, 400) : live.current.plan;
-        const it = now.items.find((i) => !sent.before.has(i.id) && like(i) && near(i.at, sent.at));
-        if (it) refreshRef.current.clearError();
-        return it ? { id: it.id } : null;
+        const it = now.items.find((i) => !sent.before.has(i.id) && isWhatISent(sent.item, i, refreshRef.current.seat));
+        if (!it) return null;
+        refreshRef.current.clearError();
+        if (quiet()) selectQuietly(it.id);
+        else setSelectedId(it.id);
+        if (it.at) setWelcome({ id: it.id, n: Date.now() });
+        setUndo({ said: saidFor({ step: "item.add", item: sent.item }, []), plan: { added: [it.id], removed: [], changed: [], ties: [] }, at: Date.now() });
+        setUndoFresh(true);
+        return { id: it.id };
       };
       const last = lost.current.get(kind);
-      if (last && (anywhere || near(last.at, item?.at))) {
+      if (last && (anywhere || sameRequest(last.item, item))) {
         const found = await kept(last);
         lost.current.delete(kind);
         if (found) return found;
       }
-      const now = { before: new Set(live.current.plan.items.map((i) => i.id)), at: item?.at };
+      const now = { before: new Set(live.current.plan.items.map((i) => i.id)), item };
       const sent = (await addItem(item, quiet)) ?? (await kept(now));
       if (!sent) lost.current.set(kind, now);
       return sent;
     },
-    [addItem, nextPlan],
+    [addItem, nextPlan, selectQuietly],
   );
 
   /** place something, but ask first when the spot is past the land's line */
@@ -1225,7 +1233,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         if (!once) return addItem(item, late);
         placingOnce.current = c;
         try {
-          return await addSurely(isGrove(c) ? "grove" : "remembrance", item, late, (i) => (isGrove(c) ? !!i.grove : !!i.remembrance), true);
+          return await addSurely(isGrove(c) ? "grove" : "remembrance", item, late, true);
         } finally {
           placingOnce.current = null;
         }
@@ -1561,7 +1569,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     guard([at], async () => {
       const still = thisTurn();
       placingArea.current = at;
-      const r = await addSurely("area", item, () => goneOn(still) || (!!live.current.areaAt && live.current.areaAt !== at), (i) => !!i.area && i.role === item?.role && i.plantId === item.plantId);
+      const r = await addSurely("area", item, () => goneOn(still) || (!!live.current.areaAt && live.current.areaAt !== at));
       if (placingArea.current === at) placingArea.current = null;
       if (r) {
         // an oval shown since is the next area's
