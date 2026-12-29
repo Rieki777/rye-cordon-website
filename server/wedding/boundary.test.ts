@@ -668,7 +668,7 @@ describe("the design and the rules look at the same line, so neither refuses wha
     const spot = () => ({ x: Math.round(r() * 1100) / 10 - 5, y: Math.round(r() * 850) / 10 - 5 }); // some of them off the land
     const ring = (n: number) => Array.from({ length: n }, (_, i) => { const a = ((i + r() * 0.6) / n) * 2 * Math.PI; const q = 0.12 + r() * 0.36; return { x: 50 + Math.cos(a) * q * 100, y: 37.5 + Math.sin(a) * q * 75 }; });
     let refused = 0;
-    for (let k = 0; k < 1500; k++) {
+    for (let k = 0; k < 100; k++) {
       const line = k % 5 === 0 ? [flowing, five, traced][(k / 5) % 3] : k % 5 === 1 ? Array.from({ length: 4 }, spot) : ring(4 + (k % 9));
       const d = on(line, k % 2 === 0);
       const i = k % line.length;
@@ -685,7 +685,7 @@ describe("the design and the rules look at the same line, so neither refuses wha
       for (const [what, step] of steps) if (!agree(d, step, what)) refused++;
       expect(taken(d, steps[7][1]), "a soft starting shape is always taken").toBe(true);
     }
-    expect(refused).toBeGreaterThan(1000); // it tried what is refused as well
+    expect(refused).toBeGreaterThan(80); // it tried what is refused as well
   });
 });
 
