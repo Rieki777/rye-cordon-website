@@ -9,7 +9,7 @@
 
 import { asksWhoComes, dateOnLand } from "./coming";
 import { isGrove } from "./grove";
-import { defaultLand, fitToLine, lineTrouble, spotNumbers } from "./land";
+import { defaultLand, fitToLine, lineAfter, lineRefusal, spotNumbers } from "./land";
 import { applyLove, LoveRefusal } from "./love/story";
 import { circleOpen } from "./stages";
 import { inStep, outlineAllowed, ringTrouble, scaledOutline, toOutline } from "./outline";
@@ -600,23 +600,13 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       for (const n of plan.notes) n.at = clampTo(land, n.at);
       for (const s of plan.elders.suggestions) s.at = clampTo(land, s.at);
       land.gate = clampTo(land, land.gate);
-      if (step.boundary !== undefined) {
-        if (step.boundary === null) {
-          delete land.boundary;
-          delete land.boundarySoft;
-        } else {
-          land.boundary = step.boundary.map((p) => clampTo(land, p));
-          // a line someone draws or moves is theirs: it keeps its true corners unless they ask for the curve
-          if (step.boundarySoft) land.boundarySoft = true;
-          else delete land.boundarySoft;
-        }
-      } else if (land.boundary) {
-        land.boundary = land.boundary.map((p) => clampTo(land, p));
-      }
-      if (step.boundary === undefined && step.boundarySoft !== undefined && land.boundary) {
-        if (step.boundarySoft) land.boundarySoft = true;
-        else delete land.boundarySoft;
-      }
+      // the line as it will stand; one that crosses itself, or leaves no room inside it, is no land's line (land.ts, lineRefusal)
+      const trouble = lineRefusal(docs.plan.land, step);
+      if (trouble) throw new StepError("bad", `boundary ${trouble}`);
+      const line = lineAfter(docs.plan.land, step);
+      delete land.boundary;
+      delete land.boundarySoft;
+      Object.assign(land, line);
       if (step.ecoregion !== undefined) {
         if (step.ecoregion?.trim()) land.ecoregion = step.ecoregion.trim();
         else delete land.ecoregion;
@@ -631,10 +621,6 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
           if (im.scaled !== undefined) land.image.scaled = im.scaled;
         }
       }
-      // lane 2: a line that crosses itself, or leaves no room inside it, is no land's line. A new line is checked as it will stand;
-      // a smaller frame may not squeeze a line that had room into one that has none. A line saved before this check is left alone.
-      if (step.boundary && land.boundary && lineTrouble(land.boundary, !!land.boundarySoft)) throw new StepError("bad", `boundary ${lineTrouble(land.boundary, !!land.boundarySoft)}`);
-      if (step.boundary === undefined && land.boundary && docs.plan.land.boundary && !lineTrouble(docs.plan.land.boundary, !!docs.plan.land.boundarySoft) && lineTrouble(land.boundary, !!land.boundarySoft)) throw new StepError("bad", "boundary no-room");
       if (step.gate) land.gate = point(step.gate, land);
       // lane 2: a change to the line, the frame or the gate takes the edge with it: the gate onto the line, the living fence
       // along it, and anything left outside in (land.ts, fitToLine). A change to anything else leaves the land's edge alone.
