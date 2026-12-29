@@ -15,7 +15,7 @@ import { createRequire } from "module";
 import { mkdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { AsyncLocalStorage } from "async_hooks";
-import { listenTo, processMemory, vitalsOf } from "./e2e-vitals.mjs";
+import { listenTo, processMemory, vitalsOf, watchPresses } from "./e2e-vitals.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -183,7 +183,10 @@ export async function check(name, page, fn) {
         could not be built here: ${e.message}`);
       return true;
     }
-    const msg = String(e?.message ?? e).split("\n").filter(Boolean).slice(0, 6).join("\n          ");
+    // its beginning and its end: the last steps of a wait are what say how it ended ("element was detached from the DOM" was cut
+    // off by the first six lines alone, and a press on a button that had gone read as one that never stood still)
+    const said = String(e?.message ?? e).split("\n").filter(Boolean);
+    const msg = (said.length > 14 ? [...said.slice(0, 6), `(${said.length - 14} lines left out)`, ...said.slice(-8)] : said).join("\n          ");
     let url = "(no page)";
     try { url = page ? page.url() : url; } catch { /* page gone */ }
     failed.push({ scope, name, url, msg });
@@ -370,6 +373,7 @@ export async function person(opts, tag, using = browser) {
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   await keepPausable(page);
+  if (using === browser) watchPresses(page, browser);
   // E2E_SLOW=4 gives the page a quarter of this computer's speed, as an older phone or a busy CI machine has (Chromium only)
   if (process.env.E2E_SLOW && using === browser) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
   const errors = [];
@@ -799,7 +803,18 @@ export async function openDetails(page) {
 export async function closeDetails(page) {
   if (!page.__phone) return;
   const sheet = detailSheet(page);
-  if (await sheet.count()) await press(page, sheet.getByRole("button", { name: "Close", exact: true }));
+  const close = sheet.getByRole("button", { name: "Close", exact: true });
+  // the sheet can close by itself just as it is pressed: its thing was taken away (by the check before, through the API, or by
+  // someone else) and the page has now heard. A press on the Close that went with it would wait its whole time for a button
+  // that never comes (main's run 52453301000), so it is tried in short turns, and a sheet that is gone is a sheet closed
+  for (const end = Date.now() + 15000; await sheet.count(); ) {
+    try {
+      await close.tap({ timeout: 3000 });
+      break;
+    } catch (e) {
+      if (Date.now() > end && (await sheet.count())) throw e;
+    }
+  }
   await sheet.waitFor({ state: "hidden" });
 }
 

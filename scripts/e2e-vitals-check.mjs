@@ -69,6 +69,44 @@ if (LINUX)
     }).finally(() => pid && process.kill(pid, "SIGCONT"));
     must(/main thread 0% busy, state T/.test(told), `it is not said to be stopped:\n${told}`);
   });
+// a press that waits for its button to stand still: whether no frame was drawn, or the button kept moving, is told
+const button = async (page) => {
+  await page.goto(HERE);
+  await page.evaluate(() => { document.body.innerHTML = '<button style="position:absolute;top:100px;left:20px;width:90px;height:50px">Go</button>'; });
+  return page.getByRole("button", { name: "Go" });
+};
+const failing = async (press) => {
+  try {
+    await press();
+  } catch (e) {
+    return e.message;
+  }
+  throw new Error("the press went through");
+};
+await check("a button that keeps moving: said so, with where it went", null, async () => {
+  const { page } = await person(PHONE, "moving");
+  const go = await button(page);
+  await page.evaluate(() => { let up = false; const b = document.querySelector("button"); const step = () => { up = !up; b.style.top = up ? "100px" : "112px"; requestAnimationFrame(step); }; step(); });
+  const told = await failing(() => go.tap({ timeout: 5000 }));
+  must(/THE BUTTON KEPT MOVING/.test(told) && /top 1\d\d/.test(told), told);
+});
+await alone();
+await check("a button that goes away as it is pressed: said so", null, async () => {
+  const { page } = await person(PHONE, "gone");
+  const go = await button(page);
+  await page.evaluate(() => { const b = document.querySelector("button"); let up = false; const step = () => { up = !up; b.style.top = up ? "100px" : "112px"; if (b.isConnected) requestAnimationFrame(step); }; step(); setTimeout(() => b.remove(), 400); });
+  const told = await failing(() => go.tap({ timeout: 5000 }));
+  must(/THE BUTTON WENT AWAY/.test(told) && /detached from the DOM/.test(told), told);
+});
+await alone();
+await check("a page that draws no frames while its scripts run: said so", null, async () => {
+  const { page } = await person(PHONE, "still");
+  const go = await button(page);
+  // the browser holds the page's drawing until a view transition's change is done (4 s at most), and this one never is
+  await page.evaluate(() => void document.startViewTransition(() => new Promise(() => {})));
+  const told = await failing(() => go.tap({ timeout: 3300 }));
+  must(/THE PAGE DREW NO FRAMES/.test(told) && /its scripts ran [1-9]\d* times, 0 frames/.test(told), told);
+});
 server.close();
 await finish("Vital signs");
 process.exit(0);
