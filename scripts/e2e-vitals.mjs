@@ -9,6 +9,10 @@
  * - when it stops, the browser and the system are asked: is a page's process gone, is one busy or idle, which of its threads
  *   (the main one, the painter's, the compositor's), and how much memory is left on the machine.
  *
+ * And when a press waits long for its button to stand still (Playwright calls it still when two frames find it in the same
+ * place), it is watched: were frames drawn at all, did the button move, did the page scroll. Twice a phone page has timed
+ * out on that wait, once with its scripts still answering.
+ *
  * Read together: a process gone is a crash; the main thread busy with the debugger silent is the browser's own work on the
  * page (layout, style, clean-up of memory); a main thread asleep while painters are busy is waiting for them; everything
  * asleep is a wait for something that never comes; and a machine out of memory is said as such.
@@ -52,6 +56,83 @@ export async function listenTo(page, cdp) {
   await cdp.send("Runtime.enable");
   await cdp.send("Runtime.addBinding", { name: "__pulse" });
   await page.addInitScript(pulse);
+}
+
+/** Runs in the page: what `el` and the page do from here on, frame by frame, beside a clock that needs no frames. */
+function watch(el) {
+  const t0 = performance.now();
+  const w = (window.__watched = { frames: 0, gap: 0, ticks: 0, moves: 0, scrolls: 0, tops: [], gone: false, hidden: document.hidden, on: true });
+  let last = t0;
+  let was = null;
+  const look = (now) => {
+    if (!w.on) return;
+    w.frames++;
+    w.gap = Math.max(w.gap, Math.round(now - last));
+    last = now;
+    if (!el.isConnected) w.gone = true;
+    const top = Math.round(el.getBoundingClientRect().top * 10) / 10;
+    const y = Math.round(window.scrollY * 10) / 10;
+    if (!was || was.top !== top || was.y !== y) {
+      if (was && was.top !== top) w.moves++;
+      if (was && was.y !== y) w.scrolls++;
+      if (w.tops.length < 40) w.tops.push(`${Math.round(now - t0)}ms top ${top} scroll ${y}`);
+      was = { top, y };
+    }
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+  const tick = setInterval(() => {
+    w.ticks++;
+    w.ms = Math.round(performance.now() - t0);
+    w.gap = Math.max(w.gap, Math.round(performance.now() - last));
+    w.hidden ||= document.hidden;
+    if (!w.on || w.ms > 60000) clearInterval(tick);
+  }, 100);
+}
+
+/** How long a press may wait before it is watched, in ms. */
+const PATIENCE = 1500;
+
+/**
+ * Watch every press on this browser's pages that takes long. A press that then fails says, with its own error, what was seen
+ * while it waited: frames, moves and scrolls, and what the browser's processes were doing at the time.
+ */
+export function watchPresses(page, browser) {
+  const locators = Object.getPrototypeOf(page.locator("body"));
+  if (locators.__watched) return;
+  locators.__watched = true;
+  for (const press of ["tap", "click"]) {
+    const plain = locators[press];
+    locators[press] = async function (...args) {
+      const on = this.page();
+      let seen = null;
+      const slow = setTimeout(() => {
+        seen = {
+          started: within(this.evaluate(watch, undefined, { timeout: 3000 }), 4000).then(() => true, () => false),
+          told: vitalsOf(on, browser).catch(() => []),
+        };
+      }, PATIENCE);
+      try {
+        return await plain.apply(this, args);
+      } catch (e) {
+        clearTimeout(slow);
+        if (seen && e instanceof Error) e.message = `${e.message.split("\n")[0]} ${await whatWasSeen(on, seen)}\n${e.message.split("\n").slice(1).join("\n")}`;
+        throw e;
+      } finally {
+        clearTimeout(slow);
+        if (seen) seen.started.then((ok) => ok && within(on.evaluate(() => void (window.__watched && (window.__watched.on = false))), 3000)).catch(() => {});
+      }
+    };
+  }
+}
+
+async function whatWasSeen(page, { started, told }) {
+  const busy = (await told).filter((l) => /renderer|GPU|main thread|the machine/.test(l)).map((l) => l.trim()).join("; ");
+  if (!(await started)) return `[the page could not be watched while it waited. Meanwhile: ${busy}]`;
+  const w = await within(page.evaluate(() => window.__watched), 5000).catch(() => null);
+  if (!w) return `[the page stopped answering while it waited. Meanwhile: ${busy}]`;
+  const how = !w.frames || w.gap > w.ms * 0.6 ? "THE PAGE DREW NO FRAMES" : w.moves > 3 ? "THE BUTTON KEPT MOVING" : "frames were drawn and the button stood still";
+  return `[${how}: in ${w.ms} ms its scripts ran ${w.ticks} times, ${w.frames} frames were drawn, the longest gap ${w.gap} ms; the button moved ${w.moves} times and the page scrolled ${w.scrolls} times${w.gone ? "; the button went away" : ""}${w.hidden ? "; the page was hidden" : ""}${w.tops.length > 1 ? `; ${w.tops.slice(0, 12).join(", ")}` : ""}. Meanwhile: ${busy}]`;
 }
 
 /** The memory a process holds, in bytes, from the system. */

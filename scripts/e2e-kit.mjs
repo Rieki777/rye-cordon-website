@@ -15,7 +15,7 @@ import { createRequire } from "module";
 import { mkdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { AsyncLocalStorage } from "async_hooks";
-import { listenTo, processMemory, vitalsOf } from "./e2e-vitals.mjs";
+import { listenTo, processMemory, vitalsOf, watchPresses } from "./e2e-vitals.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -370,6 +370,7 @@ export async function person(opts, tag, using = browser) {
   ctx.setDefaultNavigationTimeout(30000);
   const page = await ctx.newPage();
   await keepPausable(page);
+  if (using === browser) watchPresses(page, browser);
   // E2E_SLOW=4 gives the page a quarter of this computer's speed, as an older phone or a busy CI machine has (Chromium only)
   if (process.env.E2E_SLOW && using === browser) await (await ctx.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
   const errors = [];
