@@ -44,7 +44,7 @@ import {
   FRESH,
   noCspRefusal, ALL_STAGES, BASE, beginReady, restThenBegin, closeDetails, openDetails, openTab, COUPLE_STAGES, DESK, LINK_RE, PHONE, STAGE_TITLES, addHousehold, axeScan, browser, check, claim, createWedding, defer, finish, goStage, lane, landSize, makeJpeg,
   mainText, mapSvg, must, noClippedLabels, fullScreenRoundTrip, slideOnMap, frameState, noSideways, openGift, openLandPanel, opened, paletteGroup, person, press, ready, keepLink, openShare, closeShare, fromMapFit, KNOWN_FIT, showList, sidOf, startFromBooks, sweep, t0, tapMap, text, until,
-  viewOf, waitNoText, waitText, pickApple, openGiftFolds, focusedText,
+  viewOf, arrowsReachAll, waitNoText, waitText, pickApple, openGiftFolds, focusedText,
   refuseLiveWrites, detailSheet, codeSettled, stageNav,
 } from "./e2e-kit.mjs";
 import { checkTools, moreTool, toolOn } from "./e2e-tools.mjs";
@@ -897,8 +897,14 @@ async function sample(opts, label) {
         for (const s of each) note(s);
       }
       must(!wrong.length, wrong.join("; "));
+      await arrowsReachAll(page, path);
     });
   }
+  await check("sample design: every thing in sight on the design's map is come to with the arrow keys alone, from any other", page, async () => {
+    await page.goto(`${BASE}/games/wedding/sample/design`);
+    await ready(page);
+    await arrowsReachAll(page, "design");
+  });
 
   if (!page.__phone) {
     // Ctrl+P on a page that is not the print pack prints what is read, never the editing chrome (CP-F13, the closing proof:
@@ -1180,6 +1186,7 @@ async function weddingX() {
   await check("a land just started stands still on the screen", pa, async () => {
     startedAt = await landTall(pa);
   });
+  await check("the books' layout: every thing in sight on the design's map is come to with the arrow keys alone, from any other", pa, () => arrowsReachAll(pa, "design"));
   await check("moving between stages by the in-page links keeps what was just done (the design stays started)", pa, async () => {
     // from the design on a wide screen the stages are one line, and its list opens first (ME-13)
     await press(pa, (await stageNav(pa)).getByRole("link", { name: "The elders", exact: true }));

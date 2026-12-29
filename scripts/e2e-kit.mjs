@@ -512,6 +512,50 @@ export async function stageNav(page, name = "Stages of the rite") {
   return nav;
 }
 
+/**
+ * Walk every map on the page that takes the keyboard with the arrow keys alone, from its Tab stop and on from each thing they
+ * come to, and say what they never came to though its middle is in sight. Every thing is walked from, not a few (12 of the
+ * sample's 98 were missed for a month beside a check that walked eight steps four ways).
+ */
+export async function arrowsMiss(page) {
+  await page.locator("svg.wr-map:has(g[data-hit][tabindex='0'])").first().waitFor({ timeout: 30000 });
+  return page.evaluate(async () => {
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const out = [];
+    for (const svg of document.querySelectorAll("svg.wr-map:has(g[data-hit][tabindex='0'])")) {
+      svg.scrollIntoView({ block: "center", behavior: "instant" });
+      const things = () => Array.from(svg.querySelectorAll("g[data-hit]"));
+      const byId = (id) => things().find((g) => g.dataset.hit === id);
+      const start = svg.querySelector("g[data-hit][tabindex='0']").dataset.hit;
+      const come = new Set([start]);
+      for (const id of come)
+        for (const key of ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]) {
+          byId(id)?.focus({ preventScroll: true });
+          byId(id)?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+          await tick();
+          const to = document.activeElement?.closest?.("g[data-hit]")?.dataset.hit;
+          if (to) come.add(to);
+        }
+      const w = svg.getBoundingClientRect();
+      const missed = things().filter((g) => {
+        const r = g.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        return r.width > 0 && !come.has(g.dataset.hit) && x > w.left + 2 && x < w.right - 2 && y > w.top + 2 && y < w.bottom - 2;
+      });
+      out.push({ things: things().length, come: come.size, missed: missed.map((g) => g.getAttribute("aria-label")?.slice(0, 40) ?? g.dataset.hit) });
+    }
+    return out;
+  });
+}
+/** Everything in sight on this page's maps can be come to with the arrow keys alone. */
+export async function arrowsReachAll(page, where) {
+  const maps = await arrowsMiss(page);
+  must(maps.some((m) => m.things > 1), `${where}: no map with things on it to walk`);
+  const wrong = maps.filter((m) => m.missed.length).map((m) => `${m.missed.length} of ${m.things} things are never come to: ${m.missed.slice(0, 6).join("; ")}`);
+  must(!wrong.length, `${where}: with the arrow keys alone, ${wrong.join(" | ")}`);
+}
+
 /** What holds the focus, as its tag and its words: "H1 The place". */
 export const focusedText = (page) => page.evaluate(() => `${document.activeElement?.tagName ?? "nothing"} ${(document.activeElement === document.body ? "" : (document.activeElement?.textContent ?? "")).trim().slice(0, 80)}`.trim());
 
