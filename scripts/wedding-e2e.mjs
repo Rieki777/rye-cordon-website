@@ -577,6 +577,35 @@ async function sample(opts, label) {
       const after = await landTall(page);
       must(Math.abs(back - before) <= 3 && Math.abs(after - before) <= 3, `the land was ${before} px tall, ${back} after full screen, and ${after} after Done`);
     });
+    // (the read of PR 128: the copy the line is measured by had its sides in pixels and the line in letters, so with larger text
+    // the two broke at different words)
+    await check("sample design: the line above the land and the copy it is measured by are as tall as each other, with larger text too", page, async () => {
+      const was = page.viewportSize();
+      const wrong = [];
+      try {
+        for (const w of [1024, 1100, 1180, 1280, 1366, 1440])
+          for (const text of [100, 110, 120, 130, 150]) {
+            await page.setViewportSize({ width: w, height: 800 });
+            if (w === 1024 && text === 100) {
+              await page.goto(`${BASE}/games/wedding/sample/design`);
+              await ready(page);
+              await landTall(page);
+            }
+            await page.evaluate((t) => { document.documentElement.style.fontSize = `${t}%`; window.dispatchEvent(new Event("resize")); }, text);
+            await page.waitForTimeout(120);
+            const m = await page.evaluate(() => {
+              const line = document.querySelector("[data-design-status] [role=status]").getBoundingClientRect();
+              const copy = document.querySelector("[data-design-rest]").getBoundingClientRect();
+              return { line: Math.round(line.height), copy: Math.round(copy.height), wide: Math.round(line.width - copy.width) };
+            });
+            if (Math.abs(m.line - m.copy) > 1 || Math.abs(m.wide) > 1) wrong.push(`at ${w} px and ${text}% text the line is ${m.line} px tall and its copy ${m.copy}, ${m.wide} px apart in width`);
+          }
+      } finally {
+        await page.evaluate(() => (document.documentElement.style.fontSize = "")).catch(() => {});
+        await page.setViewportSize(was);
+      }
+      must(!wrong.length, wrong.join("; "));
+    });
     // (the read of PR 125: the line was read at rest just after something was placed, while it held Undo or a long sentence, and
     // the land stayed 24 px smaller until a reload)
     const plantOne = async () => {
@@ -3041,6 +3070,31 @@ async function landDesigner(opts, label) {
       },
     },
   };
+  /** the answer to the first step whose body holds `body` never comes, though the server keeps it; with `down`, nothing gets through after it */
+  const dropAnswer = async (body, down = false) => {
+    let keep;
+    const kept = new Promise((r) => (keep = r));
+    let dropped = false;
+    const drop = async (route) => {
+      if (dropped || !(route.request().postData() ?? "").includes(body)) return dropped && down ? route.abort("connectionreset") : route.fallback();
+      dropped = true;
+      await route.fetch();
+      keep();
+      await route.abort("connectionreset");
+    };
+    await pg.route("**/api/w/**", drop);
+    return { kept: () => Promise.race([kept, pg.waitForTimeout(30000).then(() => must(false, "nothing was sent"))]), end: () => pg.unroute("**/api/w/**", drop).catch(() => {}) };
+  };
+  /** a thing just placed is the one chosen, its details open, and Undo takes it back */
+  const stands = async (it, what) => {
+    if (phone) await detailSheet(pg).waitFor({ timeout: 5000 }).catch(() => must(false, `${what} was found, and its details did not open`));
+    else must(await pg.locator(`[data-item="${it.id}"][data-selected], [data-hit="${it.id}"][aria-pressed="true"], [data-hit="${it.id}"][data-selected]`).count().then((n) => n > 0, () => false) || !/Nothing chosen yet/.test(await mainText(pg)), `${what} was found, and is not the one chosen`);
+    await closeDetails(pg);
+    const undo = pg.getByRole("button", { name: /^Undo: / }).first();
+    must((await undo.count()) > 0, `${what} was found, and there is no Undo for it`);
+    await press(pg, undo);
+    await until(async () => !(await items()).some((i) => i.id === it.id), 15000, `Undo to take ${what} back`);
+  };
   for (const [what, o] of Object.entries(once))
     for (const when of ["after", "before"])
       await lateCheck(`${what}, then Done, then Place and a tap ${when} the answer comes, stands once`, async () => {
@@ -3224,13 +3278,68 @@ async function landDesigner(opts, label) {
         await pg.unroute("**/api/w/**", drop).catch(() => {});
       }
       // found at once, its oval is gone and there is nothing to press again; otherwise the person presses again
-      await closeDetails(pg);
-      if (await put.count()) await press(pg, put);
+      if (await put.count()) {
+        await closeDetails(pg);
+        await press(pg, put);
+      }
       await pg.waitForTimeout(1500);
-      const many = (await items()).filter((i) => !had.has(i.id)).length;
-      must(many === 1, `${many} areas stand`);
+      const stood = (await items()).filter((i) => !had.has(i.id));
+      must(stood.length === 1, `${stood.length} areas stand`);
+      await stands(stood[0], "the area");
       must((await put.count()) === 0, "the oval is still there after its area was placed");
     });
+  // (the read of PR 128: what was found was only said to be placed; and a new area was taken for the lost one, and dropped)
+  for (const [what, o] of Object.entries(once))
+    await lateCheck(`${what} whose answer never came is chosen once it is found, and Undo takes it back`, async () => {
+      await o.choose();
+      const drop = await dropAnswer(o.body);
+      await tapMap(pg, 0.5, 0.45);
+      await drop.kept();
+      await pg.waitForTimeout(1500);
+      await drop.end();
+      const [it, more] = (await items()).filter(o.is);
+      must(it && !more, `${what} does not stand once`);
+      await stands(it, what);
+    });
+  const lostArea = async () => {
+    await moreTool(pg, "An area");
+    await tapMap(pg, 0.4, 0.4);
+    const had = new Set((await items()).map((i) => i.id));
+    const drop = await dropAnswer('"item.add"', true);
+    await press(pg, pg.getByRole("button", { name: "Place it here", exact: true }).first());
+    await drop.kept();
+    await pg.waitForTimeout(800);
+    return { had, end: drop.end };
+  };
+  await lateCheck("an area made smaller after its answer was lost is placed at its new size", async () => {
+    const lost = await lostArea();
+    await pg.getByLabel(/^(Width|How wide|Wide)/).first().fill("9");
+    await lost.end();
+    await press(pg, pg.getByRole("button", { name: "Place it here", exact: true }).first());
+    await until(async () => (await items()).some((i) => !lost.had.has(i.id) && i.area?.w === 9), 15000, "the area at the size it was given before the second press");
+  });
+  await lateCheck("an area placed close by meanwhile is not taken for the one that never arrived", async () => {
+    await moreTool(pg, "An area");
+    await tapMap(pg, 0.4, 0.4);
+    const never = (route) => ((route.request().postData() ?? "").includes('"item.add"') ? route.abort("connectionreset") : route.fallback());
+    let asked = null;
+    const hear = (r) => { if ((r.postData() ?? "").includes('"item.add"')) asked ??= JSON.parse(r.postData()).item; };
+    pg.on("request", hear);
+    await pg.route("**/api/w/do", never);
+    try {
+      await press(pg, pg.getByRole("button", { name: "Place it here", exact: true }).first());
+      await until(async () => asked, 15000, "the area to be sent");
+      await step({ step: "item.add", item: { ...asked, at: { x: asked.at.x + 0.6, y: asked.at.y } } });
+      await pg.waitForTimeout(1200);
+    } finally {
+      pg.off("request", hear);
+      await pg.unroute("**/api/w/do", never).catch(() => {});
+    }
+    const put = pg.getByRole("button", { name: "Place it here", exact: true }).first();
+    must((await put.count()) > 0, "the area close by was taken for this one: the oval is gone");
+    await press(pg, put);
+    await until(async () => (await items()).some((i) => i.area && i.at && Math.abs(i.at.x - asked.at.x) < 0.01 && Math.abs(i.at.y - asked.at.y) < 0.01), 15000, "the area to stand where it was put");
+  });
   await lateCheck("the family grove added from the list while the map's is on its way stands once", async () => {
     await once["the family grove"].choose();
     const quiet = (route) => route.abort("connectionreset"); // the page does not hear of the map's grove by itself meanwhile
