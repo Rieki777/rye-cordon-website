@@ -12,6 +12,7 @@
  */
 
 import { createRequire } from "module";
+import { scrollRest, tapSays, watchTaps } from "./scroll-rest.mjs";
 
 const require = createRequire(import.meta.url);
 const { webkit, firefox, devices } = require("playwright");
@@ -26,6 +27,7 @@ async function engine(name, type, options) {
   const phone = !!options.hasTouch;
   const browser = await type.launch();
   const ctx = await browser.newContext({ ...options, bypassCSP: false });
+  await watchTaps(ctx);
   // nothing this script does may write, and no other host may decide whether it passes
   await ctx.route("**/*", (r) => (r.request().method() === "GET" && r.request().url().startsWith(BASE) ? r.continue() : r.abort()));
   const fail = (m) => failures.push(`${name}: ${m}`);
@@ -44,7 +46,8 @@ async function engine(name, type, options) {
   const y = (page) => page.evaluate(() => Math.round(window.scrollY));
   const jump = async (page, to) => {
     await page.evaluate((to) => window.scrollTo({ top: to, behavior: "instant" }), to);
-    await page.waitForTimeout(600);
+    // the page has heard of the scroll, however late: a tap right after it is taken for a finger that stops a fling
+    await scrollRest(page);
   };
 
   for (const route of PAGES) {
@@ -80,6 +83,7 @@ async function engine(name, type, options) {
     await land.waitForFunction(() => !!window.__lg, null, { timeout: 20000 }).catch(() => fail("/games: the living ground never woke"));
     // a spot of open meadow on this screen, looked for from the top of the page down
     let grew = false;
+    let why = "no open meadow on any screen of the page";
     for (let top = 0; top < 9000 && !grew; top += 500) {
       await jump(land, top);
       const spot = await land.evaluate(() => {
@@ -94,10 +98,13 @@ async function engine(name, type, options) {
       const before = await land.evaluate(() => window.__lg.stats().plants);
       await land.touchscreen.tap(spot[0], spot[1]);
       await land.waitForTimeout(700);
-      grew = (await land.evaluate(() => window.__lg.stats().plants)) > before;
-      if (!grew) break;
+      const after = await land.evaluate(() => window.__lg.stats().plants);
+      grew = after > before;
+      if (grew) break;
+      why = `tapped at ${spot} with the page at ${await y(land)}, ${before} plants before and ${after} after; ${await tapSays(land, ...spot)}`;
+      break;
     }
-    if (!grew) fail("/games: a tap on the open meadow plants nothing");
+    if (!grew) fail(`/games: a tap on the open meadow plants nothing (${why})`);
     await land.close();
   }
 
