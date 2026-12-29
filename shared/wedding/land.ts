@@ -1625,6 +1625,34 @@ export function lineTrouble(line: Point[], soft = false): LineTrouble | null {
   return "no-room";
 }
 
+/** What a step can ask of the land's line, and of the frame it has to stay in. */
+type LineStep = { boundary?: Point[] | null; boundarySoft?: boolean; widthM?: number; depthM?: number };
+
+/** The land's line as it stands once a step is taken: within the frame, and flowing only when that is asked for. */
+export function lineAfter(land: Pick<Land, "widthM" | "depthM" | "boundary" | "boundarySoft">, step: LineStep): Pick<Land, "boundary" | "boundarySoft"> {
+  const w = step.widthM ?? land.widthM;
+  const d = step.depthM ?? land.depthM;
+  const line = step.boundary === undefined ? land.boundary : step.boundary;
+  if (!line) return {};
+  // a line someone draws or moves is theirs: it keeps its true corners unless they ask for the curve
+  const soft = step.boundarySoft ?? (step.boundary === undefined && land.boundarySoft);
+  return { boundary: line.map((p) => ({ x: Math.min(Math.max(p.x, 0), w), y: Math.min(Math.max(p.y, 0), d) })), ...(soft ? { boundarySoft: true } : {}) };
+}
+
+/**
+ * Why a step would be refused for the line it leaves the land with, or null when it is taken. The rules of change ask this
+ * (shared/wedding/apply.ts) and the design asks the very same before it sends anything, so the two cannot disagree: the
+ * design once looked at a flowing line's corners alone where the rules looked at its curve, and a corner dragged on a phone
+ * went back with no reason given. A new line is checked as it will stand. A line that had room is not made one that has none
+ * by a smaller frame, or one that crosses itself by being drawn as a curve; a line saved before lines were checked is left alone.
+ */
+export function lineRefusal(land: Pick<Land, "widthM" | "depthM" | "boundary" | "boundarySoft">, step: LineStep): LineTrouble | null {
+  const after = lineAfter(land, step);
+  const trouble = after.boundary ? lineTrouble(after.boundary, !!after.boundarySoft) : null;
+  if (!trouble || step.boundary) return trouble;
+  return land.boundary && !lineTrouble(land.boundary, !!land.boundarySoft) ? trouble : null;
+}
+
 /** Whether a closed line of points crosses or touches itself, side against side (sides that meet at a corner apart). */
 function crosses(pts: Point[]): boolean {
   const n = pts.length;

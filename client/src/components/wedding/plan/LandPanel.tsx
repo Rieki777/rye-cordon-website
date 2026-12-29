@@ -18,7 +18,7 @@ import { areaWords, landArea } from "@shared/wedding/geometry";
 import { fenceOffLine } from "@shared/wedding/land";
 import type { Plan } from "@shared/wedding/types";
 import { DraftField } from "./fields";
-import { forgetLandBefore, landBackStep, readLandBefore, sizeWords, summarySize, type LandBefore } from "./helpers";
+import { lineRefusedWords, forgetLandBefore, landBackStep, readLandBefore, sizeWords, summarySize, type LandBefore } from "./helpers";
 import { useDesignAct } from "./undo";
 import ShapePicker from "./ShapePicker";
 
@@ -62,6 +62,10 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [asking, setAsking] = useState(false);
+  // why the line was not drawn as a curve: said by the map, and here beside the choice, which on a phone is a screen below it
+  const [curveSaid, setCurveSaid] = useState("");
+  const lineNow = JSON.stringify([land.boundary, land.boundarySoft]);
+  useEffect(() => setCurveSaid(""), [lineNow]);
   const file = useRef<HTMLInputElement>(null);
 
   // the screen can widen after the first look: a wide panel is always open
@@ -217,13 +221,18 @@ export default function LandPanel({ plan, running, wide, onStart, onFadePreview,
               <Segmented
                 label="How the line is drawn"
                 value={land.boundarySoft ? "soft" : "true"}
-                onChange={(v) => void act({ step: "land.set", boundarySoft: v === "soft" })}
+                onChange={(v) => {
+                  const step = { step: "land.set" as const, boundarySoft: v === "soft" };
+                  setCurveSaid(lineRefusedWords(land, step));
+                  void act(step);
+                }}
                 options={[
                   { value: "soft", label: "Draw my line as a flowing curve" },
                   { value: "true", label: "Draw my line with its true corners" },
                 ]}
               />
             ) : null}
+            {curveSaid ? <p className="wr-error m-0">{curveSaid}</p> : null}
             <div className="wr-btnrow">
               <Button variant={land.boundary ? "outline" : "solid"} aria-pressed={running === "boundary"} onClick={() => onStart("boundary")}>
                 {land.boundary ? "Edit the line" : "Draw the property line"}

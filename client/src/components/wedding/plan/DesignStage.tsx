@@ -106,7 +106,7 @@ import {
   withThe,
   r1,
   edgeWords,
-  lineTroubleWords,
+  lineRefusedWords,
   editedLineStep,
   softShapeStep,
   tracedLineStep,
@@ -637,6 +637,13 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     if (noGifts(p)) {
       if (step.step === "item.add") step = { ...step, item: withoutGifts(p, [step.item])[0] };
       else if (step.step === "item.addMany") step = { ...step, items: withoutGifts(p, step.items) };
+    }
+    // a line the rules would refuse is not sent, whatever asks for it (a corner moved, added or taken away, a line closed or
+    // drawn as a curve, a new size): the land stays as it is, and I say why
+    const why = lineRefusedWords(land, step);
+    if (why) {
+      setSaid(why);
+      return null;
     }
     const r = await live.current.act(step);
     if (r && UNDOABLE.has(step.step)) {
@@ -1634,8 +1641,6 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const closeBoundary = async () => {
     const pts = live.current.draw;
     if (pts.length < 3) return;
-    const trouble = lineTroubleWords(pts);
-    if (trouble) return void setSaid(trouble);
     const still = thisTurn();
     const r = await designAct(tracedLineStep(pts), "Set the property line.");
     if (r) {
@@ -1649,21 +1654,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   };
   const changeBoundary = async (next: Point[] | null, select: number | null) => {
     if (!next) return;
-    const trouble = lineTroubleWords(next);
-    if (trouble) return void setSaid(trouble);
     const r = await designAct(editedLineStep(live.current.plan.land, next));
     if (r) setCorner(select);
   };
   ops.current = {
-    // a corner moved so the line crosses itself, or leaves no room, is not sent: it goes back, and I say why
-    saveBoundary: (corners: Point[]) => {
-      const trouble = lineTroubleWords(corners);
-      if (trouble) {
-        setSaid(trouble);
-        return Promise.resolve(null);
-      }
-      return designAct(editedLineStep(live.current.plan.land, corners), "Moved a corner of the line.");
-    },
+    // a corner moved so the line crosses itself, or leaves no room, is not sent (designAct): it goes back, and I say why
+    saveBoundary: (corners: Point[]) => designAct(editedLineStep(live.current.plan.land, corners), "Moved a corner of the line."),
     closeBoundary: () => void closeBoundary(),
     changeBoundary: (n, s) => void changeBoundary(n, s),
     // lane 2: the gate is dragged along the line; the rules put it on the line and open the fence there

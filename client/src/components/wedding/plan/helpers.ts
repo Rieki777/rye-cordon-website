@@ -9,7 +9,7 @@ import { crownAt, dist, landOutline, onTheLand, pathLength, shapeIsSoft, type La
 import { GROVE } from "@shared/wedding/copy";
 import { ringOf } from "@shared/wedding/outline";
 import { HEALING_SOFT, type HealingWords } from "@shared/wedding/healing";
-import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
+import { edgeChange, edgeFence, forLandDesign, isEdgeRow, lineRefusal, lineTrouble, forTogether, booksLayout, groveItem, groveRoomFor, landNotes, plantCounts, plantsFor, plantsForLayer, reshape, type LandNote } from "@shared/wedding/land";
 import type { LibraryPlant } from "@shared/wedding/library";
 import type { Neighbor } from "@shared/wedding/neighbors";
 import { PLANTS, layerHint, plantById, plantPlural, plantWord, suitsHere, withZone, type Plant } from "@shared/wedding/plants";
@@ -1089,9 +1089,15 @@ export function namesWords(names: string[]): string {
   return `${list.slice(0, 2).join(", ")} and ${list.length - 2} more`;
 }
 
-/** Why a line cannot be the land's line, in my own words, or empty when it can. Said before anything is sent. */
-export function lineTroubleWords(line: Point[], soft = false): string {
-  const t = lineTrouble(line, soft);
+/**
+ * Why the rules would refuse a change to the land for the line it leaves (the very rule they use), in my own words, or empty
+ * when they take it. Said before anything is sent.
+ */
+export function lineRefusedWords(land: Land, step: Step): string {
+  if (step.step !== "land.set") return "";
+  const t = lineRefusal(land, step);
+  // the corners are well as they stand, and only the curve through them is not
+  if (t === "crosses" && step.boundary === undefined && step.boundarySoft) return "Drawn as a flowing curve, your line crosses itself, so I left it with its true corners. Move a corner, then try the curve again.";
   if (t === "crosses") return "That line crosses itself, so I cannot tell which side is your land. Move a corner so the line goes round once.";
   if (t === "no-room") return "That line leaves no room inside it. Spread the corners out so there is land between them.";
   return "";
