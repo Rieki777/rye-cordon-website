@@ -88,8 +88,9 @@ jobs:
           - name: The love story's charts (two partners, desktop and phone, and one person alone)
             env: READING_FAKE=1
             run: node scripts/love-e2e.mjs http://localhost:3000
+          # and, in the shortest part, that the kit can still tell the ways a page freezes apart
           - name: A shared design taken into a wedding, desktop and phone
-            run: node scripts/e2e-shared-into-wedding.mjs http://localhost:3000
+            run: node scripts/e2e-shared-into-wedding.mjs http://localhost:3000 && node scripts/e2e-vitals-check.mjs
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

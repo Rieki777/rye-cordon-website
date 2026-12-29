@@ -15,6 +15,7 @@ import { createRequire } from "module";
 import { mkdirSync, readFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { AsyncLocalStorage } from "async_hooks";
+import { listenTo, processMemory, vitalsOf } from "./e2e-vitals.mjs";
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require("playwright");
@@ -90,6 +91,7 @@ export async function keepPausable(page) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Debugger.enable");
     page.__cdp = cdp;
+    await listenTo(page, cdp);
   } catch {
     /* a browser without the DevTools protocol: a stuck page is then said without where */
   }
@@ -119,7 +121,7 @@ async function answersAfterFailure(page) {
  * page.evaluate, Playwright's own code that runs it, or the page's own inline code: the source of the top such frame is
  * said too, so a loop in a check can be told from a loop in the app.
  */
-async function whereStuck(page) {
+export async function whereStuck(page) {
   const own = page.__cdp ?? null;
   let cdp = own;
   try {
@@ -145,6 +147,19 @@ async function whereStuck(page) {
   }
 }
 
+/** E2E_VITALS=1 says after each check what the page and the browser hold, to see whether anything climbs across a lane. */
+async function sayVitals(page, scope) {
+  try {
+    const { metrics } = await within(page.__cdp.send("Performance.enable").then(() => page.__cdp.send("Performance.getMetrics")), 5000);
+    const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+    const cdp = await browser.newBrowserCDPSession();
+    const held = await processMemory(cdp).finally(() => cdp.detach().catch(() => {}));
+    console.log(`  vital [${scope}] nodes ${m.Nodes} documents ${m.Documents} listeners ${m.JSEventListeners} heap ${Math.round(m.JSHeapUsedSize / 1048576)} MB; ${held.map((p) => `${p.type} ${p.pid} ${Math.round(p.bytes / 1048576)} MB`).join(", ")}`);
+  } catch (e) {
+    console.log(`  vital [${scope}] could not be read (${String(e?.message ?? e).split("\n")[0]})`);
+  }
+}
+
 export async function check(name, page, fn) {
   const scope = scopes.getStore() ?? "";
   const started = Date.now();
@@ -159,6 +174,7 @@ export async function check(name, page, fn) {
     await fn();
     passed++;
     console.log(`  ok    [${scope}] ${name} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
+    if (process.env.E2E_VITALS && page?.__cdp) await sayVitals(page, scope);
     return true;
   } catch (e) {
     if (e instanceof NoCase) {
@@ -175,7 +191,7 @@ export async function check(name, page, fn) {
     if (page && !page.isClosed() && !(await answersAfterFailure(page))) {
       // a page that does not answer would take a screenshot's whole timeout and save nothing: say where it is stuck instead
       stoppedPages.set(page, name);
-      console.log(`        the page stopped answering; where its main thread is:\n          ${(await whereStuck(page)).join("\n          ")}`);
+      console.log(`        the page stopped answering; where its main thread is:\n          ${[...(await whereStuck(page)), ...(await vitalsOf(page, browser))].join("\n          ")}`);
     } else if (page && !page.isClosed()) {
       try {
         mkdirSync(SHOTS, { recursive: true });
