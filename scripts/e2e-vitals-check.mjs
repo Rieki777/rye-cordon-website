@@ -24,7 +24,8 @@ async function toldOf(stop) {
   await page.waitForTimeout(2200);
   must(page.__beats?.length >= 2, `a living page sent ${page.__beats?.length ?? 0} pulses`);
   await stop(page);
-  await page.waitForTimeout(500);
+  // not the page's own wait: on Linux a crashed page refuses it at once
+  await new Promise((r) => setTimeout(r, 500));
   const told = [...(await whereStuck(page)), ...(await vitalsOf(page, browser))].join("\n");
   if (process.env.E2E_VITALS) console.log(`        ${told.replace(/\n/g, "\n        ")}`);
   must(/its last pulse was [\d.]+ s ago, at \/: \d+ elements/.test(told), `nothing is told of its last pulse:\n${told}`);
