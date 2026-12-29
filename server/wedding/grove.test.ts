@@ -51,6 +51,7 @@ vi.mock("../../client/src/components/wedding/store", async (original) => {
 import { GrovePage, GroveLink, NamesWritten, TreeFlow, SpeakCard } from "../../client/src/components/wedding/ring/Grove";
 import TreePage from "../../client/src/components/wedding/ring/TreePage";
 import MapKey from "../../client/src/components/wedding/map/MapKey";
+import { runUndo } from "../../client/src/components/wedding/plan/undo";
 import { keyFacts } from "../../client/src/components/wedding/map/model";
 
 const CLIMATES: Climate[] = ["cold", "temperate", "mediterranean", "subtropical", "tropical", "arid"];
@@ -198,12 +199,51 @@ describe("the steps", () => {
   const { docs } = designFrom("hectare");
 
   it("keeps the grove mark only on a named area", () => {
-    const zone = go(docs, { step: "item.add", item: { role: "zone", grove: true, label: "the family grove", at: { x: 40, y: 40 }, area: { w: 10, h: 8 }, qty: 1, when: "day", gift: { open: false } } }, PA);
+    const none = { ...docs, plan: { ...docs.plan, items: docs.plan.items.filter((i) => !i.grove) } };
+    const zone = go(none, { step: "item.add", item: { role: "zone", grove: true, label: "the family grove", at: { x: 40, y: 40 }, area: { w: 10, h: 8 }, qty: 1, when: "day", gift: { open: false } } }, PA);
     expect(zone.docs.plan.items.find((i) => i.id === zone.id)!.grove).toBe(true);
     const tree = go(docs, { step: "item.add", item: { role: "orchard", grove: true, label: "a pear", at: { x: 40, y: 40 }, qty: 1, when: "day", gift: { open: false } } }, PA);
     expect(tree.docs.plan.items.find((i) => i.id === tree.id)!.grove).toBeUndefined();
     const off = go(zone.docs, { step: "item.update", id: zone.id, patch: { grove: false } }, PA);
     expect(off.docs.plan.items.find((i) => i.id === zone.id)!.grove).toBeUndefined();
+  });
+
+  describe("a design has one family grove", () => {
+    const grove = (x: number) => ({ role: "zone" as const, grove: true, label: "the family grove", at: { x, y: 40 }, area: { w: 10, h: 8 }, qty: 1, when: "day" as const, gift: { open: false } });
+    const groves = (d: Docs) => d.plan.items.filter((i) => i.grove);
+    const none: Docs = { ...docs, plan: { ...docs.plan, items: docs.plan.items.filter((i) => !i.grove) } };
+    // a design from before the rule, as a double tap could leave it
+    const two = go(none, { step: "item.addMany", items: [grove(30), grove(60)] }, PA).docs;
+
+    it("refuses a second one added alone, by either partner, in words that say why", () => {
+      const one = go(none, { step: "item.add", item: grove(40) }, PA).docs;
+      for (const who of [PA, PB]) expect(() => go(one, { step: "item.add", item: grove(60) }, who)).toThrow(/full/);
+      const plain = go(one, { step: "item.add", item: { ...grove(60), grove: undefined } }, PA).docs;
+      expect(plain.plan.items.length).toBe(one.plan.items.length + 1);
+    });
+
+    it("leaves a design that already holds two as it is: every other change is kept, and one can be taken away", () => {
+      expect(groves(two)).toHaveLength(2);
+      const [a, b] = groves(two);
+      const moved = go(two, { step: "item.update", id: b.id, patch: { at: { x: 62, y: 42 } } }, PA).docs;
+      expect(groves(moved).map((g) => g.id)).toEqual([a.id, b.id]);
+      expect(go(two, { step: "item.add", item: { ...grove(20), grove: undefined, label: "the lawn" } }, PA).docs.plan.items).toHaveLength(two.plan.items.length + 1);
+      expect(groves(go(two, { step: "item.remove", id: b.id }, PA).docs)).toHaveLength(1);
+    });
+
+    it("gives back a removed grove on Undo, even beside another", async () => {
+      let now = two;
+      const [, b] = groves(two);
+      const act = async (step: unknown) => {
+        const r = go(now, step as Record<string, unknown>, PA);
+        now = r.docs;
+        return { id: r.id };
+      };
+      await act({ step: "item.remove", id: b.id });
+      expect(groves(now)).toHaveLength(1);
+      expect(await runUndo({ added: [], removed: [b], changed: [], ties: [] }, now.plan.items, act)).toBe(1);
+      expect(groves(now)).toHaveLength(2);
+    });
   });
 
   it("puts a pin only on a partner's private note, and moves it or takes it off", () => {
