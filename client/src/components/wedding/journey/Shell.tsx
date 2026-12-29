@@ -106,7 +106,9 @@ export default function Shell({ children }: { children: ReactNode }) {
           </>
         )}
       </header>
-      {error ? (
+      {/* a second family grove is refused in the design's own words, by the map or in the list's form: said here as well, the
+          notice came and went in a tenth of a second and the map jumped with it */}
+      {error && !(error === "has-grove" && stage === "design") ? (
         <div className="wr-noprint wr-shell-col mx-auto w-full max-w-[44rem] px-4 lg:max-w-[72rem]">
           <Notice tone="care" title={false}>
             <p className="m-0">{TROUBLE[error]}</p>
