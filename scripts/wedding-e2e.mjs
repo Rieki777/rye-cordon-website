@@ -577,6 +577,68 @@ async function sample(opts, label) {
       const after = await landTall(page);
       must(Math.abs(back - before) <= 3 && Math.abs(after - before) <= 3, `the land was ${before} px tall, ${back} after full screen, and ${after} after Done`);
     });
+    // (the read of PR 125: the line was read at rest just after something was placed, while it held Undo or a long sentence, and
+    // the land stayed 24 px smaller until a reload)
+    const plantOne = async () => {
+      await press(page, (await paletteGroup(page, "Fruit")).getByRole("button").first());
+      await tapMap(page, 0.5, 0.45);
+      await page.getByRole("button", { name: /^Undo: / }).first().waitFor({ timeout: 15000 });
+    };
+    const done = async () => press(page, page.getByRole("button", { name: "Done", exact: true }).first());
+    const full = async () => {
+      await press(page, page.getByRole("button", { name: "Full screen map", exact: true }));
+      await page.getByRole("button", { name: "Close full screen map", exact: true }).waitFor({ timeout: 30000 });
+    };
+    const leaveFull = async () => {
+      const close = page.getByRole("button", { name: "Close full screen map", exact: true });
+      await press(page, close);
+      await close.waitFor({ state: "hidden", timeout: 30000 });
+    };
+    for (const [name, way] of Object.entries({
+      "a plant placed and Done after full screen was left with Place on": async () => {
+        await press(page, (await paletteGroup(page, "Fruit")).getByRole("button").first());
+        await full();
+        await leaveFull();
+        await plantOne();
+        await done();
+      },
+      "a plant placed and Done in full screen, and full screen then left": async () => {
+        await press(page, (await paletteGroup(page, "Fruit")).getByRole("button").first());
+        await full();
+        const map = mapSvg(page);
+        const b = await map.boundingBox();
+        await map.click({ position: { x: Math.round(b.width / 2), y: Math.round(b.height * 0.45) } });
+        await page.getByRole("button", { name: /^Undo: / }).first().waitFor({ timeout: 15000 });
+        await done();
+        await leaveFull();
+      },
+      "the window made smaller and back while Undo shows": async () => {
+        await plantOne();
+        await done();
+        const was = page.viewportSize();
+        await page.setViewportSize({ width: was.width, height: was.height - 60 });
+        await landTall(page);
+        await page.setViewportSize(was);
+      },
+      "a remembrance tree placed from its link": async () => {
+        await page.goto(`${BASE}/games/wedding/sample/design?place=remembrance`);
+        await ready(page);
+        await page.getByRole("button", { name: "Done", exact: true }).first().waitFor({ timeout: 30000 });
+        await landTall(page);
+        await tapMap(page, 0.5, 0.45);
+        await page.getByRole("button", { name: /^Undo: / }).first().waitFor({ timeout: 15000 });
+      },
+    }))
+      await check(`sample design: ${name} leaves the land as large as it was, with Undo there and once it has gone`, page, async () => {
+        await page.goto(`${BASE}/games/wedding/sample/design`);
+        await ready(page);
+        const before = await landTall(page);
+        await way();
+        const withUndo = await landTall(page);
+        await page.getByRole("button", { name: /^Undo: / }).first().waitFor({ state: "hidden", timeout: 30000 });
+        const after = await landTall(page);
+        must(Math.abs(withUndo - before) <= 3 && Math.abs(after - before) <= 3, `the land was ${before} px tall, ${withUndo} with Undo there, and ${after} once it had gone`);
+      });
     await check("sample design: a window made narrower while a tool is on has the land and its zoom row in view once the tool is done", page, async () => {
       const was = page.viewportSize();
       try {
@@ -3137,6 +3199,38 @@ async function landDesigner(opts, label) {
         const many = (await items()).filter(o.is).length;
         must(many === 1, `${what} stands ${many} times`);
       });
+  for (const back of ["at once", "only by the next press"])
+    await lateCheck(`an area whose answer never came, the line back ${back}, is one area after Place it here again`, async () => {
+      await moreTool(pg, "An area");
+      await tapMap(pg, 0.4, 0.4);
+      const had = new Set((await items()).map((i) => i.id));
+      const put = pg.getByRole("button", { name: "Place it here", exact: true }).first();
+      let keep;
+      const kept = new Promise((r) => (keep = r));
+      let dropped = false;
+      const drop = async (route) => {
+        if (dropped || !(route.request().postData() ?? "").includes('"item.add"')) return dropped && back !== "at once" ? route.abort("connectionreset") : route.fallback();
+        dropped = true;
+        await route.fetch();
+        keep();
+        await route.abort("connectionreset");
+      };
+      await pg.route("**/api/w/**", drop);
+      try {
+        await press(pg, put);
+        await Promise.race([kept, pg.waitForTimeout(30000).then(() => must(false, "nothing was sent"))]);
+        await pg.waitForTimeout(1500);
+      } finally {
+        await pg.unroute("**/api/w/**", drop).catch(() => {});
+      }
+      // found at once, its oval is gone and there is nothing to press again; otherwise the person presses again
+      await closeDetails(pg);
+      if (await put.count()) await press(pg, put);
+      await pg.waitForTimeout(1500);
+      const many = (await items()).filter((i) => !had.has(i.id)).length;
+      must(many === 1, `${many} areas stand`);
+      must((await put.count()) === 0, "the oval is still there after its area was placed");
+    });
   await lateCheck("the family grove added from the list while the map's is on its way stands once", async () => {
     await once["the family grove"].choose();
     const quiet = (route) => route.abort("connectionreset"); // the page does not hear of the map's grove by itself meanwhile
@@ -3171,6 +3265,13 @@ async function landDesigner(opts, label) {
     const refused = (r) => r.url().includes("/api/w/do") && (r.request().postData() ?? "").includes('"grove":true') && void (deaf = false);
     await pg.route("**/api/w/me*", quiet);
     pg.on("response", refused);
+    // the general notice above the land must not come and go meanwhile: it moved the map 160 px for a tenth of a second
+    await pg.evaluate(() => {
+      window.__noticed = 0;
+      const see = () => { for (const n of document.querySelectorAll(".wr-shell > .wr-shell-col")) if (/already has a family grove/.test(n.textContent)) window.__noticed++; };
+      window.__seeing = new MutationObserver(see);
+      window.__seeing.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
     try {
       await step({ step: "item.add", item: { role: "zone", grove: true, label: "the family grove", at: { x: widthM * 0.25, y: depthM * 0.7 }, area: { w: 8, h: 8 }, qty: 1, when: "day", gift: { open: false } } });
       await tapMap(pg, 0.65, 0.35);
@@ -3182,6 +3283,8 @@ async function landDesigner(opts, label) {
       must(box && box.y >= 0 && box.y + box.height <= h, `the words are not on the screen: ${JSON.stringify(box)} of ${h}`);
       must(!/Placed the family grove/.test(await said()), "I say the grove was placed, and it was not");
       must((await items()).filter((i) => i.grove).length === 1, "two groves stand");
+      const noticed = await pg.evaluate(() => (window.__seeing.disconnect(), window.__noticed));
+      must(noticed === 0, "the notice above the land came and went as well");
       must((await toolsOn()) === "Select a thing", `the grove is still in the hand: the tool on is ${await toolOn(pg)}`);
     } finally {
       pg.off("response", refused);
