@@ -24,6 +24,7 @@
  */
 
 import { createRequire } from "module";
+import { scrollRest, tapSays, watchTaps } from "./scroll-rest.mjs";
 const require = createRequire(process.cwd() + "/package.json");
 const { chromium, devices } = require("playwright");
 
@@ -74,6 +75,7 @@ const DEPTHS = flag("depths") ? flag("depths").split(",").map(Number) : await op
 
 for (const depth of DEPTHS) {
   const ctx = await browser.newContext({ ...devices["iPhone 13"] });
+  await watchTaps(ctx);
   await ctx.route("**/api/trail**", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
   const page = await ctx.newPage();
   const errs = [];
@@ -109,6 +111,8 @@ for (const depth of DEPTHS) {
   const sample = [...pick("plant"), ...pick("ship"), ...pick("none", PER_KIND, (g) => g.open), ...pick("none", 5, (g) => !g.open)];
   const results = [];
   for (const g0 of sample) {
+    // a tap right after a scroll is taken for a finger that stops a fling, and a slow machine hears of its scrolls late
+    await scrollRest(page);
     // the airships drift, and the food forest button comes back between taps, so ask again right before the tap
     const now = await page.evaluate(([x, y]) => {
       const t = document.elementFromPoint(x, y);
@@ -142,7 +146,8 @@ for (const depth of DEPTHS) {
     }
     const after = await page.evaluate(([x, y]) => ({ ...window.__lg.stats(), would: window.__lg.would(x, y) }), [g.x, g.y]);
     const did = after.plants > before.plants ? "plant" : after.ships > before.ships ? "ship" : "none";
-    results.push({ ...g, did, answered: after.answers > before.answers, moved: after.would !== g.would });
+    const says = did === g.would && (did !== "none" || !g.open || after.answers > before.answers) ? "" : `: ${before.plants} plants before and ${after.plants} after, ${await tapSays(page, g.x, g.y)}`;
+    results.push({ ...g, did, says, answered: after.answers > before.answers, moved: after.would !== g.would });
     const y = await page.evaluate(() => scrollY);
     if (Math.abs(y - depth) > 2) {
       await page.evaluate((d) => window.scrollTo({ top: d, behavior: "instant" }), depth);
@@ -152,11 +157,11 @@ for (const depth of DEPTHS) {
   // Two things can change between the question and the tap. An airship drifts under the finger: then it says its name, and
   // that is an answer too. Or the page moves (a picture arrives further up): then the page itself says something else now.
   const wrong = results.filter((r) => r.did !== r.would && !r.moved && !(r.would === "ship" && r.did === "none" && r.answered));
-  for (const r of wrong.slice(0, 6)) fail(`depth ${depth}: tap at ${r.x},${r.y} should ${r.would} but did ${r.did} (zone ${r.zone})`);
+  for (const r of wrong.slice(0, 6)) fail(`depth ${depth}: tap at ${r.x},${r.y} should ${r.would} but did ${r.did} (zone ${r.zone})${r.says}`);
 
   // an airship that sailed off or arrived between the question and the tap can turn an answer into a launch, so only "none" twice counts
   const ignored = results.filter((r) => r.would === "none" && r.did === "none" && r.open && !r.answered);
-  for (const r of ignored.slice(0, 6)) fail(`depth ${depth}: tap at ${r.x},${r.y} on the open ${r.zone} got no answer`);
+  for (const r of ignored.slice(0, 6)) fail(`depth ${depth}: tap at ${r.x},${r.y} on the open ${r.zone} got no answer${r.says}`);
 
   // nothing grows off the meadow
   const off = await page.evaluate(() => {
@@ -200,11 +205,13 @@ for (const depth of DEPTHS) {
 const land = async (options, path, watch) => {
   const ctx = await browser.newContext(options);
   if (watch) await ctx.addInitScript(watch);
+  await watchTaps(ctx);
   await ctx.route("**/api/trail**", (r) => (r.request().method() === "GET" ? r.continue() : r.abort()));
   const page = await ctx.newPage();
   await page.goto(BASE + path, { waitUntil: "load" });
   await page.waitForFunction(() => !!window.__lg && !!document.querySelector("main h1") && !document.querySelector(".page-wait"), null, { timeout: 30000 });
   await page.waitForTimeout(2500);
+  await scrollRest(page);
   return { ctx, page };
 };
 
@@ -215,7 +222,7 @@ const land = async (options, path, watch) => {
   let pair = null;
   for (let y = 600; y < 9000 && !pair; y += 600) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-    await page.waitForTimeout(700);
+    await scrollRest(page);
     pair = await page.evaluate(() => {
       for (let y = 140; y < innerHeight - 120; y += 20)
         for (let x = 20; x < innerWidth - 100; x += 20) if ([0, 40, 80].every((d) => window.__lg.would(x + d, y) === "plant")) return [x, y];
@@ -231,7 +238,7 @@ const land = async (options, path, watch) => {
     // a butterfly can still be visiting, so it gets a while: what matters is that it ends
     const rested = await page.waitForFunction(() => !window.__lg.busy(), null, { timeout: 25000, polling: 250 }).then(() => true, () => false);
     const { plants } = await page.evaluate(() => window.__lg.stats());
-    if (plants !== 2) fail(`/speaking: two taps on open meadow grew ${plants} plants`);
+    if (plants !== 2) fail(`/speaking: two taps on open meadow grew ${plants} plants; of the second, ${await tapSays(page, pair[0] + 80, pair[1])}`);
     if (!rested) fail("/speaking: the canvas is still being redrawn 25 s after the last plant");
     else lines.push(`at rest ${((Date.now() - from) / 1000).toFixed(1)} s after the last plant`);
   }
@@ -249,6 +256,7 @@ const land = async (options, path, watch) => {
   await page.evaluate(() => document.querySelector(".lg-chip").click());
   await page.getByRole("button", { name: "See my forest" }).click();
   await page.waitForTimeout(1100);
+  await scrollRest(page);
   await page.touchscreen.tap(spot[0], spot[1]);
   await page.waitForTimeout(900);
   const back = await page.evaluate(() => ({ at: location.href, y: Math.round(scrollY), aside: document.documentElement.classList.contains("lg-seeing") })).catch(() => ({ at: page.url() }));
@@ -296,6 +304,7 @@ const watchFeet = () => {
   }
   const worst = [];
   const tap = async (when) => {
+    await scrollRest(page);
     const spots = await openLand();
     // the lowest open spot: a drawing that is stretched or cut goes most wrong there
     const at = spots[spots.length - 1];
@@ -305,7 +314,7 @@ const watchFeet = () => {
     await page.waitForTimeout(450);
     const off = await page.evaluate((at) => Math.min(...window.__feet.map((f) => Math.hypot(f[0] - at[0], f[1] - at[1]))), at);
     worst.push(off);
-    if (!(off < 1.5)) fail(`/speaking, ${when}: a tap at ${at} grew its plant ${off === Infinity ? "nowhere on the canvas" : `${off.toFixed(1)} px away`}`);
+    if (!(off < 1.5)) fail(`/speaking, ${when}: a tap at ${at} grew its plant ${off === Infinity ? "nowhere on the canvas" : `${off.toFixed(1)} px away`}; ${await tapSays(page, ...at)}`);
   };
   for (const height of [664, 745, 664, 844]) {
     await page.setViewportSize({ width: 390, height });
