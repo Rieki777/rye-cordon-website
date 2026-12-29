@@ -5,9 +5,15 @@
  * never come to, and of two things on one spot (the family tree in the middle of its grove) neither lies any way from the
  * other: on the sample's maps the arrows missed 11 or 12 of about 97. So whatever is missed is set into a step that passes
  * it: where an arrow went from one thing to the next, it stops at the missed one between them and then goes on, still the
- * way it was pressed. Where no step passes it (tidy rows), the shortest step to it is taken that loses nothing else. An
- * arrow never turns back on itself, so a key held down always comes to an end, and from anything on the map everything
- * else can be come to.
+ * way it was pressed. Where no step passes it (tidy rows), the shortest step to it is taken that loses nothing else. No
+ * step goes against the way it was pressed, and from anything on the map everything else can be come to.
+ *
+ * Why the work always ends (a round that never did would freeze the page on the first arrow pressed). Count what can be come
+ * to from the first thing, F, and what can come back to it, B; neither can pass the number of things. setIn puts a thing not
+ * yet come to between two steps of one that is, so all that was come to still is, by way of it: F grows, whatever B does (the
+ * only step it writes over is the missed thing's own, which nothing come to had used). joinUp is taken only when neither F
+ * nor B falls and one of them grows. So every round raises F, or keeps F and raises B, and there are only so many of those;
+ * a round that can do neither is the last.
  */
 
 import { stepFocus, type Foot } from "./model";
@@ -71,10 +77,9 @@ export function arrowSteps(feet: Foot[]): Steps {
   };
 
   const start = feet[0].id;
-  const both = () => forward(start).size + backward(start).size;
   /**
    * Where nothing can be set in (in tidy rows a missed thing lies level with every next one): the shortest step from one of
-   * `some` to one of `others` that lets more be come to and nothing less.
+   * `some` to one of `others` that lets more be come to, or more come back, and takes nothing from either.
    */
   const joinUp = (some: Iterable<string>, others: string[]): boolean => {
     const tries: { a: string; way: number; to: string; far: number }[] = [];
@@ -86,12 +91,15 @@ export function arrowSteps(feet: Foot[]): Steps {
           if (s && steps.get(a)![way] !== to) tries.push({ a, way, to, far: cost(s) + (steps.get(a)![way] ? 1e6 : 0) });
         }
     tries.sort((x, y) => x.far - y.far);
-    const now = both();
+    const to0 = forward(start).size;
+    const back0 = backward(start).size;
     for (const t of tries) {
       const went = steps.get(t.a)!;
       const was = went[t.way];
       went[t.way] = t.to;
-      if (both() > now) return true;
+      const to = forward(start).size;
+      const back = to < to0 ? 0 : backward(start).size;
+      if (to >= to0 && back >= back0 && to + back > to0 + back0) return true;
       went[t.way] = was;
     }
     return false;

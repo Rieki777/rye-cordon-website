@@ -78,6 +78,15 @@ describe("the arrow keys on a map", () => {
     }
   });
 
+  it("come to everything where one way there was once traded for another", () => {
+    // (the read of PR 129: six of these seven each missed one, as a new step was judged by the sum of what can be come to
+    // from the first thing and what can come back to it, so one could fall as the other rose)
+    const spots: [number, number][] = [[20, 0], [34, 20], [50, 0], [40, 9], [40, 9], [20, 50], [25, 40]];
+    const feet = spots.map(([x, y], i) => dot(`t${i}`, x, y));
+    expect(missed(feet)).toEqual([]);
+    expect(wrongWay(feet)).toEqual([]);
+  });
+
   it("go to the nearest thing that way, as they did, wherever nothing is missed by it", () => {
     const square = [dot("a", 0, 0), dot("b", 10, 0), dot("c", 0, 10), dot("d", 10, 10)];
     const steps = arrowSteps(square);
