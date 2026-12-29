@@ -790,7 +790,7 @@ export const footSize = (f: Foot) => f.rx * f.ry;
 /**
  * Where the arrow keys go: from one thing to the nearest thing in that
  * direction, staying close to the line of travel. Null when there is nothing
- * further that way.
+ * further that way. (On a map, arrows.ts sets into these steps what they miss.)
  */
 export function stepFocus(from: string, dx: number, dy: number, feet: Foot[]): string | null {
   const cur = feet.find((f) => f.id === from);

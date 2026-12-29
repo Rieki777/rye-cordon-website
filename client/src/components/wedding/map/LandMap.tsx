@@ -13,7 +13,8 @@ import { itemName, landCorners, plantPoints } from "@shared/wedding/geometry";
 import { layerOf } from "@shared/wedding/land";
 import { ROLE_KIND, isLine, type Item, type Layer, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { Callout, DuskLayer, DuskShadows, fitNote, PrintFurniture, SkipLink, SkipShown, type SkipBox, wrapWords, type DuskSpots, pinOnLeft, GlowLayer, HighlightLayer, NamesLayer, PinsLayer, PlantedLayer, RingLayer, SpotsLayer, FootShape, type Disc, type Name, type Pin } from "./overlays";
-import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, stepFocus, footInWindow, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
+import { arrowSteps, type Steps } from "./arrows";
+import { clip, footOf, itemAria, larger, midOfLine, offsetLine, placeLabels, smoothPath, softPoints, bearing, footSize, grownPoint, hedgeRuns, pickAt, potLand, planSpots, scaleBar, footInWindow, type Box, type ClaimInfo, type Foot, type LabelRequest } from "./model";
 import { Garden, Gate, Paths, PlaceSymbol, Pond, ZonePatch } from "./places";
 import { HealingWhole, ShapeClip, ShapedPatch, ShapedPond } from "./shapes";
 import { Boundary } from "./boundary";
@@ -540,16 +541,23 @@ const LandMap = forwardRef<SVGSVGElement, LandMapProps>(function LandMap(props, 
     setFocusId(id);
     inner.current?.querySelector<SVGGElement>(`[data-hit="${id.replace(/["\\]/g, "\\$&")}"]`)?.focus();
   };
-  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  // where each arrow goes from each thing, worked out when one is first pressed on what the map holds now (arrows.ts)
+  const steps = useRef<{ of: typeof navFeet; steps: Steps } | null>(null);
+  const stepTo = (id: string, way: number) => {
+    if (steps.current?.of !== navFeet) steps.current = { of: navFeet, steps: arrowSteps(navFeet) };
+    const from = steps.current.steps.get(id);
+    return from ? from[way] : (navFeet[0]?.id ?? null);
+  };
+  const ARROWS = ["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"]; // in the order of WAYS
   const onKey = (e: KeyboardEvent<SVGGElement>, id: string) => {
     if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
       e.preventDefault();
       e.stopPropagation();
       setKeyOpened(true);
       choose(id);
-    } else if (ARROWS[e.key]) {
+    } else if (ARROWS.includes(e.key)) {
       e.preventDefault();
-      focusOn(stepFocus(id, ARROWS[e.key][0], ARROWS[e.key][1], navFeet));
+      focusOn(stepTo(id, ARROWS.indexOf(e.key)));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
       focusOn(e.key === "Home" ? (navEnds[0]?.id ?? null) : (navEnds[navEnds.length - 1]?.id ?? null));
