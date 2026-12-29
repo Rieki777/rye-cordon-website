@@ -35,6 +35,7 @@ import { Undo2 } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import { focusTitle, useStage } from "@/components/wedding/nav";
 import { shouldPin } from "./pin";
+import { isWhatISent, sameRequest } from "./sent";
 import { Button, Card, Notice, Page, Segmented, Select, Sheet } from "@/components/wedding/kit";
 import { footOf, smoothPath } from "@/components/wedding/map/model";
 import { offsetRing } from "@/components/wedding/map/shapes";
@@ -45,7 +46,7 @@ import { accuracyWords } from "@shared/wedding/walk";
 import { layerCounts, layerOf, plantCounts, plantsFor, type LandNote } from "@shared/wedding/land";
 import { guildFor, guildGaps, isGuildCenter, isOpenLibrary } from "@shared/wedding/guilds";
 import { plantById, plantWord } from "@shared/wedding/plants";
-import type { Step } from "@shared/wedding/steps";
+import type { ItemIn, Step } from "@shared/wedding/steps";
 import type { GaugeGo } from "@shared/wedding/wholeness";
 import { LIMITS, LINE_ROLES, ROLE_KIND, isLine, type Item, type ItemRole, type Land, type Layer, type Note, type Plan, type Point, type Season, type Years } from "@shared/wedding/types";
 import { COMPASS_WORDS, frostWords } from "@shared/wedding/place";
@@ -424,8 +425,8 @@ export interface DesignStageProps {
 
 export default function DesignStage({ layout, startTab, startSide }: DesignStageProps = {}) {
   const { view, act, error, clearError, ground, refresh } = useWedding();
-  const refreshRef = useRef({ refresh, clearError });
-  refreshRef.current = { refresh, clearError };
+  const refreshRef = useRef({ refresh, clearError, error, seat: view.seat });
+  refreshRef.current = { refresh, clearError, error, seat: view.seat };
   usePace(4000);
   const plan = view.plan;
   const seat = view.seat ?? "a";
@@ -477,8 +478,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const goneOn = useCallback((still: () => boolean) => !still() && live.current.tool !== "select", []);
   /** the one choice that is placed once (a remembrance tree, the family grove), while its answer is on the way */
   const placingOnce = useRef<Choice | null>(null);
-  /** the one placed last, when no answer came: where, and what stood in the design before it, to look for it before another is sent */
-  const lostOnce = useRef<{ before: Set<string>; at?: Point } | null>(null);
+  /** what was sent last and got no answer, by kind, and what stood in the design before it */
+  const lost = useRef(new Map<string, { before: Set<string>; item: ItemIn }>());
   /** the oval whose area is on the way: "Place it here" pressed again sends no second one */
   const placingArea = useRef<Point | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -930,20 +931,17 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
    * when the fonts arrive and when the window changes size, and again when something above it comes or goes: the private
    * link's card on a new design, Today for someone back after a while, a notice. A design that has only now begun has no map
    * before that, so it is read then too.
-   * The map never changes size under a person's hand. The line above it, which grows with a tool, counts as tall as it was
-   * at rest; what comes or goes while a tool is on, while something is pressed or dragged, or while Start over asks, waits
+   * The map never changes size under a person's hand. The line above it, which grows with a tool, a message or Undo, counts as
+   * tall as its words at rest would be at this width (data-design-rest, never seen): read off the line itself, that height was
+   * wrong whenever it was read just after something had been placed. What comes or goes while a tool is on, while something is pressed or dragged, or while Start over asks, waits
    * until that is done; and a line of words more or less (who else is here) is left alone.
    */
   const [wideAbove, setWideAbove] = useState(WIDE_ABOVE);
   const readAbove = useRef(() => {});
-  // how tall the line above the map is at rest, kept while full screen is open and the line lives in its layer; and whether
-  // the window has changed under a tool since, so that height is owed a fresh look once the tool is put down
-  const lineAtRest = useRef<{ px: number | null; owed: boolean }>({ px: null, owed: false });
   useEffect(() => {
     if (!wide || full || mode !== "map" || !began) return;
     const EXACT = 2;
     let raf = 0;
-    const rest = lineAtRest.current;
     // `least`: how many pixels more or less are worth a new size
     let least = Infinity;
     const read = (px: number) => {
@@ -954,11 +952,10 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         const worth = least;
         least = Infinity;
         if (!el) return;
-        const lineH = document.querySelector<HTMLElement>("[data-design-status]")?.offsetHeight ?? 0;
-        // at rest it is read again with every new size of the window or its letters: its words may take a line more there
-        if (worth === EXACT) rest.owed = live.current.tool !== "select";
-        if ((rest.px === null || worth === EXACT) && lineH > 0 && live.current.tool === "select") rest.px = lineH;
-        const top = Math.round(el.getBoundingClientRect().top + window.scrollY - lineH + (rest.px ?? lineH));
+        const line = document.querySelector<HTMLElement>("[data-design-status]");
+        const lineH = line?.offsetHeight ?? 0;
+        const rest = line?.querySelector<HTMLElement>("[data-design-rest]")?.offsetHeight ?? lineH;
+        const top = Math.round(el.getBoundingClientRect().top + window.scrollY - lineH + rest);
         if (top > 0) setWideAbove((was) => (Math.abs(was - top) > worth ? top : was));
       });
     };
@@ -968,7 +965,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     const changed = () => {
       if (live.current.tool !== "select" || askingRef.current) return;
       if (held) missed = true;
-      else read(rest.owed ? EXACT : 40);
+      else read(40);
     };
     // nothing pressed or dragged has the map change its size under it: what came meanwhile is read once it is let go
     const press = () => void (held = true);
@@ -1147,6 +1144,45 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     [designAct, selectQuietly],
   );
 
+  /**
+   * Add one thing, and never a second for want of an answer. No answer is not a no: the server may have kept it before the
+   * line dropped, so the design is asked for it, at once and again before the next one of its `kind` is sent. It is the one
+   * sent only when it is new and is what this person sent in every way they chose (./sent.ts): in doubt, one more is sent, for
+   * two can be seen and undone and one that was dropped cannot. `anywhere`: the next one is the same thing wherever it is put
+   * (the family grove, a remembrance tree); otherwise only the same request made again is, and any other is a new one.
+   * One found stands as one just placed does: it is chosen, welcomed, and Undo takes it back.
+   */
+  const addSurely = useCallback(
+    async (kind: string, item: ReturnType<typeof singleItem>, quiet: () => boolean, anywhere = false) => {
+      if (!item) return null;
+      const kept = async (sent: { before: Set<string>; item: ItemIn }) => {
+        const was = live.current.plan;
+        await refreshRef.current.refresh();
+        const now = live.current.plan === was ? await nextPlan(was, 400) : live.current.plan;
+        const it = now.items.find((i) => !sent.before.has(i.id) && isWhatISent(sent.item, i, refreshRef.current.seat));
+        if (!it) return null;
+        refreshRef.current.clearError();
+        if (quiet()) selectQuietly(it.id);
+        else setSelectedId(it.id);
+        if (it.at) setWelcome({ id: it.id, n: Date.now() });
+        setUndo({ said: saidFor({ step: "item.add", item: sent.item }, []), plan: { added: [it.id], removed: [], changed: [], ties: [] }, at: Date.now() });
+        setUndoFresh(true);
+        return { id: it.id };
+      };
+      const last = lost.current.get(kind);
+      if (last && (anywhere || sameRequest(last.item, item))) {
+        const found = await kept(last);
+        lost.current.delete(kind);
+        if (found) return found;
+      }
+      const now = { before: new Set(live.current.plan.items.map((i) => i.id)), item };
+      const sent = (await addItem(item, quiet)) ?? (await kept(now));
+      if (!sent) lost.current.set(kind, now);
+      return sent;
+    },
+    [addItem, nextPlan, selectQuietly],
+  );
+
   /** place something, but ask first when the spot is past the land's line */
   const guard = useCallback((points: Point[], run: () => Promise<unknown>) => {
     const land = live.current.plan.land;
@@ -1193,35 +1229,19 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
         return false;
       }
       const isGrove = (x: Choice | null) => x?.kind === "place" && !!x.grove;
-      // no answer is not a no: the server may have kept it before the line dropped, so the design is asked before one more is sent
-      // (it is the one sent when it is new and stands where it was sent to: the other partner may have placed one as well)
-      const kept = async (sent: { before: Set<string>; at?: Point }) => {
-        const was = live.current.plan;
-        await refreshRef.current.refresh();
-        const now = live.current.plan === was ? await nextPlan(was, 400) : live.current.plan;
-        const it = now.items.find((i) => !sent.before.has(i.id) && (isGrove(c) ? !!i.grove : !!i.remembrance) && !!i.at && !!sent.at && Math.hypot(i.at.x - sent.at.x, i.at.y - sent.at.y) < 1);
-        if (it) refreshRef.current.clearError();
-        return it ? { id: it.id } : null;
-      };
       const place = async () => {
         if (!once) return addItem(item, late);
         placingOnce.current = c;
         try {
-          const lost = lostOnce.current && (await kept(lostOnce.current));
-          lostOnce.current = null;
-          if (lost) return lost;
-          const now = { before: new Set(live.current.plan.items.map((i) => i.id)), at: item?.at };
-          const sent = (await addItem(item, late)) ?? (await kept(now));
-          if (!sent) lostOnce.current = now;
-          return sent;
+          return await addSurely(isGrove(c) ? "grove" : "remembrance", item, late, true);
         } finally {
           placingOnce.current = null;
         }
       };
       const r = await place();
       // the design has its grove already (the other partner's, or one added from the list): said by the map, and the palette lets it go
-      if (!r && isGrove(c) && live.current.plan.items.some((i) => i.grove)) {
-        lostOnce.current = null;
+      if (!r && isGrove(c) && (refreshRef.current.error === "has-grove" || live.current.plan.items.some((i) => i.grove))) {
+        lost.current.delete("grove");
         setChoice((now) => (isGrove(now) ? null : now));
         if (still()) setTool("select");
         refreshRef.current.clearError();
@@ -1245,7 +1265,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       if (r?.id && c.kind === "place" && c.role === "garden") setGrowsHere(r.id);
       return !!r;
     },
-    [addItem, setTool, thisTurn, goneOn, nextPlan],
+    [addItem, addSurely, setTool, thisTurn, goneOn],
   );
 
   const onMapLand = useCallback(
@@ -1549,7 +1569,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
     guard([at], async () => {
       const still = thisTurn();
       placingArea.current = at;
-      const r = await addItem(item, () => goneOn(still) || (!!live.current.areaAt && live.current.areaAt !== at));
+      const r = await addSurely("area", item, () => goneOn(still) || (!!live.current.areaAt && live.current.areaAt !== at));
       if (placingArea.current === at) placingArea.current = null;
       if (r) {
         // an oval shown since is the next area's
@@ -2008,6 +2028,9 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const what = choice ? choiceWords(choice, design) : null;
   const landTool = tool === "scale" || tool === "boundary" || tool === "line" || tool === "stamp" || tool === "walk";
   // every tool says what to do next in this line, from the moment it opens; the land tools say it beside the map
+  const restWords = keys
+    ? "Tap something on the land. Drag it to move it, or use the arrow keys, and Shift for bigger steps."
+    : "Tap something on the land to see it. Drag it to move it.";
   const hint =
     tool === "line"
       ? "Tap point after point along it. Press Done when it is drawn."
@@ -2022,9 +2045,7 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       : tool === "child"
         ? "Give the child's name if you like, then tap the land where their tree goes."
       : tool === "select"
-      ? keys
-        ? "Tap something on the land. Drag it to move it, or use the arrow keys, and Shift for bigger steps."
-        : "Tap something on the land to see it. Drag it to move it."
+      ? restWords
       : tool === "talk"
         ? "Tap the land or a tree to pin a note."
         : tool === "corner"
@@ -2561,6 +2582,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
                     screen it lives in the layer instead, and nothing of it is left here */}
                 {inFull ? null : (
                   <div className="sticky top-[var(--bar)] z-10 -mx-2 bg-[var(--wr-paper)] px-2 print:hidden" data-design-status>
+                    {/* how tall the line's words are at rest, for the map's size: drawn by the style sheet, so no one sees, hears or finds them */}
+                    <div className="wr-rest-line" data-design-rest aria-hidden="true" data-words={restWords} />
                     <MovableSpot box={statusBox}>{statusRow}</MovableSpot>
                   </div>
                 )}

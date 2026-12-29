@@ -1262,6 +1262,18 @@ html[data-wr-map-full] [data-wr-over-map] {
 .wr-shell-head[data-stage-line="sample"] .wr-line-who {
   max-width: none;
 }
+/* the design's line at rest, as wide as the line above the map (whose sides are in the letters' own measure too) and never seen: only its height is read (DesignStage) */
+.wr-rest-line {
+  position: absolute;
+  inset: 0 0.5rem auto;
+  visibility: hidden;
+  pointer-events: none;
+  font-size: 15px;
+  line-height: 1.375;
+}
+.wr-rest-line::before {
+  content: attr(data-words);
+}
 .wr-stageline {
   position: relative;
   display: flex;
