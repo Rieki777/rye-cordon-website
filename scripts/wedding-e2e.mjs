@@ -3149,7 +3149,10 @@ async function landDesigner(opts, label) {
         const form = pg.locator("form").filter({ has: pg.getByRole("heading", { name: "Add something", exact: true }) });
         await form.getByLabel("What is it?").selectOption({ label: "The family grove" });
         await press(pg, form.getByRole("button", { name: "Add to the design", exact: true }));
-        await pg.waitForTimeout(1000);
+        // said in the form, in plain words, not only that something is full
+        const why = form.getByText(/This design already has a family grove/);
+        await why.waitFor({ timeout: 15000 });
+        await why.scrollIntoViewIfNeeded();
       });
       const many = (await items()).filter((i) => i.grove).length;
       must(many === 1, `the family grove stands ${many} times`);
@@ -3158,6 +3161,31 @@ async function landDesigner(opts, label) {
       await pg.reload();
       await ready(pg);
       await press(pg, pg.getByRole("group", { name: "See the design as" }).getByRole("button", { name: "Map", exact: true }));
+    }
+  });
+  await lateCheck("a family grove tapped when the other partner has just placed theirs is not placed, and I say the design already has one", async () => {
+    await once["the family grove"].choose();
+    const { widthM, depthM } = await landOf();
+    let deaf = true; // the page has not heard of theirs when the tap is made, and hears once its own is refused
+    const quiet = (route) => (deaf ? route.abort("connectionreset") : route.fallback());
+    const refused = (r) => r.url().includes("/api/w/do") && (r.request().postData() ?? "").includes('"grove":true') && void (deaf = false);
+    await pg.route("**/api/w/me*", quiet);
+    pg.on("response", refused);
+    try {
+      await step({ step: "item.add", item: { role: "zone", grove: true, label: "the family grove", at: { x: widthM * 0.25, y: depthM * 0.7 }, area: { w: 8, h: 8 }, qty: 1, when: "day", gift: { open: false } } });
+      await tapMap(pg, 0.65, 0.35);
+      const said = () => mainText(pg);
+      await until(async () => /This design already has a family grove/.test(await said()), 15000, "the words that the design already has one");
+      const line = pg.getByText(/This design already has a family grove/).first();
+      const box = await line.boundingBox();
+      const h = pg.viewportSize().height;
+      must(box && box.y >= 0 && box.y + box.height <= h, `the words are not on the screen: ${JSON.stringify(box)} of ${h}`);
+      must(!/Placed the family grove/.test(await said()), "I say the grove was placed, and it was not");
+      must((await items()).filter((i) => i.grove).length === 1, "two groves stand");
+      must((await toolsOn()) === "Select a thing", `the grove is still in the hand: the tool on is ${await toolOn(pg)}`);
+    } finally {
+      pg.off("response", refused);
+      await pg.unroute("**/api/w/me*", quiet).catch(() => {});
     }
   });
   await lateCheck("Place it here pressed twice before the answer makes one area", async () => {

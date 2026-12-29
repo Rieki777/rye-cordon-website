@@ -11,7 +11,7 @@ import { Router } from "wouter";
 import { describe, expect, it, vi } from "vitest";
 import * as copy from "../../shared/wedding/copy";
 import * as canon from "../../shared/wedding/canon";
-import { applyStep, newDocs } from "../../shared/wedding/apply";
+import { applyStep, HasGrove, newDocs } from "../../shared/wedding/apply";
 import { leaks, publicCopy, planOfPublic } from "../../shared/wedding/commons";
 import { onTheLand } from "../../shared/wedding/geometry";
 import {
@@ -217,7 +217,7 @@ describe("the steps", () => {
 
     it("refuses a second one added alone, by either partner, in words that say why", () => {
       const one = go(none, { step: "item.add", item: grove(40) }, PA).docs;
-      for (const who of [PA, PB]) expect(() => go(one, { step: "item.add", item: grove(60) }, who)).toThrow(/full/);
+      for (const who of [PA, PB]) expect(() => go(one, { step: "item.add", item: grove(60) }, who)).toThrow(HasGrove);
       const plain = go(one, { step: "item.add", item: { ...grove(60), grove: undefined } }, PA).docs;
       expect(plain.plan.items.length).toBe(one.plan.items.length + 1);
     });

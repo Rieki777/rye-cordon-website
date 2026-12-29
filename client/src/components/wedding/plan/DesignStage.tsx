@@ -477,8 +477,8 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
   const goneOn = useCallback((still: () => boolean) => !still() && live.current.tool !== "select", []);
   /** the one choice that is placed once (a remembrance tree, the family grove), while its answer is on the way */
   const placingOnce = useRef<Choice | null>(null);
-  /** the one placed last, when no answer came: what stood in the design before it, to look for it before another is sent */
-  const lostOnce = useRef<Set<string> | null>(null);
+  /** the one placed last, when no answer came: where, and what stood in the design before it, to look for it before another is sent */
+  const lostOnce = useRef<{ before: Set<string>; at?: Point } | null>(null);
   /** the oval whose area is on the way: "Place it here" pressed again sends no second one */
   const placingArea = useRef<Point | null>(null);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -1194,11 +1194,12 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
       }
       const isGrove = (x: Choice | null) => x?.kind === "place" && !!x.grove;
       // no answer is not a no: the server may have kept it before the line dropped, so the design is asked before one more is sent
-      const kept = async (before: Set<string>) => {
+      // (it is the one sent when it is new and stands where it was sent to: the other partner may have placed one as well)
+      const kept = async (sent: { before: Set<string>; at?: Point }) => {
         const was = live.current.plan;
         await refreshRef.current.refresh();
         const now = live.current.plan === was ? await nextPlan(was, 400) : live.current.plan;
-        const it = now.items.find((i) => !before.has(i.id) && (isGrove(c) ? !!i.grove : !!i.remembrance));
+        const it = now.items.find((i) => !sent.before.has(i.id) && (isGrove(c) ? !!i.grove : !!i.remembrance) && !!i.at && !!sent.at && Math.hypot(i.at.x - sent.at.x, i.at.y - sent.at.y) < 1);
         if (it) refreshRef.current.clearError();
         return it ? { id: it.id } : null;
       };
@@ -1209,15 +1210,24 @@ export default function DesignStage({ layout, startTab, startSide }: DesignStage
           const lost = lostOnce.current && (await kept(lostOnce.current));
           lostOnce.current = null;
           if (lost) return lost;
-          const before = new Set(live.current.plan.items.map((i) => i.id));
-          const sent = (await addItem(item, late)) ?? (await kept(before));
-          if (!sent) lostOnce.current = before;
+          const now = { before: new Set(live.current.plan.items.map((i) => i.id)), at: item?.at };
+          const sent = (await addItem(item, late)) ?? (await kept(now));
+          if (!sent) lostOnce.current = now;
           return sent;
         } finally {
           placingOnce.current = null;
         }
       };
       const r = await place();
+      // the design has its grove already (the other partner's, or one added from the list): said by the map, and the palette lets it go
+      if (!r && isGrove(c) && live.current.plan.items.some((i) => i.grove)) {
+        lostOnce.current = null;
+        setChoice((now) => (isGrove(now) ? null : now));
+        if (still()) setTool("select");
+        refreshRef.current.clearError();
+        setSaid(TROUBLE["has-grove"]);
+        return false;
+      }
       if (r && once) setChoice((now) => (now === c || (isGrove(c) && isGrove(now)) ? null : now));
       // a remembrance tree is placed once: the palette lets it go, and the tree stays selected
       if (r && c.kind === "plant" && c.remembrance) {

@@ -117,6 +117,14 @@ export class HiddenFull extends StepError {
   }
 }
 
+/** Lane GROVE: refused because the design already has its family grove. The server says "has-grove"; anywhere else it reads as "full". */
+export class HasGrove extends StepError {
+  readonly key = "has-grove" as const;
+  constructor() {
+    super("full", "grove");
+  }
+}
+
 /** A gift as it is stored: a date sent as null, and any text left empty, are simply absent. */
 function cleanGift(g: Omit<ItemIn["gift"], "date"> & { date?: string | null }): Item["gift"] {
   const out: Item["gift"] = { open: g.open };
@@ -714,7 +722,7 @@ export function applyStep(docs: Docs, step: Step, actor: Actor, ctx: ApplyCtx): 
       // lane GROVE: a design has one family grove. A second one placed (the first one's answer was lost, or the other partner
       // was as quick) is refused here. What comes many at once (a starter, a shared design, an undo) is taken as it is, so a
       // design from before this rule that holds two keeps both
-      if (step.item.grove && step.item.role === "zone" && docs.plan.items.some(isGrove)) throw new StepError("full", "grove");
+      if (step.item.grove && step.item.role === "zone" && docs.plan.items.some(isGrove)) throw new HasGrove();
       const item = makeItem(step.item, docs.plan.land, new Set(docs.plan.items.map((i) => i.id)));
       mut("plan").items.push(item);
       id = item.id;
