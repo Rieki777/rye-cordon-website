@@ -116,7 +116,7 @@ export function watchPresses(page, browser) {
         return await plain.apply(this, args);
       } catch (e) {
         clearTimeout(slow);
-        if (seen && e instanceof Error) e.message = `${e.message.split("\n")[0]} ${await whatWasSeen(on, seen)}\n${e.message.split("\n").slice(1).join("\n")}`;
+        if (seen && e instanceof Error) e.message = `${e.message.split("\n")[0]} ${await whatWasSeen(on, seen, this)}\n${e.message.split("\n").slice(1).join("\n")}`;
         throw e;
       } finally {
         clearTimeout(slow);
@@ -126,12 +126,17 @@ export function watchPresses(page, browser) {
   }
 }
 
-async function whatWasSeen(page, { started, told }) {
+async function whatWasSeen(page, { started, told }, button) {
+  // the page first: what it does after the press has failed is not what the press waited for
+  const watched = await started;
+  const w = watched ? await within(page.evaluate(() => ({ ...window.__watched })), 5000).catch(() => null) : null;
   const busy = (await told).filter((l) => /renderer|GPU|main thread|the machine/.test(l)).map((l) => l.trim()).join("; ");
-  if (!(await started)) return `[the page could not be watched while it waited. Meanwhile: ${busy}]`;
-  const w = await within(page.evaluate(() => window.__watched), 5000).catch(() => null);
+  if (!watched) {
+    const left = await within(button.count(), 5000).catch(() => null);
+    return left === 0 ? `[THE BUTTON WENT AWAY: it is not on the page any more. Meanwhile: ${busy}]` : `[the page could not be watched while it waited${left === null ? ", and it stopped answering" : ""}. Meanwhile: ${busy}]`;
+  }
   if (!w) return `[the page stopped answering while it waited. Meanwhile: ${busy}]`;
-  const how = !w.frames || w.gap > w.ms * 0.6 ? "THE PAGE DREW NO FRAMES" : w.moves > 3 ? "THE BUTTON KEPT MOVING" : "frames were drawn and the button stood still";
+  const how = w.gone ? "THE BUTTON WENT AWAY" : !w.frames || w.gap > w.ms * 0.6 ? "THE PAGE DREW NO FRAMES" : w.moves > 3 ? "THE BUTTON KEPT MOVING" : "frames were drawn and the button stood still";
   return `[${how}: in ${w.ms} ms its scripts ran ${w.ticks} times, ${w.frames} frames were drawn, the longest gap ${w.gap} ms; the button moved ${w.moves} times and the page scrolled ${w.scrolls} times${w.gone ? "; the button went away" : ""}${w.hidden ? "; the page was hidden" : ""}${w.tops.length > 1 ? `; ${w.tops.slice(0, 12).join(", ")}` : ""}. Meanwhile: ${busy}]`;
 }
 

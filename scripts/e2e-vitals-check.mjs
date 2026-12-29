@@ -91,6 +91,14 @@ await check("a button that keeps moving: said so, with where it went", null, asy
   must(/THE BUTTON KEPT MOVING/.test(told) && /top 1\d\d/.test(told), told);
 });
 await alone();
+await check("a button that goes away as it is pressed: said so", null, async () => {
+  const { page } = await person(PHONE, "gone");
+  const go = await button(page);
+  await page.evaluate(() => { const b = document.querySelector("button"); let up = false; const step = () => { up = !up; b.style.top = up ? "100px" : "112px"; if (b.isConnected) requestAnimationFrame(step); }; step(); setTimeout(() => b.remove(), 400); });
+  const told = await failing(() => go.tap({ timeout: 5000 }));
+  must(/THE BUTTON WENT AWAY/.test(told) && /detached from the DOM/.test(told), told);
+});
+await alone();
 await check("a page that draws no frames while its scripts run: said so", null, async () => {
   const { page } = await person(PHONE, "still");
   const go = await button(page);
