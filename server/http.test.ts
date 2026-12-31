@@ -201,6 +201,7 @@ describe("the page without JavaScript", () => {
     expect(served("/")).toContain("<h1>Earth is a multiplayer game.</h1>");
     // the small game on /games is named there too, in the words its chapter shows
     expect(served("/games")).toContain("<h2>Guild Builder</h2>");
+    for (const p of ["/roles", "/work-with-me", "/contact"]) expect(served(p), p).toContain('<a href="https://regencivics.earth/village-os">Village OS by ReGen Civics</a>');
     // the couples' page says its price, that the app is free, and where the inspiration comes from
     for (const s of ["US$33,000", "is free, with or without us", "inspired by the Vedic wedding rites described in the Ringing Cedars books"]) expect(served("/couples")).toContain(s);
   });

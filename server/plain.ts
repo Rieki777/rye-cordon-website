@@ -23,6 +23,7 @@ import { CHAPTERS, SEEDS_FILMS, STORY, STORY_END, type Paragraph } from "../clie
 import { inline, readPiece, type Inline, type Piece } from "../client/src/lib/blogHeadings";
 import { PAUSE } from "../client/src/lib/bookImage";
 import { HEADINGS, sayingIn } from "../client/src/lib/bookPages";
+import { VILLAGE_OS_HOME } from "../shared/llmsCopy";
 import { DOOR, SPACE } from "../shared/wedding/copy";
 
 export const esc = (s: string) =>
@@ -264,6 +265,12 @@ export const morePages = PAGES;
 const nav = `<nav aria-label="Pages">${ul(NAV.map(([href, label]) => a(href, label)))}</nav>`;
 const kept = new Map<string, string>();
 
+/** a page that speaks of Village OS says whose it is and leads there, unless its own words already do */
+const whoseVillageOs = (body: string) =>
+  body.includes("Village OS") && !body.includes("Village OS by ReGen Civics") && !body.includes(`href="${VILLAGE_OS_HOME}"`)
+    ? body + `<p>${a(VILLAGE_OS_HOME, "Village OS by ReGen Civics")}</p>`
+    : body;
+
 /**
  * The words of one public page, or a short line for a page that has none here.
  * `fallback` is that page's title and description.
@@ -275,7 +282,7 @@ export function plainPage(pathname: string, fallback: { title: string; descripti
   const slug = (re: RegExp) => path.match(re)?.[1];
   const s = slug(/^\/blog\/([\w-]+)$/);
   const b = slug(/^\/book\/([\w-]+)$/);
-  const body = (s && post(s)) || (b && book(b)) || (Object.hasOwn(PAGES, path) ? PAGES[path]() : undefined);
+  const body = (s && post(s)) || (b && book(b)) || (Object.hasOwn(PAGES, path) ? whoseVillageOs(PAGES[path]()) : undefined);
   const html = (body ?? h(1, fallback.title.replace(/\s*[|·]\s*(multiplayer\.earth|Space of Love)\s*$/, "")) + p(fallback.description)) + nav;
   // only real pages are remembered, each under its one address: made-up ones, and one page spelled a thousand ways, must not grow the memory
   if (body) kept.set(path, html);
